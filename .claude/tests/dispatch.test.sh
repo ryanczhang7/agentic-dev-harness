@@ -2213,4 +2213,444 @@ for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$SKILL"; do
     "$f: file is missing" "$(adj_problems "$d")"
 done
 
+# ===========================================================================
+# HARNESS-133: every agent definition declares its tools, and the two planning
+# roles declare the planned seven (audit runtime-cut-2026-11-25, CY-5).
+#
+# `tools_problems <root>` reads every `.claude/agents/*.md` under <root>. It is
+# run over REPO_ROOT, where after GREEN it prints nothing, and over a fixture
+# compliant by construction with one site regressed at a time, where it prints
+# exactly the line Contract C-4 pins. Every criterion is mechanical (C-5):
+#
+#   * the frontmatter is the lines between the first two lines EQUAL to `---`;
+#   * a `tools:` line is one that BEGINS `tools:` there - column 0, so an
+#     indented `  tools:` or one in the body is not a declaration;
+#   * an entry is a comma-separated field of it, trimmed and compared WHOLE:
+#     `AgentSkill` is not `Agent`, `TaskStop` is not `Task`, `xmcp__y` does not
+#     begin `mcp__`, `Read*` is not `*`. A substring match would let the
+#     negation of each needle satisfy it - the reason C-5 forbids one;
+#   * the planned seven are compared as the WHOLE LINE, byte for byte (AC-2).
+#
+# Precedence, so each control is exactly one line: no `tools:` line, more than
+# one, or one with no entry, is that file's only tools line - nothing after it
+# is judged, so a lead file without the line says `declares no tools` and not
+# also `not the planned seven` (AC-2's control, and DV-1's expected line). With
+# exactly one non-empty line, the MCP, dispatch and planned-seven rows are
+# independent, each at most once per file. Then the body rows (AC-3). Files in
+# glob order; a missing lead file is reported last, `file is missing`, as this
+# suite's other guards do.
+#
+# Pure bash, as above: one `load` per file, no fork per needle.
+
+T_AGENTS=".claude/agents"
+T_LEADDES=".claude/agents/lead-designer.md"
+T_SEVEN='tools: Read, Grep, Glob, Write, Edit, Bash, Skill'
+# C-1, read out: the three lines this story must leave unchanged (AC-2).
+T_FEAT_LINE='tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite'
+T_TEST_LINE='tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite'
+T_MUT_LINE='tools: Read, Grep, Glob, Bash, Write, Skill'
+# C-3 / AC-3 needles, read out.
+T_REV_HEAD='## Reviewing'
+T_REV_SAY='no browser tool of your own'
+T_REV_NOT='If a browser tool is available'
+T_YOU_WRITE='## You write'
+T_CANNOT='You cannot dispatch an agent'
+
+# C-4's reasons, byte for byte.
+T_R_NONE='declares no tools'
+T_R_MANY='declares tools more than once'
+T_R_EMPTY='declares an empty tools list'
+T_R_MCP='its tools name an MCP tool or every tool'
+T_R_DISP='its tools let it dispatch'
+T_R_SEVEN='its tools are not the planned seven'
+T_R_REV='## Reviewing still expects a browser tool'
+T_R_CANNOT='does not say it cannot dispatch'
+
+# t_frontmatter   TF := the frontmatter's line indexes in LN (between the
+# first two lines equal to `---`); TB := the index of the first body line
+# (n when there is no closing `---`, and 0 when there is no frontmatter).
+t_frontmatter() {
+  local i n="${#LN[@]}" open=-1
+  TF=(); TB=0
+  for ((i = 0; i < n; i++)); do
+    if [ "${LN[$i]}" = "---" ]; then
+      if [ "$open" = -1 ]; then open=$i; continue; fi
+      TB=$((i + 1)); return 0
+    fi
+    [ "$open" != -1 ] && TF+=("$i")
+  done
+  # No closing `---`: nothing is frontmatter.
+  TF=(); TB=0
+  return 0
+}
+
+# t_tools_lines   TL := every frontmatter line beginning `tools:` (column 0).
+t_tools_lines() {
+  local i
+  TL=()
+  t_frontmatter
+  for i in "${TF[@]}"; do
+    [ "${LN[$i]:0:6}" = "tools:" ] && TL+=("${LN[$i]}")
+  done
+  return 0
+}
+
+# t_file <rel>   The lines for one definition, already loaded.
+t_file() {
+  local p="$1" e mcp=0 disp=0 any=0 i above=""; local -a es
+  t_tools_lines
+  if [ "${#TL[@]}" = 0 ]; then printf '%s: %s\n' "$p" "$T_R_NONE"
+  elif [ "${#TL[@]}" -gt 1 ]; then printf '%s: %s\n' "$p" "$T_R_MANY"
+  else
+    IFS=',' read -r -a es <<<"${TL[0]#tools:}"
+    for e in "${es[@]}"; do
+      trim "$e"
+      [ -z "$T" ] && continue
+      any=1
+      if [ "$T" = '*' ] || [ "${T:0:5}" = 'mcp__' ]; then mcp=1; fi
+      if [ "$T" = 'Agent' ] || [ "$T" = 'Task' ]; then disp=1; fi
+    done
+    if [ "$any" = 0 ]; then printf '%s: %s\n' "$p" "$T_R_EMPTY"
+    else
+      [ "$mcp" = 1 ] && printf '%s: %s\n' "$p" "$T_R_MCP"
+      [ "$disp" = 1 ] && printf '%s: %s\n' "$p" "$T_R_DISP"
+      if [ "$p" = "$LEADPO" ] || [ "$p" = "$T_LEADDES" ]; then
+        [ "${TL[0]}" = "$T_SEVEN" ] || printf '%s: %s\n' "$p" "$T_R_SEVEN"
+      fi
+    fi
+  fi
+  # AC-3, the bodies.
+  if [ "$p" = "$T_LEADDES" ]; then
+    section "$T_REV_HEAD"
+    flat "$SEC"
+    case "$F" in *"$T_REV_NOT"*) printf '%s: %s\n' "$p" "$T_R_REV" ;;
+      *"$T_REV_SAY"*) ;;
+      *) printf '%s: %s\n' "$p" "$T_R_REV" ;;
+    esac
+  fi
+  if [ "$p" = "$LEADPO" ]; then
+    # The body above the first line EQUAL to `## You write`; none when the
+    # heading is absent, since then nothing is above it.
+    t_frontmatter
+    for ((i = TB; i < ${#LN[@]}; i++)); do
+      if [ "${LN[$i]}" = "$T_YOU_WRITE" ]; then
+        flat "$above"
+        case "$F" in *"$T_CANNOT"*) return 0 ;; esac
+        break
+      fi
+      above="$above"$'\n'"${LN[$i]}"
+    done
+    printf '%s: %s\n' "$p" "$T_R_CANNOT"
+  fi
+  return 0
+}
+
+# tools_problems <root>   Silent when compliant. Always returns 0.
+tools_problems() {
+  local root="$1" f p
+  for f in "$root/$T_AGENTS"/*.md; do
+    [ -f "$f" ] || continue
+    p="$T_AGENTS/${f##*/}"
+    load "$f"
+    t_file "$p"
+  done
+  for p in "$T_LEADDES" "$LEADPO"; do
+    [ -f "$root/$p" ] || printf '%s: file is missing\n' "$p"
+  done
+  return 0
+}
+
+# tools_line <file>   The file's one frontmatter `tools:` line, or
+# `<none>` / `<N lines>`; for AC-2's byte-for-byte pins on the real tree.
+tools_line() {
+  load "$1"; t_tools_lines
+  case "${#TL[@]}" in
+    0) printf '<none>' ;;
+    1) printf '%s' "${TL[0]}" ;;
+    *) printf '<%s lines>' "${#TL[@]}" ;;
+  esac
+}
+
+# --- HARNESS-133: today's words, verbatim from the tree at d495ae7 ----------
+# The two frontmatters (byte for byte, as on main at d495ae7 and unchanged at
+# f2ffdb4) and lead-designer's `## Reviewing` paragraph.
+T_LP_FM_TODAY="$(cat <<'TODAY'
+---
+name: lead-po
+description: Product owner and planner. Interviews the user to produce a product brief, decomposes it into epics and stories with testable acceptance criteria, plans stories, reviews a story's whole diff and reads PR feedback against its contract. Use for /create-product, /plan-product and /plan-story, and when /advance-story or /complete-story dispatches it inside a story on the PLANNED, DIFF-REVIEW, REVIEW or ADJUDICATE row of models.conf - the ADJUDICATE row judging a claim that the contract is wrong. Those two commands run in the user's session and orchestrate the story themselves; do not hand their whole orchestration to a lead-po subagent.
+model: fable
+---
+TODAY
+)"
+T_LD_FM_TODAY="$(cat <<'TODAY'
+---
+name: lead-designer
+description: UX and UI designer. Establishes the visual system, information architecture and interaction patterns, records them as decisions, and reviews built screens against them. Advisory on code — writes design docs and a story's design notes, never implementation.
+model: fable
+---
+TODAY
+)"
+T_REV_TODAY="$(cat <<'TODAY'
+When the app can run, look at it rather than imagining it. If a browser tool is
+available, drive the real screen: check states, keyboard traversal, contrast,
+and behaviour at the narrow breakpoint. Report findings as concrete diffs
+against the recorded decisions, and raise anything worth a story with the Lead
+PO rather than fixing it yourself.
+TODAY
+)"
+
+# --- HARNESS-133: a compliant fixture, by construction ----------------------
+# Never copied from the real tree, which in RED is not compliant. The body of
+# every file carries a `tools: Read, Agent` line at column 0, so a reader that
+# ran past the frontmatter would see a second, dispatching declaration. In
+# lead-designer.md the sections either side of `## Reviewing` carry BOTH of its
+# phrases, so a section that began early or ran on would be seen in both
+# directions. In lead-po.md the sentence also appears below `## You write`.
+T_REV_GOOD="$(cat <<'GOOD'
+When the app can run, look at it rather than imagining it. You have no browser
+tool of your own. Where the project can drive the real screen from the shell,
+do that.
+GOOD
+)"
+T_LP_ABOVE_GOOD='You cannot dispatch an agent. When planning needs the Lead Designer, say so in your report.'
+
+# t_fm <name> <tools-line or empty to omit>   A frontmatter, tools above model.
+t_fm() {
+  printf -- '---\nname: %s\ndescription: A role.\n' "$1"
+  [ -n "$2" ] && printf '%s\n' "$2"
+  printf 'model: opus\n---\n'
+}
+# write_t_plain <dir> <file> <name> <frontmatter>
+write_t_plain() {
+  { printf '%s\n\nYou are the %s.\n\n## Method\n\ntools: Read, Agent\n' "$4" "$3"; } > "$1/$T_AGENTS/$2"
+}
+# write_t_ld <dir> <frontmatter> <reviewing-body>
+write_t_ld() {
+  {
+    printf '%s\n\nYou are the Lead Designer.\n\ntools: Read, Agent\n\n## What a design decision looks like\n\n' "$2"
+    printf 'You have no browser tool of your own. If a browser tool is available, use it.\n\n'
+    printf '%s\n\n%s\n\n' "$T_REV_HEAD" "$3"
+    printf '## Judgement\n\nYou have no browser tool of your own. If a browser tool is available, use it.\n'
+  } > "$1/$T_LEADDES"
+}
+# write_t_lp <dir> <frontmatter> <above-you-write>
+write_t_lp() {
+  {
+    printf '%s\n\nYou are the Lead Product Owner.\n\ntools: Read, Agent\n\n' "$2"
+    [ -n "$3" ] && printf '%s\n\n' "$3"
+    printf '%s\n\n- docs/wiki/**\n\nYou cannot dispatch an agent.\n\n## Orchestrating\n\nRun things.\n' "$T_YOU_WRITE"
+  } > "$1/$LEADPO"
+}
+t_compliant() { # <dir>
+  write_t_plain "$1" feature-developer.md feature-developer "$(t_fm feature-developer "$T_FEAT_LINE")"
+  write_t_plain "$1" mutation-tester.md mutation-tester "$(t_fm mutation-tester "$T_MUT_LINE")"
+  write_t_plain "$1" test-developer.md test-developer "$(t_fm test-developer "$T_TEST_LINE")"
+  write_t_ld "$1" "$(t_fm lead-designer "$T_SEVEN")" "$T_REV_GOOD"
+  write_t_lp "$1" "$(t_fm lead-po "$T_SEVEN")" "$T_LP_ABOVE_GOOD"
+}
+t_case() { # <name>   d := a new compliant HARNESS-133 fixture.
+  d="$WORK/tools-$1"
+  [ -e "$d" ] && rm -rf "${d:?}"
+  mkdir -p "$d/$T_AGENTS"
+  t_compliant "$d"
+}
+# t_mut <tools-line or empty>   Rewrite mutation-tester.md, the site of AC-1's
+# controls: not a lead file, so no planned-seven line can join the one under test.
+T_MUT=".claude/agents/mutation-tester.md"
+t_mut() { write_t_plain "$d" mutation-tester.md mutation-tester "$(t_fm mutation-tester "$1")"; }
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-133 the real tree: every agent declares its tools, the planning roles the planned seven"
+
+assert_eq "HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: every .claude/agents/*.md declares exactly one non-empty frontmatter \`tools:\` line with no \`*\`, \`mcp__\`, \`Agent\` or \`Task\` entry; lead-po.md and lead-designer.md declare \`$T_SEVEN\`; lead-designer's ## Reviewing says \`$T_REV_SAY\` and not \`$T_REV_NOT\`; lead-po.md says \`$T_CANNOT\` above ## You write" \
+  "" "$(tools_problems "$REPO_ROOT")"
+
+for pair in "feature-developer|$T_FEAT_LINE" "test-developer|$T_TEST_LINE" "mutation-tester|$T_MUT_LINE" \
+            "lead-po|$T_SEVEN" "lead-designer|$T_SEVEN"; do
+  a="${pair%%|*}"; want="${pair#*|}"
+  assert_eq "HARNESS-133 AC-2 / C-1: $a.md's frontmatter carries exactly one tools line, byte for byte \`$want\`" \
+    "$want" "$(tools_line "$REPO_ROOT/$T_AGENTS/$a.md")"
+done
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-133 the fixture: compliant by construction"
+
+t_case compliant
+assert_eq "HARNESS-133: the compliant fixture is silent (every body carries a column-0 \`tools: Read, Agent\`, which must not count)" \
+  "" "$(tools_problems "$d")"
+
+t_case crlf
+for f in "$d/$T_AGENTS"/*.md; do
+  c="$(cat "$f")"; printf '%s\r\n' "${c//$'\n'/$'\r\n'}" > "$f"
+done
+assert_eq "HARNESS-133: a CRLF checkout reads the same as an LF one: silent" "" "$(tools_problems "$d")"
+
+t_case ordinary-entries
+t_mut 'tools:Read,Grep ,  TaskStop,AgentSkill, TodoWrite , xmcp__y, Read*, Tasks'
+assert_eq "HARNESS-133 C-5: entries are compared whole after trimming: \`TaskStop\`, \`AgentSkill\`, \`xmcp__y\`, \`Read*\`, \`Tasks\` and no-space commas are not \`Task\`, \`Agent\`, \`mcp__\` or \`*\`: silent" \
+  "" "$(tools_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-133 AC-1 controls: one regression, one line"
+
+for pair in "feature-developer|$T_FEAT_LINE" "test-developer|$T_TEST_LINE" "mutation-tester|$T_MUT_LINE" \
+            "lead-designer|$T_SEVEN" "lead-po|$T_SEVEN"; do
+  a="${pair%%|*}"; line="${pair#*|}"
+  t_case "none-$a"
+  # Remove the frontmatter's line whole; the body's `tools: Read, Agent` stays.
+  c="$(cat "$d/$T_AGENTS/$a.md")"
+  printf '%s\n' "${c/$'\n'"$line"$'\n'/$'\n'}" > "$d/$T_AGENTS/$a.md"
+  assert_eq "HARNESS-133 AC-1 control: $a.md with no \`tools:\` line in its frontmatter gives exactly the one line" \
+    "$T_AGENTS/$a.md: $T_R_NONE" "$(tools_problems "$d")"
+done
+
+t_case body-only
+t_mut ''
+assert_eq "HARNESS-133 AC-1 control: a definition whose only \`tools:\` line is in the body, below the frontmatter, gives exactly the one line" \
+  "$T_MUT: $T_R_NONE" "$(tools_problems "$d")"
+
+t_case indented
+t_mut "  $T_MUT_LINE"
+assert_eq "HARNESS-133 C-5: an indented \`  tools:\` line is not at column 0, so it declares nothing: the one line" \
+  "$T_MUT: $T_R_NONE" "$(tools_problems "$d")"
+
+t_case mcp
+t_mut 'tools: Read, mcp__x__y'
+assert_eq "HARNESS-133 AC-1 control: \`tools: Read, mcp__x__y\` gives exactly the one line" \
+  "$T_MUT: $T_R_MCP" "$(tools_problems "$d")"
+
+t_case star
+t_mut 'tools: Read,  *  '
+assert_eq "HARNESS-133 AC-1: an entry \`*\` gives exactly the one line" \
+  "$T_MUT: $T_R_MCP" "$(tools_problems "$d")"
+
+t_case agent
+t_mut 'tools: Read, Agent'
+assert_eq "HARNESS-133 AC-1 control: \`tools: Read, Agent\` gives exactly the one line" \
+  "$T_MUT: $T_R_DISP" "$(tools_problems "$d")"
+
+t_case task
+t_mut 'tools: Task ,Read'
+assert_eq "HARNESS-133 AC-1: an entry \`Task\`, trimmed, gives exactly the one line" \
+  "$T_MUT: $T_R_DISP" "$(tools_problems "$d")"
+
+t_case empty
+t_mut 'tools:'
+assert_eq "HARNESS-133 AC-1 control: an empty \`tools:\` line gives exactly the one line" \
+  "$T_MUT: $T_R_EMPTY" "$(tools_problems "$d")"
+
+t_case empty-commas
+t_mut 'tools:  , ,  '
+assert_eq "HARNESS-133 AC-1: a \`tools:\` line of commas and spaces has no entry: the one line" \
+  "$T_MUT: $T_R_EMPTY" "$(tools_problems "$d")"
+
+t_case twice
+write_t_plain "$d" mutation-tester.md mutation-tester "$(t_fm mutation-tester "$T_MUT_LINE
+tools: Read")"
+assert_eq "HARNESS-133 AC-1: two \`tools:\` lines in the frontmatter give exactly the one line" \
+  "$T_MUT: $T_R_MANY" "$(tools_problems "$d")"
+
+t_case both-rows
+t_mut 'tools: mcp__a, Agent'
+assert_eq "HARNESS-133 C-4: an MCP entry and a dispatch entry together give one line each, MCP first" \
+  "$T_MUT: $T_R_MCP
+$T_MUT: $T_R_DISP" "$(tools_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-133 AC-2: the planned seven, byte for byte"
+
+for a in lead-po lead-designer; do
+  t_case "seven-plus-$a"
+  c="$(cat "$d/$T_AGENTS/$a.md")"
+  printf '%s\n' "${c/"$T_SEVEN"/"$T_SEVEN, TodoWrite"}" > "$d/$T_AGENTS/$a.md"
+  assert_eq "HARNESS-133 AC-2: $a.md with an eighth entry gives exactly the one line" \
+    "$T_AGENTS/$a.md: $T_R_SEVEN" "$(tools_problems "$d")"
+
+  t_case "seven-order-$a"
+  c="$(cat "$d/$T_AGENTS/$a.md")"
+  printf '%s\n' "${c/"$T_SEVEN"/tools: Read, Glob, Grep, Write, Edit, Bash, Skill}" > "$d/$T_AGENTS/$a.md"
+  assert_eq "HARNESS-133 AC-2: $a.md with the seven in another order is not byte for byte: the one line" \
+    "$T_AGENTS/$a.md: $T_R_SEVEN" "$(tools_problems "$d")"
+
+  t_case "seven-trailing-$a"
+  c="$(cat "$d/$T_AGENTS/$a.md")"
+  printf '%s\n' "${c/"$T_SEVEN"/"$T_SEVEN "}" > "$d/$T_AGENTS/$a.md"
+  assert_eq "HARNESS-133 AC-2: $a.md's line with a trailing space is not byte for byte: the one line" \
+    "$T_AGENTS/$a.md: $T_R_SEVEN" "$(tools_problems "$d")"
+done
+
+t_case lp-today-fm
+write_t_lp "$d" "$T_LP_FM_TODAY" "$T_LP_ABOVE_GOOD"
+assert_eq "HARNESS-133 AC-2 control: lead-po.md's frontmatter as on main at d495ae7 gives exactly the one line" \
+  "$LEADPO: $T_R_NONE" "$(tools_problems "$d")"
+
+t_case ld-today-fm
+write_t_ld "$d" "$T_LD_FM_TODAY" "$T_REV_GOOD"
+assert_eq "HARNESS-133 AC-2 control: lead-designer.md's frontmatter as on main at d495ae7 gives exactly the one line" \
+  "$T_LEADDES: $T_R_NONE" "$(tools_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-133 AC-3: the two body sentences"
+
+t_case rev-today
+write_t_ld "$d" "$(t_fm lead-designer "$T_SEVEN")" "$T_REV_TODAY"
+assert_eq "HARNESS-133 AC-3 control: lead-designer.md with today's ## Reviewing paragraph (verbatim at d495ae7, the phrase wrapped across a line) gives exactly the one line" \
+  "$T_LEADDES: $T_R_REV" "$(tools_problems "$d")"
+
+t_case rev-both
+write_t_ld "$d" "$(t_fm lead-designer "$T_SEVEN")" "$T_REV_GOOD
+If a browser tool is available, use it."
+assert_eq "HARNESS-133 AC-3: ## Reviewing that says \`$T_REV_SAY\` but still says \`$T_REV_NOT\` gives exactly the one line" \
+  "$T_LEADDES: $T_R_REV" "$(tools_problems "$d")"
+
+t_case rev-neither
+write_t_ld "$d" "$(t_fm lead-designer "$T_SEVEN")" 'Look at the app when it runs.'
+assert_eq "HARNESS-133 AC-3: ## Reviewing that lacks \`$T_REV_SAY\` gives exactly the one line (the sections either side carry it)" \
+  "$T_LEADDES: $T_R_REV" "$(tools_problems "$d")"
+
+t_case rev-none
+c="$(cat "$d/$T_LEADDES")"; printf '%s\n' "${c//"$T_REV_HEAD"$'\n'/## Reviewing screens$'\n'}" > "$d/$T_LEADDES"
+assert_eq "HARNESS-133 AC-3: no line exactly \`$T_REV_HEAD\` gives the one line" \
+  "$T_LEADDES: $T_R_REV" "$(tools_problems "$d")"
+
+t_case lp-below
+write_t_lp "$d" "$(t_fm lead-po "$T_SEVEN")" ''
+assert_eq "HARNESS-133 AC-3 control: lead-po.md whose only \`$T_CANNOT\` is below ## You write gives exactly the one line" \
+  "$LEADPO: $T_R_CANNOT" "$(tools_problems "$d")"
+
+t_case lp-frontmatter
+write_t_lp "$d" "$(t_fm lead-po "$T_SEVEN" | sed 's/^description: A role\./description: You cannot dispatch an agent./')" ''
+assert_eq "HARNESS-133 AC-3: \`$T_CANNOT\` in the frontmatter is not the body: the one line" \
+  "$LEADPO: $T_R_CANNOT" "$(tools_problems "$d")"
+
+t_case lp-no-you-write
+c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"$T_YOU_WRITE"$'\n'/## You write these$'\n'}" > "$d/$LEADPO"
+assert_eq "HARNESS-133 AC-3: with no line exactly \`$T_YOU_WRITE\`, nothing is above it: the one line" \
+  "$LEADPO: $T_R_CANNOT" "$(tools_problems "$d")"
+
+t_case lp-wrapped
+write_t_lp "$d" "$(t_fm lead-po "$T_SEVEN")" 'You cannot dispatch
+an agent. Say so in your report.'
+assert_eq "HARNESS-133 AC-3: \`$T_CANNOT\` reflowed across a line break still counts: silent" \
+  "" "$(tools_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-133: today's two files together, and missing files"
+
+t_case today
+write_t_ld "$d" "$T_LD_FM_TODAY" "$T_REV_TODAY"
+write_t_lp "$d" "$T_LP_FM_TODAY" ''
+assert_eq "HARNESS-133 control: both files as on main at d495ae7 (frontmatter verbatim, ## Reviewing verbatim, no sentence above ## You write) print four lines, in file order" \
+  "$T_LEADDES: $T_R_NONE
+$T_LEADDES: $T_R_REV
+$LEADPO: $T_R_NONE
+$LEADPO: $T_R_CANNOT" "$(tools_problems "$d")"
+
+for p in "$T_LEADDES" "$LEADPO"; do
+  t_case "missing-${p##*/}"
+  rm -f "${d:?}/${p:?}"
+  assert_eq "HARNESS-133: a missing $p gives only \`file is missing\`" \
+    "$p: file is missing" "$(tools_problems "$d")"
+done
+
 summary "dispatch"

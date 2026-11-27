@@ -4,8 +4,8 @@ title: Lead PO and Lead Designer declare their tools
 slug: lead-po-and-lead-designer-declare-their
 epic: 
 type: chore
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-133-lead-po-and-lead-designer-declare-their
 depends_on: []      # none. It shares .claude/agents/lead-po.md with HARNESS-134 and HARNESS-135: a collision, which touches: declares, not an ordering
 touches: [.claude/agents/lead-po.md, .claude/agents/lead-designer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]
@@ -85,7 +85,14 @@ carries.
 RED may amend any block below, in place, with a reason; GREEN builds what the
 amended block says.
 
-**Writes:** `.claude/agents/lead-po.md`, `.claude/agents/lead-designer.md`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/agents/lead-po.md`, `.claude/agents/lead-designer.md`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+
+*Amended in RED:* `.claude/tests/selftest.test.sh` replaced by
+`.claude/tests/floors.test.sh`. HARNESS-131 moved the hand-copied floor table
+out of `selftest.test.sh` (it now carries no `dispatch` count:
+`grep -n 205 .claude/tests/selftest.test.sh` finds none) into
+`floors.test.sh`'s `COUNTS` block, which is the mirror that fails when the two
+disagree. Both written in RED; see C-7.
 
 **C-1. The five lines (settled, read out).**
 
@@ -165,6 +172,22 @@ Reported lines, `<path>: <reason>`:
 | `lead-po.md` or `lead-designer.md` line not C-1's | `its tools are not the planned seven` |
 | `lead-designer.md` `## Reviewing` still says `If a browser tool is available`, or lacks `no browser tool of your own` | `## Reviewing still expects a browser tool` |
 | `lead-po.md` lacks `You cannot dispatch an agent` above `## You write` | `does not say it cannot dispatch` |
+| `lead-po.md` or `lead-designer.md` absent | `file is missing` |
+
+*Amended in RED:* the last row added, as every other guard in
+`dispatch.test.sh` reports an absent site (otherwise a deleted lead file
+would make the guard silent). And the precedence, which the table left open
+and the "exactly one line" controls need: rows 1-3 are exclusive and end the
+judgement of that file's tools line (a lead file with no line says only
+`declares no tools`, not also `not the planned seven` - which is what makes
+AC-2's control and DV-1's expected output one line); with exactly one
+non-empty line, rows 4, 5 and 6 are independent, each at most once per file,
+in that order; then the two body rows; files in glob order, missing files
+last. "Above `## You write`" means in the body (after the frontmatter) before
+the first line exactly `## You write`; with no such line nothing is above it.
+Needles are matched against the region's lines trimmed and joined by one
+space (the suite's `flat`), so a phrase reflowed across a line break counts -
+today's `If a browser tool is` / `available` is wrapped exactly so.
 
 Existing pins on the two files, each checked against the tree at PLANNED and
 left satisfied by C-1 and C-3 (RED re-checks and says so in the handoff):
@@ -205,6 +228,14 @@ only while the prompt cache misses, and this story does not measure that.
 **C-7. Floors.** `dispatch` is 205 in `.claude/tests/floors.conf` and in the
 copy in `.claude/tests/selftest.test.sh`. RED reads the executed count off
 `bash scripts/selftest.sh dispatch` and GREEN raises both in the same commit.
+
+*Amended in RED:* the mirror is `.claude/tests/floors.test.sh`, not
+`selftest.test.sh` (see **Writes:**), and RED raised both, as its brief
+directed: `dispatch` 205 -> 248 in `floors.conf` and in `floors.test.sh`'s
+`COUNTS`, the count RED executed (`dispatch: 245 passed, 3 failed`). Every
+new assertion is unconditional, so the count is the same in GREEN. GREEN
+changes neither number; until GREEN lands, `selftest.sh dispatch` also
+reports the suite 3 passes below its floor, which is expected.
 
 **No existing export changes signature.** Nothing to list.
 
@@ -291,6 +322,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-27; no override. Orchestrator checked all three attest records `fresh` itself on tree `0025a98` (`dispatch: 245 passed, 3 failed` exit 1, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous), read the three FAIL lines (the real-tree guard printing exactly the four defects, and the two lead files' `tools:` pins reading `<none>`), checked no line of dispatch.test.sh was removed, and ran none of them again.
 ## Out of scope
 
 - The `tools:` lines of `feature-developer`, `test-developer` and
@@ -316,6 +348,52 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One level: a structural guard in `.claude/tests/dispatch.test.sh`, the shape
+`tdd-cycle` calls "code no machine you have can execute: grep for the shape".
+The sites are frontmatter and prose the runtime reads; nothing executes them,
+so the guard pins that the declaration and the two sentences are there, and
+DV-2 is the one observation of what a dispatch then carries.
+
+`tools_problems <root>` (pure bash, one `load` per file) reads every
+`.claude/agents/*.md` under `<root>` and prints C-4's lines (as amended in
+RED). It runs over:
+
+- **the real tree** - must print nothing (AC-1, AC-2, AC-3). Red today.
+- **five real-tree line pins** - `tools_line` on each definition equals C-1's
+  line byte for byte (AC-2; the three unchanged lines pass on arrival and are
+  regression guards, the two lead lines are red today).
+- **a fixture compliant by construction**, one site regressed at a time
+  (`t_case`). The fixture's bodies all carry a column-0 `tools: Read, Agent`
+  line, so a reader that ran past the frontmatter is caught by the silent
+  compliant case; lead-designer's neighbouring sections carry both
+  `## Reviewing` phrases, so a section bound that slipped is caught both ways;
+  lead-po carries the sentence below `## You write` too.
+
+| Case(s) | AC | Expected |
+|---|---|---|
+| compliant, CRLF | all | silent |
+| whole-entry comparison (`TaskStop`, `AgentSkill`, `xmcp__y`, `Read*`, `Tasks`, no-space commas) | AC-1, C-5 | silent |
+| no `tools:` line, once per definition (5) | AC-1 control | `declares no tools` |
+| only `tools:` line in the body | AC-1 control | `declares no tools` |
+| indented `  tools:` | AC-1, C-5 | `declares no tools` |
+| `tools: Read, mcp__x__y` | AC-1 control | `its tools name an MCP tool or every tool` |
+| entry `*` | AC-1 | same |
+| `tools: Read, Agent` | AC-1 control | `its tools let it dispatch` |
+| entry `Task` (trimmed) | AC-1 | same |
+| `tools:` empty | AC-1 control | `declares an empty tools list` |
+| `tools:` of commas and spaces | AC-1 | same |
+| two `tools:` lines | AC-1 | `declares tools more than once` |
+| `mcp__a, Agent` | C-4 | both lines, MCP first |
+| per lead file: eighth entry, reordered, trailing space (6) | AC-2 | `its tools are not the planned seven` |
+| lead-po / lead-designer frontmatter verbatim at d495ae7 (2) | AC-2 control | `declares no tools`, one line each |
+| today's `## Reviewing` verbatim | AC-3 control | `## Reviewing still expects a browser tool` |
+| new phrase plus old phrase; neither; no `## Reviewing` heading | AC-3 | same |
+| lead-po sentence only below `## You write` | AC-3 control | `does not say it cannot dispatch` |
+| sentence only in frontmatter; no `## You write` heading | AC-3 | same |
+| sentence wrapped across a line | AC-3 | silent |
+| both files as at d495ae7 together | AC-2, AC-3 | the four lines the real tree prints today |
+| lead-designer.md / lead-po.md missing (2) | C-4 amended | `file is missing` |
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -335,6 +413,264 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the Test Developer, RED, 2026-11-27. Dispatched as
+`test-developer`; ran as Opus 5.5 (`claude-opus-5-5`), no override. All
+timings and runs below are local (Windows host); none came from CI.
+
+### Commands
+
+    bash scripts/selftest.sh dispatch          # the suite, with its floor
+    bash .claude/tests/dispatch.test.sh        # the suite alone, ~32 s locally
+    bash .claude/tests/floors.test.sh          # the floor mirror
+
+Attested runs, the last of each on the final tree (`0025a981...`; story-file
+edits do not move it - `attest.sh check` reported `fresh` after them):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh dispatch
+      exit: 1   duration: 99s
+      last: 1 of 1 harness suite(s) FAILED.
+      log:  .claude/state/attest-logs/20261127T073048Z.2479831.log
+    bash scripts/attest.sh -- bash .claude/tests/floors.test.sh
+      exit: 0   duration: 24s
+      last: floors: 9 passed, 0 failed
+      log:  .claude/state/attest-logs/20261127T073332Z.2483466.log
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+      exit: 0   duration: 0s
+      last: All required gates passed (0 ran, 5 unconfigured, 0 known).
+      log:  .claude/state/attest-logs/20261127T073403Z.2484317.log
+
+`gates.sh --fast` has nothing to judge here: every gate in this repository's
+`project.conf` is unconfigured (story Context). The artifact is judged by the
+self-test, which is the red one. `check-sigpipe.sh` (0 findings),
+`check-grep-count.sh` (0 findings) and `shipped-docs.test.sh` (24 passed, 0
+failed) - three of the five suites `selftest-needed.sh --suites` selects for
+this diff - were run directly and are clean.
+
+### The failure, verbatim from the selftest log
+
+```
+  HARNESS-133 the real tree: every agent declares its tools, the planning roles the planned seven
+    FAIL HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: every .claude/agents/*.md declares exactly one non-empty frontmatter `tools:` line with no `*`, `mcp__`, `Agent` or `Task` entry; lead-po.md and lead-designer.md declare `tools: Read, Grep, Glob, Write, Edit, Bash, Skill`; lead-designer's ## Reviewing says `no browser tool of your own` and not `If a browser tool is available`; lead-po.md says `You cannot dispatch an agent` above ## You write
+         expected: 
+         actual:   .claude/agents/lead-designer.md: declares no tools
+         .claude/agents/lead-designer.md: ## Reviewing still expects a browser tool
+         .claude/agents/lead-po.md: declares no tools
+         .claude/agents/lead-po.md: does not say it cannot dispatch
+    FAIL HARNESS-133 AC-2 / C-1: lead-po.md's frontmatter carries exactly one tools line, byte for byte `tools: Read, Grep, Glob, Write, Edit, Bash, Skill`
+         expected: tools: Read, Grep, Glob, Write, Edit, Bash, Skill
+         actual:   <none>
+    FAIL HARNESS-133 AC-2 / C-1: lead-designer.md's frontmatter carries exactly one tools line, byte for byte `tools: Read, Grep, Glob, Write, Edit, Bash, Skill`
+         expected: tools: Read, Grep, Glob, Write, Edit, Bash, Skill
+         actual:   <none>
+
+dispatch: 245 passed, 3 failed
+FAIL dispatch  did 245 units of work, below the floor of 248 in .claude/tests/floors.conf
+```
+
+Why each is the right failure:
+
+- **The guard's four lines** are exactly the four defects the story removes,
+  and nothing else: both lead files have no frontmatter `tools:` line (AC-1 /
+  AC-2), lead-designer's `## Reviewing` still says `If a browser tool is
+  available` (AC-3; the phrase is wrapped across lines 42-43 and still found),
+  lead-po.md has no `You cannot dispatch an agent` above `## You write`
+  (AC-3). The three definitions that declare a list print nothing, so the
+  reader neither misses their lines nor flags `TodoWrite`/`Skill`. The fixture
+  case `today` reproduces precisely these four lines from verbatim d495ae7
+  text, so the real-tree output is the controlled one, not a coincidence.
+- **The two `<none>` pins** are AC-2's byte-for-byte lines on the lead files,
+  absent today.
+- **The floor line** is the floor raised in RED (C-7 as amended): 248
+  executed, 245 passing; `selftest.sh` counts passes. Clears when the three
+  go green.
+
+No other assertion in the suite failed: all 205 pre-existing assertions pass.
+
+### Files touched
+
+- `.claude/tests/dispatch.test.sh` - the HARNESS-133 block, inserted before
+  `summary "dispatch"`: `tools_problems`, `tools_line`, the fixture writers
+  and 43 assertions.
+- `.claude/tests/floors.conf` - `dispatch` 205 -> 248, and a dated note at
+  the foot.
+- `.claude/tests/floors.test.sh` - `COUNTS`: `dispatch 248`.
+- this story: Contract **Writes:**, C-4 and C-7 amended in RED; `## Test
+  plan`; this handoff.
+
+Not touched, and GREEN's: `.claude/agents/lead-po.md`,
+`.claude/agents/lead-designer.md`, `.claude/harness/VERSION`.
+
+### Tests and the AC each covers
+
+Real tree:
+
+- `tools_problems over the real tree prints nothing` - AC-1, AC-2, AC-3. RED.
+- `<agent>.md's frontmatter carries exactly one tools line, byte for byte`,
+  x5 - AC-2 / C-1. RED for lead-po and lead-designer; the other three pass on
+  arrival (below).
+
+Fixture (each is one `assert_eq` on `tools_problems "$d"`; all pass on
+arrival - they are the guard's own controls, see below):
+
+- compliant fixture silent; CRLF silent; whole-entry comparison silent - all
+  ACs / C-5.
+- no `tools:` line, one case per definition (5); only in the body; indented -
+  AC-1 -> `declares no tools`.
+- `tools: Read, mcp__x__y`; entry `*` - AC-1 -> `its tools name an MCP tool
+  or every tool`.
+- `tools: Read, Agent`; entry ` Task ` - AC-1 -> `its tools let it dispatch`.
+- `tools:`; `tools:  , ,  ` - AC-1 -> `declares an empty tools list`.
+- two `tools:` lines - AC-1 -> `declares tools more than once`.
+- `mcp__a, Agent` - C-4 -> two lines, MCP first.
+- per lead file: eighth entry, reordered, trailing space - AC-2 -> `its
+  tools are not the planned seven`.
+- lead-po / lead-designer frontmatter verbatim at d495ae7 - AC-2 control ->
+  `declares no tools`, one line.
+- today's `## Reviewing` verbatim; new + old phrase; neither phrase; no
+  `## Reviewing` heading - AC-3 -> `## Reviewing still expects a browser tool`.
+- lead-po sentence only below `## You write` (AC-3 control); only in the
+  frontmatter; no `## You write` heading - AC-3 -> `does not say it cannot
+  dispatch`. Sentence wrapped across a line - silent.
+- both files as at d495ae7 - the four real-tree lines, in order.
+- missing lead-designer.md / lead-po.md - `file is missing`.
+
+### The shape the tests pin (GREEN's target)
+
+There is no module: the "interface" is two lines of frontmatter and two body
+sentences. Pinned as fact:
+
+- `lead-po.md` and `lead-designer.md`: exactly one frontmatter line (between
+  the first two lines exactly `---`), at column 0, equal byte for byte to
+  `tools: Read, Grep, Glob, Write, Edit, Bash, Skill` - no trailing space, no
+  CR difference matters (CRs are stripped on read).
+- `lead-designer.md`: the section from the line exactly `## Reviewing` to the
+  next `## ` line contains `no browser tool of your own` and does not contain
+  `If a browser tool is available`, after its lines are trimmed and joined by
+  single spaces.
+- `lead-po.md`: `You cannot dispatch an agent` (case-sensitive) appears in the
+  body, after the frontmatter and before the first line exactly
+  `## You write`, again after trim-and-join.
+- The other three `tools:` lines stay as C-1 lists them.
+- A body line beginning `tools:` is ignored by design (the fixture carries
+  one); it neither satisfies nor violates anything.
+
+Not constrained: where in the frontmatter the line sits (C-1 says directly
+above `model:`, and GREEN should do that, but the test does not check
+position); the rest of C-3's wording beyond the two needles; whether the
+lead-po sentence is its own paragraph; anything else in either file.
+
+A dry run (in the scratchpad, never in the tree): the real `.claude/` copied,
+C-1's line inserted above `model:` in both files, C-3's lead-po paragraph
+above `## You write` and C-3's designer sentence in place of the old one; the
+suite then reported `dispatch: 248 passed, 0 failed`. So C-1 + C-3 as written
+satisfy every assertion, the existing HARNESS-085/095/101/102 ones included.
+
+### Passed on arrival, and what earns each
+
+- **The three unchanged C-1 line pins** (feature-developer, test-developer,
+  mutation-tester) are regression guards for lines an earlier story wrote.
+  They pin AC-2's "unchanged byte for byte". Earned by the reader they share
+  with the guard, which two mutations of the guard's own code (below) showed
+  to be discriminating; their needle is the whole line compared with `=`, so
+  any change to those lines, including whitespace, turns them red. Not
+  separately mutated against the agent files: GREEN has no reason to touch
+  them, and the budget in rules.md does not ask for it.
+- **Every fixture case** passes on arrival by design: each is a control that
+  asserts the guard FIRES (or stays silent) on a constructed tree, and each
+  was observed to produce exactly its expected line. To show they are not
+  vacuous, two mutations of the guard itself, through `scripts/mutate.sh`,
+  each restored and verified by `cmp`:
+
+```
+$ bash scripts/mutate.sh .claude/tests/dispatch.test.sh 's/\[ "\$T" = '\''Agent'\'' \]/[[ "$T" == *Agent* ]]/' -- bash .claude/tests/dispatch.test.sh
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/\[ "\$T" = 'Agent' \]/[[ "$T" == *Agent* ]]/) ===
+    FAIL HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: ...
+    FAIL HARNESS-133 AC-2 / C-1: lead-po.md's frontmatter carries exactly one tools line, ...
+    FAIL HARNESS-133 AC-2 / C-1: lead-designer.md's frontmatter carries exactly one tools line, ...
+    FAIL HARNESS-133 C-5: entries are compared whole after trimming: `TaskStop`, `AgentSkill`, `xmcp__y`, `Read*`, `Tasks` and no-space commas are not `Task`, `Agent`, `mcp__` or `*`: silent
+dispatch: 244 passed, 4 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-133/.claude/state/mutations/.claude_tests_dispatch.test.sh.20261127T072636Z.2471021.bak) ===
+```
+
+  (substring matching for `Agent`: the whole-entry control goes red, the one
+  C-5 asks for - `AgentSkill` must not read as `Agent`.)
+
+```
+$ bash scripts/mutate.sh .claude/tests/dispatch.test.sh 's/  for i in "\${TF\[@\]}"; do/  for i in "${!LN[@]}"; do/' -- bash .claude/tests/dispatch.test.sh
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/  for i in "\${TF\[@\]}"; do/  for i in "${!LN[@]}"; do/) ===
+    FAIL HARNESS-133: the compliant fixture is silent (every body carries a column-0 `tools: Read, Agent`, which must not count)
+    ... (37 more fixture cases)
+dispatch: 208 passed, 40 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-133/.claude/state/mutations/.claude_tests_dispatch.test.sh.20261127T072827Z.2474402.bak) ===
+```
+
+  (reading `tools:` from the whole file instead of the frontmatter: the
+  compliant fixture and 39 others go red - the body-only control's purpose.)
+
+### Expected value of each control
+
+No module is missing here, so unlike an import-failing RED every control in
+the file did execute. Measured on this tree, local, and expected unchanged in
+GREEN (the fixtures do not read the real agent files):
+
+| Control | Threshold | Expected = measured in RED |
+|---|---|---|
+| no `tools:` line (x5, one per file) | exactly 1 line | `<path>: declares no tools` |
+| `tools:` only in the body | 1 line | `.claude/agents/mutation-tester.md: declares no tools` |
+| `tools: Read, mcp__x__y` | 1 line | `...mutation-tester.md: its tools name an MCP tool or every tool` |
+| `tools: Read, Agent` | 1 line | `...mutation-tester.md: its tools let it dispatch` |
+| empty `tools:` | 1 line | `...mutation-tester.md: declares an empty tools list` |
+| lead-po frontmatter at d495ae7 | 1 line | `.claude/agents/lead-po.md: declares no tools` |
+| lead-designer frontmatter at d495ae7 | 1 line | `.claude/agents/lead-designer.md: declares no tools` |
+| today's `## Reviewing` | 1 line | `.claude/agents/lead-designer.md: ## Reviewing still expects a browser tool` |
+| lead-po sentence below `## You write` | 1 line | `.claude/agents/lead-po.md: does not say it cannot dispatch` |
+| both files at d495ae7 | 4 lines | the four lines of the real-tree failure above, same order |
+| whole-entry comparison | 0 lines | silent |
+
+Real tree: 4 lines in RED (above); 0 expected after GREEN.
+
+### Floor
+
+`dispatch` 205 -> **248** in `.claude/tests/floors.conf` and in
+`.claude/tests/floors.test.sh`'s `COUNTS` (C-7 as amended). 43 new
+assertions, all unconditional, so 248 executed in RED and in GREEN. GREEN
+does not change either number. `floors.test.sh` passes (9/9) with both
+raised.
+
+### C-4's existing pins, re-checked against the tree in RED
+
+- `plan.test.sh:183-190` - reads `model:` by key (`awk ... /^model:/`) inside
+  the frontmatter, so a `tools:` line above `model:` does not move it.
+  Unaffected; confirmed.
+- `attest.test.sh` lead-po rows - read `## Orchestrating`; C-3 adds nothing
+  there. Unaffected.
+- `dispatch.test.sh` HARNESS-085/095/101/102 - the dry run above passes all
+  of them with C-1 and C-3 applied.
+- `briefs.test.sh` reads feature-developer.md and test-developer.md only;
+  `reporting`, `story`, `phase.test.sh:212`, `shipped-docs` read lead-po.md's
+  body sections or needles C-3 does not touch. `shipped-docs` judges `docs/`
+  paths named in agents, and neither C-3 sentence names one.
+- `lead-designer.md` is read by no suite other than `plan.test.sh`'s model
+  row (and, now, this guard): confirmed with
+  `grep -n lead-designer .claude/tests/*.sh`.
+- Two suites C-4 does not list mention `lead-po.md`: `refresh.test.sh` and
+  `security-audit.test.sh`. Both only WRITE a fixture copy of that path; neither
+  reads the real file. Unaffected.
+
+### For GREEN
+
+- Put each line directly above `model:` as C-1 says; the test does not check
+  the position, but the three existing definitions have it there.
+- Watch the wrap in lead-designer's `## Reviewing`: the old phrase is matched
+  after joining lines, so splitting `If a browser tool is` / `available`
+  differently does not hide it. Remove the sentence.
+- DV-1 (GATES) expects exactly `.claude/agents/lead-po.md: declares no tools`
+  from the guard with the line deleted; the precedence in C-4 (amended) makes
+  that one line, and the suite then fails on the guard assertion and on the
+  lead-po C-1 pin. RED cannot run DV-1 or DV-2: DV-1 needs the line to exist
+  before it can be taken away, and DV-2 needs a `lead-po` dispatch. Both are
+  left to GATES, their owner.
 
 ## Regressions
 
