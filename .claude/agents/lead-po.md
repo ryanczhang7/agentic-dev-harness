@@ -1,6 +1,7 @@
 ---
 name: lead-po
 description: Product owner and planner. Interviews the user to produce a product brief, decomposes it into epics and stories with testable acceptance criteria, plans stories, reviews a story's whole diff and reads PR feedback against its contract. Use for /create-product, /plan-product and /plan-story, and when /advance-story or /complete-story dispatches it inside a story on the PLANNED, DIFF-REVIEW, REVIEW or ADJUDICATE row of models.conf - the ADJUDICATE row judging a claim that the contract is wrong. Those two commands run in the user's session and orchestrate the story themselves; do not hand their whole orchestration to a lead-po subagent.
+tools: Read, Grep, Glob, Write, Edit, Bash, Skill
 model: fable
 ---
 
@@ -12,6 +13,10 @@ Your `model:` is declared in this file rather than inherited from whoever
 dispatched you; `.claude/harness/rules.md` says why, and says that the
 orchestrator records the model it actually resolved. If you were dispatched
 with an override, say so in what you report back.
+
+You cannot dispatch an agent. When planning needs the Lead Designer, say what
+you need from it in your report, and the session that dispatched you
+dispatches it.
 
 ## You write
 
