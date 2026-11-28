@@ -5,10 +5,10 @@ slug: lead-po-and-lead-designer-declare-their
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-133-lead-po-and-lead-designer-declare-their
 depends_on: []      # none. It shares .claude/agents/lead-po.md with HARNESS-134 and HARNESS-135: a collision, which touches: declares, not an ordering
-touches: [.claude/agents/lead-po.md, .claude/agents/lead-designer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]
+touches: [.claude/agents/lead-po.md, .claude/agents/lead-designer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the dispatch suite, which CI runs in full on the PR
 ---
 
@@ -323,6 +323,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-27; no override. Orchestrator checked all three attest records `fresh` itself on tree `0025a98` (`dispatch: 245 passed, 3 failed` exit 1, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous), read the three FAIL lines (the real-tree guard printing exactly the four defects, and the two lead files' `tools:` pins reading `<none>`), checked no line of dispatch.test.sh was removed, and ran none of them again.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all three attest records `fresh` itself on tree `4b7b231` (`dispatch: 248 passed, 0 failed` exit 0, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous) and ran none of them again; shipped-docs 24/0 run directly by the agent. Orchestrator also corrected `touches:` to list `floors.test.sh` in place of `selftest.test.sh`, matching the RED amendment of the **Writes:** line.
 ## Out of scope
 
 - The `tools:` lines of `feature-developer`, `test-developer` and
