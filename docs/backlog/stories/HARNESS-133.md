@@ -4,8 +4,8 @@ title: Lead PO and Lead Designer declare their tools
 slug: lead-po-and-lead-designer-declare-their
 epic: 
 type: chore
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-133-lead-po-and-lead-designer-declare-their
 depends_on: []      # none. It shares .claude/agents/lead-po.md with HARNESS-134 and HARNESS-135: a collision, which touches: declares, not an ordering
 touches: [.claude/agents/lead-po.md, .claude/agents/lead-designer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -860,3 +860,4 @@ either would change the tree under the running self-test.
 
 - **DV-2 waived, 2026-11-28.** The first story planned in a fresh session after this merges asks its PLANNED `lead-po` dispatch to list the tools it was given, and records the list in its own `## Notes`: the seven of C-1 plus the hand-back tool, and no `mcp__` name, is the expected answer.
 - **Diff review round 1 declined two findings, both follow-ups (2026-11-28):** (1) `tools_problems` should also refuse a scoped dispatch entry, `Agent(...)` or `Task(...)` - a small test-only story once the runtime's syntax is confirmed; (2) `.claude/skills/design-system/SKILL.md`'s `## Reviewing` should gain the no-browser fallback this story gave `lead-designer.md`.
+- **Merged 2026-11-28** as PR #217 (merge commit 034fb7c). CI on the PR: gates passed in 2m6s (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46181493256), boundaries passed in 12s (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46181493196).
