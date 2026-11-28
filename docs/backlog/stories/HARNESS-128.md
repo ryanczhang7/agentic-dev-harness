@@ -1,0 +1,618 @@
+---
+id: HARNESS-128
+title: Phase guard exits before parsing a command that cannot write
+slug: phase-guard-exits-before-parsing-a-comma
+epic: 
+type: feature
+status: todo
+phase: PLANNED
+branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
+depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
+touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+required_gates: []  # gate ids that are optional for the repo but binding for THIS story
+---
+
+## Context
+
+<!-- Why this story exists. Link the epic and any wiki pages that constrain it.
+     Name the REQUIRED gate that would fail if this story's artifact broke. If
+     only an optional gate can, put it in required_gates above before RED:
+     every required gate once passed over a story none of them exercised. -->
+
+The phase guard (`.claude/hooks/phase-guard.sh`) runs before every tool call.
+While a story is active it reads the whole hook input, finds the tool name,
+decodes the command, masks its quotes and runs the write-candidate parser,
+for every Bash call, including `git status`. The audit
+`docs/wiki/audits/runtime-cut-2026-11-25.md` counted about 162 Bash calls and
+27 Write/Edit calls per story and proposed a fast path for the calls that
+cannot write (findings **HK-1** and **HK-2**, decision 6).
+
+**The decision is settled; the numbers are not.** This story implements
+decision 6's first half: a fork-free preamble and an early exit for a Bash
+call whose text cannot hold a write. The audit's figures were re-measured at
+PLANNED with the suite's own instrument (`.claude/tests/_spawns.sh`, which
+counts external processes off a `bash -x` trace), on main `d495ae7`, release
+142, phase RED:
+
+| Call | Audit | Measured today | Prototype |
+|---|---|---|---|
+| Bash `git status`, story active | 16 | 8 | 0 |
+| Bash `grep -n confirm docs/notes.md` (holds `rm` inside a word) | - | 8 | 3 |
+| `Read` (a tool the guard does not judge), story active | - | 3 | 0 |
+| Bash `git status`, no story active | - | 2 | 0 |
+| Bash `echo hi > src/main.ts` (denied) | 54-88 | 27 | 12 |
+
+The audit counted process creations, forks included; the instrument counts
+programs executed, which is what `spawns.test.sh` already bounds. The
+criteria below use the instrument's numbers. The audit's claim that the
+prototype "gave byte-identical verdicts" on 31 payloads was re-checked and
+extended at PLANNED, and **two inputs were found where the prototype and
+today's guard disagree** (`## Notes`, "Measured at PLANNED"). Both are closed
+by the Contract (C-2, C-3) and pinned by AC-3. The prototype is a design
+reference, not code to copy.
+
+**What a wrong fast path costs.** The guard fails open by design, so a fast
+path that exits on a command that does write is a write the lock never
+judged. Hence the shape of the criteria: the early exit is taken only when
+the raw text cannot contain a write candidate, everything else falls through
+to the unchanged parser, and the same corpus is judged with the fast path on
+and off.
+
+**The gate that judges it.** Every gate is unconfigured in this repository.
+The artifact is judged by the `spawns`, `phase-guard`, `lib` and the new
+`guard-equiv` suites, each under its floor in `.claude/tests/floors.conf`.
+`.claude/hooks/lib.sh` changes, so the changed-suite self-test selects every
+suite, and CI runs the full self-test on the PR.
+
+## Acceptance criteria
+
+<!-- Each AC is independently testable and phrased as observable behaviour.
+     The Test Developer writes at least one failing test per AC.
+     An AC that names a statistic, a metric or a threshold names a NEGATIVE
+     CONTROL too: the deliberately broken input the metric must reject, and
+     roughly what it should score. A criterion can be perfectly testable and
+     still be blind to the defect it exists to catch, and that is more
+     dangerous than a vague one - it survives review and goes green. -->
+
+
+"The instrument" is `spawn_tally` over a `bash -x` trace of the real hook
+(`.claude/tests/_spawns.sh`). "The decline log" is
+`.claude/state/phase-guard-declined.log` in the fixture. "Today's guard" is
+`.claude/hooks/` at main `d495ae7`.
+
+- **AC-1 (a call that cannot write costs no process)** — Given a fixture
+  with a story active in RED, when the real hook is given the Bash command
+  `git status`, with and without `cwd` in the input, then it prints nothing,
+  exits 0, leaves the decline log empty, and the instrument counts 0
+  external processes.
+  *Control:* the same call with `HARNESS_GUARD_NO_FASTPATH=1` counts at
+  least 4 (measured expectation 5: the parser runs), so a trace that never
+  reached the hook cannot satisfy the bound. Today the count is 8.
+
+- **AC-2 (the preamble costs no process)** — Given the same fixture, when
+  the hook is given a tool it does not judge (`Read` with a `file_path`),
+  then the instrument counts 0 (today 3). Given a fixture with no active
+  story, when it is given Bash `git status`, then the count is 0 (today 2).
+  *Control:* the instrument's own controls in `spawns.test.sh` (HARNESS-025
+  AC-3) run first and still count one `tr` as one.
+
+- **AC-3 (same verdict and same log, fast path on and off)** — Given the
+  payload corpus of Contract C-5, when each payload is judged twice by the
+  real hook, once as shipped and once with `HARNESS_GUARD_NO_FASTPATH=1`,
+  then in both runs the hook's stdout and the decline log's bytes equal the
+  golden captured from today's guard for that payload.
+  *Control:* the golden holds at least 20 denials, at least 11 allows and at
+  least 2 payloads with a decline-log line, so a hook that allows everything
+  or logs nothing fails.
+
+- **AC-4 (every trigger is needed, and the list matches the parser)** —
+  Given the corpus, then for each of the eight triggers of Contract C-3
+  (`>`, `tee`, `cp`, `mv`, `rm`, `touch`, `--output`, in-place `sed`) there
+  is a payload whose command holds that trigger and no other, and which the
+  hook denies with the fast path on. And given the real
+  `.claude/hooks/lib.sh`, the tool names its write parser recognises
+  (`isname` in `_WC_AWK`) are exactly `sed tee cp mv rm touch git`.
+  *Control:* a ninth name added to `isname` fails the second half, with a
+  message that says the fast-path list must be extended with it.
+
+- **AC-5 (the switch can only slow the guard)** — Given
+  `HARNESS_GUARD_NO_FASTPATH=1`, the early exit is never taken: AC-1's call
+  counts at least 4. Given the variable unset, empty, or `0`, the early exit
+  is taken: AC-1's call counts 0. No value of the variable changes a verdict
+  (AC-3 holds in both modes).
+
+- **AC-6 (the existing guard suite, unchanged, passes both ways)** — Given
+  `.claude/tests/phase-guard.test.sh` byte-identical to main, when it is run
+  as shipped and again with `HARNESS_GUARD_NO_FASTPATH=1` in its
+  environment, then both runs exit 0 with `0 failed` and the same passed
+  count.
+  *Control:* the passed count of the switched run is at least 300 (388 at
+  PLANNED), so a run that executed nothing does not pass.
+
+- **AC-7 (the hook still finds its library when started by bare name)** —
+  Given the fixture, when the real hook is started by bare name from inside
+  its own directory (`cd <repo>/.claude/hooks && bash phase-guard.sh`, with
+  `CLAUDE_PROJECT_DIR` naming the fixture) and given a payload today's guard
+  denies, then it denies it with the same text as when started by full path.
+  *Control:* the same payload is allowed once the fixture's story is
+  cleared, so the denial is the lock's and not an accident of the fixture.
+
+## Contract
+
+<!-- Written by the Lead PO BEFORE RED, and AMENDABLE BY RED IN PLACE with a
+     reason - GREEN then builds what the amended block says. This is where "RED
+     tested one shape and GREEN built another" is prevented, and it is not the
+     acceptance criteria: the criteria are frozen and change only through
+     ## Amendments; this is a working agreement RED is expected to sharpen.
+     One block per thing the story touches:
+       * the files it WRITES, on one line at column 0 that starts
+         `**Writes:**`, each path backticked and repository-relative:
+           **Writes:** `src/core/world.ts`, `tests/world.test.ts`
+         `bash scripts/plan.sh conflicts` compares it with `touches:` and prints
+         DRIFT for a written file `touches:` does not cover. Without the line
+         there is no DRIFT at all, and files the prose merely cites never count
+       * module paths and exported names, exactly
+       * exact signatures, and the types the assertions will destructure
+       * THE SEMANTICS BEHIND EACH NUMBER - not clamp(latitude) but "latitude
+         clamps at +/-85, and dragging DOWN brings the north into view". One
+         sentence per number settles a sign error in one line
+       * the accessible markup for anything user-facing: roles, labels, what is
+         a sibling of what
+       * the oracle partition of the criteria (settled / oracle-free /
+         mechanical - see story-authoring)
+       * baseline measurements the story may read out rather than re-derive,
+         each with what it was measured on
+       * TEST-ONLY DEPENDENCIES this story is likely to need, by name. RED
+         may add them itself, but only inside the dev block - so a library
+         production will ALSO use is a GREEN change and is better decided
+         here than discovered mid-phase. Where the ecosystem has no dev
+         block at all (go.mod, requirements.txt, *.csproj), RED cannot
+         declare one and the phase round trip is yours to plan for
+       * FOR EVERY EXISTING EXPORT WHOSE SIGNATURE THIS STORY CHANGES: every
+         caller, source and test, grep-listed here before dispatch. RED cannot
+         find these itself - the old signature still exists during RED, so a
+         caller of it still compiles and is absent from RED's typecheck. One
+         such file went missing and took 25 tests with it, silently, at GREEN. -->
+
+**Writes:** `.claude/hooks/phase-guard.sh`, `.claude/hooks/lib.sh`, `.claude/tests/_spawns.sh`, `.claude/tests/spawns.test.sh`, `.claude/tests/guard-equiv.test.sh`, `.claude/tests/fixtures/guard/*`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+
+RED may amend any block below, in place, with a reason; GREEN builds what
+the amended block says. The acceptance criteria are not amendable this way.
+No existing export changes signature, so there is no caller list.
+
+**C-1. Who writes which.** Every path above classifies as `harness`, so the
+lock divides nothing and this block does. RED (test-developer) writes
+`_spawns.sh`, `spawns.test.sh`, `guard-equiv.test.sh`, the corpus and golden
+under `fixtures/guard/`, the floors (`floors.conf`: a new line for
+`guard-equiv`, a raised one for `spawns`) and the hand-copied floor table
+(in `selftest.test.sh` today; in `floors.test.sh` if HARNESS-131 has merged).
+GREEN (feature-developer) writes `phase-guard.sh` and `lib.sh` and nothing
+else. GATES writes `VERSION`. **Not written:
+`.claude/tests/phase-guard.test.sh`, `.claude/tests/lib.test.sh`** (AC-6
+needs the first byte-identical to main), `statusline.sh`, `inject-state.sh`,
+`gate-reminder.sh`, `CLAUDE.md`.
+
+**C-2. The preamble, in `phase-guard.sh`.** Three changes, each with the
+equivalence it has to keep:
+
+- *Reading the input.* `HOOK_INPUT` is read with the `read` builtin
+  (`IFS= read -r -d '' HOOK_INPUT`), not `$(cat)`. It must hold exactly what
+  `$(cat)` holds for every input: trailing newlines removed; and when `read`
+  returns 0 a NUL byte ended it early, so the rest is appended with `cat` as
+  before (`$(cat)` drops NUL bytes and keeps reading).
+- *Finding `lib.sh`.* By parameter expansion on `${BASH_SOURCE[0]}`, not
+  `dirname`. Equal to `dirname`'s answer for every spelling: a name with no
+  `/` is `.` (AC-7); a name with no `/` that holds a backslash asks
+  `dirname`, as today. A wrong directory makes the `.` fail, the hook
+  `exit 0`, and the lock silently off, which is why AC-7 is a criterion.
+- *The tool name.* A plain reader in `lib.sh` (suggested
+  `json_plain <key>`, setting a variable and returning 1 for "cannot
+  tell"), used for `tool_name` only. It answers only when the FIRST
+  occurrence of `"<key>"` in `HOOK_INPUT` is followed by optional
+  whitespace, a colon, optional whitespace and a `"`, where whitespace is
+  space, tab, CR or LF and nothing else (`[[:space:]]` is wrong, see
+  Notes), and the value up to the next `"` holds no backslash. Then it
+  equals `json_get_string`, whose awk takes the leftmost match of the same
+  pattern. In every other case the caller calls `json_get_string` as today.
+
+`load_state`, `any_active_worktree` and the `paths.conf` test already spawn
+nothing (measured: the idle call's 2 are `cat` and `dirname`).
+
+**C-3. The fast path.** In the `Bash)` branch, before `json_get_string
+command`. The hook exits 0, printing nothing and logging nothing, only when
+**all** of these hold:
+
+1. `HARNESS_GUARD_NO_FASTPATH` is not exactly `1`.
+2. `HOOK_INPUT` contains `"tool_input"`, and the text before its first
+   occurrence does not contain `"command"`. (`json_get_string command` takes
+   the first `"command"` string anywhere in the document; this makes that
+   string lie in the text scanned below. The prototype lacks this test, see
+   Notes.)
+3. Let S be the text after that first `"tool_input"`, with, in this order,
+   every `>&1`, `>&2`, `>/dev/null` and `> /dev/null` replaced by one space,
+   then every backslash removed. S contains none of `>`, `tee`, `cp`, `mv`,
+   `rm`, `touch`, `--output`; and S does not both contain `sed` and match
+   `-[A-Za-z]*i`.
+
+Pure bash, no process, bash 3.2-safe (no case-conversion expansion; the
+regex in a variable). Substrings, not words: `confirm` holds `rm` and falls
+through. That is the conservative direction and is deliberate.
+
+**Why this is a superset of what the parser can find** (the argument the
+header comment in `phase-guard.sh` must carry, so the next change to the
+parser is made against it):
+
+- The parser's rules live in `write_candidates` and `_WC_AWK` (`lib.sh`). A
+  candidate, or the `W` verdict that logs a no-candidate line, needs a
+  redirect operator `>`, or one of the names `sed tee cp mv rm touch` at a
+  token boundary, or `git` with one of those names after it or with
+  `--output`. In-place `sed` needs a word that is `-`, letters, with an `i`
+  among them, or `--` and a prefix of `in-place`; both match
+  `-[A-Za-z]*i`.
+- `json_get_string` decodes each raw character to itself, the escapes for
+  newline, tab and CR to whitespace, a unicode escape (backslash, `u`, four
+  hex digits) to one space, and any other backslash pair to its second
+  character. The masker may drop a backslash between two characters of a
+  name (`t`, backslash, `ee` is denied today) and drops nothing else. So
+  every trigger the parser can see is, in the raw text, its own characters
+  with at most backslashes between them, and removing every backslash
+  leaves it whole in S.
+- `>&1` and `>&2` yield no candidate: the redirect rule needs a target whose
+  first character is not `&`. `>/dev/null` and `> /dev/null` yield a
+  candidate that begins `/dev/`, which the guard's own filter drops. A
+  redirect alone never sets `W`. Replacing each by a space cannot join two
+  halves of a name.
+
+The corpus (C-5) holds a case for each sentence above.
+
+**C-4. The switch.** `HARNESS_GUARD_NO_FASTPATH=1` skips C-3 and nothing
+else. It is read from the hook's environment. It can only make the guard do
+more work: there is no value that enables an exit the default lacks.
+
+**C-5. The corpus and its golden.** Under `.claude/tests/fixtures/guard/`:
+one raw payload per file (exact bytes, so an escape or a trailing newline is
+expressible; `@ROOT@` for the fixture root), and one golden recording, per
+payload, the hook's stdout and the decline-log bytes with the root
+normalised back to `@ROOT@`. The golden is captured from today's guard, on
+the unchanged tree, by a switch on the suite in the manner of
+`H025_CAPTURE_GOLDEN` in `spawns.test.sh`; the handoff records the command
+and the golden's sha256. Judged in a `make_fixture` tree in RED. It holds at
+least:
+
+- the 31 shapes of the audit's prototype run (20 denials, 11 allows; the
+  list is re-derived, not copied): a redirect, `>>`, `>|`, `1>`, `&>`, a
+  heredoc redirect, `tee`, `cp`, `mv`, `rm`, `touch`, `sed -i`, `git mv`,
+  `git --output`, `cd tests && ...`, a variable target resolved and
+  unresolved, `scripts/mutate.sh`, a quoted `>`, `2>/dev/null`, `>&2`, and
+  Write / Edit / NotebookEdit with a path inside and outside the fixture;
+- one payload per trigger with no other trigger in it (AC-4);
+- the cases measured at PLANNED (`## Notes`), each with today's verdict:
+  `echo x >&1src/main.ts` (allow); `tee` and `rm` each with a backslash
+  after the first letter (deny); `"tee" src/main.ts` and `r''m src/main.ts`
+  (allow); `sed --in-pl`, `sed -n -Ei`, and `sed` with a backslash between
+  `-` and `i` (deny); `sed "-i"` (allow); a redirect whose `>` is written
+  in the payload bytes as the unicode escape `u003e`, and `tee` whose first
+  `e` is written as the escape `u0065` (allow); `"command"` placed before
+  `"tool_input"` (deny); `tool_input` before `tool_name` (deny); spaced
+  keys (deny); no `tool_input` at all (deny); a vertical tab between
+  `"tool_name"` and its colon (allow); two trailing newlines (deny); a
+  `description` holding `rm src/main.ts` beside the command `git status`
+  (allow); a newline-separated second command that writes (deny); an
+  uppercase `RM` (allow).
+
+A payload whose expected verdict differs from the list is a finding to
+report, not a line to change.
+
+**C-6. The suites.**
+
+- `spawns.test.sh` gains AC-1, AC-2 and AC-5's counts. Its existing bound
+  for `echo hi > src/main.ts` (at most 27) is not edited here; HARNESS-129
+  lowers it. `_spawns.sh` may gain a variant of `spawn_trace` that takes a
+  raw payload and extra environment.
+- `guard-equiv.test.sh` (new) holds AC-3, AC-4, AC-6 and AC-7. AC-6 runs
+  `bash .claude/tests/phase-guard.test.sh` once under the switch and reads
+  its summary line; the shipped-mode count is the one the self-test itself
+  enforces through the suite's floor, so the nested run is compared with
+  the line `phase-guard: N passed, 0 failed` and `N >= 300`, and the two
+  counts are compared in DV-3 at GATES.
+- Needles are whole lines or whole outputs (`assert_eq`), never a floating
+  substring.
+
+**C-7. Oracle partition.** Settled, read out and not tuned: the counts 0 in
+AC-1 and AC-2, the trigger list of C-3, the seven names of AC-4, the
+verdict list of C-5. Mechanical, pinned exactly: AC-3 (bytes against the
+golden), AC-5, AC-6, AC-7. Nothing here is oracle-free.
+
+**C-8. Baselines** (instrument, main `d495ae7`, Windows host, 2026-11-25):
+`git status` active 8 (`awk` 3, `cat`, `dirname`, `grep`, `sed`, `sort`);
+`Read` active 3 (`awk`, `cat`, `dirname`); idle 2 (`cat`, `dirname`). With
+`cwd` in the input the counts are the same.
+
+## Deferred verifications
+
+<!-- REQUIRED when a verification this story depends on provably cannot run in
+     the phase that wants it; omit the section otherwise. Written by the Lead PO
+     at PLANNED, and the phase that owns it pastes the result in.
+     The case this exists for: a negative control for a round trip, a threshold
+     or a codec has to break the real implementation to mean anything, and in
+     RED there is no implementation to break. RED naming the control and saying
+     it could not run it is the honest answer; RED claiming a verification it
+     did not do is the failure. One block per entry:
+       * what it verifies, as a falsifiable condition - "with one field dropped
+         from the encoder, AC-1's property test MUST fail"
+       * why the phase that wants it cannot run it
+       * THE PHASE THAT OWNS IT, declared as `Owner: GATES` (or RED, GREEN,
+         REVIEW). check-boundaries.sh refuses a PR
+         whose block names no phase
+       * the RESULT, pasted, once that phase runs it: what was mutated, what
+         failed, and that the file was restored - or the word WAIVED with the
+         reason. check-boundaries.sh refuses a PR that has neither. A result
+         counts only as a block: a line beginning with three backticks or
+         three tildes (a fence), or a line indented by exactly four spaces.
+         Prose does not count, nor inline code in backticks, nor a tab, nor
+         anything inside an HTML comment
+     Schedule it into GATES rather than RED where you can: source is writable
+     there, and a story that bounced back to RED mid-cycle gets its corrected
+     assertions earned by the same mutation, for free. How many entries is the
+     budget in rules.md, `Mutation work per story`: by default ONE
+     "defect put back" entry for the story's central claim, run against the one
+     suite that holds its assertion. A format or codec story may add one wrong VALUE
+     mutation - a codec that is uniformly wrong round-trips through itself
+     perfectly. Exhaustive earning of assertions that passed on arrival is not
+     an entry here; it goes to `/audit-mutations`. -->
+
+The budget is `rules.md`, "Mutation work per story". Entries beyond the one
+"defect put back" are here because AC-3, AC-6 and AC-7 are written against a
+guard that already gives the right answer, so they pass on arrival and each
+group needs the one mutation that earns it; and because the fast path is a
+rule whose fixtures were written from the same reading as the rule. Each
+mutation runs through `bash scripts/mutate.sh <file> '<expression>' --
+bash scripts/selftest.sh guard-equiv`, never the full self-test. GATES picks
+each expression against the real line and pastes the expression, the failing
+assertions, the suite's summary line and `mutate.sh`'s restore line.
+
+- **DV-1 (defect put back: a trigger removed).** With `tee` removed from the
+  fast-path list in `.claude/hooks/phase-guard.sh`, AC-4's `tee` payload
+  **must** go from denied to allowed and its assertion fail; the other seven
+  trigger payloads still pass. RED cannot run it: the list does not exist
+  yet. **Owner: GATES.**
+
+- **DV-2 (AC-7: the bare-name branch).** With the "no `/` in the name means
+  `.`" branch of the preamble made to yield the name itself, AC-7's
+  bare-name run **must** stop denying (the library fails to load and the
+  hook exits 0). **Owner: GATES.**
+
+- **DV-3 (AC-6: both modes, whole suites).** `bash scripts/selftest.sh
+  phase-guard` and `HARNESS_GUARD_NO_FASTPATH=1 bash scripts/selftest.sh
+  phase-guard` **must** print the same `phase-guard: N passed, 0 failed`
+  line; the same pair for `lib`. Then, to earn AC-6's nested assertion: with
+  `tee` removed from `isname` in `.claude/hooks/lib.sh`, the nested run
+  **must** report failures and AC-6 fail. Paste the four summary lines and
+  the mutation. This is the acceptance test the audit names as not yet run.
+  **Owner: GATES.**
+
+- **DV-4 (the rule against commands it will really meet).** The corpus was
+  written from the same reading of the parser as the fast path. Take at
+  least 200 real Bash commands from this machine's session transcripts
+  (machine-local; none is committed or pasted), judge each with the fast
+  path on and off in a RED fixture, and paste only the counts: how many
+  took the early exit, how many differed in stdout or decline log. The
+  number that differ **must** be zero; one that does is a defect in C-3 and
+  goes back to RED with the command reduced to a corpus payload. **Owner:
+  GATES.**
+
+## Amendments
+
+<!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
+     out to be wrong or unsatisfiable, stop, put it to the product owner, and
+     record the change here: which AC, what it said, what it says now, who
+     approved it and why. check-boundaries.sh fails a PR whose criteria differ
+     from their last committed PLANNED state (else the base branch) without an
+     entry here. Omit the section if unused.
+     Head each entry AM-<n> (`- **AM-1 (AC-2).** ...`), and give it its
+     adjudication record, a line of its own in this section, outside any
+     comment or fence - check-boundaries.sh refuses a new entry without one:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A claim that a criterion is wrong is also what an agent says when it
+     wants to stop failing, so it is judged by a fresh `fable` dispatch - a
+     `lead-po` on the ADJUDICATE row of models.conf, on different inputs, not
+     the claimant's code - and that dispatch writes the judgement and the
+     record line; the judgement is never the orchestrator's. An entry that
+     follows a diff-review or PR-feedback finding routed RED or AMEND was
+     judged by that review, so the orchestrator writes its record, naming the
+     round and finding (or the PR-feedback item) and the model the review was
+     planned on and resolved to:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Its being upheld does not replace the user's approval; both go in the
+     entry. A change
+     the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
+     requested by the user, <date>`. -->
+
+## Suppressions
+
+<!-- One line per suppression this story's GREEN or GATES deliberately added:
+     the path, the rule id in brackets, `approved by <who>`, and why that line
+     and not a fix. check-boundaries.sh refuses any lint, type, coverage or
+     mutation suppression a GREEN or GATES commit adds to source or config
+     unless one line here names it. Omit the section if unused. -->
+
+## Model guidance
+
+Planned by `bash scripts/plan.sh write HARNESS-128` from `.claude/harness/models.conf`.
+A PLAN, not a record: a session setting or an explicit override can beat both
+this and the agent's own `model:` field, and nothing here can see which won.
+The orchestrator still writes down the model each dispatch **resolved** to, by
+name, below the table.
+
+| Phase | Agent | Planned | Why |
+|---|---|---|---|
+| PLANNED | `lead-po` | `fable` | planning is the judgement phase - decomposition, the oracle partition, the contract - and planning is what fable is judged best at |
+| RED | `test-developer` | `opus` | writing the failing tests, the negative controls and the handoff is development work, and opus is judged the stronger model for it |
+| GREEN | `feature-developer` | `opus` | the failure mode of a weaker model here is reaching green by weakening a test, which is the one thing this harness exists to prevent |
+| GATES | `feature-developer` | `opus` | same risk as GREEN, and a gate failure is where "make it stop complaining" is most tempting |
+| DIFF-REVIEW | `lead-po` | `fable` | reading a whole diff for the defect no test was written for is judgement against the contract, and it is where a wrong call ships; a finding it labels goes back to GATES or RED, on opus |
+| REVIEW | `lead-po` | `fable` | reading review feedback against the contract is orchestration judgement, and a wrong call here ships; a fix it finds goes back to GATES or RED, on opus |
+| SCAFFOLD | `lead-po` | `opus` | source, tests and config in one indivisible derivation - code, with no failing test in front of any of it, so the stronger development model |
+| ADJUDICATE | `lead-po` | `fable` | a claim that an acceptance criterion, a threshold or a frozen test is wrong is judged against the contract by a fresh dispatch on different inputs, never by the orchestrator that wants the answer; needed in any phase, so it is last |
+
+**Resolved:**
+
+<!-- One line per dispatch, as it happened: phase, agent, the model that
+     actually ran, and — if a phase was planned for one model and ran on
+     another — what that changed. A choice with no verdict is folklore. -->
+- PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+## Out of scope
+
+<!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
+
+- **The write path.** Key-present checks before `json_get_string`, `to_rel`
+  without `tr`, lazy `shell_assignments` / `mutate_targets` / `resolve_vars`
+  / unmask, `classify` by here-string, `path_is_implausible` as a bash test,
+  and the `spawns.test.sh` bound of 27: HARNESS-129 (audit HK-3, HK-4).
+- **The other three hooks** (audit HK-6, HK-7). `statusline.sh`'s
+  `git rev-parse` and the `cat` / `dirname` preambles of `inject-state.sh`
+  and `gate-reminder.sh` are left as they are. They run once per prompt or
+  per stop, against about 190 guard calls per story, and reading
+  `.git/HEAD` by hand has its own cases (a linked worktree's `gitdir:`
+  file, a detached HEAD). A later story, not this one.
+- **What the parser recognises.** `dd of=`, `truncate`, `install`, `ln`, a
+  quoted tool name, an operator written as a JSON unicode escape and an
+  uppercase `RM` are allowed by today's guard and stay allowed. The fast
+  path matches the parser; it does not extend it.
+- **The hook's 15 s timeout.** The audit saw write-shaped calls pass it under
+  load and did not check what the host then does. Not checked here either.
+- **`CLAUDE.md` and `rules.md`.** The switch is documented in the hook's own
+  header, not in per-turn context.
+- Any change to `.claude/tests/phase-guard.test.sh` or `lib.test.sh`.
+
+## Design notes
+
+<!-- Filled by the Lead Designer for user-facing stories: layout, states,
+     tokens, accessibility requirements. Omit for non-UI stories. -->
+
+## Test plan
+
+<!-- Filled by the Test Developer during RED: which tests, at which level,
+     and which AC each one covers. -->
+
+## Handoff: RED -> GREEN
+
+<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
+     to the Feature Developer, whose context is fresh. Must contain:
+       * the exact command that runs the new tests
+       * the failure output, and why it is the RIGHT failure
+       * every file touched, and which AC each test covers
+       * the EXPORT SHAPE the tests already pin: every module they import, the
+         exact exported names and signatures, and the types the assertions
+         destructure. Not a suggestion - a test already imports them, so a
+         wrong guess is a compile error. Say what the tests do NOT constrain
+         too, so it stays the implementer's choice.
+       * any test that passed on arrival, and the probe or negative control
+         that earns it
+       * the EXPECTED VALUE of every negative control, as a table: threshold,
+         candidate range, and the number the control measured. In RED the
+         suite fails at import, so no assertion in it has run - the controls
+         are claims until GREEN confirms them against the shipped module
+       * anything discovered that changes the approach -->
+
+## Regressions
+
+<!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
+     otherwise. A test that is wrong is never edited into passing, and the
+     return is not a footnote - it is the story failing to be one clean cycle,
+     and the next person needs to know why. One block per return, headed
+     R-<n> (`### R-1 (the count test)`), and carrying its adjudication
+     record - a line of its own, outside any comment or fence, written by
+     the fresh `fable` dispatch (a `lead-po` on the ADJUDICATE row of
+     models.conf) that judged the claim the test is wrong; the judgement is
+     never the orchestrator's. check-boundaries.sh refuses a new entry
+     without one:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A return that follows a diff-review or PR-feedback finding routed RED
+     or AMEND was judged by that review, so the orchestrator writes the
+     record, naming the round and finding (or the PR-feedback item) and the
+     model the review was planned on and resolved to:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Then:
+       * which test, what it asserted, and what was wrong with it
+       * how the defect was found
+       * what it asserts now
+       * what earns it, since "watched it fail" cannot apply once the
+         implementation exists - the corrected assertion passes on its first
+         run and every run after, whether or not it asserts anything: either a
+         PROBE (mutate the specific behaviour the test pins, paste the red,
+         confirm the revert) or, where the defect was cost rather than
+         correctness, a BEFORE/AFTER measurement taken under the gate command -
+         not the plain test command, which is the faster one.
+         PASTE THE OUTPUT. check-boundaries.sh refuses a PR whose Regressions
+         or Gate probes section describes a failure without showing one.
+         A result counts only as a block: a line beginning with three
+         backticks or three tildes (a fence), or a line indented by exactly
+         four spaces. Prose does not count, nor inline code in backticks, nor
+         a tab, nor anything inside an HTML comment
+       * whether GREEN was a no-op, and the command output proving the source
+         was untouched and still passes -->
+
+## Gate results
+
+<!-- Written by scripts/gates.sh itself on every full run, stamped with the
+     commit and a hash of the code it ran against. Do not paste or edit it:
+     check-boundaries.sh refuses a PR whose recorded run does not match the
+     code being merged. -->
+
+## Gate probes
+
+<!-- REQUIRED if this story adds or changes a gate, its command, or its
+     evidence line. Omit the section entirely otherwise.
+     A gate that has never been observed to fail is not a gate: break the thing
+     it guards, run the gate, paste the failure, revert. A result counts
+     only as a block: a line beginning with three backticks or three tildes
+     (a fence), or a line indented by exactly four spaces. Prose does not
+     count, nor inline code in backticks, nor a tab, nor anything inside an
+     HTML comment. One block per gate:
+       * what was broken, and where
+       * the gate output proving it failed
+       * confirmation the probe was reverted -->
+
+## Scaffold inventory
+
+<!-- REQUIRED for a bootstrap or chore story that writes production code under
+     SCAFFOLD, where nothing forces a test to exist first, and for a spike that
+     commits its throwaway code. Omit otherwise.
+     One line per production file written, and for anything with behaviour
+     rather than configuration, the test that covers it:
+       src/core/palette.ts        - src/core/palette.test.ts
+       vite.config.ts             - configuration, no behaviour
+     check-boundaries.sh refuses the PR if any changed source file is not
+     named here. -->
+
+## Notes
+
+
+**Measured at PLANNED** (2026-11-25, main `d495ae7`, Windows host, scratch
+copies only; no story was made active anywhere).
+
+- Process counts, today's guard against the audit's second prototype, by
+  the suite's instrument: the table in `## Context`. With `cwd` in the input
+  every count was the same.
+- 44 payloads judged by today's guard and by the prototype, comparing
+  stdout and the decline log. 42 agreed. Two did not:
+  1. `{"command":"rm src/main.ts","tool_name":"Bash","tool_input":{"description":"x"}}`:
+     today DENY, prototype allow. The prototype scans only the text after
+     `"tool_input"`, and `json_get_string` reads the first `"command"`
+     anywhere. The host does not send this shape; C-3 rule 2 closes it
+     anyway.
+  2. A vertical tab between `"tool_name"` and its colon: today allow (the
+     awk pattern accepts space, tab, CR and LF only, so no tool name is
+     found), prototype DENY (it used `[[:space:]]`). Stricter, but a
+     difference; C-2 pins the four characters.
+- A JSON unicode escape decodes to a space in `json_get_string`, so a
+  redirect whose `>` is written as the escape `u003e` is allowed by today's
+  guard. Known limit, unchanged (Out of scope).
+- The audit's "16 process creations for `git status`" counts forks; the
+  instrument counts 8 programs. Both fall to 0.
+
+**Planning.** Planned by a `lead-po` dispatch on `fable`, resolved
+`claude-fable-5-2`, 2026-11-25; no override. HK-6 and HK-7 were offered to
+this story "if they fit one cycle" and are left out (Out of scope).
+
