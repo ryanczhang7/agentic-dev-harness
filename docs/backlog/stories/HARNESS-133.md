@@ -4,8 +4,8 @@ title: Lead PO and Lead Designer declare their tools
 slug: lead-po-and-lead-designer-declare-their
 epic: 
 type: chore
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-133-lead-po-and-lead-designer-declare-their
 depends_on: []      # none. It shares .claude/agents/lead-po.md with HARNESS-134 and HARNESS-135: a collision, which touches: declares, not an ordering
 touches: [.claude/agents/lead-po.md, .claude/agents/lead-designer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -282,6 +282,20 @@ that reason, and add a line to `## Notes` saying the first story planned in a
 fresh session after the merge records the list instead. RED and GREEN cannot
 run this: neither dispatches a `lead-po`. **Owner: GATES.**
 
+
+**DV-2 result (GATES, 2026-11-28): WAIVED.** The diff-review `lead-po`
+dispatch (resolved `claude-fable-5-2`) listed every tool the session has, not
+the seven. Its directly callable tools included `Agent`, `Artifact`,
+`SearchPlugins`, `ToolSearch` and 30 `mcp__` tools (browser, session, turn,
+docs, terminal, visualize), and over 100 more were deferred. The session's own
+agent listing still describes `lead-po` and `lead-designer` as
+"(Tools: All tools)" while the three developer roles show their declared
+lists. That fits definitions read when the session started, from the main
+checkout, which does not carry this story's lines; the mechanism was not
+confirmed. This is the case the entry names, so per its own text: WAIVED, and
+`## Notes` records that the first story planned in a fresh session after the
+merge records the list instead.
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -345,6 +359,8 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-27; no override. Orchestrator checked all three attest records `fresh` itself on tree `0025a98` (`dispatch: 245 passed, 3 failed` exit 1, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous), read the three FAIL lines (the real-tree guard printing exactly the four defects, and the two lead files' `tools:` pins reading `<none>`), checked no line of dispatch.test.sh was removed, and ran none of them again.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all three attest records `fresh` itself on tree `4b7b231` (`dispatch: 248 passed, 0 failed` exit 0, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous) and ran none of them again; shipped-docs 24/0 run directly by the agent. Orchestrator also corrected `touches:` to list `floors.test.sh` in place of `selftest.test.sh`, matching the RED amendment of the **Writes:** line.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Ran `attest.sh -- bash scripts/gates.sh` once; orchestrator checked the record `fresh`, exit 0, verdict `All required gates passed (0 ran, 7 unconfigured, 0 known).` (vacuous: no gate is configured in this repository; the self-test judges the artifact).
+- DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-28; no override seen. Round 1, `Verdict: Ship.`; two findings declined (see `## Diff review` and `## Notes`); its tool list is the DV-2 observation.
+- GATES self-test, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Ran `attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` once, 3268 s, never queued; orchestrator checked the record `fresh`, exit 0, `14 harness suite(s) passed.`, floors 1529 executed / 1529 declared.
 ## Out of scope
 
 - The `tools:` lines of `feature-developer`, `test-developer` and
@@ -732,6 +748,56 @@ raised.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+Round 1, 2026-11-28. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`), no override seen. It ran
+alongside the self-test and changed no file. Its tool list, the DV-2
+observation, is summarised under DV-2 rather than pasted here. Report, verbatim
+from "What this change does":
+
+What this change does: It gives the Lead PO and Lead Designer agent definitions an explicit list of seven tools, so a dispatch of either no longer carries every tool the session has. It rewords one sentence in each file to match (the designer has no browser tool; the PO cannot dispatch an agent). It adds a guard to `dispatch.test.sh` that checks every agent definition declares a safe tool list, and raises the `dispatch` floor from 205 to 248.
+
+What I checked:
+- The whole diff against `origin/main` (the branch is not behind it).
+- Both agent files against Contract C-1 and C-3: they match.
+- The guard's code and its helpers (`load`, `trim`, `flat`, `section`).
+- The count of new assertions: 43, matching the floor in both `floors.conf` and `floors.test.sh`.
+- Readers of the agent files: no script or hook parses an agent's `tools:` line. `plan.test.sh` reads `model:` by key. `selftest-needed.sh` maps agent files to suites by path only.
+- The `VERSION` bump follows the previous releases' form.
+
+**Should fix:**
+
+1. **A dispatch entry written with parentheses passes the guard** (`.claude/tests/dispatch.test.sh`, `t_file`, the line `[ "$T" = 'Agent' ] || [ "$T" = 'Task' ]`)
+   - **What this is:** The check that no agent definition lists a tool that lets it dispatch another agent.
+   - **Problem:** It compares each entry whole against `Agent` and `Task`. The runtime also accepts a scoped form, `Agent(feature-developer)`, which still grants dispatch. With `tools: Read, Agent(feature-developer)` in `test-developer.md`, the guard prints nothing. `Agent(a, b)` splits on its comma into `Agent(a` and `b)` and also passes. This rests on my reading of the runtime's `tools:` syntax; I did not run it here.
+   - **Fix:** In `.claude/tests/dispatch.test.sh`, also treat an entry beginning `Agent(` or `Task(` as a dispatch entry, and add one fixture case for it next to the `agent` case. Raise `dispatch` by one in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. Contract C-5's "compared whole" gets an in-place note. `AgentSkill` and `TaskStop` stay silent.
+   - **If we skip it:** The two lead files are still safe, because their whole line is pinned byte for byte. The three developer files are not: the likeliest way anyone would grant them narrow dispatch is exactly the form the guard cannot see.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **The design skill still carries the old browser sentence** (`.claude/skills/design-system/SKILL.md:40-41`)
+   - **What this is:** The skill `lead-designer.md` tells the designer to load; its `## Reviewing` is a near-copy of the section this story rewrote.
+   - **Problem:** It still says "If a browser tool is available, drive the real screen" and has no fallback. A designer dispatch now reads two versions: the agent file says to drive the screen from the shell or name the screens in its report, the skill says neither.
+   - **Fix:** In `.claude/skills/design-system/SKILL.md`, add one sentence after it: when none is available, drive it from the shell where the project can, else name the screens in the report. The existing sentence stays, because a main session that loads the skill may have a browser.
+   - **If we skip it:** Nothing breaks. The sentence is conditional and the agent file is the more specific instruction. The two copies drift.
+   - **Route:** GATES
+
+Not checked: I ran no suite, as instructed; the self-test running alongside is the evidence for 248/0 and for the other suites that read `lead-po.md`. Whether the runtime honours the declared list could not be observed from this dispatch (see DV-2 above).
+
+Verdict: Ship.
+
+**Orchestrator, on the routes.** `classify.sh` calls every path both fixes
+name `harness` (`dispatch.test.sh`, `floors.conf`, `floors.test.sh`,
+`design-system/SKILL.md`), which the lock permits in both phases, so each
+label stands as written. Neither finding is a Must fix and the verdict is
+Ship. Both are declined for this story and recorded in `## Notes` as
+follow-ups. Finding 1 rests on an unverified reading of the runtime's
+`tools:` syntax, and no agent file in the tree uses the scoped form. Finding 2
+is a conditional sentence in a skill outside this story's `touches:`. Taking
+either would change the tree under the running self-test.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -792,3 +858,5 @@ raised.
   3. No web tool for `/plan-product`'s stack research (decision 3). Agreed?
 - Answered by the user, 2026-11-25, when the audit's stories were planned: all three agreed as written - `lead-po` has no `Agent`, web or browser tool, and `lead-designer` no browser tool; no exemption in AC-1.
 
+- **DV-2 waived, 2026-11-28.** The first story planned in a fresh session after this merges asks its PLANNED `lead-po` dispatch to list the tools it was given, and records the list in its own `## Notes`: the seven of C-1 plus the hand-back tool, and no `mcp__` name, is the expected answer.
+- **Diff review round 1 declined two findings, both follow-ups (2026-11-28):** (1) `tools_problems` should also refuse a scoped dispatch entry, `Agent(...)` or `Task(...)` - a small test-only story once the runtime's syntax is confirmed; (2) `.claude/skills/design-system/SKILL.md`'s `## Reviewing` should gain the no-browser fallback this story gave `lead-designer.md`.
