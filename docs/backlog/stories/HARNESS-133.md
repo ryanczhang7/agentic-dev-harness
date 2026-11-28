@@ -5,7 +5,7 @@ slug: lead-po-and-lead-designer-declare-their
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-133-lead-po-and-lead-designer-declare-their
 depends_on: []      # none. It shares .claude/agents/lead-po.md with HARNESS-134 and HARNESS-135: a collision, which touches: declares, not an ordering
 touches: [.claude/agents/lead-po.md, .claude/agents/lead-designer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -252,6 +252,26 @@ take away. **Owner: GATES.**
 
     bash scripts/mutate.sh .claude/agents/lead-po.md '/^tools:/d' -- bash scripts/selftest.sh dispatch
 
+**DV-1 result (GATES, 2026-11-28, orchestrator):** ran as written on tree
+`4b7b231`. The guard printed exactly the one line, and the suite failed on
+it and on AC-2's `lead-po.md` pin; nothing else went red. `mutate.sh`
+restored the file and verified the restore.
+
+```
+=== mutate: .claude/agents/lead-po.md (1 line(s) changed by /^tools:/d) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+    FAIL HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: ...
+         expected: 
+         actual:   .claude/agents/lead-po.md: declares no tools
+    FAIL HARNESS-133 AC-2 / C-1: lead-po.md's frontmatter carries exactly one tools line, byte for byte `tools: Read, Grep, Glob, Write, Edit, Bash, Skill`
+         expected: tools: Read, Grep, Glob, Write, Edit, Bash, Skill
+         actual:   <none>
+dispatch: 246 passed, 2 failed
+FAIL dispatch  did 246 units of work, below the floor of 248 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_agents_lead-po.md.20261128T174918Z.2551897.bak) ===
+```
+
 **DV-2. A dispatch really carries the seven.** The suite proves the line is
 written, not that the runtime honours it. The story's own diff-review
 dispatch is a `lead-po`: its brief asks it to list, in its report, the names
@@ -324,6 +344,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-27; no override. Orchestrator checked all three attest records `fresh` itself on tree `0025a98` (`dispatch: 245 passed, 3 failed` exit 1, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous), read the three FAIL lines (the real-tree guard printing exactly the four defects, and the two lead files' `tools:` pins reading `<none>`), checked no line of dispatch.test.sh was removed, and ran none of them again.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all three attest records `fresh` itself on tree `4b7b231` (`dispatch: 248 passed, 0 failed` exit 0, `floors: 9 passed, 0 failed`, `--fast` exit 0, vacuous) and ran none of them again; shipped-docs 24/0 run directly by the agent. Orchestrator also corrected `touches:` to list `floors.test.sh` in place of `selftest.test.sh`, matching the RED amendment of the **Writes:** line.
+- GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Ran `attest.sh -- bash scripts/gates.sh` once; orchestrator checked the record `fresh`, exit 0, verdict `All required gates passed (0 ran, 7 unconfigured, 0 known).` (vacuous: no gate is configured in this repository; the self-test judges the artifact).
 ## Out of scope
 
 - The `tools:` lines of `feature-developer`, `test-developer` and
@@ -713,10 +734,21 @@ raised.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-11-28T17:51:32Z
+    commit: 727cc3e (working tree had uncommitted changes)
+    tree:   ceb74ff9af534bafd157df008f0d05cbc5d33e0e
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
