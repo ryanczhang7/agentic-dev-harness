@@ -4,11 +4,11 @@ title: Phase guard exits before parsing a command that cannot write
 slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -174,7 +174,7 @@ suite, and CI runs the full self-test on the PR.
          caller of it still compiles and is absent from RED's typecheck. One
          such file went missing and took 25 tests with it, silently, at GREEN. -->
 
-**Writes:** `.claude/hooks/phase-guard.sh`, `.claude/hooks/lib.sh`, `.claude/tests/_spawns.sh`, `.claude/tests/spawns.test.sh`, `.claude/tests/guard-equiv.test.sh`, `.claude/tests/fixtures/guard/*`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/hooks/phase-guard.sh`, `.claude/hooks/lib.sh`, `.claude/tests/_spawns.sh`, `.claude/tests/spawns.test.sh`, `.claude/tests/guard-equiv.test.sh`, `.claude/tests/fixtures/guard/*`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason; GREEN builds what
 the amended block says. The acceptance criteria are not amendable this way.
@@ -185,7 +185,16 @@ lock divides nothing and this block does. RED (test-developer) writes
 `_spawns.sh`, `spawns.test.sh`, `guard-equiv.test.sh`, the corpus and golden
 under `fixtures/guard/`, the floors (`floors.conf`: a new line for
 `guard-equiv`, a raised one for `spawns`) and the hand-copied floor table
-(in `selftest.test.sh` today; in `floors.test.sh` if HARNESS-131 has merged).
+in `floors.test.sh`. *Amended in RED, 2026-11-28 (test-developer):* this
+said "in `selftest.test.sh` today; in `floors.test.sh` if HARNESS-131 has
+merged", and the `**Writes:**` line named `selftest.test.sh`. HARNESS-131
+has merged (its COUNTS table is in `.claude/tests/floors.test.sh` on this
+branch, and `floors.conf`'s own comment says so), so the mirror is
+`floors.test.sh` and `selftest.test.sh` is not written. `touches:` already
+said `floors.test.sh`. RED also writes `fixtures/guard/.gitattributes`
+(`* -text`), because two payloads are byte-exact (two trailing newlines, a
+raw vertical tab) and the repository's `* text=auto eol=lf` must not decide
+them.
 GREEN (feature-developer) writes `phase-guard.sh` and `lib.sh` and nothing
 else. GATES writes `VERSION`. **Not written:
 `.claude/tests/phase-guard.test.sh`, `.claude/tests/lib.test.sh`** (AC-6
@@ -461,6 +470,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all four attest records `fresh` itself on tree `c15dece` (`spawns: 101 passed, 6 failed` exit 1, the six FAIL lines exactly AC-1, AC-2 and AC-5 counts; `guard-equiv` 238/0 on arrival as planned; `floors: 9 passed, 0 failed`; `--fast` exit 0, vacuous), checked `phase-guard.test.sh`, `lib.test.sh` and `.claude/hooks/` unchanged against main, and ran none of them again. The agent reported one `mktemp -d` in $TMP from a scratch script, removed at once.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -495,6 +505,40 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Written in RED, 2026-11-28, by a `test-developer` dispatch (declared
+`model: opus`, resolved `claude-opus-5-5`; no override). Every test drives
+the REAL hook (`.claude/hooks/phase-guard.sh`) in a `make_fixture` tree:
+the contract lives at the hook's stdin/stdout/decline-log boundary, so that
+is the level. Oracles per C-7: counts read out, verdicts read off a golden
+captured from today's guard, isname names pinned exactly.
+
+**`spawns.test.sh`** (appended, three describes, 35 assertions; the
+instrument is `_spawns.sh`'s new `spawn_trace_payload`, raw payload + extra
+env, switch removed from the inherited environment first):
+
+| Describe | Observation, per run | AC |
+|---|---|---|
+| `HARNESS-128 AC-1` | Bash `git status`, RED, without and with `cwd`: stdout empty, rc 0, decline log 0 bytes, trace reached `load_state` (vacuity), **0 spawns**. Control: same calls with `HARNESS_GUARD_NO_FASTPATH=1` spawn `>= 4` | AC-1 |
+| `HARNESS-128 AC-2` | `Read` with `file_path`, RED; Bash `git status`, no story: same five observations, **0 spawns**. Control: HARNESS-025 AC-3's instrument block, run first | AC-2 |
+| `HARNESS-128 AC-5` | switch empty and `0`: the five observations, **0 spawns**; switch `1`: rc 0 and `>= 4` | AC-5 |
+
+**`guard-equiv.test.sh`** (new, 238 assertions; corpus of 67 raw payloads
+`.claude/tests/fixtures/guard/NN-{deny,allow}-<slug>.payload`, golden
+`.claude/tests/fixtures/guard/verdicts.golden`, `.gitattributes` `* -text`):
+
+| Describe | Asserts | AC |
+|---|---|---|
+| `AC-3` controls (5) | golden has one record per payload file; `>= 20` denials, `>= 11` allows, `>= 2` with a decline-log line; corpus `>= 31` payloads | AC-3 |
+| `C-5` (67) | each payload's verdict in the golden equals the one its file name states (C-5's list, read out) | AC-3 / C-5 |
+| `AC-3 (shipped)` / `AC-3 (switched)` (67 + 1 each) | per payload, the whole record (stdout bytes + decline-log bytes, root normalised to `@ROOT@`) equals the golden's, byte for byte; then the whole run equals the golden file | AC-3, AC-5's "no value changes a verdict" |
+| `AC-4` (24) | 4 instrument controls for the test's own C-3 `S` computation; for each of the 8 triggers, its payload holds that trigger and no other (whole-string `assert_eq`) and is denied in the shipped run; `isname` read from the real `lib.sh` is exactly `cp git mv rm sed tee touch`; control: a copy with `dd` added fails with `isname also recognises dd: the fast-path trigger list in phase-guard.sh (C-3) must be extended with it` | AC-4 |
+| `AC-7` (3) | full-path start denies `01-deny-redirect`; bare-name start (`cd <repo>/.claude/hooks && bash phase-guard.sh`, `CLAUDE_PROJECT_DIR` = fixture) prints the identical stdout; control: story cleared, the bare-name start prints nothing | AC-7 |
+| `AC-6` (3, last) | `HARNESS_GUARD_NO_FASTPATH=1 bash .claude/tests/phase-guard.test.sh` from the repo root: rc 0; summary line equals `phase-guard: N passed, 0 failed`; `N >= 300` | AC-6 |
+
+Not covered here, by design: the shipped-mode phase-guard count equal to
+the switched one, and the `lib` pair - DV-3 (GATES). Every assertion is
+unconditional, so the counts are the same in RED and GREEN.
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -514,6 +558,200 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written in RED, 2026-11-28, by `test-developer` (declared `opus`, resolved
+`claude-opus-5-5`, no override). All timings are **local**, Windows host,
+with other sessions' `gates.sh --fast` runs on the same host; none is from CI.
+
+**Commands.**
+
+    bash scripts/selftest.sh spawns        # AC-1, AC-2, AC-5 - RED
+    bash scripts/selftest.sh guard-equiv   # AC-3, AC-4, AC-6, AC-7 - passes on arrival
+    bash .claude/tests/floors.test.sh      # the floor table
+    bash scripts/gates.sh --fast
+
+Recorded runs (`attest.sh`; tree `c15decea7840900c41cff7c29ff45c570b93738d`
+for all four - the tree as handed over):
+
+| Command | exit | `last:` | log |
+|---|---|---|---|
+| `bash scripts/selftest.sh spawns` | 1 | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261128T212605Z.2729327.log` (607 s) |
+| `bash scripts/selftest.sh guard-equiv` | 0 | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261128T203230Z.2672044.log` (2277 s) |
+| `bash .claude/tests/floors.test.sh` | 0 | `floors: 9 passed, 0 failed` | `.claude/state/attest-logs/20261128T211506Z.2716884.log` |
+| `bash scripts/gates.sh --fast` | 0 | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261128T213712Z.2737624.log` |
+
+`check-sigpipe.sh` and `check-grep-count.sh`, run directly over the tree
+with the new files: 0 findings each (output in the report to the
+orchestrator). `gates.sh --fast`: every gate is unconfigured in this
+repository, so its shape carries nothing; it lists the new files as
+UNTRACKED because RED did not commit.
+
+**The failure, verbatim** (spawns log, abridged only by eliding the four
+repeats of the 8-process tally):
+
+```
+  HARNESS-128 AC-1  a Bash call that cannot write costs no process
+    FAIL AC-1: Bash git status, story active in RED: spawns 0 external processes
+         spawned 8
+         measured, one line per tool (count, key):
+         3	awk
+         1	cat
+         1	dirname
+         1	grep
+         1	sed
+         1	sort
+         8	TOTAL
+    FAIL AC-1: Bash git status with cwd in the input, story active in RED: spawns 0 external processes
+         spawned 8
+         [same tally]
+
+  HARNESS-128 AC-2  the preamble costs no process
+    FAIL AC-2: Read with a file_path, story active in RED: spawns 0 external processes
+         spawned 3
+         measured, one line per tool (count, key):
+         1	awk
+         1	cat
+         1	dirname
+         3	TOTAL
+    FAIL AC-2: Bash git status, no story active: spawns 0 external processes
+         spawned 2
+         measured, one line per tool (count, key):
+         1	cat
+         1	dirname
+         2	TOTAL
+
+  HARNESS-128 AC-5  the switch can only slow the guard
+    FAIL AC-5: HARNESS_GUARD_NO_FASTPATH empty, git status: spawns 0 external processes
+         spawned 8
+         [same tally]
+    FAIL AC-5: HARNESS_GUARD_NO_FASTPATH=0, git status: spawns 0 external processes
+         spawned 8
+         [same tally]
+
+spawns: 101 passed, 6 failed
+FAIL spawns  did 101 units of work, below the floor of 107 in .claude/tests/floors.conf
+```
+
+**Why it is the right failure.** Exactly the six count assertions fail, and
+each count is the C-8 baseline to the process (8 = awk 3, cat, dirname,
+grep, sed, sort; 3 = awk, cat, dirname; 2 = cat, dirname). Every other
+observation on those same runs passes - stdout empty, rc 0, decline log 0
+bytes, the trace reached `load_state` - so the instrument reached the hook
+and the hook allowed; only the cost is wrong. The switched controls pass
+(8 >= 4) because the switch does not exist yet.
+
+**Passes on arrival, and what earns it.**
+
+| Assertions | Why green today | Earned by |
+|---|---|---|
+| guard-equiv AC-3 (shipped and switched, 136), C-5 (67), AC-3 controls (5) | the golden was captured from this guard; with no fast path both modes are the same code | DV-1 (a trigger removed must move the tee payload), DV-4 at GATES |
+| guard-equiv AC-4 trigger half (16) | today's parser denies all eight | **DV-1** |
+| guard-equiv AC-4 isname half (2) + its control (2) | isname is the seven names today. The control **did run in RED** and passes: a `dd` copy yields the exact message | the control itself; nothing deferred |
+| guard-equiv AC-4 instrument controls (4) | they test the suite's own `S` computation, which exists | run in RED, pass |
+| guard-equiv AC-7 (3) | `dirname phase-guard.sh` is `.` today | **DV-2** |
+| guard-equiv AC-6 (3) | the switch does not exist, so the nested run is the shipped suite | **DV-3** |
+| spawns AC-1/AC-5 switched controls (`>= 4`), AC-5 `=1` rc | see above | GREEN measuring 5 (table below) |
+
+**Controls - expected values.** Everything in this suite LOADS (no missing
+module), so every control below executed in RED; the "after GREEN" column
+was measured against a dry-run implementation in a scratchpad copy (see
+below), not the shipped module - GREEN confirms it.
+
+| Control | Threshold | RED measured | Dry-run GREEN measured |
+|---|---|---|---|
+| AC-1 git status, switch `1` (no cwd / cwd) | `>= 4` | 8 / 8 | 5 (awk 2, grep, sed, sort) |
+| AC-5 git status, switch `1` | `>= 4` | 8 | 5 |
+| AC-1/2/5 "trace reached load_state" | `>= 1` call | passes | passes |
+| HARNESS-025 AC-3 instrument block (one tr = 1) | exact | passes | passes |
+| golden denials | `>= 20` | 38 | - |
+| golden allows | `>= 11` | 29 | - |
+| golden payloads with a decline-log line | `>= 2` | 3 (`22-allow-var-unresolved`, `58-allow-tee-no-operand`, `59-allow-rm-glob`) | - |
+| corpus size | `>= 31`, and = golden records | 67 / 67 | - |
+| AC-4 ninth name (`dd`) | exact message | `isname also recognises dd: the fast-path trigger list in phase-guard.sh (C-3) must be extended with it` | same |
+| AC-6 switched phase-guard passed count | `>= 300`, `0 failed` | passes (shipped run measured separately: `phase-guard: 388 passed, 0 failed`, 38m52s) | not run |
+| AC-7 control, story cleared | stdout empty | empty | empty |
+
+**The golden.** Captured from the unchanged guard on this tree with
+
+    H128_CAPTURE_GOLDEN=.claude/tests/fixtures/guard/verdicts.golden \
+      bash .claude/tests/guard-equiv.test.sh
+
+-> `captured 67 payloads`, 24395 bytes, sha256
+`99c5748a68a573dffd7b6ea0976e5c63f2b3080e9bb48d0cc1df3d407bb0b2fb`.
+**Every captured verdict matches C-5's list** (and my expectation for the 21
+extra payloads): no finding. Format and normalisation are in the suite's
+header. Note: each deny record holds `phase_message()`'s text from the
+fixture's copy of the real `phases.conf`, so a later story that rewords a
+RED message must re-capture (selftest-needed already answers `all` for a
+`phases.conf` change).
+
+**Files touched** (all `harness`):
+
+| File | AC |
+|---|---|
+| `.claude/tests/_spawns.sh` - new `spawn_trace_payload <fixture> <payload> <trace> [NAME=value ...]` (raw input, extra env, `env -u HARNESS_GUARD_NO_FASTPATH` first, rc to `<trace>.rc`) | AC-1, AC-2, AC-5 |
+| `.claude/tests/spawns.test.sh` - three describes appended before `summary` | AC-1, AC-2, AC-5 |
+| `.claude/tests/guard-equiv.test.sh` (new) | AC-3, AC-4, AC-6, AC-7 |
+| `.claude/tests/fixtures/guard/NN-*.payload` (67), `verdicts.golden`, `.gitattributes` | AC-3, AC-4, AC-7 |
+| `.claude/tests/floors.conf` - `guard-equiv 238` (new), `spawns 69 -> 107`, comment paragraph | floors |
+| `.claude/tests/floors.test.sh` - COUNTS rows `guard-equiv 238`, `spawns 107` | floors |
+| this story - Contract `**Writes:**` and C-1 amended (selftest.test.sh -> floors.test.sh), Test plan, Handoff | - |
+
+**What the tests pin for GREEN** (stated as fact):
+
+- The hook is driven only through stdin/stdout/env and the decline log; no
+  test sources `phase-guard.sh`'s internals or calls a new `lib.sh`
+  function. `json_plain` (C-2) is **not** pinned by name: call it what you
+  like. Nothing pins the variable names in the preamble.
+- `spawns` requires 0 programs executed for the five fast-path runs,
+  **and** that the trace contains a call to `load_state` - so the early exit
+  must come after `load_state`, as C-3 places it (in the `Bash)` branch).
+  `Read` and idle `git status` must also be 0: the preamble (`$(cat)`,
+  `dirname`, `json_get_string tool_name`) must spawn nothing.
+- The switch is read from the hook's environment, exactly `1` disables, and
+  empty / `0` / unset enable (C-4).
+- AC-4's message names `phase-guard.sh` as where the trigger list lives.
+- `phase-guard.test.sh` and `lib.test.sh` must stay byte-identical.
+- Not constrained: how S is computed, provided its verdicts match the golden
+  in both modes; whether the trigger test is a `case` or a loop.
+
+**Dry run of GREEN** (scratchpad copy of `.claude` and `scripts`, never the
+worktree). A preamble of `IFS= read -r -d ''` + `$(cat)` on early return +
+trailing-newline strip, a `BASH_SOURCE` case (`*/*` -> strip, `*\\*` ->
+`dirname`, else `.`), a pure-bash `json_plain tool_name` with the four
+whitespace characters, and a `fast_cannot_write` implementing C-3 rules 2-3
+verbatim, called in `Bash)` under `[ "${HARNESS_GUARD_NO_FASTPATH:-}" != 1 ]`.
+Results: `spawns: 107 passed, 0 failed`; guard-equiv without its AC-6 block
+`235 passed, 0 failed` (AC-3 both modes, AC-4, AC-7 all green); removing
+`*tee*` from the trigger list made `07-deny-tee` and `33-deny-tee-backslash`
+print nothing (DV-1's shape) while `10-deny-rm` still denied. AC-6 was not
+dry-run (39 min). This is evidence the criteria are satisfiable as written,
+not a substitute for GREEN's runs.
+
+**Discoveries.**
+
+- `spawns` executed 72 before this story, against a floor of 69:
+  HARNESS-035 AC-6's three assertions were added without raising it. The
+  new floor 107 is the measured executed count (101 + 6).
+- **Cost of guard-equiv: 2277 s locally** (38 min), almost all of it the
+  nested `phase-guard.test.sh` (38m52s on its own). The 134 corpus runs
+  took about 10 min under host load. CI is usually much faster; budget the
+  changed-suite self-test accordingly.
+- `grep -n confirm docs/notes.md` costs 5 with the dry run's fast path (it
+  falls through on `rm`), not the 3 the PLANNED prototype measured; no
+  criterion names it.
+- Fixture files under `.claude/tests/fixtures/guard/` are mentioned whole
+  by no suite, so `selftest-needed.sh --suites` answers `all` for a change
+  to one (R5, conservative). `selftest.sh` discovers suites by glob, so
+  `guard-equiv` needed no registration beyond its floor; the floors suite's
+  every-suite-has-a-floor check passes with it.
+
+**Deferred verifications - declined in RED.** DV-1, DV-2, DV-3 and DV-4 are
+`Owner: GATES` and **I cannot run them in RED**: DV-1 and DV-2 mutate the
+fast-path list and the bare-name branch, which do not exist yet; DV-3's
+two-mode comparison and its `isname` mutation are only meaningful once the
+switch exists; DV-4 needs the fast path to judge real commands with. The
+DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
 
 ## Regressions
 
