@@ -4,8 +4,8 @@ title: Phase guard exits before parsing a command that cannot write
 slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -241,7 +241,9 @@ command`. The hook exits 0, printing nothing and logging nothing, only when
    every `>&1`, `>&2`, `>/dev/null` and `> /dev/null` replaced by one space,
    then every backslash removed. S contains none of `>`, `tee`, `cp`, `mv`,
    `rm`, `touch`, `--output`; and S does not both contain `sed` and match
-   `-[A-Za-z]*i`.
+    `-[A-Za-z]*i|--=`. (Amended in place 2026-11-29, R-1: the `--=` half
+   catches `sed --=x`, which the parser strips to an empty long name that
+   gawk's `index("in-place", "")` calls a prefix.)
 
 Pure bash, no process, bash 3.2-safe (no case-conversion expansion; the
 regex in a variable). Substrings, not words: `confirm` holds `rm` and falls
@@ -256,8 +258,9 @@ parser is made against it):
   redirect operator `>`, or one of the names `sed tee cp mv rm touch` at a
   token boundary, or `git` with one of those names after it or with
   `--output`. In-place `sed` needs a word that is `-`, letters, with an `i`
-  among them, or `--` and a prefix of `in-place`; both match
-  `-[A-Za-z]*i`.
+  among them, or `--` and a prefix of `in-place`, which includes the empty
+  name `--=` leaves; together these match `-[A-Za-z]*i|--=` (amended in
+  place 2026-11-29, R-1).
 - `json_get_string` decodes each raw character to itself, the escapes for
   newline, tab and CR to whitespace, a unicode escape (backslash, `u`, four
   hex digits) to one space, and any other backslash pair to its second
@@ -562,6 +565,9 @@ name, below the table.
 - RED (return, R-1 and R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Orchestrator checked three attest records `fresh` on tree `bc57bd4` (guard-equiv exit 1, only the two R-1 AC-3 assertions failing, 241/2 against a floor of 243; floors exit 0; `--fast` exit 0 vacuous) and ran none again. The agent reported its in-place amendment of Contract C-3 rule 3 was refused by the tool permission check; C-3 still reads `-[A-Za-z]*i`, and the handoff note carries the correction. Not amended by the orchestrator either: put to the user.
 - GREEN (return), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Widened the in-place sed trigger to `-[A-Za-z]*i|--=` and corrected the header; `lib.sh` untouched. Orchestrator checked both attest records `fresh` on tree `f29b0e9` (guard-equiv 243/0 exit 0; `--fast` exit 0 vacuous) and ran neither again.
 - GATES (return, diff review finding 2), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Trim loop now tests the last character; a 200 kB Write without a trailing newline went from 1379 ms to 553 ms in the whole hook (best of 3, in-tree, loaded host), 5 kB unchanged at 328 ms; the read-and-trim matched `$(cat)` byte for byte on 13 inputs including CR and NUL cases. floors.conf comment brought to 243. Orchestrator checked guard-equiv (243/0) and `gates.sh` (exit 0, vacuous) `fresh` on tree `db5054b`.
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-28; no override. Must fix 1 and Should fix 3 routed RED (R-1, R-2), Should fix 2 routed GATES; all taken on the user's decision. The first changed-suite self-test (37 suites, 0 failed, tree `bce4c6c`) ran alongside it and was superseded by the fixes.
+- DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override. Verdict Ship; its one Nice to have (Contract C-3 regex) was made by the orchestrator in the story on the user's yes.
+- Self-test, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` (every suite: `lib.sh` is read by all) checked `fresh` by the orchestrator on tree `db5054b`: exit 0, 37 suites passed, floors 8207 executed against 8177 declared.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1069,6 +1075,31 @@ Verdict: fix 1 first.
 
 **Orchestrator, on the routes.** Reproduced finding 1 in the reviewer's fixture (`sed --=x src/main.ts`: on allow, off deny; `sed -i` denied both ways). `classify.sh` calls every path the three fixes name `harness`, which the lock permits in RED, GREEN and GATES, so each label stands as written.
 
+Round 2, 2026-11-29. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`), no override seen. It ran
+alongside the second self-test, changed no file and ran no suite. Report,
+condensed by the orchestrator:
+
+What this change does: Since round 1, the fast path's in-place `sed` test also catches `--=`, the trailing-newline trim tests only the last character, and `guard-equiv.test.sh` gained payload 68 (`sed --=x src/main.ts`) and one assertion that a raw NUL in the input does not cut the command off. The golden is now always captured with the fast path switched off.
+
+- **Finding 1: fixed as described.** Round 1's three commands and 63 more (quote-, backslash- and escape-split spellings of `--=`, prefixes through `xargs`, `command`, `busybox`, `;`, pipes) judged both ways in RED: 66 payloads, 0 differ.
+- **Finding 2: fixed as described.** Hook lines 66-75 compared with `$(cat)` on 21 inputs (CRLF, `\r\r\n`, `\n\r`, NULs, 0xff, UTF-8): 0 differ. Read plus trim at 200 kB: 347-415 ms, against 848 ms for the trim alone in round 1.
+- **Finding 3: fixed as described.** R-2 compares the whole value `1 deny deny`; its mutation goes to `1 allow allow`. Floors add up: 5 + 68 + 138 + 25 + 3 + 3 + 1 = 243.
+
+**Nice to have:**
+
+1. **Contract C-3 still states the old regex** (`docs/backlog/stories/HARNESS-128.md`, C-3 rule 3 and the first superset bullet)
+   - **Problem:** code and test mirror use `-[A-Za-z]*i|--=`; C-3 says `-[A-Za-z]*i` and repeats the claim round 1 disproved. The code is protected by payload 68; only the record is wrong.
+   - **Fix:** in the story only, both places to `-[A-Za-z]*i|--=` with half a line pointing at R-1. No AC changes (AC-4 names "in-place `sed`", not a regex), so no `## Amendments` entry. The edit was refused by the tool permission check, so it needs the user to allow or make it.
+   - **If we skip it:** the Contract contradicts its own code; the handoff's return-to-RED note already says to read C-3 with the correction.
+   - **Route:** GATES
+
+Outside this diff: `sed -\<newline>i s/a/b/ src/main.ts` and `s\<newline>ed -i ...` are allowed in both modes; the claim holds, the parser may have a gap, a separate story if wanted. Not checked: bash 3.2, Linux, any awk but gawk. Payload 68's golden is a deny only where awk's `index("in-place", "")` is 1; where it is 0, payload 68's AC-3 and C-5 assertions fail in both modes, and CI on Linux is the first place that would show.
+
+Verdict: Ship.
+
+**Orchestrator.** Finding 1's fix is a `docs` edit to this story; held for the user, who was asked. The awk point is unverified here: CI's `ubuntu-latest` awk is mawk (HARNESS-025, recorded in `gates.test.sh`), and no mawk is available on this machine. The PR's CI run is the evidence; if payload 68 fails there, this story goes back to RED.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1143,3 +1174,4 @@ copies only; no story was made active anywhere).
 `claude-fable-5-2`, 2026-11-25; no override. HK-6 and HK-7 were offered to
 this story "if they fit one cycle" and are left out (Out of scope).
 
+- **Open at REVIEW (2026-11-29):** payload 68's golden deny depends on awk's `index("in-place", "")` being 1 (gawk 5.4.1 here). CI's `ubuntu-latest` awk is mawk (HARNESS-025); not verifiable on this machine. If the PR's guard-equiv job fails on payload 68, the story returns to RED. Also seen by the round 2 review, outside this story: `sed -\<newline>i ...` and `s\<newline>ed -i ...` are allowed in both modes, a possible parser gap for a later story.
