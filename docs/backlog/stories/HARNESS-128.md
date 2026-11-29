@@ -4,8 +4,8 @@ title: Phase guard exits before parsing a command that cannot write
 slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1175,3 +1175,4 @@ copies only; no story was made active anywhere).
 this story "if they fit one cycle" and are left out (Out of scope).
 
 - **Open at REVIEW (2026-11-29):** payload 68's golden deny depends on awk's `index("in-place", "")` being 1 (gawk 5.4.1 here). CI's `ubuntu-latest` awk is mawk (HARNESS-025); not verifiable on this machine. If the PR's guard-equiv job fails on payload 68, the story returns to RED. Also seen by the round 2 review, outside this story: `sed -\<newline>i ...` and `s\<newline>ed -i ...` are allowed in both modes, a possible parser gap for a later story.
+- **Merged 2026-11-29** as PR #218 (merge commit bae1204). CI on the PR: boundaries passed (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46242254194), gates passed (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46242254237); payload 68 held on CI, so the awk question above is closed.
