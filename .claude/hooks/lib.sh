@@ -999,7 +999,7 @@ to_rel() {
       LC_ALL=C; shopt -s nocasematch
       [[ "$p" == "$root"/* ]] && hit=1
       [ "$nc" = 1 ] || shopt -u nocasematch
-      if [ -n "$lc" ]; then LC_ALL=${lc#x}; else unset LC_ALL; fi ;;
+      if [ -n "$lc" ]; then { LC_ALL=${lc#x}; } 2>/dev/null; else unset LC_ALL; fi ;;
   esac
 
   if [ "$hit" = 1 ]; then
@@ -1084,7 +1084,7 @@ path_is_implausible() {
   LC_ALL=C
   case "$t" in *[$'\200'-$'\377']*) ;; *) ascii=1 ;; esac
   case "$t" in *[A-Za-z0-9]*) alnum=1 ;; esac
-  if [ -n "$lc" ]; then LC_ALL=${lc#x}; else unset LC_ALL; fi
+  if [ -n "$lc" ]; then { LC_ALL=${lc#x}; } 2>/dev/null; else unset LC_ALL; fi
   if [ "$ascii" = 1 ]; then
     [ "$alnum" = 1 ] && return 1
     return 0

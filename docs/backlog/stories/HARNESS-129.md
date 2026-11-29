@@ -5,7 +5,7 @@ slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -515,6 +515,7 @@ name, below the table.
 - SELF-TEST round 1, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; 36 of 37 suites, `sigpipe` failed (R-2).
 - ADJUDICATE R-2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; a first dispatch was stopped before it reported and was re-run.
 - RED return (R-1, R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. It tried a `sed -i` on the floor files, which the permission check refused; the edits were then made with the Edit tool.
+- GATES return (finding 3), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Restore warnings with an uninstalled LC_ALL: 28 to 0 (bash's own startup warning remains); spawns 158/0, lib 332/0, gates exit 0 (0 ran).
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1077,9 +1078,9 @@ are put to the user.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-11-29T21:17:04Z
-    commit: 545127d (working tree had uncommitted changes)
-    tree:   347e0534e5578bfe200a5900fa092f656f1795b5
+    run:    2026-11-29T22:33:36Z
+    commit: 344fe24 (working tree had uncommitted changes)
+    tree:   f37ae229bb8622404ca18b345e5f00dff75dbe2c
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
