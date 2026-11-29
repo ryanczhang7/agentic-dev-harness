@@ -5,7 +5,7 @@ slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -878,6 +878,72 @@ DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (a sed command the corpus did not hold)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-11-28, diff review round 1, finding 1
+
+- **Which test, and what was wrong:** AC-3's corpus and the `H128_SEDI_RE`
+  mirror in `guard-equiv.test.sh` held no `sed` with an empty long option
+  name, so the corpus could not see that `sed --=x src/main.ts` is allowed
+  by the fast path and denied by the parser (gawk's `index("in-place", "")`
+  is 1). The test was not wrong; it was missing a case.
+- **How found:** the round 1 diff review probed 78 payloads both ways; the
+  orchestrator reproduced it in the reviewer's fixture.
+- **What it asserts now, and what earns it:** filled in by RED below.
+
+### R-2 (the NUL branch of the input read)
+
+- **Adjudicated R-2:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-11-28, diff review round 1, finding 3
+
+- **Which test, and what was wrong:** no assertion feeds the hook a raw NUL,
+  so deleting the `$(cat; printf x)` half of Contract C-2's read would cut a
+  payload at the NUL and allow it with every suite green. Missing, not wrong.
+- **How found:** the round 1 diff review.
+- **What it asserts now, and what earns it:** filled in by RED below.
+
+## Diff review
+
+Round 1, 2026-11-28. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`), no override seen. It ran
+alongside the self-test, changed no file and ran no suite. Report, condensed
+by the orchestrator, with every finding's case kept:
+
+What this change does: The phase guard now leaves early, without starting any process, when a Bash command's raw text holds none of the things its write parser keys on (`fast_cannot_write` in `.claude/hooks/phase-guard.sh`). It also reads its input, finds `lib.sh` and reads the tool name without starting a process (`json_plain` in `.claude/hooks/lib.sh`). A 67-payload corpus with a golden file, judged with the fast path on and off, is the evidence that no verdict moved.
+
+**Must fix:**
+
+1. **One command gets a different verdict with the fast path on and off** (`.claude/hooks/phase-guard.sh:109,118`; `.claude/hooks/lib.sh` `do_sed` / `longname`)
+   - **Problem:** The fast path's in-place `sed` test (`sed` plus `-[A-Za-z]*i`) misses an empty long option name. The parser strips `--=x` to an empty name, and gawk 5.4.1's `index("in-place", "")` is 1, so it judges the command in-place:
+
+         DIFF  on=allow off=deny  sed --=x src/main.ts
+         DIFF  on=allow off=deny  sed --= src/main.ts
+         DIFF  on=allow off=deny  sed --=x s/a/b/ docs/notes.md
+
+     No file is at risk (GNU sed refuses that option, not run), but the story's central claim and the header's superset sentence are false for this input.
+   - **Fix:** a corpus payload `68-deny-sed-empty-long.payload` with its `verdicts.golden` record captured from the parser; the mirror regex `H128_SEDI_RE` in `guard-equiv.test.sh` and the floors in `floors.conf` and `floors.test.sh`; then widen the regex in `phase-guard.sh` to `-[A-Za-z]*i|--=` and correct the header. Do not change the parser in `lib.sh`.
+   - **If we skip it:** two answers to one command, by environment variable, and the next parser change is made against an argument already wrong.
+   - **Route:** RED
+
+**Should fix:**
+
+2. **The trailing-newline test is quadratic in the payload size** (`.claude/hooks/phase-guard.sh:69`)
+   - **Problem:** `while [ "${HOOK_INPUT%$'\n'}" != "$HOOK_INPUT" ]` tries every suffix when the input does not end in a newline: 1 ms at 5 kB, 55 ms at 50 kB, 848 ms at 200 kB, on every call. Whole-hook, best of four, loaded host: Write 5 kB 432→337 ms, 50 kB 431→467 ms, 200 kB 441→1430 ms; Bash 5 kB early exit 458→64 ms, 200 kB 635→1168 ms. Extrapolated, past the 15 s hook timeout near 800 kB.
+   - **Fix:** `while [ "${HOOK_INPUT: -1}" = $'\n' ]`; measured 0 ms at 200 kB, no process, bash 3.2.
+   - **If we skip it:** typical calls stay faster; a large Write gets about a second slower per 200 kB, growing with the square.
+   - **Route:** GATES
+
+3. **The NUL branch of the input read has no test** (`.claude/hooks/phase-guard.sh:63`)
+   - **Problem:** no corpus payload holds a NUL. With the `$(cat; printf x)` half deleted, `{"tool_name":"Bash","x":"a<NUL>b","tool_input":{"command":"rm src/main.ts"}}` would be cut at the NUL and allowed, and no test would fail. Old and new hooks both deny it today (probed).
+   - **Fix:** one assertion in `guard-equiv.test.sh` building that payload with `printf`, deny in both modes; raise the `guard-equiv` floor in `floors.conf` and `floors.test.sh`; earn it with one mutation.
+   - **If we skip it:** a later tidy-up can cut input short with every suite green; the host sends no raw NUL, so exposure is small.
+   - **Route:** RED
+
+On the orchestrator's two concerns: `read -d ''` is linear (225 ms at 200 kB) and needs no change once finding 2 is fixed. The superset argument held on 77 of 78 probe payloads (`>|`, `&>`, here-strings, `git -C . rm`, `env`/`xargs`/`command`/`busybox` forms, split names, escaped and duplicated keys); the one exception is finding 1. The preamble matched `$(cat)` byte for byte on nine inputs including CRLF, NUL and 0x01/0x7f/0xff. Not checked: bash 3.2, Linux, any awk other than gawk.
+
+Verdict: fix 1 first.
+
+**Orchestrator, on the routes.** Reproduced finding 1 in the reviewer's fixture (`sed --=x src/main.ts`: on allow, off deny; `sed -i` denied both ways). `classify.sh` calls every path the three fixes name `harness`, which the lock permits in RED, GREEN and GATES, so each label stands as written.
 
 ## Gate results
 
