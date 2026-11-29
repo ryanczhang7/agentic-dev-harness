@@ -5,7 +5,7 @@ slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -437,6 +437,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -875,3 +876,6 @@ substitution; a direct caller would. C-3 step 7 and AC-7 are for that.
 
 - **RED verified by the orchestrator (2026-11-29).** `attest.sh check` answered ok on tree `f721abd9` for all three: `selftest.sh spawns` exit 1 with exactly the ten count bounds failing (AC-1..AC-4, with and without cwd) and the floor line; `selftest.sh guard-equiv` exit 0, 349/0; `gates.sh --fast` exit 0 (nothing configured). None was re-run. Frozen paths (`.claude/hooks`, `phase-guard.test.sh`, `lib.test.sh`, `_spawns.sh`, `fixtures/classify`) are identical to main; golden records 01..68 unchanged. The standalone `phase-guard` suite run was stopped by the orchestrator after 54 minutes: nothing it reads changed in RED, so it could only pass; AC-6 is checked from GREEN on.
 - **C-4 amendments accepted (orchestrator, 2026-11-29):** the step-9 non-ASCII name is checked against grep's own answer in the same environment rather than as a byte golden (grep's answer is locale-dependent); the step-7 drive forms expand to the root's own spelling on a host without drives; payload 70's golden is allow; `--` reaches the no-candidate path, not `path_is_implausible` (payload 96).
+
+- **GREEN verified by the orchestrator (2026-11-29).** `attest.sh check` answered ok, exit 0, on tree `ef2dd895` for `selftest.sh spawns` (153/0), `lib` (332/0), `phase-guard` (388/0), `guard-equiv` (349/0) and `gates.sh --fast`; none re-run. Only `.claude/hooks/phase-guard.sh` and `.claude/hooks/lib.sh` changed. Counts after: denied redirect 12, allowed redirect 10, variable sed 17, Write denied 4, Write allowed 2 (each exactly its bound), the same with and without cwd. `guard-equiv` took 417 s against 3442 s in RED, on the same host. Steps 4 and 5 also take the old path for a target holding a CR (an MSYS `$( )` deletes CRs, so the old value is kept exactly); `to_rel` does the same for a CR in the path or root.
+- **C-3 step 6 not built, pending the user's decision (2026-11-29).** With it, HARNESS-128's frozen controls `AC-1 control: with HARNESS_GUARD_NO_FASTPATH=1, git status spawns at least 4` (and its cwd and AC-5 twins) fail: `spawned 3, wanted at least 4 - the trace did not reach the parser` (log `.claude/state/attest-logs/20261129T184936Z.4024896.log`). No acceptance criterion needs step 6: every call AC-1..AC-4 bounds has a candidate, so the filter runs in all of them.
