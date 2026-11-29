@@ -5,7 +5,7 @@ slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -511,6 +511,9 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported. `gates.sh` exit 0, 0 ran, 7 unconfigured (BOOTSTRAPPED=no); the self-test is the evidence.
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override seen.
+- SELF-TEST round 1, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; 36 of 37 suites, `sigpipe` failed (R-2).
+- ADJUDICATE R-2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; a first dispatch was stopped before it reported and was re-run.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -889,6 +892,78 @@ caller from this story: `spawns.test.sh`'s AC-7 block (`to_rel` in-process).
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (2026-11-29): two restores in the new helpers have no test
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-11-29, diff review round 1, findings 1 and 2
+- **What was wrong:** the suites pass with the `LC_ALL` restore in `path_is_implausible` deleted (finding 1), and with `LC_ALL=C` dropped from `to_rel`'s prefix test (finding 2). Neither is a wrong test: both are tests that were not written. No existing assertion changes.
+- **What RED adds** (`.claude/tests/spawns.test.sh`, `floors.conf`, `floors.test.sh`): `path_is_implausible` called in-process with `LC_ALL` unset and with `LC_ALL=POSIX`, each unchanged afterwards; `to_rel` under a UTF-8 locale with a root holding `É`, the `é` spelling printing nothing and the `É` spelling the relative path, with a control that bash folds the pair in that locale.
+- **Earned by:** one `mutate.sh` run per finding against the real line: pending, pasted below by RED.
+- The user chose "All 3" (2026-11-29); finding 3 is a GATES fix in `lib.sh` and is not part of this return.
+
+### R-2 (2026-11-29): a RED line the sigpipe guard refuses
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-11-29, reproduced check-sigpipe.sh's single finding at .claude/tests/guard-equiv.test.sh:319 and the sigpipe suite's two C-3 failures (89 passed, 2 failed) in the worktree; under pipefail the line gave no 141 in 3000 runs with the non-ASCII token and none in 3000 with a matching one, against 200 of 200 for a large-writer control, so the test's outcome was never wrong and the finding is the guard's rule, which stands because C-3 requires a clean tree; on a scratch copy the here-string form `grep -q '[[:alnum:]]' <<< "$_na"` scores 0 findings and gives grep's same answer as the pipe for 5 tokens under 5 locales
+- **What was wrong:** RED's line 319, `if printf '%s' "$_na" | grep -q '[[:alnum:]]'; then`, is a pipeline into an early-exit reader under the inherited `set -uo pipefail` (`_lib.sh:14`). Found by the changed-suite self-test on tree `1eb9b61a`: 36 of 37 suites passed, `sigpipe` 89 passed, 2 failed (log `.claude/state/attest-logs/20261129T212321Z.1274.log`).
+- **The change:** `if grep -q '[[:alnum:]]' <<< "$_na"; then`. Nothing else in the block.
+- **Earned by:** one `mutate.sh` run against `guard-equiv`, `.claude/hooks/lib.sh`'s `printf '%s' "$t" | grep -q '[[:alnum:]]' || return 0` changed to `|| return 1`; on a host whose inherited locale says `é` is not alnum (this one), both "C-4 step 9" assertions must fail. Pending, pasted below by RED.
+- **Outside R-2, for the user:** `lib.sh`'s own `printf | grep -q` line has the same shape and is not reported, because the guard follows pipefail from a file to what it sources and not back from `phase-guard.sh` into `lib.sh`. Same single short write, no live defect seen; a possible later story.
+
+## Diff review
+
+Round 1, 2026-11-29. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`), no override seen. It ran
+alongside the self-test and changed no file. Report, verbatim from "What this
+change does", scratch paths shortened to `h129-review/`:
+
+What this change does: The phase guard (the hook that refuses a write the current phase forbids) now skips helper programs whose answer is already known, and three helpers in `lib.sh` (`to_rel`, `classify`, `path_is_implausible`) answer in bash instead of starting `tr`, `awk` or `grep`. A denied redirect drops from 27 programs to 12, and a Write from 10 to 4. No verdict or log line is meant to change.
+
+What I checked: I ran the old and new `lib.sh` and `phase-guard.sh` side by side from the scratchpad, on inputs of my own.
+- **Helpers:** 414 answers per locale, under `LC_ALL` unset, empty, `C`, `C.UTF-8`, `en_US.UTF-8` and an uninstalled name. This covered every single byte 1..255 through `path_is_implausible`, 24 `to_rel` paths plus 6 unusual roots, and 21 `classify` inputs (empty output, several lines, a leading empty line). Every answer was identical, and `nocasematch` and `LC_ALL` (the empty-string case included) were as found after every call.
+- **Whole hook:** 73 Bash commands, each with the fast path on and off, and 23 Write/Edit/NotebookEdit payloads, in a scratch fixture in RED. Stdout, decline log and stderr were byte-identical in all 169 runs. The commands covered variables, `mutate.sh` spellings, quoted and masked targets, CR targets, `cd`, heredocs and absolute paths in other letter case.
+- **The CR conditions GREEN added** send a CR-holding target down the old code unchanged, so they keep old answers by construction. On this host (bash 5.3.15) `$( )` keeps a mid-line CR, so they never matter here.
+- **Callers outside the hook:** only `classify` is called from `scripts/classify.sh`, `check-boundaries.sh` and `plan.sh`, and it touches no shell option or locale. None of those scripts uses `set -e`, so the here-string's exit status changes nothing.
+
+**Should fix:**
+
+1. **Nothing fails if `path_is_implausible` leaves the locale switched to C** (`.claude/hooks/lib.sh:1083-1087`)
+   - **What this is:** The function sets `LC_ALL=C` for two bash pattern tests, then puts the caller's `LC_ALL` back on line 1087. Unlike `to_rel`, the hook calls it directly in its main shell, so a leak stays for the rest of the run.
+   - **Problem:** With line 1087 deleted and `LC_ALL=C.UTF-8` (or `en_US.UTF-8`) exported, `echo x > é` in RED goes from denied to allowed with an `implausible target é` log line. With `LC_ALL` unset, or only `LANG=C.UTF-8`, the mutant matches the real code on everything I ran, and no suite sets `LC_ALL`. The two `LC_ALL` assertions in `spawns.test.sh` call `to_rel` only.
+   - **Fix:** In `.claude/tests/spawns.test.sh`, beside the two `to_rel` locale assertions, call `path_is_implausible` in-process with `LC_ALL` unset and with `LC_ALL=POSIX`, and assert each is unchanged afterwards. Earn it with one `mutate.sh` run deleting line 1087, raise the `spawns` floor in `.claude/tests/floors.conf` and the copied table in `.claude/tests/floors.test.sh`.
+   - **If we skip it:** A later edit can drop the restore and every suite stays green, while the lock opens for names made only of non-ASCII letters in sessions that export a UTF-8 `LC_ALL`.
+   - **Route:** RED
+
+2. **Nothing fails if `to_rel` starts folding non-ASCII letters** (`.claude/hooks/lib.sh:999`)
+   - **What this is:** `to_rel` decides whether a path lies under the repository root, ignoring letter case. Contract C-3 step 7 says it folds A-Z and nothing else, as the old `tr 'A-Z' 'a-z'` did, and `LC_ALL=C` on this line is what makes that true.
+   - **Problem:** With `LC_ALL=C; ` removed, root `D:/Tmp/É` and path `D:/tmp/é/q` give `q` under `LC_ALL=C.UTF-8`, `en_US.UTF-8` and plain `LANG=C.UTF-8`. The old code and the shipped code both give nothing. Every fixture root in the suites is ASCII, so no assertion sees it.
+   - **Fix:** In `.claude/tests/spawns.test.sh`, one in-process case: under a UTF-8 locale, with `HARNESS_ROOT` holding `É`, `to_rel` on the `é` spelling prints nothing and on the `É` spelling prints the relative path. Add a control showing bash does fold the pair in that locale, so the case is not vacuous on a host without it. Earn it by a mutation removing `LC_ALL=C; `, and move the same two floor entries as finding 1.
+   - **If we skip it:** The "A-Z only" half of step 7 rests on a comment. A later edit could change which paths count as inside the root on UTF-8 hosts, CI included, with nothing red.
+   - **Route:** RED
+
+**Nice to have:**
+
+3. **An uninstalled `LC_ALL` now prints a warning per judged path** (`.claude/hooks/lib.sh:1002`, `:1087`)
+   - **What this is:** The two lines that put the caller's `LC_ALL` back.
+   - **Problem:** With `LC_ALL=xx_YY.bogus`, bash prints `warning: setlocale: LC_ALL: cannot change locale` on each restore. My helper probe produced 124 such lines against 1 for the old code (92 from line 1002, 32 from line 1087). The answers stayed identical.
+   - **Fix:** In `.claude/hooks/lib.sh`, send the two restore assignments' stderr to `/dev/null`, as `{ LC_ALL=${lc#x}; } 2>/dev/null`.
+   - **If we skip it:** A container that names a locale it has not generated gets stderr noise from the hook. No verdict changes, and the hook's stdout is untouched.
+   - **Route:** GATES
+
+Not checked: bash 3.2 (stock macOS) and a Linux runner. The `[$'\200'-$'\377']` range, `nocasematch` inside `[[ ]]`, and the here-string in `classify` (a temp file before bash 5.1) were exercised only on this host's bash 5.3.15 (`x86_64-pc-cygwin`). I ran no suite and no gate, as instructed.
+
+Load assumed: one hook process per tool call, on one machine.
+
+Scratch evidence is in `h129-review/` (`drv.sh`, `d3.sh`, `run.sh`, `mut.sh`, `cmds.out`). Nothing in the worktree was changed.
+
+Finding 2 is not in the verdict, but it touches the same test file and the same two floor entries as finding 1, so it fits in the same return to RED.
+
+Verdict: fix 1 first.
+
+**Orchestrator, on the routes.** `classify.sh` calls every path the fixes
+name `harness` (`spawns.test.sh`, `floors.conf`, `floors.test.sh`,
+`lib.sh`), which the lock permits in both phases, so each label stands as
+written. The verdict is not Ship, so the story does not go on; the findings
+are put to the user.
 
 ## Gate results
 
