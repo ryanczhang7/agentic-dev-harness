@@ -70,6 +70,32 @@ json_get_string() {
     }'
 }
 
+# json_plain <key>   json_get_string without the awk, for the one shape it can
+# answer exactly (HARNESS-128 C-2). Sets __json_plain and returns 0 only when the
+# FIRST `"<key>"` in $HOOK_INPUT is followed by optional whitespace, a colon,
+# optional whitespace and a `"`, and the value up to the next `"` holds no
+# backslash, CR or LF. Then the first occurrence is also the leftmost match of
+# json_get_string's pattern, and with no escape to decode its value is the raw
+# text, so the two agree. A raw CR or LF is declined rather than reproduced:
+# the caller's `$(json_get_string ...)` trims trailing ones, by a rule that
+# differs between platforms. Whitespace is exactly space, tab, CR and
+# LF - the awk pattern's set; `[[:space:]]` would also take a vertical tab,
+# which the awk does not. Anything else returns 1: "cannot tell", and the
+# caller asks json_get_string as before.
+json_plain() {
+  local k="\"$1\"" r v ws=$' \t\r\n'
+  case "${HOOK_INPUT:-}" in *"$k"*) ;; *) return 1 ;; esac
+  r="${HOOK_INPUT#*"$k"}"
+  r="${r#"${r%%[!$ws]*}"}"
+  [ "${r:0:1}" = ":" ] || return 1
+  r="${r:1}"; r="${r#"${r%%[!$ws]*}"}"
+  [ "${r:0:1}" = '"' ] || return 1
+  r="${r:1}"; v="${r%%\"*}"
+  [ "$v" = "$r" ] && return 1
+  case "$v" in *\\*|*$'\n'*|*$'\r'*) return 1 ;; esac
+  __json_plain=$v
+}
+
 # json_is_true <key>   exit 0 if "key": true appears in $HOOK_INPUT
 json_is_true() {
   printf '%s' "$HOOK_INPUT" | grep -qE "\"$1\"[[:space:]]*:[[:space:]]*true"

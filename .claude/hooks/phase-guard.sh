@@ -8,13 +8,88 @@
 # It inspects Write/Edit/MultiEdit/NotebookEdit targets directly, and Bash
 # commands heuristically (redirects, tee, sed -i, cp/mv, rm, touch), because an
 # agent that cannot use Edit will happily reach for `cat > file`.
+#
+# THE FAST PATH (HARNESS-128). Most Bash calls cannot write - `git status`,
+# `grep -n x f` - and parsing them costs processes on every call. So the Bash
+# branch first asks fast_cannot_write, pure bash and no process, and exits 0
+# when it says the parser could find nothing. That is safe only because what it
+# tests is a SUPERSET of what the parser can find, and the next change to the
+# parser has to be made against this argument:
+#
+#   * The parser's rules live in write_candidates and _WC_AWK (lib.sh). A
+#     candidate, or the `W` verdict that logs a no-candidate line, needs a
+#     redirect operator `>`, or one of the names `sed tee cp mv rm touch` at a
+#     token boundary, or `git` with one of those names after it or with
+#     `--output`. In-place `sed` needs a word that is `-`, letters, with an `i`
+#     among them, or `--` and a prefix of `in-place`. Both halves are tested,
+#     as `-[A-Za-z]*i|--=`: a short cluster or a non-empty prefix matches
+#     `-[A-Za-z]*i`, and `--=` is there because the parser strips `--=x` to an
+#     empty long option name, and gawk's `index("in-place", "")` is 1.
+#     A name added to isname must be added to the trigger list below
+#     (guard-equiv.test.sh AC-4 fails until it is).
+#   * json_get_string decodes each raw character to itself, the escapes for
+#     newline, tab and CR to whitespace, a unicode escape (backslash, `u`, four
+#     hex digits) to one space, and any other backslash pair to its second
+#     character. The masker may drop a backslash between two characters of a
+#     name (`t`, backslash, `ee` is denied) and drops nothing else. So every
+#     trigger the parser can see is, in the raw text, its own characters with at
+#     most backslashes between them, and removing every backslash leaves it
+#     whole in the text scanned.
+#   * `>&1` and `>&2` yield no candidate: the redirect rule needs a target whose
+#     first character is not `&`. `>/dev/null` and `> /dev/null` yield a
+#     candidate that begins `/dev/`, which the filter below drops. A redirect
+#     alone never sets `W`. Replacing each by a space cannot join two halves of
+#     a name.
+#   * json_get_string takes the first `"command"` string ANYWHERE in the
+#     document, so the fast path requires that none precede the first
+#     `"tool_input"`: the string the parser will read then lies in the scanned
+#     text.
+#
+# The tests are substrings, not words: `confirm` holds `rm` and falls through
+# to the parser. That is the conservative direction, and deliberate.
+#
+# HARNESS_GUARD_NO_FASTPATH=1 in the hook's environment skips the fast path and
+# nothing else, so every Bash call is parsed as before. Any other value, empty
+# or unset leaves it on. It can only make the guard do more work: no value
+# enables an exit the default lacks. guard-equiv.test.sh judges its corpus both
+# ways against one golden.
 
 set -uo pipefail
-HOOK_INPUT="$(cat)"
+# Read by the builtin, not `$(cat)`, which is a process on every call, and held
+# to exactly what `$(cat)` held. When `read` returns 0 a NUL ended it early, and
+# the rest is appended by `cat`, which (as `$(cat)` did) drops the NUL and keeps
+# reading; the `x` keeps that inner substitution from trimming anything, so the
+# trim below sees the whole input, as `$(cat)`'s own trim did. The trim is
+# command substitution's: every trailing newline, and on Cygwin and MSYS bash
+# (Git Bash) a CR immediately before each of them as well - measured there:
+# `x\r\r\n` becomes `x\r`, `x\n\r` is kept whole.
+HOOK_INPUT=""
+if IFS= read -r -d '' HOOK_INPUT; then HOOK_INPUT="$HOOK_INPUT$(cat; printf x)"; HOOK_INPUT=${HOOK_INPUT%x}; fi
+case "${OSTYPE:-}" in
+  cygwin*|msys*) __pg_cr=$'\r' ;;
+  *) __pg_cr="" ;;
+esac
+while [ "${HOOK_INPUT: -1}" = $'\n' ]; do
+  HOOK_INPUT=${HOOK_INPUT%$'\n'}
+  [ -n "$__pg_cr" ] && HOOK_INPUT=${HOOK_INPUT%$'\r'}
+done
+# lib.sh's directory, by parameter expansion rather than `dirname`, and equal to
+# dirname's answer: no `/` at all is `.` (started by bare name, AC-7), otherwise
+# everything before the last `/`. A backslash after the last `/` is a separator
+# to Git Bash's dirname and not to this expansion, so that spelling still asks
+# dirname. A wrong directory fails the `.` below, and the lock is silently off.
+__pg_src=${BASH_SOURCE[0]}
+case "${__pg_src##*/}" in
+  *\\*) __pg_dir="$(dirname "$__pg_src")" ;;
+  *) case "$__pg_src" in
+       */*) __pg_dir=${__pg_src%/*}; [ -n "$__pg_dir" ] || __pg_dir=/ ;;
+       *) __pg_dir=. ;;
+     esac ;;
+esac
 # shellcheck source=lib.sh
 # No ERR trap: without set -e bash already continues past failures, so the
 # hook degrades to "allow" on any internal problem, which is what we want.
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "$__pg_dir/lib.sh" 2>/dev/null || exit 0
 
 
 load_state
@@ -25,7 +100,27 @@ load_state
 if [ "$PHASE" = "IDLE" ]; then any_active_worktree || exit 0; fi
 [ -f "$HARNESS_DIR/paths.conf" ] || exit 0
 
-TOOL="$(json_get_string tool_name || true)"
+# The plain reader answers the ordinary shape with no process; anything it
+# cannot vouch for goes to json_get_string as before (lib.sh, json_plain).
+if json_plain tool_name; then TOOL=$__json_plain; else TOOL="$(json_get_string tool_name || true)"; fi
+
+# fast_cannot_write   0 when the Bash command in $HOOK_INPUT cannot hold
+# anything the write parser would act on; see THE FAST PATH in the header for
+# why each test below is enough. Pure bash, no process, bash 3.2-safe: the
+# regex is in a variable, and there is no case-conversion expansion.
+fast_cannot_write() {
+  local s re='-[A-Za-z]*i|--='
+  case "$HOOK_INPUT" in *'"tool_input"'*) ;; *) return 1 ;; esac
+  case "${HOOK_INPUT%%\"tool_input\"*}" in *'"command"'*) return 1 ;; esac
+  s=${HOOK_INPUT#*\"tool_input\"}
+  s=${s//'>&1'/ }; s=${s//'>&2'/ }; s=${s//'>/dev/null'/ }; s=${s//'> /dev/null'/ }
+  s=${s//\\/}
+  # The trigger list. One entry per thing the parser keys on (header, first
+  # point); a name added to isname in lib.sh is added here too.
+  case "$s" in *'>'*|*tee*|*cp*|*mv*|*rm*|*touch*|*--output*) return 1 ;; esac
+  case "$s" in *sed*) [[ $s =~ $re ]] && return 1 ;; esac
+  return 0
+}
 
 # JUDGED_IN   The worktree a judgement was borrowed from, for the denial's
 # `worktree:` line; empty while judging the session's own tree.
@@ -135,6 +230,9 @@ case "$TOOL" in
     check_path "$(json_get_string notebook_path || true)"
     ;;
   Bash)
+    # The fast path (header). Only `1` turns it off; it decides no verdict, it
+    # only skips a parse that would have found nothing.
+    if [ "${HARNESS_GUARD_NO_FASTPATH:-}" != 1 ] && fast_cannot_write; then exit 0; fi
     CMD="$(json_get_string command || true)"
     [ -z "$CMD" ] && exit 0
     # Quoted spans, heredoc bodies and backslash escapes are DATA, not shell

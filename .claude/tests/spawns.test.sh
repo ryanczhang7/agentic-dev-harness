@@ -440,4 +440,106 @@ elif [ "$_n" -le 26 ]; then _ok "AC-6: rm -rf fixtures spawns at most 26 externa
 else _bad "AC-6: rm -rf fixtures spawns at most 26 external processes" "spawned $_n
 $(tally_detail "$_h031")"; fi
 
+# ===========================================================================
+# HARNESS-128. A call that cannot write costs no process. Numbers READ OUT of
+# the story (C-7: settled), measured at PLANNED on main d495ae7 by this
+# instrument (C-8): Bash `git status` with a story active 8 (awk 3, cat,
+# dirname, grep, sed, sort), `Read` active 3 (awk, cat, dirname), Bash
+# `git status` idle 2 (cat, dirname); the same with `cwd` in the input. The
+# bound is 0 in every case. RED ON ARRIVAL: the counts, all of them. The
+# switched runs pass on arrival, because before GREEN there is no fast path for
+# HARNESS_GUARD_NO_FASTPATH=1 to skip: today every call parses.
+describe "HARNESS-128 AC-1  a Bash call that cannot write costs no process"
+
+FIXG="$(make_fixture)"; FIXTURES_MADE="$FIXTURES_MADE $FIXG"
+set_phase "$FIXG" RED
+H128_LOG="$FIXG/.claude/state/phase-guard-declined.log"
+
+# h128_payload <tool> <key> <value> [cwd]   The host's shape: `cwd` first when
+# given, then tool_name, then tool_input.
+h128_payload() {
+  local c=""
+  [ -n "${4:-}" ] && c="\"cwd\":\"$(json_str "$4")\","
+  printf '{%s"tool_name":"%s","tool_input":{"%s":"%s"}}' "$c" "$1" "$2" "$(json_str "$3")"
+}
+
+# h128_case <label> <trace> <payload> [NAME=value ...]   One traced run with
+# the decline log emptied first. Leaves the tally in _t.
+h128_case() {
+  local tf="$WORK/$2" payload="$3"
+  shift 3
+  : > "$H128_LOG"
+  spawn_trace_payload "$FIXG" "$payload" "$tf" "$@"
+  _t="$(spawn_tally "$tf")"
+}
+
+# h128_zero <label> <trace>   The whole of AC-1's observation for one run:
+# nothing printed, exit 0, an empty decline log, a trace that reached the hook,
+# and 0 external processes. The reached-the-hook check is the vacuity control
+# that holds after GREEN as well as before: load_state runs ahead of the Bash
+# branch (C-3), so a trace without it never executed the hook at all.
+h128_zero() {
+  local tf="$WORK/$2" n
+  assert_eq "$1: prints nothing" "" "$(cat "$tf.out")"
+  assert_eq "$1: exits 0" "0" "$(cat "$tf.rc")"
+  assert_eq "$1: leaves the decline log empty" "0" "$(wc -c < "$H128_LOG" | tr -d ' ')"
+  if [ "$(spawn_traced_calls "$tf" load_state)" -ge 1 ]; then
+    _ok "$1: the trace reached load_state (instrument control)"
+  else _bad "$1: the trace reached load_state (instrument control)" "no load_state call in the trace"; fi
+  n="$(spawn_count "$_t" TOTAL)"
+  if [ "$n" = 0 ]; then _ok "$1: spawns 0 external processes"
+  else _bad "$1: spawns 0 external processes" "spawned $n
+$(tally_detail "$_t")"; fi
+}
+
+# h128_atleast <label> <trace> <min>   The control: the parser ran.
+h128_atleast() {
+  local n
+  n="$(spawn_count "$_t" TOTAL)"
+  if [ "$n" -ge "$3" ]; then _ok "$1"
+  else _bad "$1" "spawned $n, wanted at least $3 - the trace did not reach the parser
+$(tally_detail "$_t")"; fi
+}
+
+h128_case "git status" ac1 "$(h128_payload Bash command 'git status')"
+h128_zero "AC-1: Bash git status, story active in RED" ac1
+h128_case "git status, cwd" ac1cwd "$(h128_payload Bash command 'git status' "$FIXG")"
+h128_zero "AC-1: Bash git status with cwd in the input, story active in RED" ac1cwd
+
+# The control, AC-1's own: the same call with the switch on parses, and the
+# parse costs processes (measured expectation 5 after GREEN; 8 today).
+h128_case "git status, switched" ac1sw "$(h128_payload Bash command 'git status')" HARNESS_GUARD_NO_FASTPATH=1
+assert_eq "AC-1 control: with HARNESS_GUARD_NO_FASTPATH=1, git status still prints nothing" "" "$(cat "$WORK/ac1sw.out")"
+h128_atleast "AC-1 control: with HARNESS_GUARD_NO_FASTPATH=1, git status spawns at least 4" ac1sw 4
+h128_case "git status, cwd, switched" ac1cwdsw "$(h128_payload Bash command 'git status' "$FIXG")" HARNESS_GUARD_NO_FASTPATH=1
+h128_atleast "AC-1 control: with cwd and HARNESS_GUARD_NO_FASTPATH=1, git status spawns at least 4" ac1cwdsw 4
+
+# ===========================================================================
+describe "HARNESS-128 AC-2  the preamble costs no process"
+
+# A tool the guard does not judge, story active. Its control is the
+# instrument's own block at the top of this suite (HARNESS-025 AC-3), which
+# runs first and counts one tr as one.
+h128_case "Read" ac2read "$(h128_payload Read file_path "$FIXG/src/main.ts")"
+h128_zero "AC-2: Read with a file_path, story active in RED" ac2read
+
+# No story active at all.
+set_phase "$FIXG" ""
+h128_case "git status, idle" ac2idle "$(h128_payload Bash command 'git status')"
+h128_zero "AC-2: Bash git status, no story active" ac2idle
+set_phase "$FIXG" RED
+
+# ===========================================================================
+describe "HARNESS-128 AC-5  the switch can only slow the guard"
+
+# Exactly `1` turns the early exit off; unset (AC-1 above), empty and `0` leave
+# it on. A verdict never moves with the switch: guard-equiv.test.sh AC-3.
+h128_case "git status, switch empty" ac5empty "$(h128_payload Bash command 'git status')" HARNESS_GUARD_NO_FASTPATH=
+h128_zero "AC-5: HARNESS_GUARD_NO_FASTPATH empty, git status" ac5empty
+h128_case "git status, switch 0" ac5zero "$(h128_payload Bash command 'git status')" HARNESS_GUARD_NO_FASTPATH=0
+h128_zero "AC-5: HARNESS_GUARD_NO_FASTPATH=0, git status" ac5zero
+h128_case "git status, switch 1" ac5one "$(h128_payload Bash command 'git status')" HARNESS_GUARD_NO_FASTPATH=1
+assert_eq "AC-5: HARNESS_GUARD_NO_FASTPATH=1, git status still exits 0" "0" "$(cat "$WORK/ac5one.rc")"
+h128_atleast "AC-5: HARNESS_GUARD_NO_FASTPATH=1 never takes the early exit - git status spawns at least 4" ac5one 4
+
 summary "spawns"
