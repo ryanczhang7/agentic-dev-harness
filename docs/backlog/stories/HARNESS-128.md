@@ -559,6 +559,7 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all four attest records `fresh` itself on tree `c15dece` (`spawns: 101 passed, 6 failed` exit 1, the six FAIL lines exactly AC-1, AC-2 and AC-5 counts; `guard-equiv` 238/0 on arrival as planned; `floors: 9 passed, 0 failed`; `--fast` exit 0, vacuous), checked `phase-guard.test.sh`, `lib.test.sh` and `.claude/hooks/` unchanged against main, and ran none of them again. The agent reported one `mktemp -d` in $TMP from a scratch script, removed at once.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all five attest records `fresh` itself on tree `b4d0be2` (spawns 107/0, guard-equiv 238/0, phase-guard 388 at floor, lib 332/0, `--fast` exit 0 vacuous) and ran none of them again. The agent confirmed every handoff control (switched `git status` 5 = awk 2, grep, sed, sort) and went beyond the brief once: on cygwin/msys bash, command substitution also drops a CR before each trailing newline, so the `read` path trims one CR after each trailing LF there, and `json_plain` declines values holding a raw CR or LF. Open for the diff review: `read -d` reads a pipe one byte per syscall; an orchestrator spot check on a loaded host timed a 200 kB input at about 0.5 s by `read` against 0.1-0.4 s by `$(cat)` (noisy, not a measurement to quote); typical payloads are under 5 kB.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked the `bash scripts/gates.sh` attest record `fresh` itself on tree `bce4c6c` (exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, vacuous here since this repository is not bootstrapped; the self-test is the evidence) and ran it no further. DV-1 to DV-4 were run by the orchestrator through `mutate.sh` and its own scratch scripts; each result is under its entry.
+- RED (return, R-1 and R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Orchestrator checked three attest records `fresh` on tree `bc57bd4` (guard-equiv exit 1, only the two R-1 AC-3 assertions failing, 241/2 against a floor of 243; floors exit 0; `--fast` exit 0 vacuous) and ran none again. The agent reported its in-place amendment of Contract C-3 rule 3 was refused by the tool permission check; C-3 still reads `-[A-Za-z]*i`, and the handoff note carries the correction. Not amended by the orchestrator either: put to the user.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -841,6 +842,35 @@ two-mode comparison and its `isname` mutation are only meaningful once the
 switch exists; DV-4 needs the fast path to judge real commands with. The
 DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
 
+**Return to RED, 2026-11-29 (R-1, R-2), for GREEN.** Written by
+`test-developer` (declared `opus`, resolved `claude-opus-5-5`, no override).
+
+- **GREEN must widen the in-place `sed` trigger** in
+  `.claude/hooks/phase-guard.sh` (`fast_cannot_write`, the `re=` local) from
+  `-[A-Za-z]*i` to `-[A-Za-z]*i|--=`, and correct the header's superset
+  sentence, which says both in-place spellings "match `-[A-Za-z]*i`": the
+  empty long option name (`--=x`, stripped by the parser to "", and gawk's
+  `index("in-place", "")` is 1) matches `--=` instead. Contract C-3 rule 3
+  and its superset bullet still carry the old regex; read them with this
+  correction. **`lib.sh` stays unchanged** - the parser's answer is the
+  golden, not the thing being fixed.
+- Pinned by: payload `68-deny-sed-empty-long.payload`
+  (`sed --=x src/main.ts`, golden deny), so AC-3 shipped fails until the
+  regex is widened; the test file's mirror `H128_SEDI_RE` is already
+  `-[A-Za-z]*i|--=`, with one AC-4 instrument assertion that `sed --=x` is
+  the in-place sed trigger.
+- R-2 adds one assertion (raw NUL before the command, deny both modes). It
+  passes today; nothing for GREEN to do beyond keeping the
+  `$(cat; printf x)` append.
+- Capture mode now passes `HARNESS_GUARD_NO_FASTPATH=1`, so a re-capture is
+  always the parser's answer. Records 01..67 re-captured that way are
+  byte-identical to the previous golden; the new golden is 68 records,
+  24993 bytes, sha256
+  `da3ecbdfbf0f428f6d97380b2389e0fe89cb62d350907cc7882c316e35224ea0`.
+- `guard-equiv` floor 238 -> 243 in `floors.conf` and `floors.test.sh`
+  (68's three AC-3/C-5 assertions, the AC-4 instrument assertion, R-2's one).
+  Expected after GREEN: `guard-equiv: 243 passed, 0 failed`.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -890,7 +920,60 @@ DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
   is 1). The test was not wrong; it was missing a case.
 - **How found:** the round 1 diff review probed 78 payloads both ways; the
   orchestrator reproduced it in the reviewer's fixture.
-- **What it asserts now, and what earns it:** filled in by RED below.
+- **What it asserts now, and what earns it:** written in RED, 2026-11-29,
+  by `test-developer` (resolved `claude-opus-5-5`).
+  - New corpus payload `.claude/tests/fixtures/guard/68-deny-sed-empty-long.payload`,
+    `{"tool_name":"Bash","tool_input":{"command":"sed --=x src/main.ts"}}`,
+    no trailing newline, the shape of `12-deny-sed-i`. Its record was
+    captured from the parser: the capture switch now passes
+    `HARNESS_GUARD_NO_FASTPATH=1` (so it is always the parser's answer), and
+    re-capturing all 68 that way left records 01..67 byte-identical to the
+    previous golden (`cmp` of the 24395-byte prefix: identical). Record 68 is
+    a deny, `stdout 545`, `log 0`. New golden: 68 records, 24993 bytes,
+    sha256 `da3ecbdfbf0f428f6d97380b2389e0fe89cb62d350907cc7882c316e35224ea0`
+    (the old hash was pinned only in this story's handoff; nothing in code).
+  - Three corpus assertions follow from the payload: C-5 (`68-deny-...` is a
+    deny in the golden), AC-3 shipped and AC-3 switched for it. Plus one AC-4
+    instrument assertion: `triggers_of` on payload 68 yields `sed-i`, which
+    pins the mirror `H128_SEDI_RE`, now `-[A-Za-z]*i|--=` (what GREEN ships).
+    The eight one-trigger payloads still hold one trigger each under it.
+  - Floors: `guard-equiv` 238 -> 243 in `floors.conf` and `floors.test.sh`
+    (these 4 and R-2's 1).
+  - Earned by an ordinary red: against the unchanged hook the AC-3 shipped
+    comparison fails on payload 68 and on the whole-file compare, and nothing
+    else fails. The switched comparison passes, so the parser and the golden
+    agree and only the fast path is wrong.
+
+  ```
+  run:      2026-11-29T06:18:50Z
+  command:  bash scripts/selftest.sh guard-equiv
+  tree:     bc57bd4452f183665ba4938c4ed992b0807a1cc5
+  status:   ok
+  exit:     1
+  duration: 707s
+  last:     1 of 1 harness suite(s) FAILED.
+  log:      .claude/state/attest-logs/20261129T061850Z.3403224.log
+
+      FAIL AC-3 (shipped): 68-deny-sed-empty-long.payload - stdout and decline log equal the golden
+           2,3c2
+           < stdout 545
+           < {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",...}}
+           ---
+           > stdout 0
+      FAIL AC-3 (shipped): the whole run is byte-identical to verdicts.golden
+           378,379c378
+           < stdout 545
+           < {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",...}}
+           ---
+           > stdout 0
+
+  guard-equiv: 241 passed, 2 failed
+  FAIL guard-equiv  did 241 units of work, below the floor of 243 in .claude/tests/floors.conf
+  1 of 1 harness suite(s) FAILED.
+  ```
+
+  (The deny JSON is elided after `"deny",`; the full text is in the log.)
+  Expected after GREEN widens the regex: `guard-equiv: 243 passed, 0 failed`.
 
 ### R-2 (the NUL branch of the input read)
 
@@ -900,7 +983,46 @@ DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
   so deleting the `$(cat; printf x)` half of Contract C-2's read would cut a
   payload at the NUL and allow it with every suite green. Missing, not wrong.
 - **How found:** the round 1 diff review.
-- **What it asserts now, and what earns it:** filled in by RED below.
+- **What it asserts now, and what earns it:** written in RED, 2026-11-29,
+  by `test-developer` (resolved `claude-opus-5-5`).
+  - One new assertion in `guard-equiv.test.sh`, its own describe
+    (`HARNESS-128 R-2`), before AC-6. It builds
+    `{"tool_name":"Bash","x":"a<NUL>b","tool_input":{"command":"rm src/main.ts"}}`
+    with `printf '...\000...'` (not a corpus file: `slurp` cannot carry a
+    NUL), feeds it to the real hook in the RED fixture as shipped and with
+    `HARNESS_GUARD_NO_FASTPATH=1`, and compares one whole value:
+    `<NUL bytes in the payload> <decision on> <decision off>` must equal
+    `1 deny deny`. The NUL count makes the precondition (the payload really
+    holds one NUL) part of the same needle. Counted in the floor (243).
+  - It passes on arrival, so it is earned by one mutation: delete the
+    `$(cat; printf x)` append on the NUL branch of the read (line 64), so
+    the input ends at the NUL. The R-2 assertion goes red with
+    `1 allow allow`; the other two failures are R-1's, red on this tree
+    anyway. Restored and verified by `mutate.sh`; `mutate.sh --check`
+    clean afterwards and `git diff` shows the hook unchanged.
+
+  ```
+  === mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/HOOK_INPUT="\$HOOK_INPUT\$(cat; printf x)"; //) ===
+    64 - if IFS= read -r -d '' HOOK_INPUT; then HOOK_INPUT="$HOOK_INPUT$(cat; printf x)"; HOOK_INPUT=${HOOK_INPUT%x}; fi
+    64 + if IFS= read -r -d '' HOOK_INPUT; then HOOK_INPUT=${HOOK_INPUT%x}; fi
+
+  === mutate: running bash scripts/selftest.sh guard-equiv ===
+      FAIL AC-3 (shipped): 68-deny-sed-empty-long.payload - stdout and decline log equal the golden
+      FAIL AC-3 (shipped): the whole run is byte-identical to verdicts.golden
+    HARNESS-128 R-2  a raw NUL byte in the input does not cut the command off
+      FAIL R-2: rm src/main.ts after a raw NUL in another field is denied, fast path on and off (NUL bytes, on, off)
+           expected: 1 deny deny
+           actual:   1 allow allow
+  guard-equiv: 240 passed, 3 failed
+  FAIL guard-equiv  did 240 units of work, below the floor of 243 in .claude/tests/floors.conf
+  1 of 1 harness suite(s) FAILED.
+
+  === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_phase-guard.sh.20261129T063112Z.3441064.bak) ===
+    64: if IFS= read -r -d '' HOOK_INPUT; then HOOK_INPUT="$HOOK_INPUT$(cat; printf x)"; HOOK_INPUT=${HOOK_INPUT%x}; fi
+  ```
+
+  (The R-1 failures' diff detail is elided; the unmutated tree shows them
+  in R-1.) Exit 1, as the command's.
 
 ## Diff review
 

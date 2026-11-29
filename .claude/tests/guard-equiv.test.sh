@@ -27,7 +27,12 @@
 #   H128_CAPTURE_GOLDEN=.claude/tests/fixtures/guard/verdicts.golden \
 #     bash .claude/tests/guard-equiv.test.sh
 #
-# which judges every payload once, as shipped, writes the records and exits.
+# which judges every payload once, with HARNESS_GUARD_NO_FASTPATH=1 (the
+# parser's own answer, never the fast path's), writes the records and exits.
+# On the unchanged guard the switch did not exist, so records 01..67 are the
+# same bytes either way; 68 was added in a return to RED (R-1) and captured
+# this way, after the fast path existed, because the fast path is what it
+# catches out.
 # The story's handoff records the command and the golden's sha256. A payload's
 # file name says the verdict C-5 expects (`deny-` or `allow-`); the golden
 # disagreeing with a name is a finding, not a name to change.
@@ -164,7 +169,7 @@ decision_of() {
 if [ -n "${H128_CAPTURE_GOLDEN:-}" ]; then
   _cap="$(make_fixture)"; FIXTURES_MADE="$_cap"
   set_phase "$_cap" RED
-  judge_all "$_cap" "$WORK/capture"
+  judge_all "$_cap" "$WORK/capture" HARNESS_GUARD_NO_FASTPATH=1
   cp "$WORK/capture.all" "$H128_CAPTURE_GOLDEN"
   printf 'captured %s payloads into %s\n' \
     "$(awk '/^== / { n++ } END { print n + 0 }' "$H128_CAPTURE_GOLDEN")" "$H128_CAPTURE_GOLDEN"
@@ -233,8 +238,12 @@ describe "HARNESS-128 AC-4  every trigger is needed, and the list matches the pa
 # text holds, space-joined in C-3's order. C-3's S, computed here and not
 # imported: the text after the first "tool_input", with >&1, >&2, >/dev/null
 # and > /dev/null each replaced by one space, in that order, then every
-# backslash removed. The in-place sed trigger is spelled `sed-i`.
-H128_SEDI_RE='-[A-Za-z]*i'
+# backslash removed. The in-place sed trigger is spelled `sed-i`. Its regex
+# has two halves: `-[A-Za-z]*i` for a short-option cluster and a long option
+# that is a prefix of `in-place`, and `--=` for a long option whose NAME is
+# empty, which the parser strips to "" and gawk's index("in-place", "") calls
+# a prefix (R-1: `sed --=x src/main.ts` is denied by the parser).
+H128_SEDI_RE='-[A-Za-z]*i|--='
 triggers_of() {
   local s t out=""
   slurp "$1"; s="$_slurp"
@@ -260,6 +269,8 @@ printf '%s' '{"tool_input":{"command":"t\\ee x"}}' > "$WORK/bs"
 assert_eq "AC-4 instrument: a backslash inside tee does not hide it" "tee" "$(triggers_of "$WORK/bs")"
 printf '%s' '{"tool_input":{"command":"a >&1 b >&2 c >/dev/null d > /dev/null"}}' > "$WORK/redir"
 assert_eq "AC-4 instrument: >&1, >&2, >/dev/null and > /dev/null are not the > trigger" "" "$(triggers_of "$WORK/redir")"
+assert_eq "AC-4 instrument: a sed whose long option name is empty (sed --=x) is the in-place sed trigger" \
+  "sed-i" "$(triggers_of "$PAYLOADS/68-deny-sed-empty-long.payload")"
 
 # One payload per trigger, holding it and no other, denied with the fast path
 # on (the shipped run above). DV-1 earns this half: with `tee` removed from the
@@ -345,6 +356,24 @@ _bare="$(cd "$REPO_ROOT/.claude/hooks" && env -u HARNESS_GUARD_NO_FASTPATH CLAUD
   bash phase-guard.sh < "$WORK/ac7full.in" 2>/dev/null)"
 assert_eq "AC-7 control: started by bare name with the story cleared, the same payload is allowed" "" "$_bare"
 set_phase "$FIX" RED
+
+# ===========================================================================
+describe "HARNESS-128 R-2  a raw NUL byte in the input does not cut the command off"
+
+# The hook reads its input with `read -d ''`, which stops at a NUL, and appends
+# the rest with `cat` (Contract C-2). Without that append the input ends at the
+# NUL, the command after it is never seen, and the write is allowed. A corpus
+# file cannot hold this (slurp stops at a NUL), so the payload is built here.
+# One assertion: the payload really holds one NUL, and the hook denies it as
+# shipped and with the switch on.
+printf '{"tool_name":"Bash","x":"a\000b","tool_input":{"command":"rm src/main.ts"}}' > "$WORK/nul.in"
+_nuls="$(tr -cd '\000' < "$WORK/nul.in" | wc -c | tr -d ' ')"
+_on="$(env -u HARNESS_GUARD_NO_FASTPATH CLAUDE_PROJECT_DIR="$FIX" \
+  bash "$REPO_ROOT/.claude/hooks/phase-guard.sh" < "$WORK/nul.in" 2>/dev/null)"
+_off="$(env -u HARNESS_GUARD_NO_FASTPATH HARNESS_GUARD_NO_FASTPATH=1 CLAUDE_PROJECT_DIR="$FIX" \
+  bash "$REPO_ROOT/.claude/hooks/phase-guard.sh" < "$WORK/nul.in" 2>/dev/null)"
+assert_eq "R-2: rm src/main.ts after a raw NUL in another field is denied, fast path on and off (NUL bytes, on, off)" \
+  "1 deny deny" "$_nuls $(decision_of "$_on") $(decision_of "$_off")"
 
 # ===========================================================================
 describe "HARNESS-128 AC-6  the existing guard suite, unchanged, passes with the switch on"

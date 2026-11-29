@@ -374,3 +374,9 @@ stdout 545
 
 log 0
 
+== 68-deny-sed-empty-long.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
