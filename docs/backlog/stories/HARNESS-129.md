@@ -5,7 +5,7 @@ slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -214,6 +214,9 @@ Context is an expectation, not a baseline.
 6. *The candidate filter (`grep -vE ... | sort -u`) only when the candidate
    list holds a non-blank character.* On an all-blank list the filter
    prints nothing.
+   **Not built (decided by the user, 2026-11-29, at GREEN).** With it, HARNESS-128's
+   frozen controls that a fast-path-off `git status` starts at least 4
+   programs fail (it starts 3). No acceptance criterion needs it; see `## Notes`.
 7. *`to_rel` (`lib.sh`) without `tr`.* The case-insensitive prefix test is
    done by bash with `nocasematch` under `LC_ALL=C`, which folds A-Z and
    nothing else, as `tr 'A-Z' 'a-z'` does. `nocasematch` and the locale are
@@ -365,16 +368,85 @@ expression, the failing assertions, the suite's summary line and
   assertion fail; the verdict assertions still pass. Suite: `spawns`. RED
   cannot run it: the test it removes does not exist yet. **Owner: GATES.**
 
+**DV-1 result (GATES, 2026-11-29): the count rose to 17 and only the bound assertions failed.** `bash scripts/mutate.sh .claude/hooks/phase-guard.sh 's/case "$MASKED" in \*'\$'\*) ASSIGNMENTS=/case "$MASKED" in *) ASSIGNMENTS=/' -- bash scripts/selftest.sh spawns`. Every verdict assertion still passed; AC-3's bound fails too, the same helper running on the allowed redirect.
+
+```
+=== mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/case "$MASKED" in \*'\$'\*) ASSIGNMENTS=/case "$MASKED" in *) ASSIGNMENTS=/) ===
+  278 -     case "$MASKED" in *'$'*) ASSIGNMENTS="$(shell_assignments "$MASKED")" ;; esac
+  278 +     case "$MASKED" in *) ASSIGNMENTS="$(shell_assignments "$MASKED")" ;; esac
+=== mutate: running bash scripts/selftest.sh spawns ===
+    FAIL AC-1: echo hi > src/main.ts spawns at most 12 external processes
+         spawned 17
+    FAIL HARNESS-035 AC-6: with cwd in the input, echo hi > src/main.ts spawns at most 12
+         spawned 17
+    FAIL AC-3: echo hi > docs/x.md: spawns at most 10 external processes
+         spawned 15
+    FAIL AC-3: echo hi > docs/x.md, cwd in the input: spawns at most 10 external processes
+         spawned 15
+spawns: 149 passed, 4 failed
+FAIL spawns  did 149 units of work, below the floor of 153 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_phase-guard.sh.20261129T195246Z.4077956.bak) ===
+  278:     case "$MASKED" in *'$'*) ASSIGNMENTS="$(shell_assignments "$MASKED")" ;; esac
+```
+
 - **DV-2 (AC-5: a skip that is wrong).** With the unmask condition made
   never true, so that no target is unmasked, the corpus payload for the
   quoted target with a space **must** differ from its golden, and the
   unquoted payload beside it still match. Suite: `guard-equiv`. **Owner:
   GATES.**
 
+**DV-2 result (GATES, 2026-11-29): the quoted-space payload differs from its golden; the unquoted one still matches.** `bash scripts/mutate.sh .claude/hooks/phase-guard.sh 's/target="$(printf '%s' "$target" | unmask_shell_quotes)" ;;/: ;;/' -- bash scripts/selftest.sh guard-equiv`. Payload 80 (quoted space) and 81 (`>` in a quoted name) fail in both modes; 82 (unquoted plain) is not among the failures. The two AC-6 failures are the nested `phase-guard.test.sh`, which also unmasks. A first attempt was cut off when the session ended; `mutate.sh --check` reported it, the file was restored by its printed `cp`/`cmp` recipe, and this is the re-run.
+
+```
+=== mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/target="$(printf '%s' "$target" | unmask_shell_quotes)" ;;/: ;;/) ===
+  331 -           target="$(printf '%s' "$target" | unmask_shell_quotes)" ;;
+  331 +           : ;;
+=== mutate: running bash scripts/selftest.sh guard-equiv ===
+    FAIL AC-3 (shipped): 80-deny-quoted-space.payload - stdout and decline log equal the golden
+    FAIL AC-3 (shipped): 81-deny-quoted-gt-in-name.payload - stdout and decline log equal the golden
+    FAIL AC-3 (shipped): the whole run is byte-identical to verdicts.golden
+    FAIL AC-3 (switched): 80-deny-quoted-space.payload - stdout and decline log equal the golden
+    FAIL AC-3 (switched): 81-deny-quoted-gt-in-name.payload - stdout and decline log equal the golden
+    FAIL AC-3 (switched): the whole run is byte-identical to verdicts.golden
+    FAIL AC-6: with HARNESS_GUARD_NO_FASTPATH=1, phase-guard.test.sh exits 0
+    FAIL AC-6: with HARNESS_GUARD_NO_FASTPATH=1, its summary line reports 0 failed
+guard-equiv: 341 passed, 8 failed
+FAIL guard-equiv  did 341 units of work, below the floor of 349 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_phase-guard.sh.20261129T205719Z.770.bak) ===
+  331:           target="$(printf '%s' "$target" | unmask_shell_quotes)" ;;
+```
+
 - **DV-3 (AC-7: the restore).** With the line that turns `nocasematch` back
   off removed from `to_rel`, AC-7's "still off afterwards" assertion
   **must** fail. Suite: whichever holds AC-7 (`spawns`, beside the
   HARNESS-025 AC-4 helper cases). **Owner: GATES.**
+
+**DV-3 result (GATES, 2026-11-29): AC-7's "still off" assertions failed.** `bash scripts/mutate.sh .claude/hooks/lib.sh '/\[ "$nc" = 1 \] || shopt -u nocasematch/d' -- bash scripts/selftest.sh spawns`; nothing else failed.
+
+```
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by /\[ "$nc" = 1 \] || shopt -u nocasematch/d) ===
+  1001 -       [ "$nc" = 1 ] || shopt -u nocasematch
+=== mutate: running bash scripts/selftest.sh spawns ===
+    FAIL AC-7: after that call nocasematch is still off
+         expected: off
+         actual:   on
+    FAIL AC-7: after that call a case test of A against the pattern a does not match
+         expected: no match
+         actual:   match
+    FAIL AC-7: after the outside-the-root return nocasematch is still off
+         expected: off
+         actual:   on
+    FAIL AC-7: after the relative-path return nocasematch is still off
+         expected: off
+         actual:   on
+spawns: 149 passed, 4 failed
+FAIL spawns  did 149 units of work, below the floor of 153 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_lib.sh.20261129T195524Z.4081912.bak) ===
+  1001:       [ "$nc" = 1 ] || shopt -u nocasematch
+```
 
 ## Amendments
 
@@ -438,6 +510,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
+- GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported. `gates.sh` exit 0, 0 ran, 7 unconfigured (BOOTSTRAPPED=no); the self-test is the evidence.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -819,10 +892,21 @@ caller from this story: `spawns.test.sh`'s AC-7 block (`to_rel` in-process).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-11-29T21:17:04Z
+    commit: 545127d (working tree had uncommitted changes)
+    tree:   347e0534e5578bfe200a5900fa092f656f1795b5
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -879,3 +963,4 @@ substitution; a direct caller would. C-3 step 7 and AC-7 are for that.
 
 - **GREEN verified by the orchestrator (2026-11-29).** `attest.sh check` answered ok, exit 0, on tree `ef2dd895` for `selftest.sh spawns` (153/0), `lib` (332/0), `phase-guard` (388/0), `guard-equiv` (349/0) and `gates.sh --fast`; none re-run. Only `.claude/hooks/phase-guard.sh` and `.claude/hooks/lib.sh` changed. Counts after: denied redirect 12, allowed redirect 10, variable sed 17, Write denied 4, Write allowed 2 (each exactly its bound), the same with and without cwd. `guard-equiv` took 417 s against 3442 s in RED, on the same host. Steps 4 and 5 also take the old path for a target holding a CR (an MSYS `$( )` deletes CRs, so the old value is kept exactly); `to_rel` does the same for a CR in the path or root.
 - **C-3 step 6 not built, pending the user's decision (2026-11-29).** With it, HARNESS-128's frozen controls `AC-1 control: with HARNESS_GUARD_NO_FASTPATH=1, git status spawns at least 4` (and its cwd and AC-5 twins) fail: `spawned 3, wanted at least 4 - the trace did not reach the parser` (log `.claude/state/attest-logs/20261129T184936Z.4024896.log`). No acceptance criterion needs step 6: every call AC-1..AC-4 bounds has a candidate, so the filter runs in all of them.
+- **Step 6 decision (user, 2026-11-29):** "Leave it out, GATES". C-3 step 6 is marked not built in place; no test changes, no return to RED.
