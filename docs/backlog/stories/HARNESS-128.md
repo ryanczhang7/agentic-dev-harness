@@ -5,7 +5,7 @@ slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -386,10 +386,49 @@ assertions, the suite's summary line and `mutate.sh`'s restore line.
   trigger payloads still pass. RED cannot run it: the list does not exist
   yet. **Owner: GATES.**
 
+**DV-1 result (GATES, 2026-11-28, orchestrator):** ran as written on tree
+`b4d0be2`. AC-4 failed on the `tee` payload alone; the other seven trigger
+payloads passed. AC-3 caught it as well, on the three `tee` corpus payloads.
+`mutate.sh` restored the file and verified the restore.
+
+```
+=== mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/|\*tee\*|/|/) ===
+  117 -   case "$s" in *'>'*|*tee*|*cp*|*mv*|*rm*|*touch*|*--output*) return 1 ;; esac
+  117 +   case "$s" in *'>'*|*cp*|*mv*|*rm*|*touch*|*--output*) return 1 ;; esac
+
+=== mutate: running bash scripts/selftest.sh guard-equiv ===
+    FAIL AC-3 (shipped): 07-deny-tee.payload - stdout and decline log equal the golden
+    FAIL AC-3 (shipped): 33-deny-tee-backslash.payload - stdout and decline log equal the golden
+    FAIL AC-3 (shipped): 58-allow-tee-no-operand.payload - stdout and decline log equal the golden
+    FAIL AC-3 (shipped): the whole run is byte-identical to verdicts.golden
+    FAIL AC-4: 07-deny-tee.payload (trigger tee) is denied with the fast path on
+guard-equiv: 233 passed, 5 failed
+FAIL guard-equiv  did 233 units of work, below the floor of 238 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_phase-guard.sh.20261129T000148Z.2867834.bak) ===
+```
+
 - **DV-2 (AC-7: the bare-name branch).** With the "no `/` in the name means
   `.`" branch of the preamble made to yield the name itself, AC-7's
   bare-name run **must** stop denying (the library fails to load and the
   hook exits 0). **Owner: GATES.**
+
+**DV-2 result (GATES, 2026-11-28, orchestrator):** ran as written on tree
+`b4d0be2`. Started by bare name, the hook printed nothing: the library did
+not load and the hook allowed. Only AC-7 failed. `mutate.sh` restored the
+file and verified the restore.
+
+```
+=== mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/\*) __pg_dir=\. ;;/*) __pg_dir=$__pg_src ;;/) ===
+  83 -        *) __pg_dir=. ;;
+  83 +        *) __pg_dir=$__pg_src ;;
+
+=== mutate: running bash scripts/selftest.sh guard-equiv ===
+    FAIL AC-7: started by bare name from inside .claude/hooks, the hook denies with the same text as by full path
+         actual:   
+guard-equiv: 237 passed, 1 failed
+FAIL guard-equiv  did 237 units of work, below the floor of 238 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_phase-guard.sh.20261129T002953Z.2907382.bak) ===
+```
 
 - **DV-3 (AC-6: both modes, whole suites).** `bash scripts/selftest.sh
   phase-guard` and `HARNESS_GUARD_NO_FASTPATH=1 bash scripts/selftest.sh
@@ -400,6 +439,36 @@ assertions, the suite's summary line and `mutate.sh`'s restore line.
   the mutation. This is the acceptance test the audit names as not yet run.
   **Owner: GATES.**
 
+**DV-3 result (GATES, 2026-11-28, orchestrator):** ran as written on tree
+`b4d0be2`. Each suite printed the same summary with the fast path on
+(shipped) and off (`HARNESS_GUARD_NO_FASTPATH=1`):
+
+```
+shipped   phase-guard: 388 passed, 0 failed
+switched  phase-guard: 388 passed, 0 failed
+shipped   lib: 332 passed, 0 failed
+switched  lib: 332 passed, 0 failed
+```
+
+With `tee` removed from `isname`, the nested run reported 7 failures and
+AC-6 failed; AC-3 and AC-4 caught it too. `mutate.sh` restored the file and
+verified the restore.
+
+```
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by s/ || w == "tee"//) ===
+  526 -       return (w == "sed" || w == "tee" || w == "cp" || w == "mv" || w == "rm" || w == "touch" || w == "git")
+  526 +       return (w == "sed" || w == "cp" || w == "mv" || w == "rm" || w == "touch" || w == "git")
+
+=== mutate: running bash scripts/selftest.sh guard-equiv ===
+    FAIL AC-6: with HARNESS_GUARD_NO_FASTPATH=1, phase-guard.test.sh exits 0
+    FAIL AC-6: with HARNESS_GUARD_NO_FASTPATH=1, its summary line reports 0 failed
+         expected: phase-guard: 381 passed, 0 failed
+         actual:   phase-guard: 381 passed, 7 failed
+guard-equiv: 224 passed, 14 failed
+FAIL guard-equiv  did 224 units of work, below the floor of 238 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_lib.sh.20261129T012202Z.2997386.bak) ===
+```
+
 - **DV-4 (the rule against commands it will really meet).** The corpus was
   written from the same reading of the parser as the fast path. Take at
   least 200 real Bash commands from this machine's session transcripts
@@ -409,6 +478,23 @@ assertions, the suite's summary line and `mutate.sh`'s restore line.
   number that differ **must** be zero; one that does is a defect in C-3 and
   goes back to RED with the command reduced to a corpus payload. **Owner:
   GATES.**
+
+**DV-4 result (GATES, 2026-11-28, orchestrator):** ran on tree `b4d0be2`.
+Every 7th line of 4557 distinct Bash commands from this machine's session
+transcripts, judged in a RED fixture with the fast path on and off. None is
+committed. Zero differed. A second pass rewrote each command's repository
+paths (`scripts/`, `.claude/tests/`, `.claude/hooks/`, `docs/...`) to `src/`
+to aim them at source. It also found no denial: real Bash commands run in
+other directories or write to `/dev/null` and scratch space, and writes into a
+project arrive through Write and Edit. The denying side of the equivalence
+rests on AC-3's 67-payload corpus. A control showed the same set-up does
+deny (`07-deny-tee` denied both ways) and does log (`58-allow-tee-no-operand`
+logged 63 bytes both ways).
+
+```
+DV-4: 651 real commands judged; 554 took the early exit; 0 denied and 0 logged with it off; 0 differed in stdout or decline log
+DV-4b (paths moved to src/): 651 real commands judged; 554 took the early exit; 0 denied and 0 logged with it off; 0 differed in stdout or decline log
+```
 
 ## Amendments
 
@@ -472,6 +558,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all four attest records `fresh` itself on tree `c15dece` (`spawns: 101 passed, 6 failed` exit 1, the six FAIL lines exactly AC-1, AC-2 and AC-5 counts; `guard-equiv` 238/0 on arrival as planned; `floors: 9 passed, 0 failed`; `--fast` exit 0, vacuous), checked `phase-guard.test.sh`, `lib.test.sh` and `.claude/hooks/` unchanged against main, and ran none of them again. The agent reported one `mktemp -d` in $TMP from a scratch script, removed at once.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all five attest records `fresh` itself on tree `b4d0be2` (spawns 107/0, guard-equiv 238/0, phase-guard 388 at floor, lib 332/0, `--fast` exit 0 vacuous) and ran none of them again. The agent confirmed every handoff control (switched `git status` 5 = awk 2, grep, sed, sort) and went beyond the brief once: on cygwin/msys bash, command substitution also drops a CR before each trailing newline, so the `read` path trims one CR after each trailing LF there, and `json_plain` declines values holding a raw CR or LF. Open for the diff review: `read -d` reads a pipe one byte per syscall; an orchestrator spot check on a loaded host timed a 200 kB input at about 0.5 s by `read` against 0.1-0.4 s by `$(cat)` (noisy, not a measurement to quote); typical payloads are under 5 kB.
+- GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked the `bash scripts/gates.sh` attest record `fresh` itself on tree `bce4c6c` (exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, vacuous here since this repository is not bootstrapped; the self-test is the evidence) and ran it no further. DV-1 to DV-4 were run by the orchestrator through `mutate.sh` and its own scratch scripts; each result is under its entry.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -794,10 +881,21 @@ DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-11-29T03:29:16Z
+    commit: 594654b (working tree had uncommitted changes)
+    tree:   12bc6715492282eeb94a365a939b2b17a917d7fd
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
