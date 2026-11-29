@@ -1,0 +1,568 @@
+---
+id: HARNESS-132
+title: The run-queue suite waits without a process per poll
+slug: the-run-queue-suite-waits-without-a-proc
+epic: 
+type: chore
+status: todo
+phase: PLANNED
+branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
+depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
+touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+required_gates: []  # gate ids that are optional for the repo but binding for THIS story
+---
+
+## Context
+
+<!-- Why this story exists. Link the epic and any wiki pages that constrain it.
+     Name the REQUIRED gate that would fail if this story's artifact broke. If
+     only an optional gate can, put it in required_gates above before RED:
+     every required gate once passed over a story none of them exercised. -->
+
+`.claude/tests/run-queue.test.sh` is the longest suite in the self-test:
+95.9 s of the 438 s CI step, and 2,205 s in one profiled local run on a
+loaded Windows host. It starts real `gates.sh` and `selftest.sh` runs in
+fixture trees and waits for them to queue, hold and finish. The audit
+`docs/wiki/audits/runtime-cut-2026-11-25.md` (finding **ST-7**, decision 9)
+points at the suite's own waiting and resetting, not at what it tests:
+
+- `new_case` (`:427-435` at main `d495ae7`) resets the queue directory and
+  six fixture trees with a separate `rm` or `mkdir` for each piece;
+- `wait_bounded` (`:367-381`) waits for a child by polling `kill -0` and
+  starting a `sleep 0.2` each time;
+- `wait_until` (`:353-361`) polls a predicate, and the predicate
+  `is_queued` starts an `awk` on every poll;
+- every fixture run is told to poll the queue once a second (`POLL=1`,
+  `:89`), where `scripts/run-queue.sh` passes the value straight to `sleep`
+  and takes a fraction.
+
+**The decision is settled; the numbers are not.** Read from the source at
+PLANNED, not from the profile: `new_case` runs 2 programs plus 3 per tree,
+20 with all six trees set, and the suite calls it about fifty times, so
+about a thousand programs per run are resets; `wait_bounded` is called
+about fifty times and `wait_until` about forty. The audit's "the poll loops took 1,441 s" is time spent
+inside those loops, most of which is the fixture run being waited for, so
+it is not a saving this story claims. What a process costs on the loaded
+host was measured by the audit at 160 to 250 ms; on CI it is a few
+milliseconds. **So the criteria are process counts, and the wall time is
+recorded, not promised** (Deferred verifications DV-5).
+
+**The suite is timing-sensitive, and that is the risk.** It asserts that a
+waiter "has not started" over a stated interval, and that a signalled run
+"exits within" a bound. On a loaded host today's bounds are longer than
+they look, because each poll costs a process start. Removing those
+processes would quietly shorten every bound on exactly the host where the
+suite is slowest. The Contract says how each margin is kept (C-5).
+
+No assertion is deleted, skipped or loosened; no case changes what it
+asserts; no fixed sleep and no stated bound changes its number.
+
+**The gate that judges it.** Every gate is unconfigured in this repository.
+The artifact is the `run-queue` suite itself, under its floor in
+`.claude/tests/floors.conf`. CI runs it in the full self-test on the PR.
+
+## Acceptance criteria
+
+<!-- Each AC is independently testable and phrased as observable behaviour.
+     The Test Developer writes at least one failing test per AC.
+     An AC that names a statistic, a metric or a threshold names a NEGATIVE
+     CONTROL too: the deliberately broken input the metric must reject, and
+     roughly what it should score. A criterion can be perfectly testable and
+     still be blind to the defect it exists to catch, and that is more
+     dangerous than a vague one - it survives review and goes green. -->
+
+
+Every criterion is about a helper of `.claude/tests/run-queue.test.sh`,
+exercised by that suite on itself, in a block that runs before the first
+queue case. "The count" is the number of external processes in a `bash -x`
+trace of the call, as `trace_externals` in `.claude/tests/_lib.sh` counts
+them (builtins and the suite's own functions are not processes).
+
+- **AC-1 (a case reset costs two processes)** — Given the suite's six
+  fixture trees set, and a planted file in the queue directory, in the
+  shared marker directory, in each tree's `m/k` and as each tree's
+  `.claude/state/run.lock`, `run.lock.1` and `run.queued`, when `new_case`
+  is called, then the count is exactly 2 (one `rm`, one `mkdir`); the queue
+  directory and the shared marker directory exist and are empty; each
+  tree's `m/k` exists and is empty; no tree has a `run.lock`, a
+  `run.lock.*` or a `run.queued`; and the queue environment is
+  `rq_defaults`'.
+  *Control:* the planted files make a `new_case` that does nothing fail the
+  state half. Today the count is 20.
+
+- **AC-2 (asking whether a run has queued costs no process)** — Given a
+  file with no line beginning `run-queue: queued: `, when `wait_until 1
+  is_queued <file>` is called, then it returns 1 and the trace holds at
+  least 4 `sleep` and no other external process (today it also holds an
+  `awk` for every poll, five or more). Given a file whose second line
+  begins `run-queue: queued: `, then it returns 0 and the count is 0. Given
+  a file that does not exist, then it returns 1.
+  *Control:* the first and second files differ in that one line, so an
+  `is_queued` that always answers the same fails one of them.
+
+- **AC-3 (waiting for a child does not cost a process per poll)** — Given a
+  child that exits 7 after about 1 second and another that exits 7 after
+  about 3 seconds, when `wait_bounded <pid> 30` is called on each, then
+  each sets `WRC` to 7 and `WTO` to `no`, the two counts are equal, and
+  each is at most 3.
+  *Control:* today the count grows with the wait, about five `sleep` a
+  second on an idle host, so the two counts differ.
+
+- **AC-4 (a timeout still releases, terminates, then kills)** — Given a
+  child that would run 20 seconds, when `wait_bounded <pid> 1` is called,
+  then `WTO` is `yes`, `WRC` is 143, and every tree's `m/k/release` exists
+  (`release_all` ran). Given a child that ignores TERM, then `WTO` is `yes`
+  and `WRC` is 137 once the grace has passed. In both, after the call
+  returns, `jobs -pr` lists no process that was not listed before it.
+  *Control:* AC-3's children, under a bound they do not reach, report `no`;
+  so a helper that always reports `yes`, or never does, fails one of the
+  two criteria.
+
+- **AC-5 (every case still asserts what it asserted)** — Given the suite
+  after this story, then every assertion it executed on main is still
+  executed with the same description, needle and expected value; its
+  executed count is today's plus this story's new ones (901 is today's
+  floor); and outside the four helpers, the `POLL` line, the new block and
+  comments, the file is byte-identical to main.
+  *Control:* the floor is raised to the new count, so an assertion that
+  stopped executing is a count below the floor.
+
+## Contract
+
+<!-- Written by the Lead PO BEFORE RED, and AMENDABLE BY RED IN PLACE with a
+     reason - GREEN then builds what the amended block says. This is where "RED
+     tested one shape and GREEN built another" is prevented, and it is not the
+     acceptance criteria: the criteria are frozen and change only through
+     ## Amendments; this is a working agreement RED is expected to sharpen.
+     One block per thing the story touches:
+       * the files it WRITES, on one line at column 0 that starts
+         `**Writes:**`, each path backticked and repository-relative:
+           **Writes:** `src/core/world.ts`, `tests/world.test.ts`
+         `bash scripts/plan.sh conflicts` compares it with `touches:` and prints
+         DRIFT for a written file `touches:` does not cover. Without the line
+         there is no DRIFT at all, and files the prose merely cites never count
+       * module paths and exported names, exactly
+       * exact signatures, and the types the assertions will destructure
+       * THE SEMANTICS BEHIND EACH NUMBER - not clamp(latitude) but "latitude
+         clamps at +/-85, and dragging DOWN brings the north into view". One
+         sentence per number settles a sign error in one line
+       * the accessible markup for anything user-facing: roles, labels, what is
+         a sibling of what
+       * the oracle partition of the criteria (settled / oracle-free /
+         mechanical - see story-authoring)
+       * baseline measurements the story may read out rather than re-derive,
+         each with what it was measured on
+       * TEST-ONLY DEPENDENCIES this story is likely to need, by name. RED
+         may add them itself, but only inside the dev block - so a library
+         production will ALSO use is a GREEN change and is better decided
+         here than discovered mid-phase. Where the ecosystem has no dev
+         block at all (go.mod, requirements.txt, *.csproj), RED cannot
+         declare one and the phase round trip is yours to plan for
+       * FOR EVERY EXISTING EXPORT WHOSE SIGNATURE THIS STORY CHANGES: every
+         caller, source and test, grep-listed here before dispatch. RED cannot
+         find these itself - the old signature still exists during RED, so a
+         caller of it still compiles and is absent from RED's typecheck. One
+         such file went missing and took 25 tests with it, silently, at GREEN. -->
+
+**Writes:** `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+
+RED may amend any block below, in place, with a reason. The acceptance
+criteria are not amendable this way. No function changes its arguments
+except `wait_bounded`, which gains an optional third (C-3); its callers
+are all in this suite and pass two.
+
+**C-1. Who writes which, and in what order.** Every path above classifies
+as `harness`, and the change is to a suite's own helpers, so the
+test-developer writes it, in RED, in this order:
+
+1. the new block (AC-1 to AC-4), run against the unchanged helpers and
+   **watched to fail** where it should: AC-1's count (20), AC-2's `awk`
+   per poll, AC-3's equality. AC-4 and the return values pass on the old
+   helpers; Deferred verifications says what earns them. The output goes in
+   the handoff;
+2. the four helpers and `POLL` (C-2 to C-4), and the margin (C-5);
+3. the whole suite again, passing, at its new count; then the floor and
+   the hand-copied floor table (in `selftest.test.sh` today; in
+   `floors.test.sh` if HARNESS-131 has merged).
+
+GREEN is a verified no-op (the handoff says so, with the passing run);
+GATES writes `VERSION`. **Not written: `scripts/run-queue.sh`,
+`scripts/run-lock.sh`, `scripts/run-status.sh`, `scripts/gates.sh`,
+`scripts/selftest.sh`, `.claude/tests/_lib.sh`.** If a helper cannot be
+made cheaper without one of those changing, that is a finding to report.
+
+**C-2. `new_case`.** One `rm -rf` naming everything it removes today (the
+queue directory, the shared marker directory, each set tree's `m/k`, and
+each set tree's `.claude/state/run.lock*` and `run.queued`), then one
+`mkdir -p` naming everything it creates today, then `rq_defaults`. An unset
+tree is skipped as today. The glob `run.lock*` is expanded by the shell
+before `rm` runs; unmatched, it is passed as written and `rm -f` ignores
+it, as today.
+
+**C-3. `wait_bounded <pid> <seconds> [grace]`.** The child is waited for
+with the `wait` builtin, so the call returns when the child ends and starts
+no process per poll. A watchdog, a background subshell started by the
+call, enforces the bound: when the bound passes it records that it did
+(a file in the suite's scratch directory, so the answer does not depend on
+a race between two exit statuses), calls `release_all`, sends TERM, and
+after `grace` seconds (default 10, today's `50 x 0.2`) sends KILL. When the
+child ends first, the call kills the watchdog and whatever it is sleeping
+in, and waits for it, so nothing it started outlives the call. `WRC` is the
+child's status; `WTO` is `yes` exactly when the watchdog recorded that the
+bound passed. The optional `grace` exists so AC-4's second case does not
+cost ten seconds; no existing caller passes it.
+
+**C-4. `wait_until` and `is_queued`, and `POLL`.**
+
+- `wait_until` keeps its arithmetic (five polls a stated second, a `sleep
+  0.2` between polls) and its return values.
+- `is_queued <file>` reads the file with the `read` builtin and answers 0
+  at the first line that begins `run-queue: queued: `. Same answer as
+  `count_re '^run-queue: queued: ' <file>` being above 0, including for a
+  missing file (1) and a line ending in CR. `count_re` itself is untouched;
+  every assertion that uses it still does.
+- `POLL=0.2`. Before changing it, RED lists every assertion whose expected
+  value could depend on how many times a waiter polled (the heartbeat
+  lines, `qsnap`, anything counting `run-queue.lock.<pid>` records) and
+  shows each is indifferent: read at PLANNED, the heartbeat assertion is
+  "at least one" (`:516`), and comparisons made while a waiter is alive
+  already use `qlock`, not `qsnap`, for the reason its comment gives
+  (`:324-327`). An assertion that does depend on the poll count keeps
+  `POLL=1` for its own case; the assertion is not changed.
+
+**C-5. How each margin is kept.** Three rules, each because of the loaded
+host.
+
+1. *No fixed sleep changes.* Every `sleep N` in a case (`:480`, `:539`,
+   `:619`, `:673`, `:927`, `:994`: 3.5, 2, 2.5, 2.5, 3.5, 3.5 seconds)
+   keeps its number. Each stands for "at least two poll intervals after it
+   queued", and `:480` also for AC-3's three seconds of heartbeat.
+   With a 0.2 s poll the same wall time covers more poll attempts than
+   before, so every "has not started" assertion is harder to pass by
+   accident, not easier.
+2. *No stated bound changes*, in any `wait_until` or `wait_bounded` call.
+3. *No wait gives up sooner than it does today on the same host.* Today a
+   bound of N seconds is N x 5 polls, and each poll costs 0.2 s plus one or
+   two process starts, so on the loaded host the real bound is two to three
+   times N, and cases that pass there may be relying on it. A watchdog that
+   sleeps exactly N would take that away. So the suite measures the stretch
+   once, at its start: it times five polls of the OLD loop shape (an `awk`
+   one-liner and a `sleep 0.2`, the costlier of the two shapes) and takes
+   `WAIT_STRETCH` as that time over one second, never below 1. The watchdog
+   sleeps `seconds x WAIT_STRETCH`. `wait_until` gives up only when its
+   polls are spent AND `seconds x WAIT_STRETCH` have passed by `$SECONDS`.
+   On an idle host the stretch is about 1.2, which is what `is_queued`
+   waits effectively get today and about a tenth more than `wait_bounded`
+   gets; on the loaded host it is today's two to three. No assertion reads
+   `WAIT_STRETCH`. The measurement costs about one second per suite run.
+
+If RED finds a simpler rule that also satisfies sentence 3's first line, it
+amends this block and says why.
+
+**C-6. The new block.** One `describe`, for HARNESS-132, after the trees
+and helpers are defined and before the first queue case. Counts come from a
+trace taken in a subshell that also starts the child, so `wait` is waiting
+for its own child: the child is started, then `set -x`, the call, `set +x`,
+and `WRC` / `WTO` written to a file the suite reads. `trace_externals
+<trace> <this suite> <_lib.sh>` gives the count. AC-1's state half is a
+second, untraced call in the suite's own shell, since a subshell's
+`rq_defaults` is lost. The block leaves every tree as `new_case` leaves it.
+
+**C-7. Oracle partition.** Settled, read out: 2 and 20 (AC-1), "no
+process but `sleep`" (AC-2), the statuses 7, 143 and 137. Mechanical: everything else in AC-1 to
+AC-5. Nothing is oracle-free. The suite's CI time is not a criterion; it is
+recorded (DV-5).
+
+**C-8. Baselines.** CI, the self-test step of a recent PR at release 142:
+`run-queue` 95.9 s of 438 s. Local, one profiled run on the loaded Windows
+host: 2,205 s, of which 1,472 `rm` calls took 254 s. Source, main
+`d495ae7`: about fifty call sites each of `new_case` and `wait_bounded`
+(54 lines name each, definition and comments included) and about forty of
+`wait_until`; `wait_bounded` bounds of 60 (20 calls), 10, 15 and 120;
+`wait_until` bounds of 60 (25), 5 (13) and 30 (5).
+
+## Deferred verifications
+
+<!-- REQUIRED when a verification this story depends on provably cannot run in
+     the phase that wants it; omit the section otherwise. Written by the Lead PO
+     at PLANNED, and the phase that owns it pastes the result in.
+     The case this exists for: a negative control for a round trip, a threshold
+     or a codec has to break the real implementation to mean anything, and in
+     RED there is no implementation to break. RED naming the control and saying
+     it could not run it is the honest answer; RED claiming a verification it
+     did not do is the failure. One block per entry:
+       * what it verifies, as a falsifiable condition - "with one field dropped
+         from the encoder, AC-1's property test MUST fail"
+       * why the phase that wants it cannot run it
+       * THE PHASE THAT OWNS IT, declared as `Owner: GATES` (or RED, GREEN,
+         REVIEW). check-boundaries.sh refuses a PR
+         whose block names no phase
+       * the RESULT, pasted, once that phase runs it: what was mutated, what
+         failed, and that the file was restored - or the word WAIVED with the
+         reason. check-boundaries.sh refuses a PR that has neither. A result
+         counts only as a block: a line beginning with three backticks or
+         three tildes (a fence), or a line indented by exactly four spaces.
+         Prose does not count, nor inline code in backticks, nor a tab, nor
+         anything inside an HTML comment
+     Schedule it into GATES rather than RED where you can: source is writable
+     there, and a story that bounced back to RED mid-cycle gets its corrected
+     assertions earned by the same mutation, for free. How many entries is the
+     budget in rules.md, `Mutation work per story`: by default ONE
+     "defect put back" entry for the story's central claim, run against the one
+     suite that holds its assertion. A format or codec story may add one wrong VALUE
+     mutation - a codec that is uniformly wrong round-trips through itself
+     perfectly. Exhaustive earning of assertions that passed on arrival is not
+     an entry here; it goes to `/audit-mutations`. -->
+
+The budget is `rules.md`, "Mutation work per story": one "defect put back",
+and one mutation for each group of assertions that passes on arrival (AC-2's
+answers and AC-4's statuses hold on the old helpers too). Two entries more
+than that, with the reason: this suite is timing-sensitive on the host it
+is slowest on, so its margin is shown by running it under load, and its
+saving is a wall time that only CI can state. The mutations run through
+`bash scripts/mutate.sh .claude/tests/run-queue.test.sh '<expression>' --
+bash scripts/selftest.sh run-queue`; GATES picks each expression against
+the real line and pastes the expression, the failing assertions, the
+summary line and the restore line.
+
+- **DV-1 (defect put back: a process per tree).** With one line added to
+  `new_case` that runs `rm -f` once per tree, as it did, AC-1's count
+  **must** be 8 and its assertion fail; its state assertions and every
+  queue case still pass. RED cannot run it against the new helper before
+  writing it. **Owner: GATES.**
+
+- **DV-2 (AC-2: the answer).** With the prefix `is_queued` looks for
+  changed by one character, AC-2's "returns 0 for a file holding a queued
+  line" **must** fail. Queue cases that wait on `is_queued` will fail with
+  it; the entry is earned by the AC-2 line. **Owner: GATES.**
+
+- **DV-3 (AC-4: the watchdog acts).** With the watchdog's TERM removed,
+  AC-4's first case **must** fail on `WRC` (the child runs its own 20
+  seconds and exits 0 or is killed, not 143). **Owner: GATES.**
+
+- **DV-4 (the margin, under load).** `bash scripts/selftest.sh run-queue`
+  twice on the loaded host: once alone, once while `bash
+  scripts/selftest.sh boundaries` runs beside it. Both **must** end `0
+  failed` at the new count. Paste both summary lines, both wall times and
+  the `WAIT_STRETCH` each run measured. A failure here that does not
+  reproduce on CI is a margin C-5 did not keep: back to RED, with the
+  failing assertion named. **Owner: GATES.**
+
+- **DV-5 (the saving, measured where it is stable).** From the PR's CI
+  self-test log, the `run-queue` suite's time, beside the 95.9 s baseline
+  of Contract C-8, written in `## Notes`; and the local wall time of DV-4's
+  first run beside the 2,205 s profile. No number is promised. If the CI
+  time did not fall, say so; the process counts of AC-1 to AC-3 are the
+  criteria. **Owner: REVIEW.**
+
+## Amendments
+
+<!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
+     out to be wrong or unsatisfiable, stop, put it to the product owner, and
+     record the change here: which AC, what it said, what it says now, who
+     approved it and why. check-boundaries.sh fails a PR whose criteria differ
+     from their last committed PLANNED state (else the base branch) without an
+     entry here. Omit the section if unused.
+     Head each entry AM-<n> (`- **AM-1 (AC-2).** ...`), and give it its
+     adjudication record, a line of its own in this section, outside any
+     comment or fence - check-boundaries.sh refuses a new entry without one:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A claim that a criterion is wrong is also what an agent says when it
+     wants to stop failing, so it is judged by a fresh `fable` dispatch - a
+     `lead-po` on the ADJUDICATE row of models.conf, on different inputs, not
+     the claimant's code - and that dispatch writes the judgement and the
+     record line; the judgement is never the orchestrator's. An entry that
+     follows a diff-review or PR-feedback finding routed RED or AMEND was
+     judged by that review, so the orchestrator writes its record, naming the
+     round and finding (or the PR-feedback item) and the model the review was
+     planned on and resolved to:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Its being upheld does not replace the user's approval; both go in the
+     entry. A change
+     the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
+     requested by the user, <date>`. -->
+
+## Suppressions
+
+<!-- One line per suppression this story's GREEN or GATES deliberately added:
+     the path, the rule id in brackets, `approved by <who>`, and why that line
+     and not a fix. check-boundaries.sh refuses any lint, type, coverage or
+     mutation suppression a GREEN or GATES commit adds to source or config
+     unless one line here names it. Omit the section if unused. -->
+
+## Model guidance
+
+Planned by `bash scripts/plan.sh write HARNESS-132` from `.claude/harness/models.conf`.
+A PLAN, not a record: a session setting or an explicit override can beat both
+this and the agent's own `model:` field, and nothing here can see which won.
+The orchestrator still writes down the model each dispatch **resolved** to, by
+name, below the table.
+
+| Phase | Agent | Planned | Why |
+|---|---|---|---|
+| PLANNED | `lead-po` | `fable` | planning is the judgement phase - decomposition, the oracle partition, the contract - and planning is what fable is judged best at |
+| RED | `test-developer` | `opus` | writing the failing tests, the negative controls and the handoff is development work, and opus is judged the stronger model for it |
+| GREEN | `feature-developer` | `opus` | the failure mode of a weaker model here is reaching green by weakening a test, which is the one thing this harness exists to prevent |
+| GATES | `feature-developer` | `opus` | same risk as GREEN, and a gate failure is where "make it stop complaining" is most tempting |
+| DIFF-REVIEW | `lead-po` | `fable` | reading a whole diff for the defect no test was written for is judgement against the contract, and it is where a wrong call ships; a finding it labels goes back to GATES or RED, on opus |
+| REVIEW | `lead-po` | `fable` | reading review feedback against the contract is orchestration judgement, and a wrong call here ships; a fix it finds goes back to GATES or RED, on opus |
+| SCAFFOLD | `lead-po` | `opus` | source, tests and config in one indivisible derivation - code, with no failing test in front of any of it, so the stronger development model |
+| ADJUDICATE | `lead-po` | `fable` | a claim that an acceptance criterion, a threshold or a frozen test is wrong is judged against the contract by a fresh dispatch on different inputs, never by the orchestrator that wants the answer; needed in any phase, so it is last |
+
+**Resolved:**
+
+<!-- One line per dispatch, as it happened: phase, agent, the model that
+     actually ran, and — if a phase was planned for one model and ran on
+     another — what that changed. A choice with no verdict is folklore. -->
+- PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+## Out of scope
+
+<!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
+
+- **The module under test.** `scripts/run-queue.sh`, `run-lock.sh` and
+  `run-status.sh` are not edited; the default poll (5 s) and heartbeat
+  (60 s) of a real run do not change.
+- **What any case asserts.** No case is added to the queue behaviour, none
+  is removed, none is merged with another, and no fixed sleep or stated
+  bound changes its number.
+- **The fixture's own hold loop** (`m/work.sh`, `:146`, a `sleep 0.2` per
+  poll while a run is held). It runs inside the fixture run, not in the
+  suite's shell, and is bounded at 600 polls. Left as it is.
+- **Fewer fixture runs, shared fixtures, or running cases side by side.**
+  Each is a change to what the suite does, not to how it waits.
+- **Running the CI self-test four suites at a time, or longest first**
+  (audit ST-1, ST-2). Another story.
+- **`.claude/tests/_lib.sh`.** A helper worth sharing stays in this suite
+  for now: editing `_lib.sh` selects every suite.
+- **A wall-time criterion.** The time is recorded (DV-5), not asserted.
+
+## Design notes
+
+<!-- Filled by the Lead Designer for user-facing stories: layout, states,
+     tokens, accessibility requirements. Omit for non-UI stories. -->
+
+## Test plan
+
+<!-- Filled by the Test Developer during RED: which tests, at which level,
+     and which AC each one covers. -->
+
+## Handoff: RED -> GREEN
+
+<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
+     to the Feature Developer, whose context is fresh. Must contain:
+       * the exact command that runs the new tests
+       * the failure output, and why it is the RIGHT failure
+       * every file touched, and which AC each test covers
+       * the EXPORT SHAPE the tests already pin: every module they import, the
+         exact exported names and signatures, and the types the assertions
+         destructure. Not a suggestion - a test already imports them, so a
+         wrong guess is a compile error. Say what the tests do NOT constrain
+         too, so it stays the implementer's choice.
+       * any test that passed on arrival, and the probe or negative control
+         that earns it
+       * the EXPECTED VALUE of every negative control, as a table: threshold,
+         candidate range, and the number the control measured. In RED the
+         suite fails at import, so no assertion in it has run - the controls
+         are claims until GREEN confirms them against the shipped module
+       * anything discovered that changes the approach -->
+
+## Regressions
+
+<!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
+     otherwise. A test that is wrong is never edited into passing, and the
+     return is not a footnote - it is the story failing to be one clean cycle,
+     and the next person needs to know why. One block per return, headed
+     R-<n> (`### R-1 (the count test)`), and carrying its adjudication
+     record - a line of its own, outside any comment or fence, written by
+     the fresh `fable` dispatch (a `lead-po` on the ADJUDICATE row of
+     models.conf) that judged the claim the test is wrong; the judgement is
+     never the orchestrator's. check-boundaries.sh refuses a new entry
+     without one:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A return that follows a diff-review or PR-feedback finding routed RED
+     or AMEND was judged by that review, so the orchestrator writes the
+     record, naming the round and finding (or the PR-feedback item) and the
+     model the review was planned on and resolved to:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Then:
+       * which test, what it asserted, and what was wrong with it
+       * how the defect was found
+       * what it asserts now
+       * what earns it, since "watched it fail" cannot apply once the
+         implementation exists - the corrected assertion passes on its first
+         run and every run after, whether or not it asserts anything: either a
+         PROBE (mutate the specific behaviour the test pins, paste the red,
+         confirm the revert) or, where the defect was cost rather than
+         correctness, a BEFORE/AFTER measurement taken under the gate command -
+         not the plain test command, which is the faster one.
+         PASTE THE OUTPUT. check-boundaries.sh refuses a PR whose Regressions
+         or Gate probes section describes a failure without showing one.
+         A result counts only as a block: a line beginning with three
+         backticks or three tildes (a fence), or a line indented by exactly
+         four spaces. Prose does not count, nor inline code in backticks, nor
+         a tab, nor anything inside an HTML comment
+       * whether GREEN was a no-op, and the command output proving the source
+         was untouched and still passes -->
+
+## Gate results
+
+<!-- Written by scripts/gates.sh itself on every full run, stamped with the
+     commit and a hash of the code it ran against. Do not paste or edit it:
+     check-boundaries.sh refuses a PR whose recorded run does not match the
+     code being merged. -->
+
+## Gate probes
+
+<!-- REQUIRED if this story adds or changes a gate, its command, or its
+     evidence line. Omit the section entirely otherwise.
+     A gate that has never been observed to fail is not a gate: break the thing
+     it guards, run the gate, paste the failure, revert. A result counts
+     only as a block: a line beginning with three backticks or three tildes
+     (a fence), or a line indented by exactly four spaces. Prose does not
+     count, nor inline code in backticks, nor a tab, nor anything inside an
+     HTML comment. One block per gate:
+       * what was broken, and where
+       * the gate output proving it failed
+       * confirmation the probe was reverted -->
+
+## Scaffold inventory
+
+<!-- REQUIRED for a bootstrap or chore story that writes production code under
+     SCAFFOLD, where nothing forces a test to exist first, and for a spike that
+     commits its throwaway code. Omit otherwise.
+     One line per production file written, and for anything with behaviour
+     rather than configuration, the test that covers it:
+       src/core/palette.ts        - src/core/palette.test.ts
+       vite.config.ts             - configuration, no behaviour
+     check-boundaries.sh refuses the PR if any changed source file is not
+     named here. -->
+
+## Notes
+
+
+**Read at PLANNED** (2026-11-25, main `d495ae7`; nothing was run, the suite
+queues nothing but takes half an hour on this host).
+
+- `new_case` (`:427-435`): `rm -rf "$Q" "$SH"`, `mkdir -p "$Q" "$SH"`, then
+  per set tree `rm -rf`, `mkdir -p`, `rm -f`: 2 + 3 x 6 = 20.
+- `wait_until` (`:353-361`) with `is_queued` (`:360`, through `count_re`,
+  `:296`): one `awk` and one `sleep` per poll. With `is_started` the
+  predicate is already a builtin test.
+- `wait_bounded` (`:367-381`): one `sleep 0.2` per poll while the child
+  lives; `kill -0` is a builtin.
+- `scripts/run-queue.sh:270` reads the poll value, and the wait loop below
+  it passes it to `sleep "$poll"` with no validation, so `0.2` is accepted;
+  the heartbeat is compared through `$SECONDS` and stays whole seconds.
+- One poll of a waiter in `run_queue_acquire` costs about ten programs
+  (`date`, `ln`, two `rm`, the lock's fields). At 0.2 s a waiter on the
+  loaded host is bound by those, not by the sleep, so it polls about as
+  often as it does at 1 s there; on CI it polls about three times as often
+  as before. That is more work for the fixture runs, not less, and is why
+  the criteria do not claim a saving from `POLL` and DV-5 measures it.
+- The audit's profile attributes 1,441 s of 2,205 s to "the poll loops".
+  That is where the suite's shell was while fixture runs worked; it is not
+  1,441 s of removable polling.
+
+**Planning.** Planned by a `lead-po` dispatch on `fable`, resolved
+`claude-fable-5-2`, 2026-11-25; no override.
+

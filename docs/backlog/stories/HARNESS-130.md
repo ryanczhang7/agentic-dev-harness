@@ -1,0 +1,572 @@
+---
+id: HARNESS-130
+title: check-boundaries validates every story file in one pass
+slug: check-boundaries-validates-every-story-f
+epic: 
+type: feature
+status: todo
+phase: PLANNED
+branch: story/HARNESS-130-check-boundaries-validates-every-story-f
+depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
+touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+required_gates: []  # gate ids that are optional for the repo but binding for THIS story
+---
+
+## Context
+
+<!-- Why this story exists. Link the epic and any wiki pages that constrain it.
+     Name the REQUIRED gate that would fail if this story's artifact broke. If
+     only an optional gate can, put it in required_gates above before RED:
+     every required gate once passed over a story none of them exercised. -->
+
+`scripts/check-boundaries.sh` opens by checking that every story file in
+`docs/backlog/stories/` is well formed (block 1, `:146-160` at main
+`d495ae7`). It does so one file at a time, with a separate program for each
+question: `basename`, an `awk` for the first line, five `grep`s for the
+frontmatter keys, two `awk`s for `id` and `phase`, a `grep` against
+`phases.conf`, a `grep` for the criteria heading. Later, when the branch name
+carries no story id, a second loop (`:206-210`) asks every story file for
+its `branch:` with one more `awk` each.
+
+The audit `docs/wiki/audits/runtime-cut-2026-11-25.md` (finding **ST-5**,
+decision 7) proposes one `awk` over all the story files. **The decision is
+settled; the numbers are not**, so they were re-measured at PLANNED with
+`trace_script` from `.claude/tests/_lib.sh` on a project fixture, with a
+base ref that does not exist so the run ends after block 2:
+
+| Story files | External processes | Of which per story |
+|---|---|---|
+| 3 | 38 | 11 (`grep` 7, `awk` 3, `basename` 1) |
+| 6 | 71 | 11 |
+
+So block 1 costs 11 programs per story file plus 5 fixed (the audit says
+"about 14", counting forks), and this repository had 127 story files at
+PLANNED: about 1,400 programs before the first real check, on every
+`check-boundaries.sh` run, local and CI. The audit's 198.5 s for one local
+run was not re-measured; the criteria use process counts, which do not
+depend on the host.
+
+The checks do not change. The same five questions are asked of every file,
+the same lines are printed in the same order, and the exit status is the
+same. The one behaviour that looks like a defect is kept and named (Contract
+C-4): a `phase:` value is matched against `phases.conf` as a regular
+expression, so `R.D` is accepted today.
+
+**The gate that judges it.** Every gate is unconfigured in this repository.
+The artifact is judged by the `boundaries` suite under its floor in
+`.claude/tests/floors.conf`; `sigpipe` and `grep-count` scan the script as
+tree guards. CI runs the full self-test and `check-boundaries.sh` itself on
+the PR.
+
+## Acceptance criteria
+
+<!-- Each AC is independently testable and phrased as observable behaviour.
+     The Test Developer writes at least one failing test per AC.
+     An AC that names a statistic, a metric or a threshold names a NEGATIVE
+     CONTROL too: the deliberately broken input the metric must reject, and
+     roughly what it should score. A criterion can be perfectly testable and
+     still be blind to the defect it exists to catch, and that is more
+     dangerous than a vague one - it survives review and goes green. -->
+
+
+Every case is a `make_project_fixture` tree. "A block-1 run" is
+`bash scripts/check-boundaries.sh no-such-base` in it: the base ref does not
+exist, so the script runs block 1 and block 2, prints the note
+`base ref 'no-such-base' not available; skipped diff checks` and exits with
+block 1's status. "The count" is `trace_script`'s TOTAL of external
+processes for that run. A "well-formed story" is what `story <fixture> <id>
+PLANNED` in `_lib.sh` writes. Output is compared whole, line for line.
+
+- **AC-1 (the cost does not grow with the story count)** — Given a fixture
+  holding 3 well-formed stories and the same fixture holding 6, when a
+  block-1 run is traced in each, then the two counts are equal, the count
+  is at most 6, and neither trace shows a `basename` or a `grep`.
+  *Control:* today the counts are 38 and 71. The trace's `.out` holds
+  `ok    story files validated`, so a run that died before block 1 does not
+  pass.
+
+- **AC-2 (a clean tree says what it said)** — Given only well-formed
+  stories, when a block-1 run is made, then its whole output is the three
+  lines `ok    story files validated`, `ok    harness state not tracked`
+  and the base-ref note, and it exits 0.
+
+- **AC-3 (each fault, alone, gets today's line)** — Given two well-formed
+  stories `T-1` and `T-3` and a story `T-2` carrying exactly one fault, when
+  a block-1 run is made, then its whole output is the `FAIL` line or lines
+  below for `docs/backlog/stories/T-2.md`, then `ok    harness state not
+  tracked`, then the note; there is no `story files validated` line; and it
+  exits 1. One case per fault:
+  1. the first line does not begin `---`: `FAIL  <file>: missing YAML
+     frontmatter`, and no other line for that file even though it also lacks
+     every key and the criteria heading;
+  2. the file is empty (0 bytes): the same single line;
+  3. no line begins `title:`: `FAIL  <file>: frontmatter missing 'title'`;
+     likewise `type` and `status`;
+  4. no line begins `id:`: `frontmatter missing 'id'`, then
+     `frontmatter id '' does not match filename 'T-2'`;
+  5. no line begins `phase:`: `frontmatter missing 'phase'`, then
+     `unknown phase ''`;
+  6. `id: T-9`: `frontmatter id 'T-9' does not match filename 'T-2'`;
+  7. `phase: BOGUS`: `unknown phase 'BOGUS'`; and `phase: RE`, a prefix of
+     a real phase: `unknown phase 'RE'`;
+  8. no line begins `## Acceptance criteria`: `no '## Acceptance criteria'
+     section`.
+  *Control:* `T-1` and `T-3` are in every case and are never named, so a
+  script that reports every file, or the wrong file, fails.
+
+- **AC-4 (several faults keep their order)** — Given `T-2` with no `id`,
+  `title`, `type`, `status` or `phase` line and no criteria heading, and
+  `T-3` with `phase: BOGUS`, beside a well-formed `T-1`, when a block-1 run
+  is made, then the output is, in this order: for `T-2`, the five
+  `frontmatter missing` lines in the order id, title, type, status, phase,
+  then the id-mismatch line, the unknown-phase line and the
+  no-criteria line; then `T-3`'s unknown-phase line; then the two closing
+  lines. Exit 1.
+
+- **AC-5 (what counts as present stays what it was)** — Given a story whose
+  frontmatter has no `title:` line and whose body has a line beginning
+  `title:`, then no `frontmatter missing 'title'` line is printed (the key
+  test reads the whole file). Given `phase: RED   # a comment`, then the
+  phase is accepted (the value's trailing comment is stripped). Given an
+  `id:` line only in the body, below the closing `---`, then the
+  id-mismatch line is printed with an empty id (values are read from the
+  frontmatter only). Given `phase: R.D`, then no unknown-phase line is
+  printed (Contract C-4).
+  *Control:* each of the four is beside AC-3's case 7, where a wrong phase
+  is refused, so "accepts everything" does not pass.
+
+- **AC-6 (finding the story that claims a branch does not grow either)** —
+  Given a fixture on a branch named `bug/none` that no story claims, with
+  `main` as the base, holding 3 well-formed stories, and the same holding
+  6, when `bash scripts/check-boundaries.sh main` is traced in each, then
+  the two counts are equal and both outputs hold `no story claims branch
+  'bug/none'`. Given the branch claimed by one story's `branch:`, the run
+  goes on to that story's checks as today (`ok    story T-1 is in ...`);
+  given two stories claiming it, the output holds the existing line naming
+  both ids in file order, `(T-1 T-2)`.
+  *Control:* today the first pair of counts differ by 36 (11 per story in
+  block 1 and one more `awk` per story in the lookup).
+
+## Contract
+
+<!-- Written by the Lead PO BEFORE RED, and AMENDABLE BY RED IN PLACE with a
+     reason - GREEN then builds what the amended block says. This is where "RED
+     tested one shape and GREEN built another" is prevented, and it is not the
+     acceptance criteria: the criteria are frozen and change only through
+     ## Amendments; this is a working agreement RED is expected to sharpen.
+     One block per thing the story touches:
+       * the files it WRITES, on one line at column 0 that starts
+         `**Writes:**`, each path backticked and repository-relative:
+           **Writes:** `src/core/world.ts`, `tests/world.test.ts`
+         `bash scripts/plan.sh conflicts` compares it with `touches:` and prints
+         DRIFT for a written file `touches:` does not cover. Without the line
+         there is no DRIFT at all, and files the prose merely cites never count
+       * module paths and exported names, exactly
+       * exact signatures, and the types the assertions will destructure
+       * THE SEMANTICS BEHIND EACH NUMBER - not clamp(latitude) but "latitude
+         clamps at +/-85, and dragging DOWN brings the north into view". One
+         sentence per number settles a sign error in one line
+       * the accessible markup for anything user-facing: roles, labels, what is
+         a sibling of what
+       * the oracle partition of the criteria (settled / oracle-free /
+         mechanical - see story-authoring)
+       * baseline measurements the story may read out rather than re-derive,
+         each with what it was measured on
+       * TEST-ONLY DEPENDENCIES this story is likely to need, by name. RED
+         may add them itself, but only inside the dev block - so a library
+         production will ALSO use is a GREEN change and is better decided
+         here than discovered mid-phase. Where the ecosystem has no dev
+         block at all (go.mod, requirements.txt, *.csproj), RED cannot
+         declare one and the phase round trip is yours to plan for
+       * FOR EVERY EXISTING EXPORT WHOSE SIGNATURE THIS STORY CHANGES: every
+         caller, source and test, grep-listed here before dispatch. RED cannot
+         find these itself - the old signature still exists during RED, so a
+         caller of it still compiles and is absent from RED's typecheck. One
+         such file went missing and took 25 tests with it, silently, at GREEN. -->
+
+**Writes:** `scripts/check-boundaries.sh`, `.claude/tests/boundaries.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+
+RED may amend any block below, in place, with a reason; GREEN builds what
+the amended block says. The acceptance criteria are not amendable this way.
+No function changes signature, so there is no caller list.
+
+**C-1. Who writes which.** Every path above classifies as `harness`. RED
+(test-developer) writes `boundaries.test.sh`, the suite's raised floor and
+the hand-copied floor table (in `selftest.test.sh` today; in
+`floors.test.sh` if HARNESS-131 has merged). GREEN (feature-developer)
+writes `scripts/check-boundaries.sh` and nothing else. GATES writes
+`VERSION`. **Not written: `.claude/hooks/lib.sh`** (`frontmatter_value`
+stays as it is, for its other callers; a change there selects every suite),
+`.claude/tests/_lib.sh`, `.claude/harness/phases.conf`.
+
+**C-2. Block 1 as one pass.** One `awk` reads `.claude/harness/phases.conf`
+first and then every `docs/backlog/stories/*.md` the shell's glob gives, in
+the glob's order, and prints what block 1 has to say. The shell replays
+those lines through `problem` in the order printed (so `fail` is set in the
+script's own shell, not in a pipeline's subshell), and prints `ok    story
+files validated` when there were none. No per-file program: no `basename`,
+no per-key `grep`, no per-file `frontmatter_value`. When the glob matches
+nothing the block prints only the `ok` line, as today.
+
+Per file, the same five checks, in today's order, with today's text
+(`<f>` is the path as globbed, `<base>` its name without directory and
+`.md`):
+
+1. first line does not begin `---`, or the file has no line at all, or it
+   cannot be read: `<f>: missing YAML frontmatter`, and nothing else for
+   that file;
+2. for each of `id title type status phase`, in that order: no line of the
+   WHOLE file begins with the key and a colon: `<f>: frontmatter missing
+   '<key>'`;
+3. the frontmatter's `id` value is not `<base>`: `<f>: frontmatter id
+   '<value>' does not match filename '<base>'`;
+4. the frontmatter's `phase` value names no row of `phases.conf`: `<f>:
+   unknown phase '<value>'`;
+5. no line of the whole file begins `## Acceptance criteria`: `<f>: no '##
+   Acceptance criteria' section`.
+
+**C-3. A frontmatter value is `frontmatter_value`'s** (`lib.sh:1486`),
+restated because the awk must agree with it without calling it: the
+frontmatter is from line 2 to the line before the next line beginning
+`---`, and only if line 1 begins `---`; the value is taken from the FIRST
+line that begins with the key and a colon; everything up to and including
+the first colon and the whitespace after it is removed, then a trailing
+comment (optional whitespace, `#`, the rest). A file with an empty
+frontmatter value and a file with no such line both give the empty string.
+A file with no line at all never reaches a per-line rule, so it has to be
+found from the argument list at the end, and its line printed in its place
+in the order, not after everything else.
+
+**C-4. The phase test keeps today's answer for every value.** Today it is
+`grep -qE` of `^[[:space:]]*<value>[[:space:]]*\|` against `phases.conf`,
+with the value pasted into the expression. For a value made only of
+letters, digits, `_` and `-` that is exactly "the text before the first `|`
+of some line, trimmed, equals the value", and the awk answers it from the
+table it loaded. For any other value (empty, a dot, a space, a bracket, a
+trailing CR) the awk does not guess and does not build a regular expression
+from it (a malformed one would kill the awk and silence block 1): it hands
+the file and value back, and the shell asks the same `grep` as today for
+that one file, in that file's place in the order. So `R.D` is still
+accepted and `[` is still refused, and a clean tree never takes that path.
+Tightening the test to an exact match is a behaviour change and is not this
+story (Out of scope).
+
+**C-5. The claimant lookup as one pass** (`:204-217`). When the branch name
+carries no story id, one `awk` over the same glob prints the `<base>` of
+every story whose frontmatter `branch` value (C-3) equals the branch, in
+glob order; the `case` on how many there are is unchanged, and so are its
+three outcomes. The branch is passed through the environment, not `-v`,
+which would read backslash escapes in it.
+
+**C-6. The assertions.** A new `describe` in `boundaries.test.sh`, for
+HARNESS-130. Whole output compared with `assert_eq` against text spelled in
+the suite from C-2's formats, not captured from the script; exit status
+asserted separately (`run_boundaries`' reason, in that suite's header). The
+counts use `trace_script` and `ext_count` from `_lib.sh`, as
+`gates.test.sh` and `doctor.test.sh` do. In RED, AC-1 and AC-6's count
+assertions fail (38 against 71; 51 against 87) and every output assertion
+passes, because the script already prints these lines; Deferred
+verifications says what earns them.
+
+**C-7. The script's own guards, and the planned return to RED.**
+`bash scripts/check-sigpipe.sh` and `bash scripts/check-grep-count.sh` stay
+clean over the new lines: no pipeline into an early-exit reader, no printing
+`grep -c` fallback.
+
+`.claude/tests/sigpipe.test.sh` pins three lines of this script by number,
+in its `DISCARDED` list (`:574-576`: script lines 399, 438 and 630, each
+with the text the line must begin with), and asserts first that each
+numbered line still holds that text. Block 1 sits above all three, so when
+its length changes those assertions fail as stale, which is what they are
+for. Nobody can know the new numbers before GREEN, and tests are frozen
+during GREEN. So this is planned, not discovered: GREEN reports the three
+new line numbers in the story; the orchestrator sets the phase back to RED;
+the test-developer changes those three numbers and nothing else in that
+suite; the entry goes under `## Regressions` with the stale failure and the
+passing run pasted, and the story returns to GATES. Two more places in that
+suite name script lines 323 and 382 in comments (`:1127`, `:1174`); they
+are updated in the same edit so the comments stay true. GREEN does not pad
+block 1 to keep the old numbers.
+
+**C-8. Oracle partition.** Settled, read out: the counts 38, 71, 51 and 87
+as today's controls, and the bound 6 (five fixed programs measured at
+PLANNED, `rm`, `dirname`, `mkdir` and two `git`, plus the one `awk`).
+Mechanical, pinned exactly: every output line and exit status in AC-2 to
+AC-6. Nothing is oracle-free.
+
+**C-9. Portability.** awk as POSIX specifies it (the CI runner's and Git
+Bash's both run the script): no `BEGINFILE`, no `gensub`, no arrays of
+arrays. A story path holding `=` after a `/` is a file to awk, not an
+assignment, because the text before the `=` is not a variable name.
+
+## Deferred verifications
+
+<!-- REQUIRED when a verification this story depends on provably cannot run in
+     the phase that wants it; omit the section otherwise. Written by the Lead PO
+     at PLANNED, and the phase that owns it pastes the result in.
+     The case this exists for: a negative control for a round trip, a threshold
+     or a codec has to break the real implementation to mean anything, and in
+     RED there is no implementation to break. RED naming the control and saying
+     it could not run it is the honest answer; RED claiming a verification it
+     did not do is the failure. One block per entry:
+       * what it verifies, as a falsifiable condition - "with one field dropped
+         from the encoder, AC-1's property test MUST fail"
+       * why the phase that wants it cannot run it
+       * THE PHASE THAT OWNS IT, declared as `Owner: GATES` (or RED, GREEN,
+         REVIEW). check-boundaries.sh refuses a PR
+         whose block names no phase
+       * the RESULT, pasted, once that phase runs it: what was mutated, what
+         failed, and that the file was restored - or the word WAIVED with the
+         reason. check-boundaries.sh refuses a PR that has neither. A result
+         counts only as a block: a line beginning with three backticks or
+         three tildes (a fence), or a line indented by exactly four spaces.
+         Prose does not count, nor inline code in backticks, nor a tab, nor
+         anything inside an HTML comment
+     Schedule it into GATES rather than RED where you can: source is writable
+     there, and a story that bounced back to RED mid-cycle gets its corrected
+     assertions earned by the same mutation, for free. How many entries is the
+     budget in rules.md, `Mutation work per story`: by default ONE
+     "defect put back" entry for the story's central claim, run against the one
+     suite that holds its assertion. A format or codec story may add one wrong VALUE
+     mutation - a codec that is uniformly wrong round-trips through itself
+     perfectly. Exhaustive earning of assertions that passed on arrival is not
+     an entry here; it goes to `/audit-mutations`. -->
+
+The budget is `rules.md`, "Mutation work per story". Three entries: the
+"defect put back", one mutation for the output assertions (they are written
+against a script that already prints those lines, so they pass on arrival),
+and the probe against a real line of the tree, because block 1 is a rule
+over `docs/backlog/stories/` and its fixtures were written from the same
+reading as the rule. Each runs through `scripts/mutate.sh`; the first two
+against `bash scripts/selftest.sh boundaries`, never the full self-test.
+Paste the expression, the failing assertions with expected and actual, the
+summary line and `mutate.sh`'s restore line.
+
+- **DV-1 (defect put back: a program per story file).** With one line
+  inserted before the block-2 comment of `scripts/check-boundaries.sh`,
+  `for f in docs/backlog/stories/*.md; do basename "$f" >/dev/null; done`,
+  AC-1 **must** fail on all three of its claims (the counts at 3 and 6
+  stories differ by 3, the count exceeds 6, a `basename` is traced) and
+  AC-6's equality **must** fail; every output assertion still passes. RED
+  cannot run it against the new block: it does not exist yet. **Owner:
+  GATES.**
+
+- **DV-2 (AC-3 to AC-5: a check dropped).** With `status` removed from the
+  key list of the new awk, AC-3's missing-`status` case and AC-4's ordered
+  output **must** fail, and the missing-`title` and missing-`type` cases
+  still pass. **Owner: GATES.**
+
+- **DV-3 (the rule against the tree it judges).** Through `bash
+  scripts/mutate.sh docs/backlog/stories/HARNESS-001.md '<expression that
+  turns its frontmatter phase line into phase: BOGUS>' -- bash
+  scripts/check-boundaries.sh no-such-base`, the run **must** print `FAIL
+  docs/backlog/stories/HARNESS-001.md: unknown phase 'BOGUS'` and no other
+  `FAIL` line, and exit 1; and without the mutation the same command prints
+  `ok    story files validated`. Paste both outputs' first lines and the
+  restore line. This is the only run of the new block over the real story
+  files, of which there are more than a hundred, written over three months
+  by hand and by script. **Owner: GATES.**
+
+## Amendments
+
+<!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
+     out to be wrong or unsatisfiable, stop, put it to the product owner, and
+     record the change here: which AC, what it said, what it says now, who
+     approved it and why. check-boundaries.sh fails a PR whose criteria differ
+     from their last committed PLANNED state (else the base branch) without an
+     entry here. Omit the section if unused.
+     Head each entry AM-<n> (`- **AM-1 (AC-2).** ...`), and give it its
+     adjudication record, a line of its own in this section, outside any
+     comment or fence - check-boundaries.sh refuses a new entry without one:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A claim that a criterion is wrong is also what an agent says when it
+     wants to stop failing, so it is judged by a fresh `fable` dispatch - a
+     `lead-po` on the ADJUDICATE row of models.conf, on different inputs, not
+     the claimant's code - and that dispatch writes the judgement and the
+     record line; the judgement is never the orchestrator's. An entry that
+     follows a diff-review or PR-feedback finding routed RED or AMEND was
+     judged by that review, so the orchestrator writes its record, naming the
+     round and finding (or the PR-feedback item) and the model the review was
+     planned on and resolved to:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Its being upheld does not replace the user's approval; both go in the
+     entry. A change
+     the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
+     requested by the user, <date>`. -->
+
+## Suppressions
+
+<!-- One line per suppression this story's GREEN or GATES deliberately added:
+     the path, the rule id in brackets, `approved by <who>`, and why that line
+     and not a fix. check-boundaries.sh refuses any lint, type, coverage or
+     mutation suppression a GREEN or GATES commit adds to source or config
+     unless one line here names it. Omit the section if unused. -->
+
+## Model guidance
+
+Planned by `bash scripts/plan.sh write HARNESS-130` from `.claude/harness/models.conf`.
+A PLAN, not a record: a session setting or an explicit override can beat both
+this and the agent's own `model:` field, and nothing here can see which won.
+The orchestrator still writes down the model each dispatch **resolved** to, by
+name, below the table.
+
+| Phase | Agent | Planned | Why |
+|---|---|---|---|
+| PLANNED | `lead-po` | `fable` | planning is the judgement phase - decomposition, the oracle partition, the contract - and planning is what fable is judged best at |
+| RED | `test-developer` | `opus` | writing the failing tests, the negative controls and the handoff is development work, and opus is judged the stronger model for it |
+| GREEN | `feature-developer` | `opus` | the failure mode of a weaker model here is reaching green by weakening a test, which is the one thing this harness exists to prevent |
+| GATES | `feature-developer` | `opus` | same risk as GREEN, and a gate failure is where "make it stop complaining" is most tempting |
+| DIFF-REVIEW | `lead-po` | `fable` | reading a whole diff for the defect no test was written for is judgement against the contract, and it is where a wrong call ships; a finding it labels goes back to GATES or RED, on opus |
+| REVIEW | `lead-po` | `fable` | reading review feedback against the contract is orchestration judgement, and a wrong call here ships; a fix it finds goes back to GATES or RED, on opus |
+| SCAFFOLD | `lead-po` | `opus` | source, tests and config in one indivisible derivation - code, with no failing test in front of any of it, so the stronger development model |
+| ADJUDICATE | `lead-po` | `fable` | a claim that an acceptance criterion, a threshold or a frozen test is wrong is judged against the contract by a fresh dispatch on different inputs, never by the orchestrator that wants the answer; needed in any phase, so it is last |
+
+**Resolved:**
+
+<!-- One line per dispatch, as it happened: phase, agent, the model that
+     actually ran, and — if a phase was planned for one model and ran on
+     another — what that changed. A choice with no verdict is folklore. -->
+- PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+## Out of scope
+
+<!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
+
+- **Per-section re-reads** (audit **ST-6**): `section`, `has_content`,
+  `has_pasted_output` and the other helpers that read the one active story
+  several times. A later story.
+- **Tightening any check.** The phase test stays a regular-expression match
+  (`R.D` accepted), the key test stays a whole-file test (a `title:` line
+  in the body counts), and nothing new is validated. `phase.sh` refuses a
+  regex-shaped phase name already; whether `check-boundaries.sh` should is
+  a separate decision.
+- **Blocks 2 onward**, apart from the claimant lookup of C-5.
+- **`frontmatter_value` and `frontmatter_list` in `lib.sh`.** Not edited,
+  and still used by the rest of the script for the one active story.
+- **Wall-time claims.** The audit's 198.5 s local run is not a criterion;
+  the criteria are process counts.
+- **Message text, the `ok` / `FAIL` prefixes, and exit statuses.**
+
+## Design notes
+
+<!-- Filled by the Lead Designer for user-facing stories: layout, states,
+     tokens, accessibility requirements. Omit for non-UI stories. -->
+
+## Test plan
+
+<!-- Filled by the Test Developer during RED: which tests, at which level,
+     and which AC each one covers. -->
+
+## Handoff: RED -> GREEN
+
+<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
+     to the Feature Developer, whose context is fresh. Must contain:
+       * the exact command that runs the new tests
+       * the failure output, and why it is the RIGHT failure
+       * every file touched, and which AC each test covers
+       * the EXPORT SHAPE the tests already pin: every module they import, the
+         exact exported names and signatures, and the types the assertions
+         destructure. Not a suggestion - a test already imports them, so a
+         wrong guess is a compile error. Say what the tests do NOT constrain
+         too, so it stays the implementer's choice.
+       * any test that passed on arrival, and the probe or negative control
+         that earns it
+       * the EXPECTED VALUE of every negative control, as a table: threshold,
+         candidate range, and the number the control measured. In RED the
+         suite fails at import, so no assertion in it has run - the controls
+         are claims until GREEN confirms them against the shipped module
+       * anything discovered that changes the approach -->
+
+## Regressions
+
+<!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
+     otherwise. A test that is wrong is never edited into passing, and the
+     return is not a footnote - it is the story failing to be one clean cycle,
+     and the next person needs to know why. One block per return, headed
+     R-<n> (`### R-1 (the count test)`), and carrying its adjudication
+     record - a line of its own, outside any comment or fence, written by
+     the fresh `fable` dispatch (a `lead-po` on the ADJUDICATE row of
+     models.conf) that judged the claim the test is wrong; the judgement is
+     never the orchestrator's. check-boundaries.sh refuses a new entry
+     without one:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A return that follows a diff-review or PR-feedback finding routed RED
+     or AMEND was judged by that review, so the orchestrator writes the
+     record, naming the round and finding (or the PR-feedback item) and the
+     model the review was planned on and resolved to:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Then:
+       * which test, what it asserted, and what was wrong with it
+       * how the defect was found
+       * what it asserts now
+       * what earns it, since "watched it fail" cannot apply once the
+         implementation exists - the corrected assertion passes on its first
+         run and every run after, whether or not it asserts anything: either a
+         PROBE (mutate the specific behaviour the test pins, paste the red,
+         confirm the revert) or, where the defect was cost rather than
+         correctness, a BEFORE/AFTER measurement taken under the gate command -
+         not the plain test command, which is the faster one.
+         PASTE THE OUTPUT. check-boundaries.sh refuses a PR whose Regressions
+         or Gate probes section describes a failure without showing one.
+         A result counts only as a block: a line beginning with three
+         backticks or three tildes (a fence), or a line indented by exactly
+         four spaces. Prose does not count, nor inline code in backticks, nor
+         a tab, nor anything inside an HTML comment
+       * whether GREEN was a no-op, and the command output proving the source
+         was untouched and still passes -->
+
+## Gate results
+
+<!-- Written by scripts/gates.sh itself on every full run, stamped with the
+     commit and a hash of the code it ran against. Do not paste or edit it:
+     check-boundaries.sh refuses a PR whose recorded run does not match the
+     code being merged. -->
+
+## Gate probes
+
+<!-- REQUIRED if this story adds or changes a gate, its command, or its
+     evidence line. Omit the section entirely otherwise.
+     A gate that has never been observed to fail is not a gate: break the thing
+     it guards, run the gate, paste the failure, revert. A result counts
+     only as a block: a line beginning with three backticks or three tildes
+     (a fence), or a line indented by exactly four spaces. Prose does not
+     count, nor inline code in backticks, nor a tab, nor anything inside an
+     HTML comment. One block per gate:
+       * what was broken, and where
+       * the gate output proving it failed
+       * confirmation the probe was reverted -->
+
+## Scaffold inventory
+
+<!-- REQUIRED for a bootstrap or chore story that writes production code under
+     SCAFFOLD, where nothing forces a test to exist first, and for a spike that
+     commits its throwaway code. Omit otherwise.
+     One line per production file written, and for anything with behaviour
+     rather than configuration, the test that covers it:
+       src/core/palette.ts        - src/core/palette.test.ts
+       vite.config.ts             - configuration, no behaviour
+     check-boundaries.sh refuses the PR if any changed source file is not
+     named here. -->
+
+## Notes
+
+
+**Measured at PLANNED** (2026-11-25, main `d495ae7`, Windows host, a
+`make_project_fixture` tree in scratch, `trace_script`).
+
+- `check-boundaries.sh no-such-base`: 3 stories, 38 (`grep` 21, `awk` 9,
+  `basename` 3, `git` 2, `rm`, `dirname`, `mkdir`); 6 stories, 71 (`grep`
+  42, `awk` 18, `basename` 6, the same five fixed).
+- `check-boundaries.sh main` on an unclaimed branch `bug/none`: 3 stories,
+  51; 6 stories, 87.
+- Today's output was run, not only read, for: an empty story file (one
+  `missing YAML frontmatter` line); a file with no keys and no heading
+  beside one with `phase: BOGUS` (the nine lines of AC-4, in that order);
+  `phase: RED   # a comment` with `title:` only in the body (accepted, no
+  line); `phase: R.D` (accepted); `phase: RE` with `id:` only in the body
+  (`frontmatter id ''` mismatch, then `unknown phase 'RE'`).
+- There is no prototype for this story. The audit measured the cost and did
+  not write the awk.
+
+**Planning.** Planned by a `lead-po` dispatch on `fable`, resolved
+`claude-fable-5-2`, 2026-11-25; no override.
+
