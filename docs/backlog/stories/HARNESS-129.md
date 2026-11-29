@@ -5,7 +5,7 @@ slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1147,3 +1147,4 @@ substitution; a direct caller would. C-3 step 7 and AC-7 are for that.
 - **GREEN verified by the orchestrator (2026-11-29).** `attest.sh check` answered ok, exit 0, on tree `ef2dd895` for `selftest.sh spawns` (153/0), `lib` (332/0), `phase-guard` (388/0), `guard-equiv` (349/0) and `gates.sh --fast`; none re-run. Only `.claude/hooks/phase-guard.sh` and `.claude/hooks/lib.sh` changed. Counts after: denied redirect 12, allowed redirect 10, variable sed 17, Write denied 4, Write allowed 2 (each exactly its bound), the same with and without cwd. `guard-equiv` took 417 s against 3442 s in RED, on the same host. Steps 4 and 5 also take the old path for a target holding a CR (an MSYS `$( )` deletes CRs, so the old value is kept exactly); `to_rel` does the same for a CR in the path or root.
 - **C-3 step 6 not built, pending the user's decision (2026-11-29).** With it, HARNESS-128's frozen controls `AC-1 control: with HARNESS_GUARD_NO_FASTPATH=1, git status spawns at least 4` (and its cwd and AC-5 twins) fail: `spawned 3, wanted at least 4 - the trace did not reach the parser` (log `.claude/state/attest-logs/20261129T184936Z.4024896.log`). No acceptance criterion needs step 6: every call AC-1..AC-4 bounds has a candidate, so the filter runs in all of them.
 - **Step 6 decision (user, 2026-11-29):** "Leave it out, GATES". C-3 step 6 is marked not built in place; no test changes, no return to RED.
+- **GREEN on re-entry after R-1/R-2 (2026-11-29): a no-op**, verified by the orchestrator: `git diff --quiet HEAD -- .claude/hooks` exits 0, and `attest.sh check` answers ok, exit 0, for `selftest.sh spawns` (158/0) and `guard-equiv` (349/0) on tree `c8f10ea0`.
