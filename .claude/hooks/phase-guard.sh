@@ -21,7 +21,10 @@
 #     redirect operator `>`, or one of the names `sed tee cp mv rm touch` at a
 #     token boundary, or `git` with one of those names after it or with
 #     `--output`. In-place `sed` needs a word that is `-`, letters, with an `i`
-#     among them, or `--` and a prefix of `in-place`; both match `-[A-Za-z]*i`.
+#     among them, or `--` and a prefix of `in-place`. Both halves are tested,
+#     as `-[A-Za-z]*i|--=`: a short cluster or a non-empty prefix matches
+#     `-[A-Za-z]*i`, and `--=` is there because the parser strips `--=x` to an
+#     empty long option name, and gawk's `index("in-place", "")` is 1.
 #     A name added to isname must be added to the trigger list below
 #     (guard-equiv.test.sh AC-4 fails until it is).
 #   * json_get_string decodes each raw character to itself, the escapes for
@@ -106,7 +109,7 @@ if json_plain tool_name; then TOOL=$__json_plain; else TOOL="$(json_get_string t
 # why each test below is enough. Pure bash, no process, bash 3.2-safe: the
 # regex is in a variable, and there is no case-conversion expansion.
 fast_cannot_write() {
-  local s re='-[A-Za-z]*i'
+  local s re='-[A-Za-z]*i|--='
   case "$HOOK_INPUT" in *'"tool_input"'*) ;; *) return 1 ;; esac
   case "${HOOK_INPUT%%\"tool_input\"*}" in *'"command"'*) return 1 ;; esac
   s=${HOOK_INPUT#*\"tool_input\"}

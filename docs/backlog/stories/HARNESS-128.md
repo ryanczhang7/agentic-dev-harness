@@ -5,7 +5,7 @@ slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -560,6 +560,7 @@ name, below the table.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all five attest records `fresh` itself on tree `b4d0be2` (spawns 107/0, guard-equiv 238/0, phase-guard 388 at floor, lib 332/0, `--fast` exit 0 vacuous) and ran none of them again. The agent confirmed every handoff control (switched `git status` 5 = awk 2, grep, sed, sort) and went beyond the brief once: on cygwin/msys bash, command substitution also drops a CR before each trailing newline, so the `read` path trims one CR after each trailing LF there, and `json_plain` declines values holding a raw CR or LF. Open for the diff review: `read -d` reads a pipe one byte per syscall; an orchestrator spot check on a loaded host timed a 200 kB input at about 0.5 s by `read` against 0.1-0.4 s by `$(cat)` (noisy, not a measurement to quote); typical payloads are under 5 kB.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked the `bash scripts/gates.sh` attest record `fresh` itself on tree `bce4c6c` (exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, vacuous here since this repository is not bootstrapped; the self-test is the evidence) and ran it no further. DV-1 to DV-4 were run by the orchestrator through `mutate.sh` and its own scratch scripts; each result is under its entry.
 - RED (return, R-1 and R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Orchestrator checked three attest records `fresh` on tree `bc57bd4` (guard-equiv exit 1, only the two R-1 AC-3 assertions failing, 241/2 against a floor of 243; floors exit 0; `--fast` exit 0 vacuous) and ran none again. The agent reported its in-place amendment of Contract C-3 rule 3 was refused by the tool permission check; C-3 still reads `-[A-Za-z]*i`, and the handoff note carries the correction. Not amended by the orchestrator either: put to the user.
+- GREEN (return), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Widened the in-place sed trigger to `-[A-Za-z]*i|--=` and corrected the header; `lib.sh` untouched. Orchestrator checked both attest records `fresh` on tree `f29b0e9` (guard-equiv 243/0 exit 0; `--fast` exit 0 vacuous) and ran neither again.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
