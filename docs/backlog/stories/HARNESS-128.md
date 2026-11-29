@@ -5,7 +5,7 @@ slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -471,6 +471,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all four attest records `fresh` itself on tree `c15dece` (`spawns: 101 passed, 6 failed` exit 1, the six FAIL lines exactly AC-1, AC-2 and AC-5 counts; `guard-equiv` 238/0 on arrival as planned; `floors: 9 passed, 0 failed`; `--fast` exit 0, vacuous), checked `phase-guard.test.sh`, `lib.test.sh` and `.claude/hooks/` unchanged against main, and ran none of them again. The agent reported one `mktemp -d` in $TMP from a scratch script, removed at once.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked all five attest records `fresh` itself on tree `b4d0be2` (spawns 107/0, guard-equiv 238/0, phase-guard 388 at floor, lib 332/0, `--fast` exit 0 vacuous) and ran none of them again. The agent confirmed every handoff control (switched `git status` 5 = awk 2, grep, sed, sort) and went beyond the brief once: on cygwin/msys bash, command substitution also drops a CR before each trailing newline, so the `read` path trims one CR after each trailing LF there, and `json_plain` declines values holding a raw CR or LF. Open for the diff review: `read -d` reads a pipe one byte per syscall; an orchestrator spot check on a loaded host timed a 200 kB input at about 0.5 s by `read` against 0.1-0.4 s by `$(cat)` (noisy, not a measurement to quote); typical payloads are under 5 kB.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
