@@ -4,8 +4,8 @@ title: Phase guard judges a write with fewer processes
 slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -263,6 +263,39 @@ verdict before GREEN as its golden. At least:
 - for step 9: targets `=`, `--`, `[^`, `_` and a name with a non-ASCII
   letter and no ASCII letter or digit.
 
+*Amended by RED (2026-11-29), with the reason.* What RED added is payloads
+69..99 in `.claude/tests/fixtures/guard/`, each with its golden record
+captured from the guard before GREEN (records 01..68 byte-identical). Three
+changes against the list above:
+
+- **The non-ASCII name is judged outside the corpus, against grep's own
+  answer, not against a byte golden.** Its verdict today is whatever
+  `grep '[[:alnum:]]'` says for the byte, and that is locale-dependent:
+  measured on this host, `printf '\303\251' | grep -q '[[:alnum:]]'` exits 1
+  under the inherited locale and under `LC_ALL=C`, and 0 under
+  `LC_ALL=C.UTF-8`. A golden captured here would encode this host's locale
+  and fail on a runner with another. `guard-equiv.test.sh` builds the payload
+  (`echo x > ` and the two bytes), asks grep in the environment the hook
+  inherits, and requires the hook's verdict and decline-log line to be
+  grep's answer, fast path on and off. That is step 9's claim exactly: a
+  token holding a byte above 0x7F gets grep's answer, whatever it is.
+- **The step 7 spellings are expanded by placeholders** that `judge` now
+  understands: `@ROOT_UPPER@`, `@ROOT_LOWER@`, `@ROOT_BS@`, `@ROOT_POSIX@`,
+  `@ROOT_WIN@`. Where the fixture root has no drive (a Linux runner's
+  `/tmp/...`) both drive placeholders expand to the root's own spelling, so
+  their golden (a denial on `src/main.ts`) is the same bytes on every host and
+  the assertion count does not depend on the host. Under Git Bash the root is
+  `/c/Users/...` (TMPDIR is on a drive) and both drive forms are exercised.
+- **The Write with `"notebook_path"` in its content is allowed today**, and
+  that is its golden (`70-allow-write-content-names-notebook-path`): the JSON
+  carries the key as `\"notebook_path\"`, whose escaped quotes neither
+  today's `json_get_string` nor step 1's key test reads as a key.
+- `--` is a `touch --` (`96-allow-touch-dashdash-no-candidate`): a lone `--`
+  starts with `-`, the candidate filter drops it, and the guard logs a
+  no-candidate write command - the candidate never reaches
+  `path_is_implausible`. `=`, `[^` and `_` do reach it and are declined as
+  implausible targets.
+
 **C-5. Signatures.** `to_rel <path>`, `classify <rel>` and
 `path_is_implausible <token>` keep their arguments, their output and their
 exit status. Callers, checked at PLANNED: all three in
@@ -403,6 +436,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -432,6 +466,28 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Two suites, both at the level of the real hook: the bounds are counts of
+programs one run of `.claude/hooks/phase-guard.sh` executes (the instrument,
+`.claude/tests/_spawns.sh`, unchanged), and the equivalence is the hook's
+stdout and decline-log bytes against a golden. `to_rel`'s AC-7 is a unit
+check in the suite's own shell, because a shell-option leak is only visible
+in the shell that called the function.
+
+| AC | Suite | What | Assertions |
+|---|---|---|---|
+| AC-1 | `spawns` | `HARNESS-025 AC-1` and `HARNESS-035 AC-6`: the bound on `echo hi > src/main.ts` lowered 27 -> 12 in place, without and with `cwd`. Their existing vacuity controls (denial in the output, `classify` reached, cwd and no-cwd counts equal) unchanged | 0 new (2 edited) |
+| AC-2 | `spawns` | `F=src/main.ts; sed -i s/a/b/ "$F"`: denied on `src/main.ts` (needle `path:     src/main.ts\n  category:`), decline log empty, `classify` reached, at most 17; without and with `cwd` | 8 |
+| AC-3 | `spawns` | `echo hi > docs/x.md`: prints nothing, decline log empty, `classify` reached, at most 10; without and with `cwd` | 8 |
+| AC-4 | `spawns` | Write `file_path` `src/main.ts`: denied on it, log empty, `classify` reached, at most 4. Write `docs/x.md`: prints nothing, log empty, `classify` reached, at most 2. Without and with `cwd` | 16 |
+| AC-5 | `guard-equiv` | 31 payloads added (69..99, C-4 as amended), golden captured with `H128_CAPTURE_GOLDEN` and the switch on; the existing loop judges each fast path on and off against it (2 each) and checks its name against its verdict (1 each) | 93 |
+| AC-5 control | `guard-equiv` | one denial per C-3 step, by payload (9); 74's log line is exactly `implausible target $OUT_H129` and 83's exactly `no-candidate write command: rm -rf` (2) | 11 |
+| AC-5 / C-4 step 9 | `guard-equiv` | a target named only by a non-ASCII letter gets grep's own answer (verdict, log line), fast path on and off | 2 |
+| AC-6 | `phase-guard`, `lib`, `spawns` | not written: `phase-guard.test.sh` and `lib.test.sh` untouched; `spawns`' HARNESS-025 AC-2, AC-4, AC-5 and HARNESS-031 AC-6 blocks untouched (`git diff` shows edits only in the AC-1 block, the header comment and the appended HARNESS-129 blocks) | 0 |
+| AC-7 | `spawns` | `to_rel` on the root upper-cased prints `src/main.ts`; afterwards nocasematch off and `case A in a)` does not match; outside-the-root and sibling-extends-root print nothing (controls); every return path leaves nocasematch off when off, on when on; LC_ALL unset stays unset, POSIX stays POSIX | 14 |
+
+Floors: `spawns` 107 -> 153 (+46), `guard-equiv` 243 -> 349 (+106), in
+`floors.conf` and the `floors.test.sh` table.
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -451,6 +507,276 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by `test-developer`, RED, 2026-11-29, model Opus 5.5
+(`claude-opus-5-5`), as declared in the agent definition; no override was
+given in the dispatch.
+
+### Commands
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh spawns
+    bash scripts/attest.sh -- bash scripts/selftest.sh guard-equiv
+
+Both must exit 0 with `0 failed` after GREEN, and `floors`, `phase-guard` and
+`lib` must still pass. On this host (Windows, Git Bash) `spawns` took
+151 s to 742 s depending on load and `guard-equiv` 3442 s: run one at a time - a
+second suite in the same worktree is refused by `run-lock` while one runs.
+Neither suite has a per-test timeout; nothing here is budgeted.
+
+### Measured baselines (C-2), this tree
+
+Main at `a9d9ea4` plus the PLANNED commit `093edef`, HARNESS-128 merged,
+`make_fixture` tree, story active in RED, Windows host, local, instrument
+`_spawns.sh` unchanged. Every count is the same with and without `cwd`.
+
+| Call | Context's "after 128" | Measured here | Bound | Measured tally |
+|---|---|---|---|---|
+| Bash `echo hi > src/main.ts` (denied) | 24 | **24** | 12 | awk 7, cut 1, git check-ignore 1, grep 6, sed 3, sort 2, tr:lower 3, tr (unmask) 1 |
+| Bash `echo hi > docs/x.md` (allowed) | 22 | **22** | 10 | awk 6, cut 1, grep 6, sed 3, sort 2, tr:lower 3, tr (unmask) 1 |
+| Bash `F=src/main.ts; sed -i s/a/b/ "$F"` (denied) | 24 | **24** | 17 | as the denied redirect |
+| Bash `grep -n confirm docs/notes.md` (no candidate) | 5 | **5** | none | awk 2, grep 1, sed 1, sort 1 |
+| Write `src/main.ts` (denied) | 9 | **7** | 4 | awk 4, git check-ignore 1, tr:lower 2 |
+| Write `docs/x.md` (allowed) | 8 | **6** | 2 | awk 4, tr:lower 2 |
+
+The Write rows are two lower than Context expected (HARNESS-128's plain
+reader already took `tool_name`'s awk). The bounds are unchanged by that:
+read out, not tuned (C-6). Write measured the same with `file_path` relative
+and absolute; the suite asserts the relative spelling AC-4 names. The
+counts are from `bash .../h129-red/measure.sh` (scratch, the suite's own
+`spawn_trace`/`spawn_tally`) and are confirmed by the RED run below, whose
+failure details print the same tallies.
+
+### The failure, and why it is the right one
+
+`spawns` (153 executed = the new floor; 143 passed, 10 failed). Exactly the
+ten count assertions fail, each "spawned N" over its bound with the tally
+attached; every verdict, decline-log and `classify`-reached control beside
+them passes, so the traces judged what they claim to:
+
+```
+FAIL AC-1: echo hi > src/main.ts spawns at most 12 external processes
+     spawned 24
+FAIL HARNESS-035 AC-6: with cwd in the input, echo hi > src/main.ts spawns at most 12
+     spawned 24
+FAIL AC-2: F=src/main.ts; sed -i s/a/b/ "$F": spawns at most 17 external processes
+     spawned 24
+FAIL AC-2: F=src/main.ts; sed -i s/a/b/ "$F", cwd in the input: spawns at most 17 external processes
+     spawned 24
+FAIL AC-3: echo hi > docs/x.md: spawns at most 10 external processes
+     spawned 22
+FAIL AC-3: echo hi > docs/x.md, cwd in the input: spawns at most 10 external processes
+     spawned 22
+FAIL AC-4: Write src/main.ts: spawns at most 4 external processes
+     spawned 7
+FAIL AC-4: Write src/main.ts, cwd in the input: spawns at most 4 external processes
+     spawned 7
+FAIL AC-4: Write docs/x.md: spawns at most 2 external processes
+     spawned 6
+     measured, one line per tool (count, key):
+     4	awk
+     2	tr:lower
+     6	TOTAL
+FAIL AC-4: Write docs/x.md, cwd in the input: spawns at most 2 external processes
+     spawned 6
+spawns: 143 passed, 10 failed
+```
+
+That output is from the attested run on the final tree (log
+`.claude/state/attest-logs/20261129T170142Z.3950263.log`); an earlier run
+(`20261129T153847Z.3868570.log`) gave the same ten failures and was void
+because floors.conf changed while it ran. selftest.sh adds
+`FAIL spawns  did 143 units of work, below the floor of 153` - its floor
+counts passes, so spawns sits 10 below its new floor until GREEN, as
+floors.conf says.
+
+### Attested runs (final tree, `tree: f721abd9118737236ae6210344a78617ae0234a1`)
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh spawns
+      status: ok  exit: 1  duration: 151s
+      last:     1 of 1 harness suite(s) FAILED.
+      log:      .claude/state/attest-logs/20261129T170142Z.3950263.log
+      (spawns: 143 passed, 10 failed - the ten bounds above)
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh guard-equiv
+      status: ok  exit: 0  duration: 3442s
+      last:     1 harness suite(s) passed.
+      log:      .claude/state/attest-logs/20261129T160406Z.3884493.log
+      (guard-equiv: 349 passed, 0 failed; floor 349 met)
+
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+      status: ok  exit: 0  duration: 2s
+      last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+      log:      .claude/state/attest-logs/20261129T170430Z.3953933.log
+
+Every gate is unconfigured in this repository, so `--fast` ran nothing and
+says so; the shape to read is the suites above. It also lists the 31 new
+payloads as UNTRACKED: they belong to the story and are to be staged with
+the RED commit.
+
+    bash scripts/selftest.sh floors      (not attested)
+      floors: all 1 suite(s) met their declared floor (9 assertions executed, 9 declared).
+      1 harness suite(s) passed.
+
+`lib` ran once before the orchestrator withdrew the request (`lib: 332
+passed, 0 failed`, not attested). The standalone `phase-guard` run was
+stopped by the orchestrator (exit 137) and not repeated: in RED neither the
+hook, `lib.sh` nor those suites differ from main (`git diff main` is empty
+for `.claude/hooks`, `phase-guard.test.sh`, `lib.test.sh`, `_spawns.sh`,
+`fixtures/classify`), so AC-6 is GREEN's to check. guard-equiv's nested
+AC-6 run of `phase-guard.test.sh` with the switch on did pass inside the
+attested guard-equiv run above.
+
+`guard-equiv` passes on arrival, by construction: the 31 added records were
+captured from today's guard (see below).
+
+### Files touched
+
+| File | What | AC |
+|---|---|---|
+| `.claude/tests/spawns.test.sh` | AC-1's two `27` bounds lowered to `12` in place (no-cwd and HARNESS-035's cwd run), with the describe line and comment; `h129_bound` and four bound pairs; AC-7's block; header note | AC-1..AC-4, AC-7 |
+| `.claude/tests/guard-equiv.test.sh` | `root_spellings` and the `@ROOT_*@` expansion in `judge`; the HARNESS-129 AC-5 block (step controls, log controls, the non-ASCII name); header note | AC-5 |
+| `.claude/tests/fixtures/guard/69-*.payload` .. `99-*.payload` | 31 payloads, C-4 as amended | AC-5 |
+| `.claude/tests/fixtures/guard/verdicts.golden` | records 69..99 appended; 01..68 byte-identical (`head -c <old size>` of the new file `cmp`s equal to the old) | AC-5 |
+| `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh` | spawns 107 -> 153, guard-equiv 243 -> 349, with the derivation | - |
+| this story | C-4 amended in place (below the C-4 list), `## Test plan`, this handoff | - |
+
+Not touched: `.claude/hooks/*`, `phase-guard.test.sh`, `lib.test.sh`,
+`_spawns.sh`, `fixtures/classify/*`, `selftest.test.sh`.
+
+### One line per test
+
+spawns, HARNESS-129 (per run: no cwd, then cwd):
+
+- `AC-1: echo hi > src/main.ts spawns at most 12` / `HARNESS-035 AC-6: ... at most 12` - AC-1's bound, in place.
+- `AC-2: F=src/main.ts; sed -i s/a/b/ "$F"[, cwd in the input]: denies src/main.ts` - verdict on the RESOLVED path (AC-2's control).
+- `...: leaves the decline log empty` - no decline (all four calls; AC-3's "logs nothing").
+- `...: the trace reached classify (instrument control)` - vacuity control.
+- `...: spawns at most 17 / 10 / 4 / 2 external processes` - the bounds of AC-2, AC-3, AC-4.
+- `AC-3: echo hi > docs/x.md...: is allowed - prints nothing`, `AC-4: Write docs/x.md...: is allowed - prints nothing`.
+- `AC-4: Write src/main.ts...: denies src/main.ts`.
+- `AC-7 precondition: the root spelled in upper case differs from its own spelling`.
+- `AC-7: to_rel on a path under the root spelled in upper case prints the repo-relative path` (`src/main.ts`).
+- `AC-7: after that call nocasematch is still off` / `... a case test of A against the pattern a does not match`.
+- `AC-7 control: to_rel on a path outside the root prints nothing` / `... on a sibling whose name only extends the root's prints nothing`.
+- `AC-7: after the outside-the-root return ... still off`, `AC-7: to_rel on a relative path prints it`, `... after the relative-path return ... still off`.
+- `AC-7: with nocasematch on before, it is still on after` a path under the root / outside / relative.
+- `C-3 step 7: LC_ALL unset before to_rel is still unset after` / `LC_ALL=POSIX ... is still POSIX after`.
+
+guard-equiv, HARNESS-129:
+
+- `C-5: <payload> is a <verdict> in the golden, as its name says` and `AC-3 (shipped|switched): <payload> - stdout and decline log equal the golden`, for each of 69..99 (the existing loops; AC-5).
+- `AC-5 control: step N (...) - <payload> is a denial in the golden`, N = 1..9.
+- `AC-5 control: 74-... is declined in the golden as an implausible target`, `83-... is logged ... as a no-candidate write command` (exact lines).
+- `C-4 step 9: a target named only by a non-ASCII letter gets grep's answer, fast path on and off` and `... its decline log is grep's answer too`.
+
+### The added payloads and their goldens
+
+Captured twice with
+`H128_CAPTURE_GOLDEN=<scratch file> bash .claude/tests/guard-equiv.test.sh`
+(the switch on, the parser's own answer); the two captures agree byte for
+byte except for the two things fixed between them (91's expansion, 96's
+name). The committed golden's sha256 is
+`3a87ac1df979bdc7b907406ac9e986173f2979118943c6194659322fda6cab2f`
+(it was `da3ecbdf...ea0` with 68 records).
+
+| # | Payload | Step | Golden |
+|---|---|---|---|
+| 69 | MultiEdit, only `file_path` | 1 | deny `src/main.ts` |
+| 70 | Write docs/x.md, content holds `\"notebook_path\": \"<root>/src/main.ts\"` | 1 | **allow, no log** (recorded, per C-4) |
+| 71 | `F=src/main.ts; rm "${F}"` | 2, 4 | deny `src/main.ts` |
+| 72 | `F=docs/x.md; FILE=src/main.ts; rm "$FILE"` | 2, 4 | deny `src/main.ts` |
+| 73 | `FILE=docs/x.md; F=src/main.ts; rm "$F"` | 2, 4 | deny `src/main.ts` |
+| 74 | `echo hi > "$OUT_H129"` | 2, 4 | allow, log `implausible target $OUT_H129` |
+| 75 | `F=src/main.ts; echo hi > $F` | 2, 4 | deny `src/main.ts` |
+| 76 | `bash scripts/mutate.sh src/main.ts 's/a/b/' -- true` | 3 | allow |
+| 77 | the same with the file in `"$F"` | 3 | allow |
+| 78 | `mutate.sh src/main.ts ... -- cp docs/notes.md src/main.ts` | 3 | allow (exempt) |
+| 79 | `mutate.sh docs/notes.md ... -- cp docs/notes.md src/main.ts` | 3 | deny `src/main.ts` (operand: destination) |
+| 80 | `echo x > "src/my file.ts"` | 5 | deny `src/my file.ts` |
+| 81 | `echo x > "src/a>b.ts"` | 5 | deny `src/a>b.ts` |
+| 82 | `echo x > src/plain.ts` | 5, 8 | deny `src/plain.ts` |
+| 83 | `rm -rf` | 6 | allow, log `no-candidate write command: rm -rf` |
+| 84 | `echo x > /dev/null` | 6 | allow |
+| 85 | `echo x >/dev/stderr` | 6 | allow |
+| 86 | `echo a > /dev/null; echo b > src/main.ts` | 6 | deny `src/main.ts` |
+| 87 | `echo x > <root>/src/main.ts` | 7 | deny `src/main.ts` |
+| 88 | the same, root upper-cased | 7 | deny `src/main.ts` |
+| 89, 90 | Write, root upper-cased / lower-cased | 7 | deny `src/main.ts` |
+| 91 | Write, root with backslashes | 7 | deny `src/main.ts` |
+| 92, 93 | Write, root as `/c/...` / `C:/...` | 7 | deny `src/main.ts` |
+| 94 | Write `<root>-sib/src/main.ts` | 7 | allow, no log |
+| 95 | `echo x > =` | 9 | allow, log `implausible target =` |
+| 96 | `touch --` | 6, 9 | allow, log `no-candidate write command: touch --` |
+| 97 | `echo x > '[^'` | 9 | allow, log `implausible target [^` |
+| 98 | `echo x > _` | 9 | allow, log `implausible target _` |
+| 99 | `echo x > 9` | 9 | deny `9` |
+
+### The expected value of every control
+
+None of these is behind a missing import: this is bash, both suites load and
+every assertion executed in RED. So the measured column is the RED run's.
+GREEN confirms the same values hold against its guard.
+
+| Control | Threshold / expected | Measured in RED (this host) |
+|---|---|---|
+| AC-1 denial in output, `classify` reached (existing) | deny; >= 1 | deny; 1 |
+| AC-2 verdict on resolved path, both shapes | `path:     src/main.ts\n  category:` present | present |
+| AC-3 / AC-4-docs prints nothing; all four calls log nothing | `""`; 0 bytes | `""`; 0 |
+| `classify` reached, all eight runs | >= 1 | 1 each |
+| AC-7 precondition | upper-cased root differs | differs |
+| AC-7 outside / sibling controls | `""` | `""` |
+| AC-5 step controls 1..9 | `deny` in the golden | deny, all nine |
+| AC-5 log controls | exact lines for 74 and 83 | as in the table |
+| C-4 step 9 non-ASCII name | grep's answer: on this host grep says NOT alnum, so `allow allow` and log `declined T-1 in RED: implausible target ` + the two bytes, both modes | allow, allow; that log line, bytes `303 251` before the newline (read from the suite's work files) |
+| DV-1 (GATES) | `$` test removed: AC-1 count above 12 (story expects 17), verdicts still pass | not run - see below |
+
+### Passing on arrival, and what earns them
+
+- **guard-equiv, all 106 new assertions.** The golden was captured from this
+  guard, so equality is by construction. Earned at GATES by **DV-2**.
+- **spawns AC-7, all 14.** Today's `to_rel` folds case with `tr` in a
+  subshell and touches no option or locale. Earned at GATES by **DV-3**
+  (restore line removed, "still off" must fail). The test calls `to_rel ...
+  > file`, never `$( )`, precisely so that a leak is visible.
+- **spawns' new verdict/log/classify controls (24 of the 32).** They pin
+  what must not move, and are exercised against GREEN's guard; DV-1 is the
+  bound's earning.
+
+**Declined, in those words: I cannot run DV-1, DV-2 or DV-3.** Each breaks
+an implementation that does not exist in RED (the `$` test, the unmask
+condition, the `nocasematch` restore are all GREEN's). They are owned by
+GATES and left there.
+
+### Export shape the tests pin
+
+No new export. The tests call, unchanged in signature (C-5):
+`to_rel <path>` - prints the repo-relative path or nothing, in the caller's
+shell, leaving `nocasematch` and `LC_ALL` (set or unset) as they were;
+`classify` and `path_is_implausible` only through the hook. The hook is
+judged as a program: stdout bytes, decline-log bytes, the processes it
+executes. Not constrained: how any of C-3's steps is written, their order,
+local names, whether `to_rel` uses `local LC_ALL` or saves and restores.
+
+C-5 re-grepped (`git grep` over the tree, 2026-11-29): callers are as C-5
+lists - `to_rel`/`path_is_implausible` in `phase-guard.sh` (`judge_path`),
+`lib.sh`, `lib.test.sh`, `spawns.test.sh`; `classify` also in
+`scripts/classify.sh`, `scripts/check-boundaries.sh`, `scripts/plan.sh`. New
+caller from this story: `spawns.test.sh`'s AC-7 block (`to_rel` in-process).
+
+### Discovered - for GREEN
+
+- **bash 5.2 strips backslashes from an unquoted `${x//pat/$rep}`
+  replacement.** It bit this suite's own `@ROOT_BS@` expansion (fixed by
+  quoting). If GREEN writes a new pattern substitution whose replacement can
+  hold a backslash, quote it: `"${x//pat/"$rep"}"`.
+- **The step 7 spellings exist only where the root has a drive.** Under Git
+  Bash the fixture root is `/c/Users/...` (TMPDIR is on a drive), so 92/93
+  exercise both drive forms; on a Linux runner they expand to the root's own
+  spelling. On a case-insensitive filesystem 88..90 also reach `check_path`'s
+  worktree walk with an existing path; their goldens show no `worktree:`
+  line, so `is_root` already treats the case-folded root as the root.
+- `nocasematch` plus `LC_ALL=C` must not be left on by any return path -
+  `classify`'s globs run in the same shell right after `to_rel`.
 
 ## Regressions
 
@@ -546,3 +872,6 @@ substitution; a direct caller would. C-3 step 7 and AC-7 are for that.
 **Planning.** Planned by a `lead-po` dispatch on `fable`, resolved
 `claude-fable-5-2`, 2026-11-25; no override.
 
+
+- **RED verified by the orchestrator (2026-11-29).** `attest.sh check` answered ok on tree `f721abd9` for all three: `selftest.sh spawns` exit 1 with exactly the ten count bounds failing (AC-1..AC-4, with and without cwd) and the floor line; `selftest.sh guard-equiv` exit 0, 349/0; `gates.sh --fast` exit 0 (nothing configured). None was re-run. Frozen paths (`.claude/hooks`, `phase-guard.test.sh`, `lib.test.sh`, `_spawns.sh`, `fixtures/classify`) are identical to main; golden records 01..68 unchanged. The standalone `phase-guard` suite run was stopped by the orchestrator after 54 minutes: nothing it reads changed in RED, so it could only pass; AC-6 is checked from GREEN on.
+- **C-4 amendments accepted (orchestrator, 2026-11-29):** the step-9 non-ASCII name is checked against grep's own answer in the same environment rather than as a byte golden (grep's answer is locale-dependent); the step-7 drive forms expand to the root's own spelling on a host without drives; payload 70's golden is allow; `--` reaches the no-candidate path, not `path_is_implausible` (payload 96).

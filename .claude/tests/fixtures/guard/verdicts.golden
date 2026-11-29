@@ -380,3 +380,182 @@ stdout 545
 
 log 0
 
+== 69-deny-multiedit-file-path-only.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 70-allow-write-content-names-notebook-path.payload
+stdout 0
+
+log 0
+
+== 71-deny-var-braces.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 72-deny-var-prefix-names.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 73-deny-var-prefix-names-short.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 74-allow-var-redirect-unassigned.payload
+stdout 0
+
+log 50
+declined T-1 in RED: implausible target $OUT_H129
+
+== 75-deny-var-redirect-unquoted.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 76-allow-mutate-true.payload
+stdout 0
+
+log 0
+
+== 77-allow-mutate-var-true.payload
+stdout 0
+
+log 0
+
+== 78-allow-mutate-exempt-write.payload
+stdout 0
+
+log 0
+
+== 79-deny-mutate-payload-writes-frozen.payload
+stdout 576
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  operand:  destination of cp\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 80-deny-quoted-space.payload
+stdout 548
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/my file.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 81-deny-quoted-gt-in-name.payload
+stdout 544
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/a>b.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 82-deny-unquoted-plain.payload
+stdout 546
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/plain.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 83-allow-rm-flags-only.payload
+stdout 0
+
+log 56
+declined T-1 in RED: no-candidate write command: rm -rf
+
+== 84-allow-redirect-devnull-only.payload
+stdout 0
+
+log 0
+
+== 85-allow-redirect-dev-stderr.payload
+stdout 0
+
+log 0
+
+== 86-deny-devnull-then-src.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 87-deny-redirect-abs-own-spelling.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 88-deny-redirect-abs-upper.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 89-deny-write-abs-upper.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 90-deny-write-abs-lower.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 91-deny-write-abs-backslash.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 92-deny-write-drive-posix.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 93-deny-write-drive-win.payload
+stdout 545
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     src/main.ts\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
+== 94-allow-write-sibling-extends-root.payload
+stdout 0
+
+log 0
+
+== 95-allow-implausible-equals.payload
+stdout 0
+
+log 42
+declined T-1 in RED: implausible target =
+
+== 96-allow-touch-dashdash-no-candidate.payload
+stdout 0
+
+log 58
+declined T-1 in RED: no-candidate write command: touch --
+
+== 97-allow-implausible-bracket-caret.payload
+stdout 0
+
+log 43
+declined T-1 in RED: implausible target [^
+
+== 98-allow-implausible-underscore.payload
+stdout 0
+
+log 42
+declined T-1 in RED: implausible target _
+
+== 99-deny-redirect-digit-only.payload
+stdout 535
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"BLOCKED by the harness phase lock.\n\n  story:    T-1\n  phase:    RED\n  path:     9\n  category: source\n\nStory is in RED. Production code is frozen: write the failing test first, and let it fail for the right reason. Move to GREEN with: bash scripts/phase.sh set <id> GREEN\n\nIf this write is genuinely correct, change the phase deliberately rather than\nworking around the lock:  bash scripts/phase.sh set T-1 <PHASE>"}}
+
+log 0
+
