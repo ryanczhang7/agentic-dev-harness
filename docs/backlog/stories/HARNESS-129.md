@@ -5,7 +5,7 @@ slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -516,6 +516,9 @@ name, below the table.
 - ADJUDICATE R-2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; a first dispatch was stopped before it reported and was re-run.
 - RED return (R-1, R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. It tried a `sed -i` on the floor files, which the permission check refused; the edits were then made with the Edit tool.
 - GATES return (finding 3), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Restore warnings with an uninstalled LC_ALL: 28 to 0 (bash's own startup warning remains); spawns 158/0, lib 332/0, gates exit 0 (0 ran).
+- DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override seen. Verdict: Ship, one Should fix routed RED.
+- SELF-TEST round 2, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; 37/37 passed but void (R-3 edits landed during the run, as planned); superseded.
+- RED return (R-3), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1018,6 +1021,33 @@ assertion floors: 0 of 1 suite(s) met their declared floor.
 - **GREEN on re-entry is a no-op** for R-1 and R-2: no source change is needed, and the final RED runs below pass against the untouched `lib.sh` (`spawns` 158, `guard-equiv` 349; records in `## Handoff: RED -> GREEN`).
 - **Outside R-2, for the user:** `lib.sh`'s own `printf | grep -q` line has the same shape and is not reported, because the guard follows pipefail from a file to what it sources and not back from `phase-guard.sh` into `lib.sh`. Same single short write, no live defect seen; a possible later story.
 
+### R-3 (2026-11-29): the non-ASCII hand-off to grep is pinned only on a UTF-8 host
+
+- **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2026-11-29, diff review round 2, finding 1
+- **What was wrong:** `path_is_implausible`'s ASCII test (`lib.sh`, the `*[$'\200'-$'\377']*` line) can be replaced by `ascii=1` with every suite green on this host: the "C-4 step 9" test asks grep in the inherited locale only, and here that locale says `é` is not alnum, as the mutant does.
+- **What RED adds** (`.claude/tests/guard-equiv.test.sh`, `floors.conf`, `floors.test.sh`): the same payload judged a second time with `LC_ALL=C.UTF-8` passed to `judge`, the oracle asked as `LC_ALL=C.UTF-8 grep -q '[[:alnum:]]' <<< "$_na"`; two unconditional assertions; `guard-equiv` floor 349 to 351.
+- **Earned by:** one `mutate.sh` run against `guard-equiv`, the ASCII test line replaced by `ascii=1`. RED, 2026-11-29: exactly the two new C.UTF-8 assertions went red (grep under C.UTF-8 says alnum, so deny; the mutant never asks grep and allows), and nothing else in the suite failed. Local paths stripped:
+
+```
+$ bash scripts/mutate.sh .claude/hooks/lib.sh '1085s/.*/  ascii=1/' -- bash scripts/selftest.sh guard-equiv
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by 1085s/.*/  ascii=1/) ===
+  1085 -   case "$t" in *[$'\200'-$'\377']*) ;; *) ascii=1 ;; esac
+  1085 +   ascii=1
+    FAIL C-4 step 9: under LC_ALL=C.UTF-8 a target named only by a non-ASCII letter gets grep's C.UTF-8 answer, fast path on and off (grep says deny)
+         expected: deny deny
+         actual:   allow allow
+    FAIL C-4 step 9: under LC_ALL=C.UTF-8 its decline log is grep's C.UTF-8 answer too, fast path on and off
+         expected: |
+         actual:   declined T-1 in RED: implausible target é|declined T-1 in RED: implausible target é
+guard-equiv: 349 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_lib.sh.20261129T231332Z.318422.bak) ===
+  1085:   case "$t" in *[$'\200'-$'\377']*) ;; *) ascii=1 ;; esac
+```
+
+- **Same count on every host:** both assertions are unconditional. Where C.UTF-8 is not installed, `setlocale` fails in the oracle's grep and in the hook's grep alike, both fall back to C, and both say not alnum (allow, declined as implausible), so the pair still runs and agrees. Checked here with a locale that does not exist: `LC_ALL=xx_YY.UTF-8 grep -q '[[:alnum:]]'` on `é` says not alnum.
+- **GREEN on re-entry is a no-op:** R-3 changes test files and floors only; `lib.sh` is already correct and passes the new pair unmutated.
+- The user chose "Fix it first" (2026-11-29). The round 2 self-test was running when this return began, on tree `1e10cbce`; it is superseded.
+
 ## Diff review
 
 Round 1, 2026-11-29. A fresh `lead-po` on the DIFF-REVIEW row, planned
@@ -1073,6 +1103,45 @@ name `harness` (`spawns.test.sh`, `floors.conf`, `floors.test.sh`,
 `lib.sh`), which the lock permits in both phases, so each label stands as
 written. The verdict is not Ship, so the story does not go on; the findings
 are put to the user.
+
+
+Round 2, 2026-11-29. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`), no override seen. It ran
+alongside the round 2 self-test and changed no file. Report, verbatim from
+"What this change does", scratch paths shortened to `h129-review2/`:
+
+What this change does: The phase guard (the hook that refuses a write the current phase forbids) skips helper programs whose answer is already known, and `to_rel`, `classify` and `path_is_implausible` in `lib.sh` answer in bash instead of starting `tr`, `awk` or `grep`. A denied redirect drops from 27 programs to 12 and a Write from 10 to 4, with no verdict or log line meant to change. Since round 1 it also has five tests for the locale handling, a here-string in place of one pipe in a test, and silent `LC_ALL` restores.
+
+What I checked: the whole diff against `a9d9ea4` again, and old against new `lib.sh` and `phase-guard.sh` side by side from the scratchpad.
+- **Finding 3's fix is right and hides nothing else.** With `LC_ALL=xx_YY.bogus`, old and new both print one startup warning and nothing more, at helper level (46 answers) and through the whole hook (5 payloads). A later unrelated error still reaches stderr. The redirect wraps only the assignment, and starts no program.
+- **Answers are still identical.** Helpers: 324 answers each under `LC_ALL` unset and empty (every byte 1..255 through `path_is_implausible`, 56 `to_rel` cases), and 46 each under `C.UTF-8`, `en_US.UTF-8` and the bogus locale. `nocasematch` and `LC_ALL` were as found after every call. Whole hook: 5 payloads under the inherited locale, `C.UTF-8` and the bogus one gave the same stdout, decline log and stderr.
+- **The R-1 tests can fail.** The pasted mutations show each going red alone. The two `path_is_implausible` assertions between them catch a restore that always unsets and one that always assigns. The `to_rel` case has a fold control and a positive case (`É` spelling prints `q`), so "prints nothing" is not satisfied by a broken `to_rel`.
+- **The skip path counts the same.** Three assertions run, or three are recorded as skipped; the floor of 158 holds either way. On Linux the `D:/…` paths stay absolute (`?:/*`), so the "prints nothing" case does not turn into a relative-path echo there.
+- **R-2's here-string gives grep's same answer as the pipe** for `é` under the inherited locale, `C`, `C.UTF-8` and `en_US.UTF-8` on this host.
+- **The skips in `phase-guard.sh`** (steps 1 to 5) I re-read against `json_get_string`, `resolve_vars`, `mutate_targets` and `unmask_shell_quotes`: each skipped call could only have returned its input or nothing.
+
+**Should fix:**
+
+1. **On this host nothing fails if a non-ASCII name stops going to `grep`** (`.claude/hooks/lib.sh:1085`, `.claude/tests/guard-equiv.test.sh:317-329`)
+   - **What this is:** Line 1085 decides whether a token is plain ASCII. ASCII tokens are answered in bash; any other is handed to `grep`, as Contract C-3 step 9 requires. The "C-4 step 9" test in `guard-equiv.test.sh` is the only test of that second half.
+   - **Problem:** I replaced line 1085 with `ascii=1` in a scratch copy. Under `LC_ALL=C.UTF-8`, `path_is_implausible é` went from 1 (plausible, so `echo x > é` is denied in RED) to 0 (allowed, logged as implausible). Under this host's inherited locale (no `LANG`, no `LC_ALL`) the mutant and the real code both answer 0. The test asks `grep` in the inherited locale only, so here it expects `allow` and the mutant passes. It goes red only on a host whose inherited locale counts `é` as a letter.
+   - **Fix:** In `.claude/tests/guard-equiv.test.sh`, judge the same payload a second time with `LC_ALL=C.UTF-8` passed to `judge` (it already takes `NAME=value`), and ask the oracle with `LC_ALL=C.UTF-8 grep -q '[[:alnum:]]' <<< "$_na"`. Two more unconditional assertions; where the locale is missing, `grep` and the hook still agree, so the count is the same on every host. Earn it with one `mutate.sh` run, `1085s/.*/  ascii=1/`, against `guard-equiv`. Raise the `guard-equiv` floor 349 to 351 in `.claude/tests/floors.conf` and the copied table in `.claude/tests/floors.test.sh`.
+   - **If we skip it:** The local gate run cannot see a broken ASCII test; only CI can, and only if its runner inherits a UTF-8 locale. If it does not, the lock can open for names made only of non-ASCII letters with every suite green.
+   - **Route:** RED
+
+Not checked:
+- Whether ubuntu-latest inherits a UTF-8 locale. No workflow file sets `LANG` or `LC_ALL`. This decides whether CI covers finding 1 today.
+- Whether bash on ubuntu-latest folds `é`/`É` under `C.UTF-8`. If it does not and `en_US.UTF-8` is absent, the three R-1 `to_rel` assertions are skipped on CI (a `SKIP` line in the log, same count), and that case is then pinned only on this Windows host.
+- bash 3.2 and any Linux bash: everything ran on bash 5.3.15 (`x86_64-pc-cygwin`).
+- The full byte sweep under `C`, `C.UTF-8`, `en_US.UTF-8` and the bogus locale was still running when I reported (it is slow beside the self-test). The 46-answer subset under the last three is complete and identical. The sweep writes only into the scratch directory.
+
+Load assumed: one hook process per tool call, on one machine.
+
+Finding 1 is not in the verdict: a test exists and should go red on CI, so it is the orchestrator's to take or decline with a reason. It is the same kind of gap round 1 sent back (a branch only a UTF-8 host can see), and costs one more return to RED.
+
+Scratch evidence: `h129-review2/`.
+
+Verdict: Ship.
 
 ## Gate results
 

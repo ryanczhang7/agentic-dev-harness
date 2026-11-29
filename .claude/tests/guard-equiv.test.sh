@@ -327,6 +327,24 @@ assert_eq "C-4 step 9: a target named only by a non-ASCII letter gets grep's ans
   "$_want $_want" "$(decision_of "$(cat "$WORK/na-on.out")") $(decision_of "$(cat "$WORK/na-off.out")")"
 assert_eq "C-4 step 9: and its decline log is grep's answer too, fast path on and off" \
   "$_wlog|$_wlog" "$(awk 'NR == 1' "$WORK/na-on.log")|$(awk 'NR == 1' "$WORK/na-off.log")"
+# The same name again, with LC_ALL=C.UTF-8 handed to the hook and to the
+# oracle alike (R-3). On this host the inherited locale says not alnum, so the
+# pair above cannot tell grep's answer from an ASCII test that never asks grep;
+# under C.UTF-8 grep says alnum, and that one does. Where C.UTF-8 is not
+# installed, setlocale fails in both the oracle's grep and the hook's, both
+# fall back to C and agree on not alnum, so these two run, and count, on every
+# host.
+if LC_ALL=C.UTF-8 grep -q '[[:alnum:]]' <<< "$_na"; then
+  _want=deny; _wlog=""
+else
+  _want=allow; _wlog="declined T-1 in RED: implausible target $_na"
+fi
+judge "$FIX" "$WORK/nonascii.payload" "$WORK/nau-on" LC_ALL=C.UTF-8
+judge "$FIX" "$WORK/nonascii.payload" "$WORK/nau-off" LC_ALL=C.UTF-8 HARNESS_GUARD_NO_FASTPATH=1
+assert_eq "C-4 step 9: under LC_ALL=C.UTF-8 a target named only by a non-ASCII letter gets grep's C.UTF-8 answer, fast path on and off (grep says $_want)" \
+  "$_want $_want" "$(decision_of "$(cat "$WORK/nau-on.out")") $(decision_of "$(cat "$WORK/nau-off.out")")"
+assert_eq "C-4 step 9: under LC_ALL=C.UTF-8 its decline log is grep's C.UTF-8 answer too, fast path on and off" \
+  "$_wlog|$_wlog" "$(awk 'NR == 1' "$WORK/nau-on.log")|$(awk 'NR == 1' "$WORK/nau-off.log")"
 
 # ===========================================================================
 describe "HARNESS-128 AC-4  every trigger is needed, and the list matches the parser"
