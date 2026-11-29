@@ -919,7 +919,7 @@ DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
 
 ### R-1 (a sed command the corpus did not hold)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-11-28, diff review round 1, finding 1
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-11-28, diff review round 1, finding 1
 
 - **Which test, and what was wrong:** AC-3's corpus and the `H128_SEDI_RE`
   mirror in `guard-equiv.test.sh` held no `sed` with an empty long option
@@ -985,7 +985,7 @@ DV-1 shape seen in the scratchpad dry run above is not DV-1's result.
 
 ### R-2 (the NUL branch of the input read)
 
-- **Adjudicated R-2:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-11-28, diff review round 1, finding 3
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-11-28, diff review round 1, finding 3
 
 - **Which test, and what was wrong:** no assertion feeds the hook a raw NUL,
   so deleting the `$(cat; printf x)` half of Contract C-2's read would cut a
