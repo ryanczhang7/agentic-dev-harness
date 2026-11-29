@@ -69,7 +69,7 @@ case "${OSTYPE:-}" in
   cygwin*|msys*) __pg_cr=$'\r' ;;
   *) __pg_cr="" ;;
 esac
-while [ "${HOOK_INPUT%$'\n'}" != "$HOOK_INPUT" ]; do
+while [ "${HOOK_INPUT: -1}" = $'\n' ]; do
   HOOK_INPUT=${HOOK_INPUT%$'\n'}
   [ -n "$__pg_cr" ] && HOOK_INPUT=${HOOK_INPUT%$'\r'}
 done

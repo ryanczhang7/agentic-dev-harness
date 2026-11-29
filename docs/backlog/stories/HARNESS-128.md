@@ -5,7 +5,7 @@ slug: phase-guard-exits-before-parsing-a-comma
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-128-phase-guard-exits-before-parsing-a-comma
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/_spawns.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -561,6 +561,7 @@ name, below the table.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-28; no override. Orchestrator checked the `bash scripts/gates.sh` attest record `fresh` itself on tree `bce4c6c` (exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, vacuous here since this repository is not bootstrapped; the self-test is the evidence) and ran it no further. DV-1 to DV-4 were run by the orchestrator through `mutate.sh` and its own scratch scripts; each result is under its entry.
 - RED (return, R-1 and R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Orchestrator checked three attest records `fresh` on tree `bc57bd4` (guard-equiv exit 1, only the two R-1 AC-3 assertions failing, 241/2 against a floor of 243; floors exit 0; `--fast` exit 0 vacuous) and ran none again. The agent reported its in-place amendment of Contract C-3 rule 3 was refused by the tool permission check; C-3 still reads `-[A-Za-z]*i`, and the handoff note carries the correction. Not amended by the orchestrator either: put to the user.
 - GREEN (return), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Widened the in-place sed trigger to `-[A-Za-z]*i|--=` and corrected the header; `lib.sh` untouched. Orchestrator checked both attest records `fresh` on tree `f29b0e9` (guard-equiv 243/0 exit 0; `--fast` exit 0 vacuous) and ran neither again.
+- GATES (return, diff review finding 2), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. Trim loop now tests the last character; a 200 kB Write without a trailing newline went from 1379 ms to 553 ms in the whole hook (best of 3, in-tree, loaded host), 5 kB unchanged at 328 ms; the read-and-trim matched `$(cat)` byte for byte on 13 inputs including CR and NUL cases. floors.conf comment brought to 243. Orchestrator checked guard-equiv (243/0) and `gates.sh` (exit 0, vacuous) `fresh` on tree `db5054b`.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1072,9 +1073,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-11-29T03:29:16Z
-    commit: 594654b (working tree had uncommitted changes)
-    tree:   12bc6715492282eeb94a365a939b2b17a917d7fd
+    run:    2026-11-29T07:07:42Z
+    commit: e40668e (working tree had uncommitted changes)
+    tree:   79112bf24563f671bfd68cfafb7c99e95c5a4c22
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
