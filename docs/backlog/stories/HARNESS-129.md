@@ -514,6 +514,7 @@ name, below the table.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override seen.
 - SELF-TEST round 1, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; 36 of 37 suites, `sigpipe` failed (R-2).
 - ADJUDICATE R-2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; a first dispatch was stopped before it reported and was re-run.
+- RED return (R-1, R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override. It tried a `sed -i` on the floor files, which the permission check refused; the edits were then made with the Edit tool.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -855,6 +856,50 @@ caller from this story: `spawns.test.sh`'s AC-7 block (`to_rel` in-process).
 - `nocasematch` plus `LC_ALL=C` must not be left on by any return path -
   `classify`'s globs run in the same shell right after `to_rel`.
 
+### Return to RED, R-1 and R-2 (2026-11-29)
+
+Test Developer dispatch, planned `opus`, resolved `claude-opus-5-5`, no override.
+Writes only test and harness paths plus this story; `lib.sh` changed only
+inside `mutate.sh` runs, each restore verified (`mutate.sh --check` clean).
+
+- **Files:** `.claude/tests/spawns.test.sh` (5 assertions after AC-7's
+  `LC_ALL` pair), `.claude/tests/guard-equiv.test.sh` (line 319 only, the
+  here-string), `.claude/tests/floors.conf` (spawns 153 -> 158, note at foot),
+  `.claude/tests/floors.test.sh` (copied table, spawns 158).
+- **New assertions** (all pass on arrival; each earned by a mutation pasted in
+  `## Regressions`):
+  - `C-3 step 9: LC_ALL unset before path_is_implausible is still unset after` - finding 1
+  - `C-3 step 9: LC_ALL=POSIX before path_is_implausible is still POSIX after` - finding 1
+  - `C-3 step 7 control: under <locale> bash's nocasematch folds E-acute and e-acute` - finding 2's control
+  - `C-3 step 7: under <locale> to_rel does not treat the e-acute spelling as under an E-acute root` - finding 2 (pinned by `LC_ALL=C; ` at lib.sh:999)
+  - `C-3 step 7: under <locale> to_rel still folds A-Z beside the E-acute and prints the path` - finding 2, positive side
+  The locale is the first of `C.UTF-8 C.utf8 en_US.UTF-8` whose fold control
+  holds; on this host `C.UTF-8`. With none, a `SKIP` line is printed and three
+  `skipped` assertions are recorded, so the count is 158 on every host.
+- **Control expected value:** under `C.UTF-8`, `[[ é == É ]]` with
+  `nocasematch` matches (measured: folds, on bash 5.3.15 cygwin, for
+  `C.UTF-8`, `C.utf8`, `en_US.UTF-8`). Without `LC_ALL=C` in `to_rel`, the
+  `é` spelling prints `q` (measured by the mutation), against `""` shipped.
+- **Final runs on tree `c8f10ea0e22939c7a3f5fc3a8ca2cc32e851afdd`, local:**
+
+```
+bash scripts/attest.sh -- bash scripts/selftest.sh spawns
+status: ok  exit: 0  last: 1 harness suite(s) passed.   (spawns: 158 passed, 0 failed)
+log: .claude/state/attest-logs/20261129T222018Z.11507.log
+bash scripts/attest.sh -- bash scripts/selftest.sh guard-equiv
+status: ok  exit: 0  last: 1 harness suite(s) passed.   (guard-equiv: 349 passed, 0 failed, 495s)
+log: .claude/state/attest-logs/20261129T222109Z.13730.log
+bash scripts/attest.sh -- bash scripts/gates.sh --fast
+status: ok  exit: 0  last: All required gates passed (0 ran, 5 unconfigured, 0 known).
+log: .claude/state/attest-logs/20261129T222932Z.39670.log
+```
+
+  Also run, not attested: `check-sigpipe.sh` 0 findings (exit 0);
+  `selftest.sh sigpipe` 91 passed, 0 failed; `selftest.sh floors` 9 passed,
+  0 failed.
+- **For GREEN:** nothing to build; re-entry is a no-op. Finding 3 (the
+  setlocale warning on restore) remains a GATES fix in `lib.sh`.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -898,7 +943,47 @@ caller from this story: `spawns.test.sh`'s AC-7 block (`to_rel` in-process).
 - **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-11-29, diff review round 1, findings 1 and 2
 - **What was wrong:** the suites pass with the `LC_ALL` restore in `path_is_implausible` deleted (finding 1), and with `LC_ALL=C` dropped from `to_rel`'s prefix test (finding 2). Neither is a wrong test: both are tests that were not written. No existing assertion changes.
 - **What RED adds** (`.claude/tests/spawns.test.sh`, `floors.conf`, `floors.test.sh`): `path_is_implausible` called in-process with `LC_ALL` unset and with `LC_ALL=POSIX`, each unchanged afterwards; `to_rel` under a UTF-8 locale with a root holding `É`, the `é` spelling printing nothing and the `É` spelling the relative path, with a control that bash folds the pair in that locale.
-- **Earned by:** one `mutate.sh` run per finding against the real line: pending, pasted below by RED.
+- **Earned by:** one `mutate.sh` run per finding against the real line, each against `spawns` alone; only the new assertions go red, and each restore is verified. 5 assertions added, `spawns` floor 153 -> 158 (`floors.conf`, `floors.test.sh`). On this host the UTF-8 case ran under `C.UTF-8` (the control held; no SKIP line). Finding 1, the restore in `path_is_implausible` deleted (line 1087; `to_rel`'s restore at 1002 untouched):
+
+```
+$ bash scripts/mutate.sh .claude/hooks/lib.sh '1087d' -- bash scripts/selftest.sh spawns
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by 1087d) ===
+  1087 -   if [ -n "$lc" ]; then LC_ALL=${lc#x}; else unset LC_ALL; fi
+=== mutate: running bash scripts/selftest.sh spawns ===
+=== spawns ===
+    FAIL C-3 step 9: LC_ALL unset before path_is_implausible is still unset after
+         expected: <unset>
+         actual:   C
+    FAIL C-3 step 9: LC_ALL=POSIX before path_is_implausible is still POSIX after
+         expected: POSIX
+         actual:   C
+spawns: 156 passed, 2 failed
+FAIL spawns  did 156 units of work, below the floor of 158 in .claude/tests/floors.conf
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_lib.sh.20261129T220759Z.1152.bak) ===
+  1087:   if [ -n "$lc" ]; then LC_ALL=${lc#x}; else unset LC_ALL; fi
+```
+
+  Finding 2, `LC_ALL=C; ` removed from `to_rel`'s prefix test (line 999):
+
+```
+$ bash scripts/mutate.sh .claude/hooks/lib.sh '999s/LC_ALL=C; //' -- bash scripts/selftest.sh spawns
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by 999s/LC_ALL=C; //) ===
+  999 -       LC_ALL=C; shopt -s nocasematch
+  999 +       shopt -s nocasematch
+=== mutate: running bash scripts/selftest.sh spawns ===
+=== spawns ===
+    FAIL C-3 step 7: under C.UTF-8 to_rel does not treat the e-acute spelling as under an E-acute root
+         expected: 
+         actual:   q
+spawns: 157 passed, 1 failed
+FAIL spawns  did 157 units of work, below the floor of 158 in .claude/tests/floors.conf
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_lib.sh.20261129T220846Z.5682.bak) ===
+  999:       LC_ALL=C; shopt -s nocasematch
+```
 - The user chose "All 3" (2026-11-29); finding 3 is a GATES fix in `lib.sh` and is not part of this return.
 
 ### R-2 (2026-11-29): a RED line the sigpipe guard refuses
@@ -906,7 +991,30 @@ caller from this story: `spawns.test.sh`'s AC-7 block (`to_rel` in-process).
 - **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-11-29, reproduced check-sigpipe.sh's single finding at .claude/tests/guard-equiv.test.sh:319 and the sigpipe suite's two C-3 failures (89 passed, 2 failed) in the worktree; under pipefail the line gave no 141 in 3000 runs with the non-ASCII token and none in 3000 with a matching one, against 200 of 200 for a large-writer control, so the test's outcome was never wrong and the finding is the guard's rule, which stands because C-3 requires a clean tree; on a scratch copy the here-string form `grep -q '[[:alnum:]]' <<< "$_na"` scores 0 findings and gives grep's same answer as the pipe for 5 tokens under 5 locales
 - **What was wrong:** RED's line 319, `if printf '%s' "$_na" | grep -q '[[:alnum:]]'; then`, is a pipeline into an early-exit reader under the inherited `set -uo pipefail` (`_lib.sh:14`). Found by the changed-suite self-test on tree `1eb9b61a`: 36 of 37 suites passed, `sigpipe` 89 passed, 2 failed (log `.claude/state/attest-logs/20261129T212321Z.1274.log`).
 - **The change:** `if grep -q '[[:alnum:]]' <<< "$_na"; then`. Nothing else in the block.
-- **Earned by:** one `mutate.sh` run against `guard-equiv`, `.claude/hooks/lib.sh`'s `printf '%s' "$t" | grep -q '[[:alnum:]]' || return 0` changed to `|| return 1`; on a host whose inherited locale says `é` is not alnum (this one), both "C-4 step 9" assertions must fail. Pending, pasted below by RED.
+- **Earned by:** one `mutate.sh` run against `guard-equiv`, `.claude/hooks/lib.sh`'s `printf '%s' "$t" | grep -q '[[:alnum:]]' || return 0` changed to `|| return 1`; on a host whose inherited locale says `é` is not alnum (this one), both "C-4 step 9" assertions must fail. They did, as predicted (line 1092, the only line changed):
+
+```
+$ bash scripts/mutate.sh .claude/hooks/lib.sh '1092s/|| return 0/|| return 1/' -- bash scripts/selftest.sh guard-equiv
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by 1092s/|| return 0/|| return 1/) ===
+  1092 -   printf '%s' "$t" | grep -q '[[:alnum:]]' || return 0
+  1092 +   printf '%s' "$t" | grep -q '[[:alnum:]]' || return 1
+=== mutate: running bash scripts/selftest.sh guard-equiv ===
+=== guard-equiv ===
+    FAIL C-4 step 9: a target named only by a non-ASCII letter gets grep's answer, fast path on and off (grep says allow)
+         expected: allow allow
+         actual:   deny deny
+    FAIL C-4 step 9: and its decline log is grep's answer too, fast path on and off
+         expected: declined T-1 in RED: implausible target é|declined T-1 in RED: implausible target é
+         actual:   |
+guard-equiv: 347 passed, 2 failed
+FAIL guard-equiv  did 347 units of work, below the floor of 349 in .claude/tests/floors.conf
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_lib.sh.20261129T220936Z.1273.bak) ===
+  1092:   printf '%s' "$t" | grep -q '[[:alnum:]]' || return 0
+```
+
+- **GREEN on re-entry is a no-op** for R-1 and R-2: no source change is needed, and the final RED runs below pass against the untouched `lib.sh` (`spawns` 158, `guard-equiv` 349; records in `## Handoff: RED -> GREEN`).
 - **Outside R-2, for the user:** `lib.sh`'s own `printf | grep -q` line has the same shape and is not reported, because the guard follows pipefail from a file to what it sources and not back from `phase-guard.sh` into `lib.sh`. Same single short write, no live defect seen; a possible later story.
 
 ## Diff review

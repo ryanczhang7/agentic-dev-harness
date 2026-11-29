@@ -173,7 +173,7 @@ selftest-needed 1165
 settings 70
 shipped-docs 24
 sigpipe 91
-spawns 153
+spawns 158
 story 97
 tidy 206
 worktree 73

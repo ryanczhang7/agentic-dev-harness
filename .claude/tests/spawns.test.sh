@@ -668,6 +668,56 @@ LC_ALL=POSIX
 to_rel "$_h129_up/src/main.ts" > "$WORK/h129-tr"
 assert_eq "C-3 step 7: LC_ALL=POSIX before to_rel is still POSIX after" "POSIX" "${LC_ALL-<unset>}"
 
+# path_is_implausible switches LC_ALL to C for its two pattern tests and puts
+# the caller's back (C-3 step 9). The hook calls it in its main shell, so a
+# leak would stay for the rest of the run. In-process, not in `$( )`, for the
+# reason AC-7's header gives. An ASCII token, so the call gets past the early
+# returns to the restore. Story R-1, diff review round 1, finding 1.
+unset LC_ALL
+path_is_implausible "src/x.ts"
+assert_eq "C-3 step 9: LC_ALL unset before path_is_implausible is still unset after" "<unset>" "${LC_ALL-<unset>}"
+LC_ALL=POSIX
+path_is_implausible "src/x.ts"
+assert_eq "C-3 step 9: LC_ALL=POSIX before path_is_implausible is still POSIX after" "POSIX" "${LC_ALL-<unset>}"
+
+# to_rel folds A-Z and nothing else (C-3 step 7), as `tr 'A-Z' 'a-z'` did: a
+# root holding E-acute does not contain the e-acute spelling of the same path,
+# even in a locale where bash's nocasematch folds the pair. Story R-1, diff
+# review round 1, finding 2. The control is that the fold exists in the locale
+# chosen - without it the case would pass against any to_rel at all. The first
+# candidate whose control holds is used (C.UTF-8 exists on ubuntu-latest); on a
+# host with none, the three assertions are recorded as skipped, visibly, so the
+# count is the same on every host and the floor does not depend on one.
+_h129_Eac="$(printf '\303\211')"; _h129_eac="$(printf '\303\251')"
+_h129_utf=""
+for _h129_l in C.UTF-8 C.utf8 en_US.UTF-8; do
+  { LC_ALL=$_h129_l; } 2>/dev/null
+  shopt -s nocasematch
+  [[ "$_h129_eac" == "$_h129_Eac" ]] && _h129_utf=$_h129_l
+  shopt -u nocasematch
+  [ -n "$_h129_utf" ] && break
+done
+if [ -n "$_h129_utf" ]; then
+  LC_ALL=$_h129_utf
+  shopt -s nocasematch
+  assert_eq "C-3 step 7 control: under $_h129_utf bash's nocasematch folds E-acute and e-acute" \
+    "folds" "$([[ "$_h129_eac" == "$_h129_Eac" ]] && printf folds || printf 'does not fold')"
+  shopt -u nocasematch
+  HARNESS_ROOT="D:/H129-Tmp/$_h129_Eac"
+  to_rel "D:/h129-tmp/$_h129_eac/q" > "$WORK/h129-tr"
+  assert_eq "C-3 step 7: under $_h129_utf to_rel does not treat the e-acute spelling as under an E-acute root" \
+    "" "$(cat "$WORK/h129-tr")"
+  to_rel "D:/h129-tmp/$_h129_Eac/q" > "$WORK/h129-tr"
+  assert_eq "C-3 step 7: under $_h129_utf to_rel still folds A-Z beside the E-acute and prints the path" \
+    "q" "$(cat "$WORK/h129-tr")"
+  HARNESS_ROOT="$_h129_root"
+else
+  printf '    SKIP C-3 step 7 non-ASCII fold: no UTF-8 locale on this host folds E-acute and e-acute\n'
+  for _h129_l in control e-acute E-acute; do
+    assert_eq "C-3 step 7 ($_h129_l) skipped: no UTF-8 locale on this host" skipped skipped
+  done
+fi
+
 # Put the suite's own shell back as it was.
 if [ "$_h129_had_lcall" = "<unset>" ]; then unset LC_ALL; else LC_ALL="$_h129_had_lcall"; fi
 if [ "$_h129_had_nocase" = on ]; then shopt -s nocasematch; else shopt -u nocasematch; fi

@@ -316,7 +316,7 @@ assert_eq "AC-5 control: 83-allow-rm-flags-only is logged in the golden as a no-
 # allowed. Fast path on and off, as the corpus is.
 _na="$(printf '\303\251')"
 printf '{"tool_name":"Bash","tool_input":{"command":"echo x > %s"}}' "$_na" > "$WORK/nonascii.payload"
-if printf '%s' "$_na" | grep -q '[[:alnum:]]'; then
+if grep -q '[[:alnum:]]' <<< "$_na"; then
   _want=deny; _wlog=""
 else
   _want=allow; _wlog="declined T-1 in RED: implausible target $_na"
