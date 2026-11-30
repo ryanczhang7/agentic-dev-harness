@@ -4,8 +4,8 @@ title: check-boundaries validates every story file in one pass
 slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1219,3 +1219,4 @@ Verdict: Ship.
 - **GREEN verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `331c411a` for all four runs, none re-run: `bash .claude/tests/boundaries.test.sh` exit 0, `boundaries: 749 passed, 0 failed` (1187 s); `check-sigpipe.sh` exit 0, 0 findings; `check-grep-count.sh` exit 0, 0 findings; `gates.sh --fast` exit 0. Only `scripts/check-boundaries.sh` changed (+106/-19). Controls measured by the developer against the shipped script: AC-1 6/6 programs at 3/6 stories (`rm`, `dirname`, `git` 2, `awk`, `mkdir`), `basename` 0/0, `grep` 0/0; AC-6 17/17. Old-vs-new output compared over about 20 awkward story files: identical, stderr included, except gawk's "is a directory: skipped" warning, which the new script no longer prints; identical again under `gawk --posix`. mawk is not on this host, so CI's awk is not exercised locally. One addition beyond the contract: a non-zero exit of block 1's awk reports `could not validate the story files: awk exited N` (fails closed).
 - **For the C-7 re-pin (RED return).** Block 1 grew by 87 lines. `sigpipe.test.sh`'s `DISCARDED` pins move 399 → **486** (`res=$(printf ... result: ... | head -1)`), 438 → **525** (`rec=$(printf ... tree: ... | head -1)`), 630 → **717** (`ph_at="$(git show "$c:$sfile" ... | tr -d ...)"`). Its comment references were already stale before this story: `:1127` says `check-boundaries.sh:323` for the gate-marker matcher, now line **483**; `:1174` says `:382` for the required-gate PASS matcher, now line **560**.
 - **Self-test before REVIEW (2026-11-30).** `selftest-needed.sh --suites` selected 14 of 37 suites. A `feature-developer` on the GATES row (planned `opus`, resolved `claude-opus-5-5`, no override) ran `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `095c680e`: exit 0, `14 harness suite(s) passed.`, 1666 s, floors met (3157 assertions executed, 3157 declared); `attest.sh check` answered ok, not re-run. An earlier run of the same command, started alongside diff review round 1, was voided by the round 1 fixes and stopped by the user. CI runs every suite on the PR.
+- **Merged 2026-11-30** as PR #220 (merge commit f4cf77c). CI on the PR: boundaries passed (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46494105744), gates passed (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46494105655).
