@@ -5,7 +5,7 @@ slug: the-ci-self-test-skips-a-pull-request-th
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/selftest.sh, scripts/selftest-needed.sh, scripts/doctor.sh, .github/workflows/gates.yml, .claude/commands/advance-story.md, .claude/commands/complete-story.md, CLAUDE.md, .claude/tests/selftest.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -522,6 +522,8 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported. DV-1..3 as predicted; gates exit 0 (nothing configured).
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship; one Should fix (RED), two Nice to have (GATES).
+- RED return R-1/R-2, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -992,6 +994,137 @@ and to fix the line number (313, not 307).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (no test that a full `--ci` run joins the machine queue)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-11-30, diff review round 1, finding 1
+
+Which test: none existed. C-2 says a full `--ci` run takes the machine-wide queue as a no-argument run does; `run_lock_queues` decides from the command string `selftest.sh` hands the lock, and only GREEN's `set --` turns `scripts/selftest.sh --ci` into `scripts/selftest.sh`. No assertion read the command string or the queue, so an edit that dropped `set --` would leave every AC-4 assertion green while the run stopped queuing. The user chose to fix all three round 1 findings (2026-11-30). The test-developer adds one case and earns it below.
+
+What it asserts now (`.claude/tests/run-queue.test.sh`, describe "HARNESS-126 R-1", after AC-4's `ac4_case` lines; 3 assertions, outside any conditional or loop): in fixture tree A with the queue on, `GITHUB_EVENT_NAME=schedule bash scripts/selftest.sh --ci` (full by C-2 rule 1, independent of the fixture's git state) (1) held the queue lock while its suite ran - `work.sh` copies `$HARNESS_RUN_QUEUE_DIR/run-queue.lock` to `m/k/qlock`, as AC-4 reads it; (2) the lock's `command` field is exactly `scripts/selftest.sh` (`assert_eq` on the whole field, so `scripts/selftest.sh --ci` is not a match; `run_lock_queues "scripts/selftest.sh --ci"` answers 1, measured); (3) it exits as the no-argument run `SOLO_SELF` does. Passed on arrival: `run-queue: 904 passed, 0 failed` (local, Windows host, 941 s).
+
+What earns it: one mutation that models the defect the review named - drop `set --` and instead skip `--ci` when suite names are collected, so every suite still runs and every AC-4 assertion holds, but `--ci` reaches `run_lock_acquire`'s command string. Assertions (1) and (2) went red; (3) stayed green, as it should, since the mutant still runs every suite and exits 0. Nothing else in the suite went red.
+
+```
+=== mutate: scripts/selftest.sh (2 line(s) changed by s/^  set --$/  :/; s/\[ -n "\$a" \] \&\& WANT/[ -n "$a" ] \&\& [ "$a" != --ci ] \&\& WANT/) ===
+  413 -   set --
+  413 +   :
+  446 -     [ -n "$a" ] && WANT="${WANT:-$NL}$a$NL"
+...
+=== mutate: running bash .claude/tests/run-queue.test.sh ===
+...
+    FAIL HARNESS-126 R-1: a full --ci run (GITHUB_EVENT_NAME=schedule) held the queue lock while its work ran
+         expected: present
+         actual:   absent
+    FAIL HARNESS-126 R-1: and the lock records the no-argument run's command, scripts/selftest.sh
+         expected: scripts/selftest.sh
+         actual:   
+...
+run-queue: 902 passed, 2 failed
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-126/.claude/state/mutations/scripts_selftest.sh.20261130T222218Z.169658.bak) ===
+  413:   set --
+  446:     [ -n "$a" ] && WANT="${WANT:-$NL}$a$NL"
+```
+
+`bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation; nothing of a previous run is in the tree.` Floor: run-queue 901 -> 904 (`floors.conf` and the mirror in `floors.test.sh`). GREEN for R-1 is a no-op: the source already satisfies it.
+
+### R-2 (doctor's backstop check: the spellings round 1 found it misreads)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-11-30, diff review round 1, finding 2
+
+Which test: AC-6's cases in `doctor.test.sh` cover the three `on:` spellings and their controls, not the five the review found answering `ok` with no backstop (a `schedule` branch name in a flow mapping under `pull_request`; `scripts/selftest.sh` only in a comment of a scheduled file; `bash "scripts/selftest.sh" --ci`; two spaces before `--ci`; an awk failure printing nothing). Finding 2 is routed GATES for the code, and says the comment and substring changes depart from C-4 and need a case in `doctor.test.sh`; the user chose to fix it (2026-11-30), so the cases are written in this same return to RED and the code follows in GREEN. `cd scripts && bash selftest.sh --ci` is left out: no reading of a path-free `selftest.sh` is safe without false positives, and the review's Fix does not ask for it.
+
+What the cases assert (`.claude/tests/doctor.test.sh`, the end of the AC-6 block, 46 assertions, all unconditional). Each MISSING case runs `h126_missing`: the whole `MISSING  ci ...` line exactly once, an indented line after it naming `--ci`, no `ok ci` line, `1 thing(s) missing.`, exit 1 (5 each). Each ok control runs `h126_ok`: the `ok ci` line once, no `MISSING  ci` line, exit 0 (3 each).
+
+| Case | Fixture | Expected |
+|---|---|---|
+| (a) | `on: {pull_request: {branches: [schedule]}}`, `bash scripts/selftest.sh --ci` | MISSING |
+| (a) control | `on: {pull_request: {branches: [main]}, schedule: [{cron: '0 6 * * 1'}]}`, same step | ok |
+| (b) | gates.yml `on: [pull_request]` with `--ci`; nightly.yml scheduled, `# - run: bash scripts/selftest.sh` as a comment line, runs only gates.sh | MISSING |
+| (b) control | the same nightly.yml with the comment and a real `- run: bash scripts/selftest.sh` step | ok |
+| (c) | `bash "scripts/selftest.sh" --ci`, `on: [pull_request]` | MISSING |
+| (c) control | the same with `on: [pull_request, schedule]` | ok |
+| (c') | `bash 'scripts/selftest.sh' --ci`, `on: [pull_request]` (the Fix's "optional quote" covers both quotes) | MISSING |
+| (c') control | the same with `on: [pull_request, schedule]` | ok |
+| (d) | `bash scripts/selftest.sh  --ci` (two spaces), `on: [pull_request]` | MISSING |
+| (d) control | the same with `on: [pull_request, schedule]` | ok |
+| (e) | `on: [pull_request, schedule]` with `--ci` (ok when the reader works), and an `awk` first on PATH that exits 2 printing nothing for any call naming a `.yml` file or whose program uses `FILENAME`, real awk otherwise | MISSING |
+| (e) precondition | that wrapper is the `awk` PATH finds, and exits 2 on a `.yml` | passes |
+
+The (c), (c') and (d) controls pass today only because the current reader does not see `--ci` at all; they bite once GREEN's matcher sees it. (e) holds only while doctor's reader is an awk invoked with the workflow files as arguments or with `FILENAME` in its program: a reader restructured some other way leaves (e) red, and the fix for that is the case, in RED, not the reader.
+
+RED, local, Windows host, `bash scripts/attest.sh -- bash .claude/tests/doctor.test.sh` (83 s): `doctor: 143 passed, 30 failed` - exactly the six MISSING cases, 5 each; every control and the precondition pass. First of them, verbatim (the other five read the same with their own labels):
+
+```
+    FAIL AC-6 R-2, flow mapping, `schedule` only as a branch name under pull_request: the MISSING ci line for --ci without a schedule, exactly once
+         expected: 1
+         actual:   0
+    FAIL AC-6 R-2, flow mapping, `schedule` only as a branch name under pull_request: the line after it is indented and names --ci
+         expected: yes
+         actual:   
+    FAIL AC-6 R-2, flow mapping, `schedule` only as a branch name under pull_request: the ok ci line is not printed
+         expected: 0
+         actual:   1
+    FAIL AC-6 R-2, flow mapping, `schedule` only as a branch name under pull_request: it is counted: one thing missing
+         expected: 1
+         actual:   0
+    FAIL AC-6 R-2, flow mapping, `schedule` only as a branch name under pull_request: and doctor exits 1
+         expected: 1
+         actual:   0
+
+doctor: 143 passed, 30 failed
+```
+
+Floor: doctor 127 -> 173 (`floors.conf` and the mirror in `floors.test.sh`); doctor sits 30 below it until GREEN lands.
+
+**GREEN handoff (R-2).** In `scripts/doctor.sh`'s HARNESS-126 C-4 awk (`ci_sched`), and nothing else:
+
+1. **Comment lines do not count for `st[FILENAME]`.** Apply the same `$0 !~ /^[[:space:]]*#/` guard the `ci` rule has, so a file naming `scripts/selftest.sh` only on a comment line is not "a workflow that runs the self-test" (case b).
+2. **A use of `--ci` is `scripts/selftest.sh`, an optional closing quote (`"` or `'`), one or more spaces or tabs, then `--ci`** - a regex, not `index($0, "scripts/selftest.sh --ci")` (cases c, c', d). Still on non-comment lines only (the existing "--ci only in a comment line" ok case).
+3. **In a flow mapping on the `on:` line, only a first-level key counts.** `on: {pull_request: {branches: [schedule]}}` names no schedule trigger; `on: {..., schedule: [...]}` does. The scalar and flow-sequence spellings keep reading as today (`on: schedule`, `on: [pull_request, schedule]` are ok; `on: pull_request # schedule` is MISSING). One way: when `v` starts with `{`, walk it tracking `{`/`[` depth and accept `schedule` only as a key at depth 1.
+4. **Any answer other than `ok` is missing.** Change `if [ "$ci_sched" = missing ]` to `if [ "$ci_sched" != ok ]`, so a reader that fails and prints nothing reports the MISSING line and counts it (case e). Note this also reports MISSING on a reader failure in a tree with no `--ci` at all; no case pins that either way.
+
+These depart from C-4 as written (the comment and substring readings), which is what the review said needs a case here; the cases above are that case. No other doctor assertion should move: run the suite and expect `doctor: 173 passed, 0 failed`.
+
+## Diff review
+
+### Round 1 (2026-11-30)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file and ran no suite; scratch fixtures in the session scratchpad (`wf/`, `sched.awk`).
+
+What it checked: the whole diff by reading, with callers and readers. A full `--ci` run equals a no-argument run (`set --` and `ONLY=""` precede the floors audit and `run_lock_acquire`, so the lock's command string is `scripts/selftest.sh`; `SELFTEST_JOBS` validated before either way). The skip path runs all three steps whatever earlier ones returned; `"${CI_PROJECT[@]}"` only behind `k > 0`; the usage loop's `"$@"` behind `$# -gt 1`. A wrong skip through project suites, floors, `paths.conf` or workflows is impossible: all classify `harness`. `selftest-needed.sh` diffs with `--no-renames`. `GITHUB_BASE_REF` is passed quoted behind `origin/`; an unresolved ref answers `run`. Usage: `--ci x`, `x --ci`, `--ci ""`, `--ci --ci` exit 2; `--changed --ci` exits 2 via `selftest-needed.sh`. `pull_request_target` and `merge_group` run in full. `doctor.sh`'s awk over 23 workflow fixtures: CRLF, quoted keys, a column-0 sequence, a job named `schedule`, a branch named `schedule` in block form, a schedule in a second file all right; misses are finding 2. No stale "CI runs the self-test on the PR" wording left.
+
+**Should fix:**
+
+1. **Nothing pins that a full `--ci` run joins the machine queue** (`scripts/selftest.sh:413-414`, `.claude/tests/selftest.test.sh`)
+   - **What this is:** C-2 says a full `--ci` run takes the machine-wide queue as a no-argument run does; `run_lock_queues` decides from the command string `selftest.sh` hands the lock.
+   - **Problem:** `run_lock_queues "scripts/selftest.sh --ci"` answers 1, not queued (run by the reviewer); only the `set --` makes the string `scripts/selftest.sh`. No added assertion reads the command string or the queue. Replace `set --` by skipping `--ci` when suite names are collected and every AC-4 assertion still passes while the run stops queuing.
+   - **Fix:** one case in `.claude/tests/selftest.test.sh` (or `.claude/tests/run-queue.test.sh`, which already observes queue joins): a full `--ci` run in the fixture joins the queue or records `scripts/selftest.sh` as its lock command. Earn it with one mutation; raise the floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+   - **If we skip it:** a later edit can make `ci-local.sh`'s replay of the `--ci` step run beside another worktree's full run, the collision the queue exists to prevent, with no test red.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **Doctor's backstop check answers `ok` in spellings where there is no backstop** (`scripts/doctor.sh:199-225`)
+   - **What this is:** the awk that decides whether a `--ci` workflow has a scheduled full run behind it.
+   - **Problem:** five cases answer `ok` with no backstop: `on: {pull_request: {branches: [schedule]}}` read as a schedule trigger; a scheduled file naming `scripts/selftest.sh` only in a comment counts as running it; `bash "scripts/selftest.sh" --ci` and two spaces before `--ci` not seen as a use; `cd scripts && bash selftest.sh --ci` not seen; an awk that fails prints nothing, and empty is not `missing` (by reading). The comment and substring cases follow C-4 as written. A multi-line flow sequence answers `missing`, the safe side.
+   - **Fix:** in `scripts/doctor.sh`: skip comment lines for the `st[FILENAME]` rule as for `ci`; match `selftest.sh` followed by optional quote and spaces then `--ci`; treat any answer other than `ok` as missing. Changing the comment or substring behaviour departs from C-4 and would need a case in `.claude/tests/doctor.test.sh`.
+   - **If we skip it:** a consumer with one of these spellings is told CI is complete while a wrong skip has nothing to catch it. Doctor is advisory and the spellings are unusual.
+   - **Route:** GATES
+
+3. **The header's "upstream suites read only harness paths" has one exception** (`scripts/selftest.sh:105-112`)
+   - **What this is:** the stated evidence for why skipping is safe.
+   - **Problem:** `.claude/tests/gates.test.sh:1304` runs `gates.sh --audit` on the real tree, and the audit checks each gate's `cwd` directory exists (`scripts/gates.sh:744`). A consumer PR that removes `src-tauri/` without touching `project.conf` changes that suite's answer and takes the skip path. Nothing passes silently: the workflow's own `gates.sh --audit` step fails on the same thing.
+   - **Fix:** one sentence in the `scripts/selftest.sh` header naming this read and the CI step that covers it. No behaviour change.
+   - **If we skip it:** the header overstates its evidence.
+   - **Route:** GATES
+
+Not checked: no suite run (tests read, not executed); bash < 4.4 array behaviour and `origin/<base>` presence after `fetch-depth: 0` on a real Actions PR checkout, by reading only.
+
+Route labels checked by the orchestrator with `classify.sh`: every path the three fixes name (`scripts/selftest.sh`, `scripts/doctor.sh`, `.claude/tests/selftest.test.sh`, `run-queue.test.sh`, `doctor.test.sh`, `floors.conf`, `floors.test.sh`) classifies `harness`, which the lock permits in both phases; the labels can be followed.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1042,3 +1175,4 @@ and to fix the line number (313, not 307).
 - **RED verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `2e66c9d6` for every run, none re-run: `selftest` exit 1, 449 passed / 89 failed (88 in the new HARNESS-126 block, every `--ci` run today exiting 1 with `No suites matched '--ci'`, plus the C-6 needle); `selftest-needed` exit 1, 1154 / 17 (12 needle, 5 AC-7 prose); `doctor` exit 1, 92 / 35 (the seven MISSING cases); `run-queue` exit 1, 900 / 1 (the `HDR_Z` needle); `floors` exit 0; `gates.sh --fast` exit 0 (nothing configured). No failure outside the new or re-needled assertions. Source, workflows, commands and `CLAUDE.md` identical to the branch base.
 - **For GREEN, from RED's report** (also in the handoff): a `--ci` run that resolves to full must take the machine queue as a plain `scripts/selftest.sh` run would - `run-lock.sh` decides from the command string and is not in Writes, so clear the argument before taking the lock. `.claude/commands/complete-story.md:46` also says CI runs the self-test on the PR on `skip`; AC-7 does not name it. Orchestrator's decision: GREEN corrects that prose too, untested, and adds the file to `touches:` and Writes; it is a sentence, not behaviour.
 - **GREEN verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `f4795b40` for every run, none re-run: `selftest` 538/0, `selftest-needed` 1171/0, `doctor` 127/0, `run-queue` 901/0 (each equal to its floor); `check-sigpipe.sh` and `check-grep-count.sh` 0 findings; `ci-local.sh --dry-run` exit 0, its first line `bash scripts/selftest.sh --ci` (AC-8) and the colour-forced line unchanged; `gates.sh --fast` exit 0. No test file changed. Every negative control in the handoff measured as RED recorded it. The machine queue: a full `--ci` run ends its decision block with `set --` and `ONLY=""`, so the lock sees `scripts/selftest.sh`; `run_lock_queues` answers 0 for that string and 1 for `scripts/selftest.sh --ci` (checked by sourcing `run-lock.sh`), and no suite pins it because `_lib.sh` turns the queue off. `doctor.sh` lines 68 and 140 (pinned by `sigpipe.test.sh`) did not move: no return to RED. `CLAUDE.md` unchanged: its line never said CI runs the self-test. Not run in GREEN, for GATES' `--changed` run: `ci-local.test.sh` (derives from `gates.yml`) and `procedure.test.sh` (reads the two command files). The Contract's "Callers" reference to `selftest.sh:313` is stale again after GREEN; nothing pins it.
+- **R-1/R-2 RED verified by the orchestrator (2026-11-30).** `attest.sh check` ok on the RED tree, none re-run: `run-queue` exit 0, 904/0 (R-1 passes, earned by its probe in `## Regressions`); `doctor` exit 1, 143/30 (exactly R-2's six MISSING cases x 5; controls pass); `floors` exit 0. No source changed. **An intermittent failure, cause not known:** one `run-queue` run on the same tree (`.claude/state/attest-logs/20261130T223536Z.212109.log`, 903/1) failed `HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work` (expected `1 yes`, actual `0 yes`); it passed in the run before, in the probe run and in the run after. R-1's new case precedes that describe and resets its state per case. Not investigated in this story.

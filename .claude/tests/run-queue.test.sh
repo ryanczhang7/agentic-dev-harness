@@ -586,6 +586,24 @@ ac4_case() {
 ac4_case gates.sh scripts/gates.sh
 ac4_case selftest.sh scripts/selftest.sh
 
+# HARNESS-126 R-1 (diff review round 1, finding 1). Contract C-2: a `--ci` run
+# that resolves to full is the no-argument run, and that includes the machine
+# queue. run_lock_queues decides from the command string selftest.sh hands the
+# lock, and `scripts/selftest.sh --ci` does not queue; only the `set --` in
+# the --ci block makes it `scripts/selftest.sh`. GITHUB_EVENT_NAME=schedule is
+# C-2 rule 1's full answer, chosen so the case does not depend on the
+# fixture's git state. The command is compared whole, so `scripts/selftest.sh
+# --ci` (the defect) is not a match.
+describe "HARNESS-126 R-1  a --ci run that resolves to full takes the queue as a no-argument run does"
+new_case
+GITHUB_EVENT_NAME=schedule rq_run p "$A" h126-ci-full scripts/selftest.sh --ci
+wait_bounded "$p" 120; h126rc=$WRC
+assert_eq "HARNESS-126 R-1: a full --ci run (GITHUB_EVENT_NAME=schedule) held the queue lock while its work ran" \
+  present "$(present "$A/m/k/qlock")"
+assert_eq "HARNESS-126 R-1: and the lock records the no-argument run's command, scripts/selftest.sh" \
+  scripts/selftest.sh "$(rec_field "$A/m/k/qlock" command)"
+assert_eq "HARNESS-126 R-1: and it exits as the no-argument run does ($SOLO_SELF)" "$SOLO_SELF" "$h126rc"
+
 # ---------------------------------------------------------------------------
 describe "AC-5  a stale or unreadable queue lock is reclaimed; a live pid never is"
 

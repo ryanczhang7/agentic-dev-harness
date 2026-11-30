@@ -737,6 +737,90 @@ printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.s
 h126_ok "no --ci, no schedule"
 printf 'name: gates\n# later: bash scripts/selftest.sh --ci\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh'
 h126_ok "--ci only in a comment line, no schedule"
+
+# --- HARNESS-126 R-2 (diff review round 1, finding 2) -----------------------
+# Spellings the reader answered `ok` for with no scheduled self-test behind
+# the --ci step. Each MISSING case has an ok control with a schedule on the
+# self-test's own workflow, so the corrected reader cannot pass them by
+# answering MISSING to everything.
+#
+# (a) `schedule` as a branch name inside a flow mapping is not a trigger:
+#     only a first-level key of `on:`'s flow mapping is.
+printf 'name: gates\non: {pull_request: {branches: [schedule]}}\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_missing "R-2, flow mapping, \`schedule\` only as a branch name under pull_request"
+printf "name: gates\non: {pull_request: {branches: [main]}, schedule: [{cron: '0 6 * * 1'}]}\n" | h126_gates 'bash scripts/selftest.sh --ci'
+h126_ok "R-2 control, flow mapping with a first-level schedule key"
+
+# (b) A scheduled workflow that names scripts/selftest.sh only in a comment
+#     line does not run the self-test.
+printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+cat > "$FIX/.github/workflows/nightly.yml" <<'YML'
+name: nightly
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      # - run: bash scripts/selftest.sh
+      - run: bash scripts/gates.sh
+YML
+h126_missing "R-2, the scheduled workflow names scripts/selftest.sh only in a comment line"
+cat > "$FIX/.github/workflows/nightly.yml" <<'YML'
+name: nightly
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      # - run: bash scripts/selftest.sh
+      - run: bash scripts/selftest.sh
+YML
+h126_ok "R-2 control, the scheduled workflow runs scripts/selftest.sh on a step, beside a comment naming it"
+rm -f "$FIX/.github/workflows/nightly.yml"
+
+# (c) A quoted path is a use of --ci: `selftest.sh`, an optional quote, then
+#     spaces, then --ci.
+printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash "scripts/selftest.sh" --ci'
+h126_missing "R-2, \`bash \"scripts/selftest.sh\" --ci\`, no schedule"
+printf 'name: gates\non: [pull_request, schedule]\n' | h126_gates 'bash "scripts/selftest.sh" --ci'
+h126_ok "R-2 control, \`bash \"scripts/selftest.sh\" --ci\` with a schedule"
+printf 'name: gates\non: [pull_request]\n' | h126_gates "bash 'scripts/selftest.sh' --ci"
+h126_missing "R-2, \`bash 'scripts/selftest.sh' --ci\`, no schedule"
+printf 'name: gates\non: [pull_request, schedule]\n' | h126_gates "bash 'scripts/selftest.sh' --ci"
+h126_ok "R-2 control, \`bash 'scripts/selftest.sh' --ci\` with a schedule"
+
+# (d) More than one space before --ci is still a use of it.
+printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh  --ci'
+h126_missing "R-2, two spaces before --ci, no schedule"
+printf 'name: gates\non: [pull_request, schedule]\n' | h126_gates 'bash scripts/selftest.sh  --ci'
+h126_ok "R-2 control, two spaces before --ci with a schedule"
+
+# (e) The reader failing is not an answer of ok. An `awk` first on PATH, for
+#     the doctor run and the assertions on it, exits 2 printing nothing for
+#     any call that names a .yml file or whose program uses FILENAME (the
+#     workflow reader; no assertion helper here does either), and runs the
+#     real awk for every other call. The fixture is one that answers ok when
+#     the reader works (the control just above), so only the failure can
+#     make it MISSING. If GREEN reads the workflows some other way (a pipe
+#     into awk with no FILENAME), the wrapper no longer reaches the reader
+#     and this case stays red: change the case in RED, not the reader.
+H126_AWK="$(command -v awk)"
+mkdir -p "$FIX/.h126-awk"
+{ printf '#!/usr/bin/env bash\n'
+  printf 'for a in "$@"; do case "$a" in *.yml|*FILENAME*) exit 2 ;; esac; done\n'
+  printf 'exec %q "$@"\n' "$H126_AWK"
+} > "$FIX/.h126-awk/awk"
+chmod +x "$FIX/.h126-awk/awk"
+assert_eq "AC-6 R-2: precondition: the failing awk is the one doctor's PATH finds" \
+  "$FIX/.h126-awk/awk 2" \
+  "$(PATH="$FIX/.h126-awk:$PATH"; printf '%s ' "$(command -v awk)"; awk 1 "$FIX/.github/workflows/gates.yml" >/dev/null 2>&1; printf '%s' "$?")"
+printf 'name: gates\non: [pull_request, schedule]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+PATH="$FIX/.h126-awk:$PATH" h126_missing "R-2, the workflow reader fails and prints nothing"
+rm -rf "$FIX/.h126-awk"
 rm -rf "$FIX/.github"
 
 summary "doctor"
