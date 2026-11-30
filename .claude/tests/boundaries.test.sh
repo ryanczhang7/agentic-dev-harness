@@ -12,7 +12,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 
 FIX="$(make_project_fixture)"
-trap 'rm -rf "$FIX" "${KB:-}" "${K_NS_COPY:-}" "${K_DECOY:-}"' EXIT
+trap 'rm -rf "$FIX" "${KB:-}" "${K_NS_COPY:-}" "${K_DECOY:-}" "${H130F:-}"' EXIT
 
 git -C "$FIX" -c user.email=t@t -c user.name=t branch -M main >/dev/null 2>&1
 
@@ -4596,7 +4596,263 @@ git -C "$FIX" reset -q --hard "$k_main_before" 2>/dev/null
 rm -f "$KB"
 rm -rf "$K_DECOY"
 
+# ---------------------------------------------------------------------------
+describe "HARNESS-130: block 1 validates every story file in one pass, and says what it said"
+
+# Block 1 asked each story file its five questions with a program per question
+# (basename, awk, five greps, two awks, a grep against phases.conf, a grep for
+# the criteria heading): 11 external processes per story file. The story makes
+# it one awk over all of them. AC-1 and AC-6 are the cost, read from
+# trace_script's process count - not wall clock, so the number is the same on
+# CI and on a loaded host. AC-2 to AC-5 are what the block SAYS, compared WHOLE,
+# line for line, against text spelled here from the story's Contract C-2 - not
+# captured from the script - with the exit status asserted separately, for
+# run_boundaries' reason at the top of this file.
+#
+# One fixture of its own, H130F, with the story files rewritten per case. A
+# "block-1 run" is check-boundaries.sh against a base ref that does not exist:
+# the script runs blocks 1 and 2, prints the skip note and exits with block 1's
+# status. Traces go under the fixture's .claude/state, which no case commits.
+H130F="$(make_project_fixture)"
+git -C "$H130F" branch -M main >/dev/null 2>&1
+H130_S="$H130F/docs/backlog/stories"
+H130_T="$H130F/.claude/state"
+H130_T2="docs/backlog/stories/T-2.md"
+H130_OK="ok    story files validated"
+H130_HS="ok    harness state not tracked"
+H130_NOTE="  base ref 'no-such-base' not available; skipped diff checks"
+
+# h130_stories <id>...   Exactly these well-formed stories, as story() writes them.
+h130_stories() {
+  local id
+  rm -f "$H130_S"/*.md
+  for id in "$@"; do story "$H130F" "$id" PLANNED </dev/null; done
+}
+# h130_rw <id> <awk program>   Story <id> as story() writes it, passed through
+# the awk program: the one fault a case is about, and nothing else.
+h130_rw() {
+  story "$H130F" "$1" PLANNED </dev/null
+  awk "$2" "$H130_S/$1.md" > "$H130_S/$1.tmp" && mv -f "$H130_S/$1.tmp" "$H130_S/$1.md"
+}
+# h130_run [base]   Sets $out (stdout and stderr) and $rc; base no-such-base.
+h130_run() {
+  out="$( cd "$H130F" && GITHUB_HEAD_REF= PR_HEAD_SHA= bash scripts/check-boundaries.sh "${1:-no-such-base}" 2>&1 )"
+  rc=$?
+}
+# h130_whole <what> <rc> <line>...   Two claims about the run just made: its
+# whole output is exactly these lines, and it exited <rc>.
+h130_whole() {
+  local what="$1" want_rc="$2"; shift 2
+  assert_eq "$what: the whole output, line for line" "$(printf '%s\n' "$@")" "$out"
+  assert_eq "$what: the exit status" "$want_rc" "$rc"
+}
+# h130_fault <what> <awk program> <message>...   AC-3's shape: well-formed T-1
+# and T-3, T-2 through the program, a block-1 run. The output is T-2's FAIL
+# lines with these messages, in this order, then the two closing lines - no
+# `story files validated`, and T-1 and T-3 never named - and the exit is 1.
+h130_fault() {
+  local what="$1" prog="$2" m want=(); shift 2
+  for m in "$@"; do want+=("FAIL  $H130_T2: $m"); done
+  h130_stories T-1 T-3
+  h130_rw T-2 "$prog"
+  h130_run
+  h130_whole "$what" 1 "${want[@]}" "$H130_HS" "$H130_NOTE"
+}
+# h130_trace <out-prefix> <base>   trace_script's table for one run, with the CI
+# variables that pick the branch cleared, as h130_run clears them.
+h130_trace() {
+  ( unset GITHUB_HEAD_REF PR_HEAD_SHA; trace_script "$H130F" "$H130_T/$1" check-boundaries.sh "$2" )
+}
+# h130_same <what> <counts, 3 stories> <counts, 6 stories>   The two TOTALs are
+# equal; on failure both tables, so the report names the command that grew.
+h130_same() {
+  local a b
+  a="$(ext_count "$2" TOTAL)"; b="$(ext_count "$3" TOTAL)"
+  if [ -n "$a" ] && [ "$a" = "$b" ]; then
+    _ok "$1"
+  else
+    _bad "$1" "3 story files: $a processes; 6 story files: $b
+by command, 3 story files:
+$2
+by command, 6 story files:
+$3"
+  fi
+}
+# h130_at_most <n> <counts>   "yes" when the TOTAL is at most n, else "no (<TOTAL>)".
+h130_at_most() {
+  local t; t="$(ext_count "$2" TOTAL)"
+  if [ "$t" -le "$1" ]; then printf 'yes'; else printf 'no (%s)' "$t"; fi
+}
+h130_commit() {
+  git -C "$H130F" add -A docs >/dev/null 2>&1
+  git -C "$H130F" -c user.email=t@t -c user.name=t commit -qm "${1:-h130}" >/dev/null 2>&1
+}
+
+# AC-1. Today 38 and 71: 5 fixed (rm, dirname, mkdir, two git) + 11 per story.
+h130_stories T-1 T-2 T-3
+h130_c3="$(h130_trace b3 no-such-base)"
+h130_stories T-1 T-2 T-3 T-4 T-5 T-6
+h130_c6="$(h130_trace b6 no-such-base)"
+assert_eq "HARNESS-130 AC-1 control: both traced block-1 runs got to the end of block 1 and printed '$H130_OK'" \
+  "1 1" "$(grep -cxF -- "$H130_OK" "$H130_T/b3.out") $(grep -cxF -- "$H130_OK" "$H130_T/b6.out")"
+h130_same "HARNESS-130 AC-1: a block-1 run spawns as many external processes over 6 story files as over 3" "$h130_c3" "$h130_c6"
+assert_eq "HARNESS-130 AC-1: a block-1 run spawns at most 6 external processes (five fixed and one awk), over 3 story files and over 6" \
+  "yes yes" "$(h130_at_most 6 "$h130_c3") $(h130_at_most 6 "$h130_c6")"
+assert_eq "HARNESS-130 AC-1: no basename is run by a block-1 run, over 3 story files or over 6" \
+  "0 0" "$(ext_count "$h130_c3" basename) $(ext_count "$h130_c6" basename)"
+assert_eq "HARNESS-130 AC-1: no grep is run by a block-1 run, over 3 story files or over 6" \
+  "0 0" "$(ext_count "$h130_c3" grep) $(ext_count "$h130_c6" grep)"
+
+# AC-2. A clean tree.
+h130_stories T-1 T-2 T-3
+h130_run
+h130_whole "HARNESS-130 AC-2: three well-formed stories validate, then the two closing lines" 0 \
+  "$H130_OK" "$H130_HS" "$H130_NOTE"
+
+# AC-3. One fault in T-2, T-1 and T-3 well formed and never named.
+h130_fault "HARNESS-130 AC-3.1: a first line that is not --- gets the one missing-frontmatter line, though the file also lacks every key and the criteria heading" \
+  'BEGIN { print "# T-2"; print ""; print "A story with no frontmatter."; exit }' \
+  "missing YAML frontmatter"
+h130_fault "HARNESS-130 AC-3.2: an empty (0-byte) story file gets the one missing-frontmatter line" \
+  '0' \
+  "missing YAML frontmatter"
+h130_fault "HARNESS-130 AC-3.3: a story with no title: line is told the title is missing" \
+  '!/^title:/' \
+  "frontmatter missing 'title'"
+h130_fault "HARNESS-130 AC-3.3: a story with no type: line is told the type is missing" \
+  '!/^type:/' \
+  "frontmatter missing 'type'"
+h130_fault "HARNESS-130 AC-3.3: a story with no status: line is told the status is missing" \
+  '!/^status:/' \
+  "frontmatter missing 'status'"
+h130_fault "HARNESS-130 AC-3.4: a story with no id: line is told the id is missing, then that an empty id does not match its filename" \
+  '!/^id:/' \
+  "frontmatter missing 'id'" "frontmatter id '' does not match filename 'T-2'"
+h130_fault "HARNESS-130 AC-3.5: a story with no phase: line is told the phase is missing, then that the empty phase is unknown" \
+  '!/^phase:/' \
+  "frontmatter missing 'phase'" "unknown phase ''"
+h130_fault "HARNESS-130 AC-3.6: a story whose id is not its filename is told both" \
+  '/^id:/ { print "id: T-9"; next } 1' \
+  "frontmatter id 'T-9' does not match filename 'T-2'"
+h130_fault "HARNESS-130 AC-3.7: a story in phase BOGUS is told the phase is unknown" \
+  '/^phase:/ { print "phase: BOGUS"; next } 1' \
+  "unknown phase 'BOGUS'"
+h130_fault "HARNESS-130 AC-3.7: a story in phase RE, a prefix of a real phase, is told the phase is unknown" \
+  '/^phase:/ { print "phase: RE"; next } 1' \
+  "unknown phase 'RE'"
+h130_fault "HARNESS-130 AC-3.8: a story with no ## Acceptance criteria heading is told it has no such section" \
+  '!/^## Acceptance criteria/' \
+  "no '## Acceptance criteria' section"
+
+# AC-4. Several faults across two files, in file order and today's check order.
+h130_stories T-1
+h130_rw T-2 '!/^(id|title|type|status|phase):/ && !/^## Acceptance criteria/'
+h130_rw T-3 '/^phase:/ { print "phase: BOGUS"; next } 1'
+h130_run
+h130_whole "HARNESS-130 AC-4: T-2's five missing keys (id, title, type, status, phase), its id, phase and criteria lines, then T-3's phase, in that order" 1 \
+  "FAIL  $H130_T2: frontmatter missing 'id'" \
+  "FAIL  $H130_T2: frontmatter missing 'title'" \
+  "FAIL  $H130_T2: frontmatter missing 'type'" \
+  "FAIL  $H130_T2: frontmatter missing 'status'" \
+  "FAIL  $H130_T2: frontmatter missing 'phase'" \
+  "FAIL  $H130_T2: frontmatter id '' does not match filename 'T-2'" \
+  "FAIL  $H130_T2: unknown phase ''" \
+  "FAIL  $H130_T2: no '## Acceptance criteria' section" \
+  "FAIL  docs/backlog/stories/T-3.md: unknown phase 'BOGUS'" \
+  "$H130_HS" "$H130_NOTE"
+
+# AC-5. What counts as present. Each beside AC-3.7, where a wrong phase is
+# refused, so a block that accepts everything does not pass.
+h130_stories T-1 T-3
+h130_rw T-2 '!/^title:/ { print } END { print "title: a line in the body, below the frontmatter" }'
+h130_run
+h130_whole "HARNESS-130 AC-5: a title: line only in the body still counts as the title being present (the key test reads the whole file)" 0 \
+  "$H130_OK" "$H130_HS" "$H130_NOTE"
+h130_stories T-1 T-3
+h130_rw T-2 '/^phase:/ { print "phase: RED   # a comment"; next } 1'
+h130_run
+h130_whole "HARNESS-130 AC-5: phase: RED with a trailing comment is accepted (the comment is stripped from the value)" 0 \
+  "$H130_OK" "$H130_HS" "$H130_NOTE"
+h130_stories T-1 T-3
+h130_rw T-2 '!/^id:/ { print } END { print "id: T-2" }'
+h130_run
+h130_whole "HARNESS-130 AC-5: an id: line only in the body is not the story's id (values come from the frontmatter only)" 1 \
+  "FAIL  $H130_T2: frontmatter id '' does not match filename 'T-2'" "$H130_HS" "$H130_NOTE"
+h130_stories T-1 T-3
+h130_rw T-2 '/^phase:/ { print "phase: R.D"; next } 1'
+h130_run
+h130_whole "HARNESS-130 AC-5: phase: R.D is accepted, as the regular-expression match against phases.conf accepts it today (Contract C-4)" 0 \
+  "$H130_OK" "$H130_HS" "$H130_NOTE"
+
+# Contract C-2, rule 1: a story path the awk cannot read as a file - here a
+# directory named T-2.md - is reported as missing its frontmatter and the other
+# files are still judged. Whatever an awk says on stderr about it differs by
+# implementation (gawk warns and skips; CI's is mawk), so this pins the FAIL
+# lines and the exit status, not the whole output.
+h130_stories T-1 T-3
+mkdir "$H130_S/T-2.md"
+h130_run
+rmdir "$H130_S/T-2.md"
+assert_eq "HARNESS-130 C-2: a directory where a story file should be is reported as missing its frontmatter, and is the only FAIL" \
+  "FAIL  $H130_T2: missing YAML frontmatter" "$(grep '^FAIL' <<< "$out")"
+assert_eq "HARNESS-130 C-2: and that run exits 1" 1 "$rc"
+
+# R-2 (diff review round 1, finding 2): block 1's one awk dying must not read
+# as a clean tree. An `awk` first on PATH runs the real awk - so the record
+# file is complete and every story is judged clean - and then exits 3. A
+# block-1 run spawns exactly one awk (AC-1), so no other awk meets the wrapper.
+# The whole output is pinned: the fail-closed line in place of `story files
+# validated`, then the two closing lines, and exit 1. The wrapper lives under
+# the fixture and goes with it.
+h130_real_awk="$(command -v awk)"
+mkdir -p "$H130_T/awk3"
+printf '#!/usr/bin/env bash\n"%s" "$@"\nexit 3\n' "$h130_real_awk" > "$H130_T/awk3/awk"
+chmod +x "$H130_T/awk3/awk"
+h130_stories T-1 T-2 T-3
+h130_path0="$PATH"
+PATH="$H130_T/awk3:$PATH"
+h130_run
+PATH="$h130_path0"
+h130_whole "HARNESS-130 R-2: when block 1's awk exits 3 after reading every story, the run says it could not validate the story files, never that they validated" 1 \
+  "FAIL  could not validate the story files: awk exited 3" "$H130_HS" "$H130_NOTE"
+
+# AC-6. The claimant lookup, on a branch whose name carries no story id. main
+# holds the stories and the branch is cut from it, so the diff is empty in both
+# fixtures and only the story count differs. Today 51 and 87.
+h130_stories T-1 T-2 T-3
+h130_commit "three stories"
+git -C "$H130F" checkout -q -B bug/none main 2>/dev/null
+h130_a3="$(h130_trace a3 main)"
+git -C "$H130F" checkout -q main 2>/dev/null
+h130_stories T-1 T-2 T-3 T-4 T-5 T-6
+h130_commit "six stories"
+git -C "$H130F" checkout -q -B bug/none main 2>/dev/null
+h130_a6="$(h130_trace a6 main)"
+h130_same "HARNESS-130 AC-6: looking for the story that claims the branch spawns as many external processes over 6 story files as over 3" "$h130_a3" "$h130_a6"
+assert_eq "HARNESS-130 AC-6: both runs say no story claims branch 'bug/none'" \
+  "1 1" "$(grep -cxF -- "  no story claims branch 'bug/none'; the story checks below did not run" "$H130_T/a3.out") $(grep -cxF -- "  no story claims branch 'bug/none'; the story checks below did not run" "$H130_T/a6.out")"
+git -C "$H130F" checkout -q main 2>/dev/null
+h130_stories T-2 T-3
+h130_rw T-1 '/^phase:/ { print "phase: REVIEW"; next } /^branch:/ { print "branch: bug/none"; next } 1'
+h130_commit "T-1 claims bug/none"
+git -C "$H130F" checkout -q -B bug/none main 2>/dev/null
+h130_run main
+assert_eq "HARNESS-130 AC-6: a branch claimed by one story's branch: goes on to that story's checks" \
+  1 "$(grep -cxF -- "ok    story T-1 is in REVIEW" <<< "$out")"
+git -C "$H130F" checkout -q main 2>/dev/null
+h130_stories T-3
+h130_rw T-1 '/^phase:/ { print "phase: REVIEW"; next } /^branch:/ { print "branch: bug/none"; next } 1'
+h130_rw T-2 '/^branch:/ { print "branch: bug/none"; next } 1'
+h130_commit "T-1 and T-2 claim bug/none"
+git -C "$H130F" checkout -q -B bug/none main 2>/dev/null
+h130_run main
+assert_eq "HARNESS-130 AC-6: a branch claimed by two stories is refused with both ids, in file order" \
+  1 "$(grep -cxF -- "FAIL  branch 'bug/none' is claimed by more than one story (T-1 T-2). One branch, one story: fix the frontmatter of whichever is wrong." <<< "$out")"
+assert_eq "HARNESS-130 AC-6: and that run exits non-zero" \
+  non-zero "$([ "$rc" -ne 0 ] && printf non-zero || printf '%s' "$rc")"
+rm -rf "$H130F"
+
 assert_eq "HARNESS-107 AC-4: the exit trap in force at the end of the suite removes every temp path the suite makes" \
-  "trap -- 'rm -rf \"\$FIX\" \"\${KB:-}\" \"\${K_NS_COPY:-}\" \"\${K_DECOY:-}\"' EXIT" "$(trap -p EXIT)"
+  "trap -- 'rm -rf \"\$FIX\" \"\${KB:-}\" \"\${K_NS_COPY:-}\" \"\${K_DECOY:-}\" \"\${H130F:-}\"' EXIT" "$(trap -p EXIT)"
 
 summary "boundaries"
