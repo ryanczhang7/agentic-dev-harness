@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1091,7 +1091,16 @@ last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
 log:      .claude/state/attest-logs/20261130T184809Z.1482.log
 ```
 
-**GREEN no-op.** To be filled by the orchestrator.
+**GREEN no-op** (verified by the orchestrator, 2026-11-30). After the R-2 RED commit `29532be`, no source, hook or harness-config file differs from the GATES commit `19726b6`; the only changes are the boundaries test, the floors and this story. The suite passes on that tree:
+
+```
+$ git diff --quiet 19726b6 29532be -- scripts/ .claude/hooks .claude/harness && echo identical
+identical
+$ bash scripts/attest.sh check -- bash .claude/tests/boundaries.test.sh
+status:   ok
+exit:     0
+last:     boundaries: 751 passed, 0 failed
+```
 
 ## Diff review
 
