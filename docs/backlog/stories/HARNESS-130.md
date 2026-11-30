@@ -8,7 +8,7 @@ status: todo
 phase: PLANNED
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -184,7 +184,7 @@ PLANNED` in `_lib.sh` writes. Output is compared whole, line for line.
          caller of it still compiles and is absent from RED's typecheck. One
          such file went missing and took 25 tests with it, silently, at GREEN. -->
 
-**Writes:** `scripts/check-boundaries.sh`, `.claude/tests/boundaries.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+**Writes:** `scripts/check-boundaries.sh`, `.claude/tests/boundaries.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason; GREEN builds what
 the amended block says. The acceptance criteria are not amendable this way.
