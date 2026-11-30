@@ -226,8 +226,11 @@ no_candidate() {
 
 case "$TOOL" in
   Write|Edit|MultiEdit|NotebookEdit)
-    check_path "$(json_get_string file_path || true)"
-    check_path "$(json_get_string notebook_path || true)"
+    # Each key is read only when its quoted name is in the input (HARNESS-129
+    # C-3 step 1): json_get_string's pattern needs that literal, so without it
+    # the awk prints nothing and check_path "" returns at once.
+    case "$HOOK_INPUT" in *'"file_path"'*) check_path "$(json_get_string file_path || true)" ;; esac
+    case "$HOOK_INPUT" in *'"notebook_path"'*) check_path "$(json_get_string notebook_path || true)" ;; esac
     ;;
   Bash)
     # The fast path (header). Only `1` turns it off; it decides no verdict, it
@@ -268,16 +271,27 @@ case "$TOOL" in
       [ "$VERDICT" = "W" ] && no_candidate "$CMD"
       exit 0
     fi
-    ASSIGNMENTS="$(shell_assignments "$MASKED")"
+    # Read only when the masked command holds a `$` (HARNESS-129 C-3 step 2):
+    # only resolve_vars uses it, every target and mutate.sh argument is a piece
+    # of the masked command, and resolve_vars leaves `$`-free text unchanged.
+    ASSIGNMENTS=""
+    case "$MASKED" in *'$'*) ASSIGNMENTS="$(shell_assignments "$MASKED")" ;; esac
     # The FILE argument of a scripts/mutate.sh invocation, resolved the same way
     # so that `mutate.sh "$F"` is exempt for the same reason `mutate.sh src/a.ts`
-    # is. Only that argument: the payload after `--` is judged normally.
+    # is. Only that argument: the payload after `--` is judged normally. Asked
+    # for only when the command names `mutate.sh`, which mutate_targets' grep
+    # needs literally (C-3 step 3).
     EXEMPT=""
-    while IFS= read -r m; do
-      [ -n "$m" ] || continue
-      EXEMPT="$EXEMPT
-$(resolve_vars "$m" "$ASSIGNMENTS")"
-    done <<< "$(mutate_targets "$MASKED")"
+    case "$MASKED" in
+      *mutate.sh*)
+        while IFS= read -r m; do
+          [ -n "$m" ] || continue
+          m_resolved=$m
+          case "$m" in *'$'*|*$'\r'*) m_resolved="$(resolve_vars "$m" "$ASSIGNMENTS")" ;; esac
+          EXEMPT="$EXEMPT
+$m_resolved"
+        done <<< "$(mutate_targets "$MASKED")" ;;
+    esac
     # Where the shell will actually be when those targets are written. A
     # relative path means nothing without it: `cd /tmp/scratch && rm -rf
     # gate-logs` names no repo path at all. An unaccountable cwd skips relative
@@ -296,8 +310,11 @@ $(resolve_vars "$m" "$ASSIGNMENTS")"
       [ "$role" = "$candidate" ] && role=""
       # Resolved before it is judged, so that `"$F"` is either a real path or an
       # honest decline. Still masked at this point, so a value carrying a quoted
-      # space survives as one token.
-      target="$(resolve_vars "$target" "$ASSIGNMENTS")"
+      # space survives as one token. Called only for a target holding a `$`,
+      # the function's own first test moved here so that the substitution is
+      # not forked for nothing (C-3 step 4) - or a CR, which an MSYS `$( )`
+      # deletes, so that a target holding one keeps exactly its old value.
+      case "$target" in *'$'*|*$'\r'*) target="$(resolve_vars "$target" "$ASSIGNMENTS")" ;; esac
       case "
 $EXEMPT" in *"
 $target"*) continue ;; esac
@@ -306,7 +323,13 @@ $target"*) continue ;; esac
       # token means the parse failed, and a failed parse is inconclusive, not
       # a violation - see path_is_implausible in lib.sh.
       if path_is_implausible "$target"; then decline "$target"; continue; fi
-      target="$(printf '%s' "$target" | unmask_shell_quotes)"
+      # Unmasked only when it holds one of the ten characters the masker writes
+      # (C-3 step 5): unmask_shell_quotes maps those and nothing else. A CR
+      # takes the old form too, for the same MSYS reason as above.
+      case "$target" in
+        *$'\001'*|*$'\002'*|*$'\003'*|*$'\004'*|*$'\005'*|*$'\006'*|*$'\007'*|*$'\010'*|*$'\016'*|*$'\017'*|*$'\r'*)
+          target="$(printf '%s' "$target" | unmask_shell_quotes)" ;;
+      esac
       # A restored candidate spanning a newline is not a filename; a guard that
       # cannot say what it is looking at does not block. Fail open, as ever.
       case "$target" in *$'\n'*) continue ;; esac

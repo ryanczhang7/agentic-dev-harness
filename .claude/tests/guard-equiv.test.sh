@@ -33,6 +33,9 @@
 # same bytes either way; 68 was added in a return to RED (R-1) and captured
 # this way, after the fast path existed, because the fast path is what it
 # catches out.
+# HARNESS-129 appended records 69..99 the same way, from the guard before its
+# GREEN, records 01..68 byte-identical (its Contract C-4, as amended by RED),
+# and added the @ROOT_*@ spellings judge() expands below.
 # The story's handoff records the command and the golden's sha256. A payload's
 # file name says the verdict C-5 expects (`deny-` or `allow-`); the golden
 # disagreeing with a name is a finding, not a name to change.
@@ -97,11 +100,50 @@ normalise() {
 # normalised. HARNESS_GUARD_NO_FASTPATH is removed from the inherited
 # environment, so the shipped mode is the shipped mode even when this suite
 # itself runs under the switch; a NAME=value puts it back.
+#
+# HARNESS-129 adds five more spellings of the root, for to_rel's payloads
+# (C-4, step 7), each expanded JSON-escaped like @ROOT@:
+#
+#   @ROOT_UPPER@  @ROOT_LOWER@   the root with A-Z / a-z folded (tr, ASCII only)
+#   @ROOT_BS@     the root with every / spelled as a backslash
+#   @ROOT_POSIX@  @ROOT_WIN@     the root's two drive spellings, /x/... and X:/...
+#
+# A drive spelling exists only when the root itself is spelled with a drive
+# (`/c/Users/...` under Git Bash, whose TMPDIR is on a drive). Elsewhere - a
+# Linux runner's /tmp/tmp.X - both drive placeholders expand to the root as
+# mktemp spelled it, so the payload is the root's own spelling and its golden
+# record, a denial on the relative path, is the same bytes on every host.
+root_spellings() {
+  local r="$1" d
+  _r_upper="$(printf '%s' "$r" | tr 'a-z' 'A-Z')"
+  _r_lower="$(printf '%s' "$r" | tr 'A-Z' 'a-z')"
+  _r_bs="${r//\//$BS}"
+  _r_posix="$r"; _r_win="$r"
+  case "$r" in
+    /[A-Za-z]/*) d="${r:1:1}"; _r_win="$(printf '%s' "$d" | tr 'a-z' 'A-Z'):/${r:3}" ;;
+    [A-Za-z]:/*) d="${r:0:1}"; _r_posix="/$(printf '%s' "$d" | tr 'A-Z' 'a-z')/${r:3}" ;;
+  esac
+}
+
 judge() {
-  local fx="$1" pf="$2" pre="$3" log="$1/.claude/state/phase-guard-declined.log"
+  local fx="$1" pf="$2" pre="$3" log="$1/.claude/state/phase-guard-declined.log" x v
   shift 3
   slurp "$pf"
-  printf '%s' "${_slurp//@ROOT@/$(json_str "$fx")}" > "$pre.in"
+  x="$_slurp"
+  case "$x" in
+    *@ROOT_*)
+      root_spellings "$fx"
+      # Each replacement is QUOTED: bash 5.2 removes backslashes from an
+      # unquoted replacement string, and @ROOT_BS@'s JSON-escaped value is
+      # nothing but backslashes - unquoted, `\U`, `\r`, `\t` reached the hook
+      # as escapes and the payload named a different path (measured).
+      v="$(json_str "$_r_upper")"; x="${x//@ROOT_UPPER@/"$v"}"
+      v="$(json_str "$_r_lower")"; x="${x//@ROOT_LOWER@/"$v"}"
+      v="$(json_str "$_r_bs")";    x="${x//@ROOT_BS@/"$v"}"
+      v="$(json_str "$_r_posix")"; x="${x//@ROOT_POSIX@/"$v"}"
+      v="$(json_str "$_r_win")";   x="${x//@ROOT_WIN@/"$v"}" ;;
+  esac
+  printf '%s' "${x//@ROOT@/$(json_str "$fx")}" > "$pre.in"
   : > "$log"
   env -u HARNESS_GUARD_NO_FASTPATH "$@" CLAUDE_PROJECT_DIR="$fx" \
     bash "$REPO_ROOT/.claude/hooks/phase-guard.sh" < "$pre.in" > "$pre.raw" 2>/dev/null
@@ -230,6 +272,79 @@ for _mode in shipped switched; do
   golden_check "AC-3 ($_mode): the whole run is byte-identical to verdicts.golden" \
     "$GOLDEN" "$WORK/$_mode.all"
 done
+
+# ===========================================================================
+describe "HARNESS-129 AC-5  the added payloads hold a denial for every skipped step"
+
+# Payloads 69..99 are HARNESS-129's (Contract C-4), and the comparisons above
+# already judge them both ways against the golden. These are AC-5's controls:
+# an equivalence over a corpus with no denial that a skipped step can move is
+# an agreement about nothing. One denial per C-3 step, each a payload whose
+# verdict the step's skip would change if the skip were wrong. An absent
+# payload reads as no verdict, and fails.
+golden_verdict_of() { awk -F'\t' -v n="$1" '$1 == n { print $2 }' "$WORK/golden.verdicts"; }
+while read -r _s _p _why; do
+  assert_eq "AC-5 control: step $_s ($_why) - $_p is a denial in the golden" \
+    "deny" "$(golden_verdict_of "$_p")"
+done <<'STEPS'
+1 69-deny-multiedit-file-path-only.payload file_path read only when the key is present
+2 71-deny-var-braces.payload shell_assignments only when the command holds a dollar
+3 79-deny-mutate-payload-writes-frozen.payload mutate_targets only when the command names mutate.sh
+4 73-deny-var-prefix-names-short.payload resolve_vars only for a target holding a dollar
+5 80-deny-quoted-space.payload unmask only a target holding a mask character
+6 86-deny-devnull-then-src.payload the candidate filter only on a non-blank list
+7 88-deny-redirect-abs-upper.payload to_rel without tr
+8 82-deny-unquoted-plain.payload classify without its awk
+9 99-deny-redirect-digit-only.payload path_is_implausible without grep for an ASCII token
+STEPS
+
+# log_of <payload>   The first decline-log line of its golden record.
+log_of() { awk '/^log [0-9]+$/ { on = 1; next } on { print; exit }' "$WORK/golden/$1.rec"; }
+assert_eq "AC-5 control: 74-allow-var-redirect-unassigned is declined in the golden as an implausible target" \
+  'declined T-1 in RED: implausible target $OUT_H129' "$(log_of 74-allow-var-redirect-unassigned.payload)"
+assert_eq "AC-5 control: 83-allow-rm-flags-only is logged in the golden as a no-candidate write command" \
+  'declined T-1 in RED: no-candidate write command: rm -rf' "$(log_of 83-allow-rm-flags-only.payload)"
+
+# C-4 step 9's non-ASCII name, judged OUTSIDE the corpus (C-4 amended by RED):
+# a token holding a byte above 0x7F is handed to grep '[[:alnum:]]' as today,
+# and grep's answer for it depends on the locale - measured on this host, an
+# e-acute (UTF-8 bytes 0xC3 0xA9) is not alnum under the inherited locale or LC_ALL=C, and is under
+# LC_ALL=C.UTF-8. A byte golden would encode the capturing host's locale and
+# fail on another. So the oracle is grep itself, asked in the environment the
+# hook inherits: alnum means the name is plausible, is classified `source` and
+# is denied; not alnum means it is declined as an implausible target and
+# allowed. Fast path on and off, as the corpus is.
+_na="$(printf '\303\251')"
+printf '{"tool_name":"Bash","tool_input":{"command":"echo x > %s"}}' "$_na" > "$WORK/nonascii.payload"
+if grep -q '[[:alnum:]]' <<< "$_na"; then
+  _want=deny; _wlog=""
+else
+  _want=allow; _wlog="declined T-1 in RED: implausible target $_na"
+fi
+judge "$FIX" "$WORK/nonascii.payload" "$WORK/na-on"
+judge "$FIX" "$WORK/nonascii.payload" "$WORK/na-off" HARNESS_GUARD_NO_FASTPATH=1
+assert_eq "C-4 step 9: a target named only by a non-ASCII letter gets grep's answer, fast path on and off (grep says $_want)" \
+  "$_want $_want" "$(decision_of "$(cat "$WORK/na-on.out")") $(decision_of "$(cat "$WORK/na-off.out")")"
+assert_eq "C-4 step 9: and its decline log is grep's answer too, fast path on and off" \
+  "$_wlog|$_wlog" "$(awk 'NR == 1' "$WORK/na-on.log")|$(awk 'NR == 1' "$WORK/na-off.log")"
+# The same name again, with LC_ALL=C.UTF-8 handed to the hook and to the
+# oracle alike (R-3). On this host the inherited locale says not alnum, so the
+# pair above cannot tell grep's answer from an ASCII test that never asks grep;
+# under C.UTF-8 grep says alnum, and that one does. Where C.UTF-8 is not
+# installed, setlocale fails in both the oracle's grep and the hook's, both
+# fall back to C and agree on not alnum, so these two run, and count, on every
+# host.
+if LC_ALL=C.UTF-8 grep -q '[[:alnum:]]' <<< "$_na"; then
+  _want=deny; _wlog=""
+else
+  _want=allow; _wlog="declined T-1 in RED: implausible target $_na"
+fi
+judge "$FIX" "$WORK/nonascii.payload" "$WORK/nau-on" LC_ALL=C.UTF-8
+judge "$FIX" "$WORK/nonascii.payload" "$WORK/nau-off" LC_ALL=C.UTF-8 HARNESS_GUARD_NO_FASTPATH=1
+assert_eq "C-4 step 9: under LC_ALL=C.UTF-8 a target named only by a non-ASCII letter gets grep's C.UTF-8 answer, fast path on and off (grep says $_want)" \
+  "$_want $_want" "$(decision_of "$(cat "$WORK/nau-on.out")") $(decision_of "$(cat "$WORK/nau-off.out")")"
+assert_eq "C-4 step 9: under LC_ALL=C.UTF-8 its decline log is grep's C.UTF-8 answer too, fast path on and off" \
+  "$_wlog|$_wlog" "$(awk 'NR == 1' "$WORK/nau-on.log")|$(awk 'NR == 1' "$WORK/nau-off.log")"
 
 # ===========================================================================
 describe "HARNESS-128 AC-4  every trigger is needed, and the list matches the parser"

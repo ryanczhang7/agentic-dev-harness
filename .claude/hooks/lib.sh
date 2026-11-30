@@ -974,14 +974,35 @@ any_active_worktree() {
 # `C:/elsewhere/<same name>/src` as this repository and missed a linked worktree
 # named anything else - every absolute write into `D:/fwb-WORLD-113` from a
 # session rooted at `D:/fantasy-world-builder` went unjudged (HARNESS-035).
+#
+# The prefix test folds case WITHOUT a process (HARNESS-129 C-3 step 7): bash's
+# `nocasematch` under LC_ALL=C folds A-Z and nothing else, which is exactly what
+# `tr 'A-Z' 'a-z'` on both sides did. Both are put back BEFORE anything else
+# happens, so every return path - and classify's globs, which run in this shell
+# next - sees the caller's own settings: a nocasematch left on would make every
+# later `case` in the guard case-insensitive. Saved and restored by hand rather
+# than with `local LC_ALL`, whose unwinding of the locale is not something bash
+# 3.2 can be relied on for. A path holding a CR still takes the `$(lower ...)`
+# form: on MSYS that substitution also deletes every CR, and this keeps its
+# answer exactly.
 to_rel() {
-  local p root lp lr
+  local p root lp lr hit=0 nc=0 lc
   _drive_form "$1"; p=$__lib_fs
   _drive_form "$HARNESS_ROOT"; root="${__lib_fs%/}"
-  lp="$(lower "$p")"
-  lr="$(lower "$root")"
+  case "$p$root" in
+    *$'\r'*)
+      lp="$(lower "$p")"; lr="$(lower "$root")"
+      [[ "$lp" == "$lr"/* ]] && hit=1 ;;
+    *)
+      shopt -q nocasematch && nc=1
+      lc=${LC_ALL+x$LC_ALL}
+      LC_ALL=C; shopt -s nocasematch
+      [[ "$p" == "$root"/* ]] && hit=1
+      [ "$nc" = 1 ] || shopt -u nocasematch
+      if [ -n "$lc" ]; then { LC_ALL=${lc#x}; } 2>/dev/null; else unset LC_ALL; fi ;;
+  esac
 
-  if [[ "$lp" == "$lr"/* ]]; then
+  if [ "$hit" = 1 ]; then
     printf '%s' "${p:${#root}+1}"
     return
   fi
@@ -1044,12 +1065,30 @@ to_rel() {
 # deliberately does not check that - a file being created does not exist yet.
 # phase-guard.test.sh pins the masking through every extractor, which is the
 # property that whole conclusion rests on.
+#
+# The alphanumeric rule asks bash, not grep, for a token made only of bytes
+# 0x01 to 0x7F (HARNESS-129 C-3 step 9): for such a token `[[:alnum:]]` is
+# `[A-Za-z0-9]` in every locale, so the answer is grep's without the process.
+# Both tests run under LC_ALL=C, where a bracket range is a range of byte
+# values, and the caller's LC_ALL is put back before anything else. A token
+# holding any byte from 0x80 up goes to grep, in the caller's locale, exactly as
+# before: what a non-ASCII letter counts as is grep's call, and it differs
+# between locales.
 path_is_implausible() {
-  local t="${1:-}"
+  local t="${1:-}" lc ascii=0 alnum=0
   [ -z "$t" ] && return 0
   case "$t" in
     *'`'*|*'$'*|*'('*|*')'*) return 0 ;;
   esac
+  lc=${LC_ALL+x$LC_ALL}
+  LC_ALL=C
+  case "$t" in *[$'\200'-$'\377']*) ;; *) ascii=1 ;; esac
+  case "$t" in *[A-Za-z0-9]*) alnum=1 ;; esac
+  if [ -n "$lc" ]; then { LC_ALL=${lc#x}; } 2>/dev/null; else unset LC_ALL; fi
+  if [ "$ascii" = 1 ]; then
+    [ "$alnum" = 1 ] && return 1
+    return 0
+  fi
   printf '%s' "$t" | grep -q '[[:alnum:]]' || return 0
   return 1
 }
@@ -1182,7 +1221,11 @@ command_cwd() {
 classify() {
   local rel="$1" cat
   [ -z "$rel" ] && { printf 'outside'; return; }
-  cat="$(printf '%s\n' "$rel" | classify_stdin | awk -F'\t' 'NR == 1 { print $1 }')"
+  # The first line of classify_stdin's answer, up to its first tab: what
+  # `awk -F'\t' 'NR == 1 { print $1 }'` printed, by parameter expansion
+  # (HARNESS-129 C-3 step 8). The here-string adds the newline printf did.
+  cat="$(classify_stdin <<< "$rel")"
+  cat=${cat%%$'\n'*}; cat=${cat%%$'\t'*}
   [ -z "$cat" ] && cat=source
   [ "$cat" = "source" ] && is_ignored "$rel" && cat=ignored
   printf '%s' "$cat"
