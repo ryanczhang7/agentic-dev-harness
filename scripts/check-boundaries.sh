@@ -284,7 +284,7 @@ if [ -z "$sid" ] && [ -n "$br" ]; then
   # interpret backslash escapes in it.
   claimants=""
   readable=()
-  for f in "${story_args[@]}"; do [ "$f" = /dev/null ] || readable+=("$f"); done
+  for f in ${story_args[@]+"${story_args[@]}"}; do [ "$f" = /dev/null ] || readable+=("$f"); done
   if [ "${#readable[@]}" -gt 0 ]; then
     claimants=$(CB_BRANCH="$br" awk "$story_base"'
       FNR == 1 { inf = ($0 ~ /^---/); got = 0; next }

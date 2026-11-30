@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -528,6 +528,7 @@ name, below the table.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported. DV-1..3 as predicted; gates exit 0 (nothing configured, BOOTSTRAPPED=no).
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship, two Should fix (user: fix both).
 - RED return R-2, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- GATES fix (round 1 finding 1), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1136,9 +1137,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-11-30T17:38:47Z
-    commit: 94f7fdd (working tree had uncommitted changes)
-    tree:   d5cd575d398d948d8acb11db7fd012b295522c5a
+    run:    2026-11-30T18:50:59Z
+    commit: 179d2d2 (working tree had uncommitted changes)
+    tree:   652256ff0b087480e8143f03322064749e544264
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
