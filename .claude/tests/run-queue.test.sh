@@ -281,7 +281,7 @@ changed_setup "$Z" Z none
 # precondition every --changed case asserts first.
 HDR_X="selftest: --changed — every suite: .claude/harness/x.conf is mapped by no rule; defaulting to every suite"
 HDR_Y="selftest: --changed — 1 of 2 suite(s) selected: work"
-HDR_Z="selftest: --changed selected no suite — selftest-needed: skip — no harness path among 1 changed path(s) against main (merge-base $(git -C "$Z" rev-parse --short main 2>/dev/null)); CI runs the self-test on the PR"
+HDR_Z="selftest: --changed selected no suite — selftest-needed: skip — no harness path among 1 changed path(s) against main (merge-base $(git -C "$Z" rev-parse --short main 2>/dev/null)); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci"
 CHG="scripts/selftest.sh --changed"
 
 # --- instruments -------------------------------------------------------------

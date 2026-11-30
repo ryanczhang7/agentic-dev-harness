@@ -594,4 +594,149 @@ assert_contains "AC-5: the discovery line after a stdin-reading one is still che
   "MISSING  later" "$out"
 assert_eq "AC-5: and doctor exits 1 for it" "1" "$rc"
 
+# ---------------------------------------------------------------------------
+# HARNESS-126 AC-6. `selftest.sh --ci` skips the upstream suites on a pull
+# request that changes no harness path, and the only thing that then catches
+# a wrong skip is a scheduled full run. So a workflow using `--ci` with no
+# workflow that runs the self-test having `schedule` under its top-level `on:`
+# is a missing piece of CI (Contract C-4). `on:` is read in the three
+# spellings ci-local.sh's triggers_on_pull_request reads: the scalar or flow
+# sequence on the key's own line, or the first level of the block below it
+# (a mapping key or a sequence item).
+#
+# The MISSING line is pinned whole and anchored. The controls that keep the
+# reader honest: `schedule` in a comment, in an `if:`, one level too deep, on
+# the key line after a `#`, and on a workflow that does not run the self-test,
+# each still MISSING; and a `--ci` that appears only in a comment line is no
+# use of it.
+describe "HARNESS-126 AC-6: doctor names a --ci workflow with no scheduled self-test"
+
+write_conf "$FIX" <<'EOF'
+gate     | unit | required | . | printf 'Tests  1 passed (1)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+rm -rf "$FIX/.github"
+mkdir -p "$FIX/.github/workflows"
+cat > "$FIX/.github/workflows/boundaries.yml" <<'YML'
+name: boundaries
+on: [pull_request]
+jobs:
+  boundaries:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash scripts/check-boundaries.sh origin/main
+YML
+
+H126_MISS='  MISSING  ci           scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger'
+
+# h126_gates <selftest run: value>   gates.yml with the `on:` block on stdin,
+# then a job running the given self-test command and gates.sh.
+h126_gates() {
+  { cat
+    printf 'jobs:\n  gates:\n    runs-on: ubuntu-latest\n    steps:\n'
+    printf '      - run: %s\n' "$1"
+    printf '      - run: bash scripts/gates.sh\n'
+  } > "$FIX/.github/workflows/gates.yml"
+}
+
+# h126_missing <label>   doctor reports the missing schedule, and counts it.
+h126_missing() {
+  run_doctor
+  assert_eq "AC-6 $1: the MISSING ci line for --ci without a schedule, exactly once" 1 \
+    "$(exact_lines "$H126_MISS" "$out")"
+  assert_eq "AC-6 $1: the line after it is indented and names --ci" yes \
+    "$(printf '%s\n' "$out" | awk -v l="$H126_MISS" 'f { print ((/^[ \t]+[^ \t]/ && index($0, "--ci")) ? "yes" : "no: " $0); exit } $0 == l { f = 1 }')"
+  assert_eq "AC-6 $1: the ok ci line is not printed" 0 "$(exact_lines "$ci_ok_line" "$out")"
+  assert_eq "AC-6 $1: it is counted: one thing missing" 1 "$(exact_lines '1 thing(s) missing.' "$out")"
+  assert_eq "AC-6 $1: and doctor exits 1" 1 "$rc"
+}
+
+# h126_ok <label>   the block is as it is today: the ok line, no MISSING ci.
+h126_ok() {
+  run_doctor
+  assert_eq "AC-6 $1: the ok ci line, exactly once" 1 "$(exact_lines "$ci_ok_line" "$out")"
+  assert_eq "AC-6 $1: no MISSING ci line" 0 \
+    "$(printf '%s\n' "$out" | awk 'index($0, "  MISSING  ci ") == 1 { n++ } END { print n + 0 }')"
+  assert_eq "AC-6 $1: and doctor exits 0" 0 "$rc"
+}
+
+# --- --ci, and no schedule: MISSING, in each spelling ----------------------
+printf 'name: gates\non: pull_request\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_missing "scalar \`on: pull_request\`"
+printf 'name: gates\non: [push, pull_request]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_missing "flow \`on: [push, pull_request]\`"
+printf 'name: gates\non:\n  pull_request:\n  push:\n    branches: [main]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_missing "block mapping, pull_request and push"
+printf 'name: gates\non:\n  - pull_request\n  - push\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_missing "block sequence, pull_request and push"
+
+# --- the controls: `schedule` that is not a trigger of the self-test --------
+printf 'name: gates\non: pull_request # schedule\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_missing "control, \`schedule\` in a comment on the on: line"
+cat <<'YML' | h126_gates 'bash scripts/selftest.sh --ci'
+name: gates
+on:
+  # schedule: weekly, one day
+  pull_request:
+  push:
+    schedule:
+env:
+  WHEN: "${{ github.event_name == 'schedule' }}"
+YML
+h126_missing "control, \`schedule\` in a comment, one level too deep, and in an expression"
+printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+cat > "$FIX/.github/workflows/boundaries.yml" <<'YML'
+name: boundaries
+on:
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+jobs:
+  boundaries:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash scripts/check-boundaries.sh origin/main
+YML
+h126_missing "control, a schedule only on a workflow that does not run the self-test"
+cat > "$FIX/.github/workflows/boundaries.yml" <<'YML'
+name: boundaries
+on: [pull_request]
+jobs:
+  boundaries:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash scripts/check-boundaries.sh origin/main
+YML
+
+# --- --ci, and a schedule on the self-test's workflow: as today -------------
+printf 'name: gates\non: schedule\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_ok "scalar \`on: schedule\`"
+printf 'name: gates\non: [pull_request, schedule]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_ok "flow \`on: [pull_request, schedule]\`"
+printf "name: gates\non:\n  pull_request:\n  schedule:\n    - cron: '0 6 * * 1'\n" | h126_gates 'bash scripts/selftest.sh --ci'
+h126_ok "block mapping with schedule:"
+printf 'name: gates\non:\n  - pull_request\n  - schedule\n' | h126_gates 'bash scripts/selftest.sh --ci'
+h126_ok "block sequence with - schedule"
+printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+cat > "$FIX/.github/workflows/nightly.yml" <<'YML'
+name: nightly
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash scripts/selftest.sh
+YML
+h126_ok "the schedule on another workflow that runs the self-test"
+rm -f "$FIX/.github/workflows/nightly.yml"
+
+# --- no --ci: as today ------------------------------------------------------
+printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh'
+h126_ok "no --ci, no schedule"
+printf 'name: gates\n# later: bash scripts/selftest.sh --ci\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh'
+h126_ok "--ci only in a comment line, no schedule"
+rm -rf "$FIX/.github"
+
 summary "doctor"

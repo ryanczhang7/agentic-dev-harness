@@ -146,7 +146,7 @@ briefs 31
 ci-local 52
 classify 55
 dispatch 248
-doctor 71
+doctor 127
 floors 9
 gate-reminder 32
 gates 1002
@@ -168,8 +168,8 @@ rules-trim 50
 run-lock 141
 run-queue 901
 security-audit 52
-selftest 404
-selftest-needed 1165
+selftest 538
+selftest-needed 1171
 settings 70
 shipped-docs 24
 sigpipe 91
