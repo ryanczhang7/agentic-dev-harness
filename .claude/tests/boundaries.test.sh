@@ -4797,6 +4797,25 @@ assert_eq "HARNESS-130 C-2: a directory where a story file should be is reported
   "FAIL  $H130_T2: missing YAML frontmatter" "$(grep '^FAIL' <<< "$out")"
 assert_eq "HARNESS-130 C-2: and that run exits 1" 1 "$rc"
 
+# R-2 (diff review round 1, finding 2): block 1's one awk dying must not read
+# as a clean tree. An `awk` first on PATH runs the real awk - so the record
+# file is complete and every story is judged clean - and then exits 3. A
+# block-1 run spawns exactly one awk (AC-1), so no other awk meets the wrapper.
+# The whole output is pinned: the fail-closed line in place of `story files
+# validated`, then the two closing lines, and exit 1. The wrapper lives under
+# the fixture and goes with it.
+h130_real_awk="$(command -v awk)"
+mkdir -p "$H130_T/awk3"
+printf '#!/usr/bin/env bash\n"%s" "$@"\nexit 3\n' "$h130_real_awk" > "$H130_T/awk3/awk"
+chmod +x "$H130_T/awk3/awk"
+h130_stories T-1 T-2 T-3
+h130_path0="$PATH"
+PATH="$H130_T/awk3:$PATH"
+h130_run
+PATH="$h130_path0"
+h130_whole "HARNESS-130 R-2: when block 1's awk exits 3 after reading every story, the run says it could not validate the story files, never that they validated" 1 \
+  "FAIL  could not validate the story files: awk exited 3" "$H130_HS" "$H130_NOTE"
+
 # AC-6. The claimant lookup, on a branch whose name carries no story id. main
 # holds the stories and the branch is cut from it, so the diff is empty in both
 # fixtures and only the story count differs. Today 51 and 87.

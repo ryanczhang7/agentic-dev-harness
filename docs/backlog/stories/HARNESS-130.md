@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -526,6 +526,8 @@ name, below the table.
 - ADJUDICATE R-1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; UPHELD; no override reported.
 - RED return R-1, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported. DV-1..3 as predicted; gates exit 0 (nothing configured, BOOTSTRAPPED=no).
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship, two Should fix (user: fix both).
+- RED return R-2, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1033,6 +1035,93 @@ worktree:560:       elif awk 'BEGIN{r=ARGV[1];ARGV[1]=""} $0~r{h=1} END{exit !h}
 worktree:323:         missing=""
 worktree:382:   *) problem "story $sid is in phase '$ph'; a PR should be opened from REVIEW or DONE" ;;
 ```
+
+### R-2 (no test for block 1's fail-closed line)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-11-30, diff review round 1, finding 2
+
+Which test: none existed. GREEN added a line beyond the contract to `scripts/check-boundaries.sh` (block 1): when the single awk exits non-zero, `problem "could not validate the story files: awk exited N"`. The diff review found that deleting it leaves `boundaries` at 749 passed, so a crashed awk could read as a clean tree with every suite green. The user chose to fix it (2026-11-30). The test-developer adds one case to the HARNESS-130 describe and earns it below.
+
+What the test asserts now (`.claude/tests/boundaries.test.sh`, HARNESS-130 describe, right after C-2's unreadable-story-file case, before AC-6): three well-formed stories T-1..T-3, and a directory first on `PATH` (under the fixture's `.claude/state/awk3`, removed with `$H130F` by the existing exit trap) holding an `awk` wrapper that runs the real awk (`command -v awk`, resolved before `PATH` changes) and then exits 3. A block-1 run spawns exactly one awk (AC-1), so no other awk meets the wrapper; `PATH` is restored right after the run. Two assertions through `h130_whole`: the whole output is exactly `FAIL  could not validate the story files: awk exited 3`, `ok    harness state not tracked`, the skip note - so the fail-closed line is anchored as a whole line and `ok    story files validated` cannot appear - and the exit status is 1. `boundaries` floor 749 -> 751 in `.claude/tests/floors.conf` (with a note) and its mirror in `.claude/tests/floors.test.sh`; `selftest.test.sh` carries no copy. A wrapper directory whose path held a `:` would split `PATH` and the wrapper would not be found; that fails red (the run prints `story files validated`), never green.
+
+What earns it: one `mutate.sh` run deleting the fail-closed line (233). Exactly the two new assertions go red, nothing else, and the restore is verified:
+
+```
+$ bash scripts/mutate.sh scripts/check-boundaries.sh '/could not validate the story files: awk exited/d' -- bash .claude/tests/boundaries.test.sh
+=== mutate: scripts/check-boundaries.sh (1 line(s) changed by /could not validate the story files: awk exited/d) ===
+  233 -   [ "$srec_rc" -eq 0 ] || problem "could not validate the story files: awk exited $srec_rc"
+=== mutate: running bash .claude/tests/boundaries.test.sh ===
+    FAIL HARNESS-130 R-2: when block 1's awk exits 3 after reading every story, the run says it could not validate the story files, never that they validated: the whole output, line for line
+         expected: FAIL  could not validate the story files: awk exited 3
+         ok    harness state not tracked
+           base ref 'no-such-base' not available; skipped diff checks
+         actual:   ok    story files validated
+         ok    harness state not tracked
+           base ref 'no-such-base' not available; skipped diff checks
+    FAIL HARNESS-130 R-2: when block 1's awk exits 3 after reading every story, the run says it could not validate the story files, never that they validated: the exit status
+         expected: 1
+         actual:   0
+boundaries: 749 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-130/.claude/state/mutations/scripts_check-boundaries.sh.20261130T182716Z.1537.bak) ===
+  233:   [ "$srec_rc" -eq 0 ] || problem "could not validate the story files: awk exited $srec_rc"
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+The passing run on the unmutated tree (Windows host, local):
+
+```
+$ bash scripts/attest.sh check -- bash .claude/tests/boundaries.test.sh
+command:  bash .claude/tests/boundaries.test.sh
+tree:     5dcfe579b7831ebe595a9ade2bb42bb40c91bdb5
+status:   ok
+exit:     0
+duration: 1713s
+last:     boundaries: 751 passed, 0 failed
+log:      .claude/state/attest-logs/20261130T175826Z.68200.log
+$ bash scripts/attest.sh check -- bash .claude/tests/floors.test.sh
+status:   ok
+exit:     0
+last:     floors: 9 passed, 0 failed
+log:      .claude/state/attest-logs/20261130T175704Z.66155.log
+$ bash scripts/attest.sh check -- bash scripts/gates.sh --fast
+status:   ok
+exit:     0
+last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+log:      .claude/state/attest-logs/20261130T184809Z.1482.log
+```
+
+**GREEN no-op.** To be filled by the orchestrator.
+
+## Diff review
+
+### Round 1 (2026-11-30)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file and ran no suite. One of its scratch commands (an `rm -f $D/*.md` inside its own scratch repo) was refused by the permission check; it stopped running commands there rather than reissue it, so the claimant lookup was compared with the old code by reading only. Its scratch fixture is in the session scratchpad, not the tree.
+
+What it checked: the whole diff; `frontmatter_value` (`lib.sh:1555`), `phases.conf`, the exit trap, block 2 and the code after the claimant lookup. In a scratch copy it ran the base script (`9b7ad85`) and the new one side by side over 27 awkward story files (CRLF, trailing spaces on `id` and `phase`, a tab in the id, phases `[`, `RED GREEN`, empty, `-`, `0`, `red`, `IDLE#x`, non-ASCII, a phase equal to a comment line's text in `phases.conf`, a file of only `---` with and without a newline, a 0-byte file, a blank first line, a UTF-8 BOM, `--- junk` delimiters, a second `---` block, duplicate keys, no trailing newline, names with a space, `=`, a leading `-`, numeric names `10.md`/`1e1.md`, a directory `W-1.md`) with `no-such-base`: stdout byte-identical (38 lines), both exit 1; the only stderr difference is gawk's "is a directory: skipped" warning, which the new script no longer triggers. Identical again with both awks forced to `gawk --posix` and `gawk --traditional`. The scratch directory `.claude/state/check-boundaries` was empty after each run. By reading: POSIX-only awk; `[[:space:]]` already used in awk on the same CI; the ARGV walk correct with repeated `/dev/null` and with an empty or missing `phases.conf`; every comparison forced to string; the G record carries tabs, backslashes and trailing spaces unchanged through `IFS= read -r`; a failed redirect gives the fail-closed line; `set -- $claimants` splits and globs as the old line did.
+
+**Should fix:**
+
+1. **On bash older than 4.4 the script dies when there are no story files** (`scripts/check-boundaries.sh:287`)
+   - **What this is:** the loop that builds the list of readable story files for the claimant lookup, `for f in "${story_args[@]}"; do ...`.
+   - **Problem:** the script runs under `set -u`, and before bash 4.4 expanding an empty array with `[@]` under `set -u` is an "unbound variable" error. Case: no `docs/backlog/stories/*.md` yet, a branch with no story id (or a `story/X-1-...` branch whose file is missing), base ref present, bash 3.2 to 4.3. The base script printed `no story claims branch '...'` and exited 0; this one stops with `story_args[@]: unbound variable`. Block 1's uses at `:221` and `:296` are behind a count guard; this line is not. The repository treats bash 3.2 as supported (`lib.sh:793`, `gates.sh:166`) and uses the guard idiom elsewhere (`attest.sh:182`, `plan.sh:694`, `tidy.sh:238`). Not reproduced: this host has bash 5.3 only.
+   - **Fix:** in `scripts/check-boundaries.sh`, write the loop list as `${story_args[@]+"${story_args[@]}"}`. One line, so no pinned line number in `sigpipe.test.sh` moves.
+   - **If we skip it:** a new consumer on macOS's stock bash gets a shell error from the boundaries check before its first story exists, where it used to get a note.
+   - **Route:** GATES
+
+2. **Nothing fails if the "awk died" refusal is removed** (`scripts/check-boundaries.sh:232-233`)
+   - **What this is:** the line that reports `could not validate the story files: awk exited N` when block 1's awk exits non-zero.
+   - **Problem:** no assertion reaches it; delete line 233 and `boundaries` is still 749 passed. One awk now stands where 11 programs per file stood, so one fatal error leaves the scratch file short, and without this line the run prints `ok    story files validated` over files nobody read.
+   - **Fix:** in `.claude/tests/boundaries.test.sh`, one case in the HARNESS-130 describe: a block-1 run with a directory first on `PATH` holding an `awk` wrapper that runs the real awk and then exits 3; assert the output holds `FAIL  could not validate the story files: awk exited 3`, holds no `story files validated` line, and exits 1. Raise the `boundaries` floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. Earn it with one `mutate.sh` run that deletes line 233.
+   - **If we skip it:** a later edit can drop or invert the status check with every suite green, while a crashed awk reads as a clean tree.
+   - **Route:** RED
+
+Not checked: mawk itself (gawk `--posix`/`--traditional` stood in for block 1); the claimant lookup's old-vs-new run (refused, see above; parity holds on reading); a literal backslash in an `id` value (by reading, `read -r` keeps it); the `sigpipe.test.sh` pins 486/525/717 were not re-read (R-1 verified them at `8c09744`; the script is unchanged since).
+
+Route labels checked by the orchestrator with `classify.sh`: `scripts/check-boundaries.sh`, `.claude/tests/boundaries.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh` all classify `harness`, which the lock permits in both phases, so both labels can be followed.
+
+Verdict: Ship.
 
 ## Gate results
 
