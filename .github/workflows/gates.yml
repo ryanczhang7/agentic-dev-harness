@@ -37,7 +37,12 @@ jobs:
   gates:
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 because `selftest.sh --ci` below asks selftest-needed.sh
+      # about origin/<base>: a shallow checkout has no merge base with it, and
+      # then answers `run`, so every pull request would run every suite.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # The harness itself needs nothing but bash. Add the toolchain your
       # project.conf gate commands actually invoke - the bootstrap story should
@@ -91,10 +96,26 @@ jobs:
       # and not part of `run:`, because ci-local.sh replays `run:` lines only:
       # the local replay stays one suite at a time unless its caller sets
       # SELFTEST_JOBS, and ci-local.test.sh's derivation is untouched.
+      #
+      # `--ci` (HARNESS-126). On a pull request whose diff changes no harness
+      # path (`selftest-needed.sh origin/<base>` answers skip) it SKIPS the
+      # upstream suites, which read only harness paths, and runs the two tree
+      # guards and every `project-*.test.sh` suite. It NEVER skips those, and
+      # it never skips anything on any other event or answer: `schedule`,
+      # `workflow_dispatch`, `push`, an unset event (scripts/ci-local.sh's
+      # local replay), a `run` answer or any doubt run every suite. It needs
+      # the base branch fetched: the `fetch-depth: 0` above. A wrong skip is
+      # caught only by a scheduled full run, so a workflow using `--ci` needs a
+      # `schedule:` trigger - this one has one, and a consumer whose self-test
+      # step sits in a workflow without one must add it (doctor.sh reports it
+      # MISSING). Measured here over the 100 most recent merges to main: 7 of
+      # 100 changed no harness path, so in this repository it saves little;
+      # the saving is a consumer's, where most pull requests change no harness
+      # path.
       - name: Harness self-test
         env:
           SELFTEST_JOBS: 4
-        run: bash scripts/selftest.sh
+        run: bash scripts/selftest.sh --ci
 
       # NOT ON EVERY PULL REQUEST, and the reason is what this step is FOR.
       #

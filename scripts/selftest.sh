@@ -7,6 +7,9 @@
 #   bash scripts/selftest.sh --changed [base-ref]
 #                                       the suites this branch's diff can break,
 #                                       as `selftest-needed.sh --suites` names them
+#   bash scripts/selftest.sh --ci       CI's step: on a pull request that changes
+#                                       no harness path, the tree guards and the
+#                                       project's own suites; otherwise every suite
 #   VERBOSE=1 bash scripts/selftest.sh  name every assertion, not just failures
 #   SELFTEST_JOBS=4 bash scripts/selftest.sh   up to 4 suites at once
 #
@@ -72,6 +75,42 @@
 #
 # The project's own gates are a separate thing entirely: scripts/gates.sh.
 #
+# --- --ci (HARNESS-126) -------------------------------------------------------
+#
+# `--ci` is the only argument it takes; anything beside it is a usage error,
+# exit 2, before anything runs. It reads GITHUB_EVENT_NAME and GITHUB_BASE_REF,
+# which Actions sets on every run, and decides, first match wins:
+#
+#   not a pull_request (unset included: every local run, ci-local.sh's replay,
+#   schedule, workflow_dispatch, push)            the full run, silently
+#   GITHUB_BASE_REF empty, or selftest-needed.sh, check-sigpipe.sh or
+#   check-grep-count.sh not beside this script    the full run, one line why
+#   `selftest-needed.sh origin/$GITHUB_BASE_REF`, its stdout printed:
+#     exit 1 (skip)                               the skip path below
+#     exit 0 (run)                                the full run
+#     any other status                            the full run, one line why
+#
+# "The full run" is exactly `bash scripts/selftest.sh` with no argument - the
+# floors audit, the run lock, the machine queue, SELFTEST_JOBS, the same stdout
+# after the line above and the same exit status - because the argument is
+# cleared before any of them: scripts/run-lock.sh decides from the command
+# string whether a run queues, and it knows no `--ci`.
+#
+# The skip path takes no lock and audits nothing: check-sigpipe.sh, then
+# check-grep-count.sh, then, if any .claude/tests/project-*.test.sh exists,
+# this script again with those suite names (the several-name run, each named
+# suite's floor applied). All three run whatever the others returned; it exits
+# 0 only when all three succeeded.
+#
+# What it trusts, and the evidence. The upstream suites read only harness
+# paths: of the 62 direct reads of the tree scanned at d495ae7, 50 are harness
+# paths and 12 are fixture lines, and shipped-docs.test.sh pins the `docs/`
+# half. So a diff with no harness path cannot change what they see. A
+# project's own suites may read anything, so they always run. That scan is a
+# snapshot: the scheduled full run is the only thing that catches a wrong
+# skip, which is why scripts/doctor.sh reports a workflow using `--ci` when no
+# workflow running the self-test has a `schedule:` trigger.
+#
 # --- assertion floors --------------------------------------------------------
 #
 # Ported from manga-translator's MT-039, which built this downstream while
@@ -124,6 +163,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # suites a run selects is WANT, built below (HARNESS-094).
 ONLY=""
 [ "$#" -eq 1 ] && ONLY="$1"
+
+# --ci takes no other argument, and is no suite name to run beside others
+# (HARNESS-126 AC-5). `--changed` hands its arguments to selftest-needed.sh,
+# which refuses them itself.
+if [ "$#" -gt 1 ] && [ "$1" != --changed ]; then
+  for a in "$@"; do
+    [ "$a" = --ci ] || continue
+    printf 'usage: bash scripts/selftest.sh [suite ...] | --changed [base-ref] | --ci\n' >&2
+    printf 'usage: --ci takes no other argument, and cannot follow a suite name\n' >&2
+    exit 2
+  done
+fi
 
 # SELFTEST_JOBS, read before anything else so that a bad value is refused
 # before the floors audit, the lock and any suite (HARNESS-036 C-3). Unset and
@@ -309,6 +360,59 @@ selected() {
   case "$WANT" in *"$NL$1$NL"*) return 0 ;; esac
   return 1
 }
+
+# --- --ci (HARNESS-126 C-2, C-3) ---------------------------------------------
+# Decided before the floors audit and the lock. A full answer clears the
+# argument, so that everything below - the audit, run_lock_acquire's command
+# string and with it the machine queue - is the no-argument run's.
+if [ "$#" -eq 1 ] && [ "$1" = --ci ]; then
+  ci_skip=0
+  ci_base="${GITHUB_BASE_REF-}"
+  if [ "${GITHUB_EVENT_NAME-}" != pull_request ]; then
+    :
+  elif [ -z "$ci_base" ]; then
+    printf 'selftest: --ci %s GITHUB_BASE_REF is empty on a pull_request: running every suite\n' "$D"
+  else
+    ci_absent=""
+    for s in selftest-needed.sh check-sigpipe.sh check-grep-count.sh; do
+      [ -f "$ROOT/scripts/$s" ] && [ -r "$ROOT/scripts/$s" ] || ci_absent="${ci_absent:+$ci_absent, }scripts/$s"
+    done
+    if [ -n "$ci_absent" ]; then
+      printf 'selftest: --ci %s %s not found beside this script: running every suite\n' "$D" "$ci_absent"
+    else
+      ( cd "$ROOT" && bash scripts/selftest-needed.sh "origin/$ci_base" ); ci_rc=$?
+      case "$ci_rc" in
+        0) ;;
+        1) ci_skip=1 ;;
+        *) printf 'selftest: --ci %s selftest-needed.sh exited %s, so it is not a skip: running in full\n' "$D" "$ci_rc" ;;
+      esac
+    fi
+  fi
+
+  if [ "$ci_skip" = 1 ]; then
+    CI_PROJECT=()
+    for suite in "$TESTS_DIR"/project-*.test.sh; do
+      [ -e "$suite" ] || continue
+      name="${suite##*/}"; CI_PROJECT+=("${name%.test.sh}")
+    done
+    k="${#CI_PROJECT[@]}"
+    clause=""
+    [ "$k" -eq 0 ] || clause=" and $k project suite(s)"
+    printf 'selftest: --ci %s no harness path changed against origin/%s: running the tree guards%s, not the upstream suites\n' \
+      "$D" "$ci_base" "$clause"
+    ci_ok=1
+    ( cd "$ROOT" && bash scripts/check-sigpipe.sh ) || ci_ok=0
+    ( cd "$ROOT" && bash scripts/check-grep-count.sh ) || ci_ok=0
+    if [ "$k" -gt 0 ]; then
+      ( cd "$ROOT" && bash scripts/selftest.sh "${CI_PROJECT[@]}" ) || ci_ok=0
+    fi
+    [ "$ci_ok" = 1 ] || exit 1
+    printf 'selftest: --ci %s passed. The upstream suites were not run; they run on any pull request that changes a harness path, and in full on schedule.\n' "$D"
+    exit 0
+  fi
+  set --
+  ONLY=""
+fi
 
 if [ "${1-}" = --changed ]; then
   # stdout and stderr both captured without a temporary file, which no shipped

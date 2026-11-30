@@ -43,8 +43,9 @@ approval between phases is exactly when they get quietly reordered:
   it comes before the self-test. `bash scripts/selftest-needed.sh` decides whether
   `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, the suites the
   diff can break, runs at all - only when the diff touches a `harness`
-  path; on `skip` its line goes into `## Notes` and CI runs the self-test
-  on the PR - and when it runs, it runs detached and alone, while the story
+  path; on `skip` its line goes into `## Notes` and the full self-test
+  still runs in CI, on the PR or, where the step is `selftest.sh --ci`, on
+  its schedule - and when it runs, it runs detached and alone, while the story
   is still at GATES. The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`,
   takes its place only in the three cases advance-story's step 2 names.
   The full gates and the self-test each run in a `feature-developer`

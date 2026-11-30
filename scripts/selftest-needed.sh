@@ -6,14 +6,18 @@
 #   exit 0  run   - a changed path is one `classify.sh` calls `harness`, or the
 #                   diff could not be computed, or `lib.sh` could not be loaded
 #                   (when in doubt, run)
-#   exit 1  skip  - no changed path is `harness`; CI still runs the self-test
+#   exit 1  skip  - no changed path is `harness`; the full self-test still
+#                   runs in CI, on the PR, or on its schedule where the workflow
+#                   uses `selftest.sh --ci`
 #   exit 2  usage
 #
 # Step 2 of GATES -> REVIEW asks this before spending minutes (hours on a busy
 # Windows host) on `SELFTEST_JOBS=4 bash scripts/selftest.sh`. The harness
 # suites read harness paths - scripts, `.claude/**`, `CLAUDE.md`, the workflows
-# - so a story that changes none of them cannot break one, and CI's own run on
-# the PR is the backstop either way (HARNESS-075).
+# - so a story that changes none of them cannot break one (HARNESS-075). CI's
+# `selftest.sh --ci` asks the same question on a pull request and, on skip,
+# runs no upstream suite there either (HARNESS-126); the backstop is then the
+# workflow's scheduled full run.
 #
 # "The story's diff" is the same enumeration as the `covers` check in
 # `gates.sh`: base = first of origin/main, main that resolves; changes against
@@ -161,11 +165,11 @@ harness="$(printf '%s\n' "$changed" | classify_stdin | awk -F'\t' '$1 == "harnes
 
 if [ -z "$harness" ]; then
   if [ "$MODE" = suites ]; then
-    printf 'selftest-needed: skip %s no harness path among %s changed path(s) against %s (merge-base %s); CI runs the self-test on the PR\n' \
+    printf 'selftest-needed: skip %s no harness path among %s changed path(s) against %s (merge-base %s); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci\n' \
       "$D" "$n" "$base" "$short" >&2
     exit 1
   fi
-  printf 'selftest-needed: skip %s no harness path among %s changed path(s) against %s (merge-base %s); CI runs the self-test on the PR\n' \
+  printf 'selftest-needed: skip %s no harness path among %s changed path(s) against %s (merge-base %s); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci\n' \
     "$D" "$n" "$base" "$short"
   exit 1
 fi

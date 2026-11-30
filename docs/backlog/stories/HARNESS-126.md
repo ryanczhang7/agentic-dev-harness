@@ -5,7 +5,7 @@ slug: the-ci-self-test-skips-a-pull-request-th
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/selftest.sh, scripts/selftest-needed.sh, scripts/doctor.sh, .github/workflows/gates.yml, .claude/commands/advance-story.md, .claude/commands/complete-story.md, CLAUDE.md, .claude/tests/selftest.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -151,13 +151,18 @@ in `.claude/tests/selftest.test.sh`, `selftest-needed.test.sh` and
 
 ## Contract
 
-**Writes:** `scripts/selftest.sh`, `scripts/selftest-needed.sh`, `scripts/doctor.sh`, `.github/workflows/gates.yml`, `.claude/commands/advance-story.md`, `CLAUDE.md`, `.claude/tests/selftest.test.sh`, `.claude/tests/selftest-needed.test.sh`, `.claude/tests/run-queue.test.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `scripts/selftest.sh`, `scripts/selftest-needed.sh`, `scripts/doctor.sh`, `.github/workflows/gates.yml`, `.claude/commands/advance-story.md`, `.claude/commands/complete-story.md`, `CLAUDE.md`, `.claude/tests/selftest.test.sh`, `.claude/tests/selftest-needed.test.sh`, `.claude/tests/run-queue.test.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 *Amended in RED (test-developer, 2026-11-30):* `.claude/tests/floors.test.sh`
 added, here and in `touches:`. It carries the hand-copied mirror of every
 floor in `floors.conf` (its `COUNTS` table), so raising the `selftest`,
 `selftest-needed` and `doctor` floors for this story's new assertions has to
 raise them there in the same commit or the `floors` suite fails.
+
+*Amended in GREEN (feature-developer, 2026-11-30, on the orchestrator's
+decision in `## Notes`):* `.claude/commands/complete-story.md` added here; it
+was already in `touches:`. Its line 46 said CI runs the self-test on the PR on
+a `skip`; corrected to the C-6 sense, untested.
 
 RED may amend any block below, in place, with a reason; GREEN builds what
 the amended block says. The acceptance criteria are not amendable this way.
@@ -430,6 +435,7 @@ name, below the table.
 
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-124 to 127). The oracle partition is in `## Contract`: AC-1 to AC-7 mechanical, AC-8 read at REVIEW.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -938,3 +944,4 @@ and to fix the line number (313, not 307).
 
 - **RED verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `2e66c9d6` for every run, none re-run: `selftest` exit 1, 449 passed / 89 failed (88 in the new HARNESS-126 block, every `--ci` run today exiting 1 with `No suites matched '--ci'`, plus the C-6 needle); `selftest-needed` exit 1, 1154 / 17 (12 needle, 5 AC-7 prose); `doctor` exit 1, 92 / 35 (the seven MISSING cases); `run-queue` exit 1, 900 / 1 (the `HDR_Z` needle); `floors` exit 0; `gates.sh --fast` exit 0 (nothing configured). No failure outside the new or re-needled assertions. Source, workflows, commands and `CLAUDE.md` identical to the branch base.
 - **For GREEN, from RED's report** (also in the handoff): a `--ci` run that resolves to full must take the machine queue as a plain `scripts/selftest.sh` run would - `run-lock.sh` decides from the command string and is not in Writes, so clear the argument before taking the lock. `.claude/commands/complete-story.md:46` also says CI runs the self-test on the PR on `skip`; AC-7 does not name it. Orchestrator's decision: GREEN corrects that prose too, untested, and adds the file to `touches:` and Writes; it is a sentence, not behaviour.
+- **GREEN verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `f4795b40` for every run, none re-run: `selftest` 538/0, `selftest-needed` 1171/0, `doctor` 127/0, `run-queue` 901/0 (each equal to its floor); `check-sigpipe.sh` and `check-grep-count.sh` 0 findings; `ci-local.sh --dry-run` exit 0, its first line `bash scripts/selftest.sh --ci` (AC-8) and the colour-forced line unchanged; `gates.sh --fast` exit 0. No test file changed. Every negative control in the handoff measured as RED recorded it. The machine queue: a full `--ci` run ends its decision block with `set --` and `ONLY=""`, so the lock sees `scripts/selftest.sh`; `run_lock_queues` answers 0 for that string and 1 for `scripts/selftest.sh --ci` (checked by sourcing `run-lock.sh`), and no suite pins it because `_lib.sh` turns the queue off. `doctor.sh` lines 68 and 140 (pinned by `sigpipe.test.sh`) did not move: no return to RED. `CLAUDE.md` unchanged: its line never said CI runs the self-test. Not run in GREEN, for GATES' `--changed` run: `ci-local.test.sh` (derives from `gates.yml`) and `procedure.test.sh` (reads the two command files). The Contract's "Callers" reference to `selftest.sh:313` is stale again after GREEN; nothing pins it.

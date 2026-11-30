@@ -189,6 +189,48 @@ if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
     printf '  %-10s   those checks are never run on a machine that is not yours\n' ""
     printf '  %-10s   .github/workflows/** is project-owned, so a harness refresh\n' ""
     printf '  %-10s   cannot add them for you - add the steps from the template\n' ""
+  fi
+  # HARNESS-126 C-4. `selftest.sh --ci` skips the upstream suites on a pull
+  # request that changes no harness path, so a scheduled full run is the only
+  # thing that catches a wrong skip. A use of `--ci` on a line that is not a
+  # comment needs some workflow naming scripts/selftest.sh to have `schedule`
+  # under its top-level `on:`, read in the three spellings scripts/ci-local.sh's
+  # triggers_on_pull_request reads (duplicated, not shared: ci-local.sh is a
+  # script, not a library). One awk over every file; FNR resets per file.
+  ci_sched="$(awk '
+    FNR == 1 { inon = 0; done = 0; ind = -1 }
+    $0 !~ /^[[:space:]]*#/ && index($0, "scripts/selftest.sh --ci") { ci = 1 }
+    index($0, "scripts/selftest.sh") { st[FILENAME] = 1 }
+    done { next }
+    inon {
+      if ($0 ~ /^[[:space:]]*(#|$)/) next
+      match($0, /^[[:space:]]*/); this = RLENGTH
+      if (this == 0 && $0 !~ /^-[[:space:]]/) { done = 1; next }
+      if (ind < 0) ind = this
+      if (this != ind) next
+      line = $0; sub(/^[[:space:]]*(-[[:space:]]+)?/, "", line)
+      if (line ~ /^["\047]?schedule["\047]?[[:space:]]*(:|#|$)/) { sch[FILENAME] = 1; done = 1 }
+      next
+    }
+    /^["\047]?on["\047]?[[:space:]]*:/ {
+      v = $0
+      sub(/^["\047]?on["\047]?[[:space:]]*:[[:space:]]*/, "", v)
+      sub(/[[:space:]]*#.*$/, "", v)
+      if (v != "") {
+        if (v ~ /(^|[^A-Za-z0-9_])schedule([^A-Za-z0-9_]|$)/) sch[FILENAME] = 1
+        done = 1; next
+      }
+      inon = 1; ind = -1
+    }
+    END { ok = 0; for (f in sch) if (f in st) ok = 1; print (ci && !ok) ? "missing" : "ok" }
+  ' "$WFDIR"/*.yml 2>/dev/null)"
+  if [ "$ci_sched" = missing ]; then
+    printf '  MISSING  %-12s scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger\n' "ci"
+    printf '  %-10s   --ci skips the upstream suites on a pull request with no harness path;\n' ""
+    printf '  %-10s   the scheduled full run is what catches a wrong skip - add a schedule:\n' ""
+    ci_missing=$((ci_missing+1))
+  fi
+  if [ "$ci_missing" -gt 0 ]; then
     missing=$((missing+ci_missing))
   else
     printf '  ok       %-12s runs the self-test, the gates and the boundaries check\n' "ci"
