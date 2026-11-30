@@ -5,7 +5,7 @@ slug: the-ci-self-test-skips-a-pull-request-th
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/selftest.sh, scripts/selftest-needed.sh, scripts/doctor.sh, .github/workflows/gates.yml, .claude/commands/advance-story.md, .claude/commands/complete-story.md, CLAUDE.md, .claude/tests/selftest.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -346,6 +346,49 @@ and AC-1 must still pass. Run against
 `bash .claude/tests/selftest.test.sh` only. RED cannot run it: the mode
 does not exist until GREEN. **Owner: GATES.**
 
+Result (GATES, 2026-11-30): as predicted. AC-1 printed no FAIL line; AC-4's
+`schedule` and `workflow_dispatch` cases fail on the marker suite not having
+run (as do the unset and `push` cases, the same defect); 26 failures in all,
+every one under AC-4. `mutate.sh --check` clean afterwards.
+
+```
+$ bash scripts/mutate.sh scripts/selftest.sh 's/if \[ "\${GITHUB_EVENT_NAME-}" != pull_request \]; then/if false; then/' -- bash .claude/tests/selftest.test.sh
+=== mutate: scripts/selftest.sh (1 line(s) changed by s/if \[ "\${GITHUB_EVENT_NAME-}" != pull_request \]; then/if false; then/) ===
+  371 -   if [ "${GITHUB_EVENT_NAME-}" != pull_request ]; then
+  371 +   if false; then
+
+  HARNESS-126 AC-1  a pull request with no harness path runs the guards and no upstream suite
+
+  HARNESS-126 AC-2  the project's own suites still run on the skip path, with their floors
+
+  HARNESS-126 AC-3  a failing tree guard fails the step, and everything else still runs
+
+  HARNESS-126 AC-4  anything but a clean skip is the full run
+    ...
+    FAIL schedule: the marker suite ran
+         expected: 1
+         actual:   0
+    FAIL schedule: no tree guard ran
+         expected: 0 0
+         actual:   1 1
+    FAIL schedule: selftest-needed.sh was asked: not asked
+         expected: not asked
+         actual:   <origin/main>
+    FAIL schedule: stdout from the first suite header on is the no-argument run's, byte for byte
+    FAIL schedule: nothing is printed before the first suite header
+    FAIL workflow_dispatch: the marker suite ran
+         expected: 1
+         actual:   0
+    FAIL workflow_dispatch: no tree guard ran
+    FAIL workflow_dispatch: selftest-needed.sh was asked: not asked
+    FAIL workflow_dispatch: stdout from the first suite header on is the no-argument run's, byte for byte
+    FAIL workflow_dispatch: nothing is printed before the first suite header
+    ...
+selftest: 512 passed, 26 failed
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-126/.claude/state/mutations/scripts_selftest.sh.20261130T213030Z.30268.bak) ===
+```
+
 **DV-2. The skip path over the real tree, with the real guards.** Every
 fixture case stubs `selftest-needed.sh` and the two guards. So, in a
 throwaway clone of the story branch (under the scratch directory, never a
@@ -359,6 +402,21 @@ no suite (no `<name>: <n> passed` line in its output) and exit 0. Paste
 the output. It runs the two real guards and nothing else, so it is
 seconds to minutes and does not queue. RED and GREEN could run it only
 once the mode exists and is committed. **Owner: GATES.**
+
+Result (GATES, 2026-11-30): as predicted. Clone of the story branch at
+804c0e3 under the session scratch directory, one commit on top appending a
+line to `docs/wiki/stack.md`. The real skip line with `1 changed path(s)`,
+both C-3 lines, the two real guards, no `<name>: <n> passed` line, exit 0.
+
+```
+$ GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th bash scripts/selftest.sh --ci
+selftest-needed: skip — no harness path among 1 changed path(s) against origin/story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th (merge-base 804c0e3); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci
+selftest: --ci — no harness path changed against origin/story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th: running the tree guards, not the upstream suites
+check-sigpipe: scanned 67 shell file(s), 60 with pipefail, 0 finding(s)
+check-grep-count: scanned 67 shell file(s), 0 finding(s)
+selftest: --ci — passed. The upstream suites were not run; they run on any pull request that changes a harness path, and in full on schedule.
+exit=0
+```
 
 At REVIEW, not as a verification: record in `## Notes` that the story's
 own PR run printed `selftest-needed: run` and every suite's block (this
@@ -376,6 +434,33 @@ suite; the same needle in `selftest.test.sh` and `run-queue.test.sh` is
 the same string read through a longer path and is not mutated separately.
 RED cannot run it: in RED the new wording is not printed, so all three
 fail for the ordinary reason. **Owner: GATES.**
+
+Result (GATES, 2026-11-30): as predicted. One word, `where` to `when`; the
+expression matches both printf lines of the skip text (168 and 172), which
+is one ending printed from two places. Every pinned-line assertion that
+holds the needle fails: 12 failures, six cases from root and subdir.
+`mutate.sh --check` clean afterwards.
+
+```
+$ bash scripts/mutate.sh scripts/selftest-needed.sh 's/its schedule where the workflow uses --ci/its schedule when the workflow uses --ci/' -- bash .claude/tests/selftest-needed.test.sh
+=== mutate: scripts/selftest-needed.sh (2 line(s) changed by s/its schedule where the workflow uses --ci/its schedule when the workflow uses --ci/) ===
+    FAIL source, test, docs, manifest, config and vendor paths only (and an ignored untracked file) answer skip with the count and the base [from root]: the first line is exactly the pinned line
+         expected: selftest-needed: skip — no harness path among 6 changed path(s) against main (merge-base 580a56c); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci
+         actual:   selftest-needed: skip — no harness path among 6 changed path(s) against main (merge-base 580a56c); the full self-test still runs in CI: on the PR, or on its schedule when the workflow uses --ci
+    FAIL ... [from subdir]: the first line is exactly the pinned line
+    FAIL a branch with no changes at all answers skip with `0 changed path(s)` [from root]: the first line is exactly the pinned line
+    FAIL a branch with no changes at all answers skip with `0 changed path(s)` [from subdir]: the first line is exactly the pinned line
+    FAIL control: the same fixture with no argument resolves main and gives the other answer [from root]/[from subdir]: the first line is exactly the pinned line
+    FAIL control: `selftest-needed.sh main` on the same fixture gives the other answer [from root]/[from subdir]: the first line is exactly the pinned line
+    FAIL a source-only diff: nothing on stdout, exit 1, the existing skip line on stderr [from root]: stderr is exactly the pinned text
+         expected: selftest-needed: skip — no harness path among 1 changed path(s) against main (merge-base 6e205c2); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci
+         actual:   selftest-needed: skip — no harness path among 1 changed path(s) against main (merge-base 6e205c2); the full self-test still runs in CI: on the PR, or on its schedule when the workflow uses --ci
+    FAIL a source-only diff: ... [from subdir]: stderr is exactly the pinned text
+    FAIL control: `--suites` on the same fixture resolves main and selects nothing [from root]/[from subdir]: stderr is exactly the pinned text
+selftest-needed: 1159 passed, 12 failed
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-126/.claude/state/mutations/scripts_selftest-needed.sh.20261130T213650Z.44342.bak) ===
+```
 
 ## Amendments
 
@@ -436,6 +521,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-124 to 127). The oracle partition is in `## Contract`: AC-1 to AC-7 mechanical, AC-8 read at REVIEW.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported. DV-1..3 as predicted; gates exit 0 (nothing configured).
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -908,10 +994,21 @@ and to fix the line number (313, not 307).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-11-30T21:46:13Z
+    commit: 804c0e3 (working tree had uncommitted changes)
+    tree:   fdfc29a0683766ffb1ec54381ff7fa7fefc3ab8e
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
