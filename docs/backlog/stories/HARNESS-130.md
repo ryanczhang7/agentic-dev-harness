@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -893,8 +893,19 @@ gates passed (0 ran, 5 unconfigured, 0 known)", log
 bootstrapped, so the fast gates have nothing configured to run; the suite
 above is the evidence).
 
-**GREEN no-op.** To be filled by the orchestrator: the output proving the
-source was untouched and still passes.
+**GREEN no-op** (verified by the orchestrator, 2026-11-30). After the R-1 RED commit `1e3e459`, no source, hook or harness-config file differs from the GREEN commit `8c09744`; the only changes are the test file and this story. `sigpipe.test.sh` passes on that tree (attest record ok, exit 0):
+
+```
+$ git diff --quiet 8c09744 HEAD -- scripts/ .claude/hooks .claude/harness && echo identical
+identical
+$ git diff --stat 8c09744 HEAD
+ .claude/tests/sigpipe.test.sh       |  16 ++--
+ docs/backlog/stories/HARNESS-130.md | 161 +++++++++++++++++++++++++++++++++++-
+$ bash scripts/attest.sh check -- bash .claude/tests/sigpipe.test.sh
+status:   ok
+exit:     0
+last:     sigpipe: 91 passed, 0 failed
+```
 
 The reproduction, run in this worktree at `8c09744` with
 `scripts/check-boundaries.sh` and `.claude/tests/sigpipe.test.sh` both
