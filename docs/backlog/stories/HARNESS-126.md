@@ -5,7 +5,7 @@ slug: the-ci-self-test-skips-a-pull-request-th
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/selftest.sh, scripts/selftest-needed.sh, scripts/doctor.sh, .github/workflows/gates.yml, .claude/commands/advance-story.md, .claude/commands/complete-story.md, CLAUDE.md, .claude/tests/selftest.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -1130,9 +1130,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-11-30T21:46:13Z
-    commit: 804c0e3 (working tree had uncommitted changes)
-    tree:   fdfc29a0683766ffb1ec54381ff7fa7fefc3ab8e
+    run:    2026-11-30T23:18:43Z
+    commit: 5823dee
+    tree:   efeaf3ee3dd8894203d9cad4e3cdd1f2a3c5c2f6
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1178,3 +1178,4 @@ Verdict: Ship.
 - **GREEN verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `f4795b40` for every run, none re-run: `selftest` 538/0, `selftest-needed` 1171/0, `doctor` 127/0, `run-queue` 901/0 (each equal to its floor); `check-sigpipe.sh` and `check-grep-count.sh` 0 findings; `ci-local.sh --dry-run` exit 0, its first line `bash scripts/selftest.sh --ci` (AC-8) and the colour-forced line unchanged; `gates.sh --fast` exit 0. No test file changed. Every negative control in the handoff measured as RED recorded it. The machine queue: a full `--ci` run ends its decision block with `set --` and `ONLY=""`, so the lock sees `scripts/selftest.sh`; `run_lock_queues` answers 0 for that string and 1 for `scripts/selftest.sh --ci` (checked by sourcing `run-lock.sh`), and no suite pins it because `_lib.sh` turns the queue off. `doctor.sh` lines 68 and 140 (pinned by `sigpipe.test.sh`) did not move: no return to RED. `CLAUDE.md` unchanged: its line never said CI runs the self-test. Not run in GREEN, for GATES' `--changed` run: `ci-local.test.sh` (derives from `gates.yml`) and `procedure.test.sh` (reads the two command files). The Contract's "Callers" reference to `selftest.sh:313` is stale again after GREEN; nothing pins it.
 - **R-1/R-2 RED verified by the orchestrator (2026-11-30).** `attest.sh check` ok on the RED tree, none re-run: `run-queue` exit 0, 904/0 (R-1 passes, earned by its probe in `## Regressions`); `doctor` exit 1, 143/30 (exactly R-2's six MISSING cases x 5; controls pass); `floors` exit 0. No source changed. **An intermittent failure, cause not known:** one `run-queue` run on the same tree (`.claude/state/attest-logs/20261130T223536Z.212109.log`, 903/1) failed `HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work` (expected `1 yes`, actual `0 yes`); it passed in the run before, in the probe run and in the run after. R-1's new case precedes that describe and resets its state per case. Not investigated in this story.
 - **GREEN re-entry verified by the orchestrator (2026-11-30).** `attest.sh check` ok on tree `8a4bc366` for every run, none re-run: `doctor` 173/0 (R-2's six cases now pass), `run-queue` 904/0, `selftest` 538/0, both tree guards 0 findings, `gates.sh --fast` exit 0. No test changed. `doctor.sh`'s edits are all in the C-4 block below line 191 (lines 68 and 140 unmoved); `doctor.sh` on the real tree prints `ok ci`, also with `awk` mapped to `gawk --posix`. Known and unpinned: the `--ci` match is a prefix (`--ci-foo` counts as a use); a flow mapping spread over several lines is read from its first line only (lands on MISSING, the safe side); a failed reader reports MISSING even where no workflow uses `--ci`.
+- **GATES re-run after the round 1 fixes (2026-11-30).** Run by the orchestrator itself rather than a dispatch, because with `BOOTSTRAPPED=no` every gate is unconfigured and the run does no work: `bash scripts/attest.sh -- bash scripts/gates.sh` exit 0, `attest.sh check` ok; it rewrote `## Gate results` against the current tree. DV-1..DV-3 were not re-run: the fixes do not touch the code they mutate (C-2 step 1 and the C-6 ending).
