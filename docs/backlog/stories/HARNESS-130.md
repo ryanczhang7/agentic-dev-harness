@@ -4,8 +4,8 @@ title: check-boundaries validates every story file in one pass
 slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -529,6 +529,7 @@ name, below the table.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship, two Should fix (user: fix both).
 - RED return R-2, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GATES fix (round 1 finding 1), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship, no findings.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1133,6 +1134,19 @@ Route labels checked by the orchestrator with `classify.sh`: `scripts/check-boun
 
 Verdict: Ship.
 
+### Round 2 (2026-11-30)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file and ran no suite. It reviewed round 1's two fixes: `5f7efab` (finding 1, the empty-array guard at `scripts/check-boundaries.sh:287`) and `29532be` (finding 2, R-2: the awk-exits-3 case in `boundaries.test.sh`, floors 749 -> 751).
+
+- **The guard.** Under `set -u` on bash 5.3.15 in scratch, an empty array gives zero iterations and no error; elements `x y`, `*`, `/dev/null` and an empty string come through as four intact words, with no splitting or globbing. Same form as `attest.sh`, `plan.sh`, `tidy.sh`. The other array uses are a length or sit behind count guards. One line for one line: the pinned lines 486, 525, 717 still hold their needles.
+- **The test.** The real awk is resolved before `PATH` changes and quoted in the wrapper; `PATH` is restored on the next line. A block-1 run with `no-such-base` reaches exactly one awk; the wrapper runs it to completion, so the only FAIL line can come from line 233, which R-2's mutation shows. The wrapper lives under the fixture's `.claude/state/awk3`, is never committed, and goes with `$H130F`. On CI's Ubuntu runner it is plain bash passing `"$@"` to mawk, with no implementation dependence. Floors are 751 in both files; the two new assertions are unconditional.
+
+Not checked: the guard on a real bash 3.2 to 4.3, the wrapper on a real mawk host (judged by reading and the scratch run).
+
+No findings.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1204,3 +1218,4 @@ Verdict: Ship.
 - **RED verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `8769454d`: `selftest.sh boundaries` exit 1 with exactly the five cost assertions failing (AC-1 equality 38/71, at most 6, no `basename` 3/6, no `grep` 21/42; AC-6 equality 51/87), 744 passed; `gates.sh --fast` exit 0 (nothing configured). Not re-run. `scripts/`, `.claude/hooks`, `_lib.sh`, `phases.conf` and `sigpipe.test.sh` identical to the branch base. The `boundaries` suite took 1584 s on this host.
 - **GREEN verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `331c411a` for all four runs, none re-run: `bash .claude/tests/boundaries.test.sh` exit 0, `boundaries: 749 passed, 0 failed` (1187 s); `check-sigpipe.sh` exit 0, 0 findings; `check-grep-count.sh` exit 0, 0 findings; `gates.sh --fast` exit 0. Only `scripts/check-boundaries.sh` changed (+106/-19). Controls measured by the developer against the shipped script: AC-1 6/6 programs at 3/6 stories (`rm`, `dirname`, `git` 2, `awk`, `mkdir`), `basename` 0/0, `grep` 0/0; AC-6 17/17. Old-vs-new output compared over about 20 awkward story files: identical, stderr included, except gawk's "is a directory: skipped" warning, which the new script no longer prints; identical again under `gawk --posix`. mawk is not on this host, so CI's awk is not exercised locally. One addition beyond the contract: a non-zero exit of block 1's awk reports `could not validate the story files: awk exited N` (fails closed).
 - **For the C-7 re-pin (RED return).** Block 1 grew by 87 lines. `sigpipe.test.sh`'s `DISCARDED` pins move 399 → **486** (`res=$(printf ... result: ... | head -1)`), 438 → **525** (`rec=$(printf ... tree: ... | head -1)`), 630 → **717** (`ph_at="$(git show "$c:$sfile" ... | tr -d ...)"`). Its comment references were already stale before this story: `:1127` says `check-boundaries.sh:323` for the gate-marker matcher, now line **483**; `:1174` says `:382` for the required-gate PASS matcher, now line **560**.
+- **Self-test before REVIEW (2026-11-30).** `selftest-needed.sh --suites` selected 14 of 37 suites. A `feature-developer` on the GATES row (planned `opus`, resolved `claude-opus-5-5`, no override) ran `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `095c680e`: exit 0, `14 harness suite(s) passed.`, 1666 s, floors met (3157 assertions executed, 3157 declared); `attest.sh check` answered ok, not re-run. An earlier run of the same command, started alongside diff review round 1, was voided by the round 1 fixes and stopped by the user. CI runs every suite on the PR.
