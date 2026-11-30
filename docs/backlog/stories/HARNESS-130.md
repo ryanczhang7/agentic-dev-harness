@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -287,6 +287,12 @@ passing run pasted, and the story returns to GATES. Two more places in that
 suite name script lines 323 and 382 in comments (`:1127`, `:1174`); they
 are updated in the same edit so the comments stay true. GREEN does not pad
 block 1 to keep the old numbers.
+*Amended in RED (R-1), by the test-developer:* two further comments in that
+suite (`:1205` and `:1235`) are updated in the same edit, because the R-1
+adjudication found their numbers stale too (the scaffold-inventory matcher
+is at 326, not 234; line 144 no longer holds a frontmatter reader, block 1's
+being replaced by this story's awk) and a comment naming the wrong line is
+what this clause exists to prevent; no code line changes.
 
 **C-8. Oracle partition.** Settled, read out: the counts 38, 71, 51 and 87
 as today's controls, and the bound 6 (five fixed programs measured at
@@ -429,6 +435,8 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- ADJUDICATE R-1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; UPHELD; no override reported.
+- RED return R-1, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -774,6 +782,157 @@ assertion passing) is what was measured.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (sigpipe.test.sh line pins, the planned C-7 re-pin)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-11-30, upheld: applied the suite's own freshness rule to the current `scripts/check-boundaries.sh` and found the three needles absent at 399, 438 and 630 and present exactly once at 486, 525 and 717, with each line's text identical to the RED commit's
+
+**Which test, and what was wrong.** `.claude/tests/sigpipe.test.sh`, the
+"C-5 freshness" assertion (`:577-579` of the suite, the first three entries
+of its `DISCARDED` list). It asserts that line 399 of
+`scripts/check-boundaries.sh` holds `res=$(printf`, line 438 holds
+`rec=$(printf` and line 630 holds `ph_at="$(git show`, each on exactly one
+line, before it asserts the guard does not flag them. GREEN (`8c09744`)
+added 87 lines net above all three: 75 in the hunk that rewrites block 1
+(`@@ -141,22 +141,97 @@`) and 12 in the claimant lookup at the head of
+block 3 (`@@ -202,12 +277,24 @@`). Those are the only two hunks in
+`git diff 964b205 -- scripts/check-boundaries.sh`, so the three lines moved
+down by 87 with their text unchanged. The pins are stale; there is no
+defect in the script. On this tree the freshness assertion will report
+three stale lines, which is what it is for, and what C-7 planned.
+
+Two comments in the same suite name script lines that were already wrong
+before this story: `:1130` says "check-boundaries.sh:323, the gate-marker
+matcher" and `:1177` says "check-boundaries.sh:382, the required-gate PASS
+matcher". At the RED commit those matchers sat at 396 and 473; they sit now
+at 483 and 560.
+
+**How it was found.** Planned in Contract C-7, reported by the GREEN
+feature-developer, and reproduced here without its commands.
+
+**What it asserts now.** The same three needles at 486, 525 and 717, and
+nothing else in the list changes. The two comments name 483 and 560 (and
+the body of the `:1177` comment, which calls the first matcher "the 323
+matcher", follows the same number).
+
+**Not in C-7, for the orchestrator to decide.** Two further comments in
+that suite carry numbers that are also stale: `:1205`,
+"check-boundaries.sh:234, the scaffold-inventory matcher" (that matcher is
+at 326 now, and 234 was already a different line at the RED commit), and
+`:1235`, "check-boundaries.sh:144, the frontmatter matcher" (144 was block
+1's header at the RED commit, and block 1's `head -1` reader is one of the
+things this story's awk replaced). C-7 says the test-developer changes the
+three numbers and the two named comments only, so these are reported and
+left alone here.
+
+**What earns it.** Filled by the test-developer (`opus`, resolved
+claude-opus-5-5). The edit to `.claude/tests/sigpipe.test.sh` changes the
+three `DISCARDED` numbers (399/438/630 to 486/525/717) and four comment
+lines, no code line, needle, assertion or count: `:1130` 323 to 483,
+`:1177` 382 to 560 and its body's "the 323 matcher" to "the 483 matcher",
+and, by the C-7 amendment recorded in place, the two comments the
+adjudication reported: `:1205` 234 to 326 (the scaffold-inventory `awk`
+is at `scripts/check-boundaries.sh:326`, verified) and `:1235`, which named
+line 144 and now says the shape came from block 1's old reader, replaced in
+this story. The comment edit keeps one line, so no line of the suite moves.
+
+1. The stale failure, before the edit (unmodified suite, tree as GREEN left it):
+
+```
+command:  bash .claude/tests/sigpipe.test.sh
+tree:     331c411a221a8569b269701dee049919d736c93d
+exit:     1
+duration: 368s
+last:     sigpipe: 90 passed, 1 failed
+log:      .claude/state/attest-logs/20261130T154416Z.1046.log
+
+  C-5: the twelve status-discarded lines in this tree are excluded by the rule, not by markers
+    FAIL C-5 freshness: all twelve status-discarded lines are still where this suite says they are
+         expected: 12 lines, none stale
+         actual:   12 lines,
+           scripts/check-boundaries.sh:399 no longer holds [res=$(printf] - it holds: #   planned <sha>   the last committed PLANNED state on the branch
+           scripts/check-boundaries.sh:438 no longer holds [rec=$(printf] - it holds:   done
+           scripts/check-boundaries.sh:630 no longer holds [ph_at="$(git show] - it holds:   if printf '%s\n' "$dv" | has_pasted_output; then
+```
+
+2. The passing run, after the edit (91 meets the `sigpipe 91` floor in
+`.claude/tests/floors.test.sh:175`):
+
+```
+command:  bash .claude/tests/sigpipe.test.sh
+tree:     d0c9f08b131ce615aa95690366691699f4113cc6
+exit:     0
+duration: 497s
+last:     sigpipe: 91 passed, 0 failed
+log:      .claude/state/attest-logs/20261130T155102Z.1873.log
+```
+
+3. The probe: line 486's needle broken by one space, the suite run, the file
+restored. Only the C-5 freshness assertion goes red, naming :486:
+
+```
+$ bash scripts/mutate.sh scripts/check-boundaries.sh '486s/res=\$(printf/res=$( printf/' -- bash .claude/tests/sigpipe.test.sh
+=== mutate: scripts/check-boundaries.sh (1 line(s) changed by 486s/res=\$(printf/res=$( printf/) ===
+  486 -       res=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+  486 +       res=$( printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+=== mutate: running bash .claude/tests/sigpipe.test.sh ===
+    FAIL C-5 freshness: all twelve status-discarded lines are still where this suite says they are
+         expected: 12 lines, none stale
+         actual:   12 lines,
+           scripts/check-boundaries.sh:486 no longer holds [res=$(printf] - it holds:       res=$( printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+sigpipe: 90 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-130/.claude/state/mutations/scripts_check-boundaries.sh.20261130T155941Z.10205.bak) ===
+  486:       res=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+`bash scripts/gates.sh --fast` on the edited tree: exit 0, "All required
+gates passed (0 ran, 5 unconfigured, 0 known)", log
+`.claude/state/attest-logs/20261130T160745Z.688.log` (this repository is not
+bootstrapped, so the fast gates have nothing configured to run; the suite
+above is the evidence).
+
+**GREEN no-op.** To be filled by the orchestrator: the output proving the
+source was untouched and still passes.
+
+The reproduction, run in this worktree at `8c09744` with
+`scripts/check-boundaries.sh` and `.claude/tests/sigpipe.test.sh` both
+unmodified. `xN` is the number of times the needle occurs on that line:
+
+```
+== old numbers, current tree
+scripts/check-boundaries.sh:399 holds [res=$(printf] x0 | #   planned <sha>   the last committed PLANNED state on the branch
+scripts/check-boundaries.sh:438 holds [rec=$(printf] x0 |   done
+scripts/check-boundaries.sh:630 holds [ph_at="$(git show] x0 |   if printf '%s\n' "$dv" | has_pasted_output; then
+== claimed new numbers, current tree
+scripts/check-boundaries.sh:486 holds [res=$(printf] x1 |       res=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+scripts/check-boundaries.sh:525 holds [rec=$(printf] x1 |       rec=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*tree:[[:space:]]*([0-9a-f]+).*/\1/p' | head -1)
+scripts/check-boundaries.sh:717 holds [ph_at="$(git show] x1 |   ph_at="$(git show "$c:$sfile" 2>/dev/null | sed -nE 's/^phase:[[:space:]]*//p' | head -1 | tr -d '[:space:]')"
+== every line holding each needle, current tree (grep -nF)
+486:      res=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+525:      rec=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*tree:[[:space:]]*([0-9a-f]+).*/\1/p' | head -1)
+717:  ph_at="$(git show "$c:$sfile" 2>/dev/null | sed -nE 's/^phase:[[:space:]]*//p' | head -1 | tr -d '[:space:]')"
+== the same three at the RED commit 964b205
+399:      res=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | head -1)
+438:      rec=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*tree:[[:space:]]*([0-9a-f]+).*/\1/p' | head -1)
+630:  ph_at="$(git show "$c:$sfile" 2>/dev/null | sed -nE 's/^phase:[[:space:]]*//p' | head -1 | tr -d '[:space:]')"
+== git diff 964b205 -- scripts/check-boundaries.sh, hunk headers and numstat
+@@ -141,22 +141,97 @@ has_pasted_output() {
+@@ -202,12 +277,24 @@ br="${GITHUB_HEAD_REF:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}"
+105	18	scripts/check-boundaries.sh
+== whole-line comparison, RED commit against worktree
+964b205:399 == worktree:486 identical
+964b205:438 == worktree:525 identical
+964b205:630 == worktree:717 identical
+== the two matchers the comments name
+964b205:396:     if ! awk 'BEGIN{n=ARGV[1];ARGV[1]=""} index($0,n){h=1} END{exit !h}' "$GATE_MARKER" <<< "$gr"; then
+964b205:473:       elif awk 'BEGIN{r=ARGV[1];ARGV[1]=""} $0~r{h=1} END{exit !h}' "^[[:space:]]*PASS[[:space:]]+$g( |\(|$)" <<< "$gr"; then
+worktree:483:     if ! awk 'BEGIN{n=ARGV[1];ARGV[1]=""} index($0,n){h=1} END{exit !h}' "$GATE_MARKER" <<< "$gr"; then
+worktree:560:       elif awk 'BEGIN{r=ARGV[1];ARGV[1]=""} $0~r{h=1} END{exit !h}' "^[[:space:]]*PASS[[:space:]]+$g( |\(|$)" <<< "$gr"; then
+worktree:323:         missing=""
+worktree:382:   *) problem "story $sid is in phase '$ph'; a PR should be opened from REVIEW or DONE" ;;
+```
 
 ## Gate results
 
