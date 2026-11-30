@@ -4,8 +4,8 @@ title: Phase guard judges a write with fewer processes
 slug: phase-guard-judges-a-write-with-fewer-pr
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-129-phase-guard-judges-a-write-with-fewer-pr
 depends_on: [HARNESS-128]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, .claude/hooks/lib.sh, .claude/tests/spawns.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/fixtures/guard/*, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -519,6 +519,8 @@ name, below the table.
 - DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override seen. Verdict: Ship, one Should fix routed RED.
 - SELF-TEST round 2, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; 37/37 passed but void (R-3 edits landed during the run, as planned); superseded.
 - RED return (R-3), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; no override.
+- DIFF-REVIEW round 3, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override seen. Verdict: Ship, no findings.
+- GATES and SELF-TEST round 3, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-29; gates exit 0 (0 ran); self-test 37/37 on tree `9d658484`, floors 8366/8336.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1143,13 +1145,52 @@ Scratch evidence: `h129-review2/`.
 
 Verdict: Ship.
 
+
+Round 3, 2026-11-29. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`), no override seen, scoped to
+what changed since round 2 (R-3, commit `da325dd`). It ran alongside the
+round 3 gates and self-test and changed no file. Report, verbatim from "What
+this change does", scratch paths shortened:
+
+What this change does: The phase guard (the hook that refuses a write the current phase forbids) skips helper programs whose answer is already known, and `to_rel`, `classify` and `path_is_implausible` in `lib.sh` answer in bash instead of starting `tr`, `awk` or `grep`. Since round 2, commit `da325dd` adds two assertions to `.claude/tests/guard-equiv.test.sh`: the non-ASCII name `é` is judged a second time with `LC_ALL=C.UTF-8` given to the hook and to the `grep` it is compared against. The `guard-equiv` floor goes from 349 to 351 in `floors.conf` and `floors.test.sh`.
+
+What I checked: `git diff 68fcdab HEAD -- .claude`, `### R-3`, round 2's report, `judge` and `decision_of` in the test, and `path_is_implausible` in `lib.sh`. I also ran my own probe of the real and mutated `lib.sh` from the scratchpad. No findings.
+
+- **Round 2's finding is fixed, and the new assertions can fail.** I rebuilt the mutant (`1085s/.*/  ascii=1/`) in a scratch copy and called `path_is_implausible é` under five locales:
+
+  | Locale | Real code | Mutant | Oracle `grep` |
+  |---|---|---|---|
+  | inherited (no `LANG`, no `LC_ALL`) | implausible | implausible | not alnum |
+  | `C` | implausible | implausible | not alnum |
+  | `C.UTF-8` | plausible | implausible | alnum |
+  | `en_US.UTF-8` | plausible | implausible | alnum |
+  | `xx_YY.UTF-8` (not installed) | implausible | implausible | not alnum |
+
+  Under `C.UTF-8` the real code agrees with `grep` and the mutant does not, which matches the pasted `mutate.sh` run in R-3: exactly the two new assertions go red, 349 others pass.
+- **The count is the same on every host.** Both assertions sit outside any `if`; only the expected value is chosen by one. With a locale that is not installed, the real code and the oracle agree (last row), so the pair runs and passes there.
+- **`LC_ALL` reaches the hook.** `judge` passes its extra arguments to `env` ahead of `bash …/phase-guard.sh`. Nothing in `phase-guard.sh` sets a locale, and `lib.sh` only sets `LC_ALL=C` inside two helpers and puts it back. The mutation run confirms it: the verdict is `deny` under `C.UTF-8`, where the inherited locale gives `allow`.
+- **The oracle reads the same thing the hook does.** The oracle's here-string adds a newline that the hook's `printf '%s' | grep` does not, which cannot change a "contains an alnum" answer. The second `if` reassigns `_want` and `_wlog` only after the first pair has been asserted, so the first pair is untouched.
+- **Floors agree.** `floors.conf` and the copied table in `floors.test.sh` both say 351; two attested logs show `guard-equiv: 351 passed, 0 failed`.
+- **Nothing else in the diff needs revisiting.** The change touches no source. `check-sigpipe.sh` exits 0 on the tree, and the new oracle line uses a here-string, not a pipe. Nothing pins `guard-equiv.test.sh` line numbers.
+
+One limit, not a finding: on a host without `C.UTF-8` the new pair runs but cannot tell the mutant from the real code (last row), the same as the first pair there. That is the price of an unconditional count, and it matches what round 2 asked for. This host has the locale.
+
+Not checked:
+- Whether ubuntu-latest has `C.UTF-8` and how its bash, awk and grep treat `é` under it. Everything ran on this Windows host (Git Bash); the first CI run of the PR is the evidence.
+- `scripts/check-grep-count.sh`: it did not finish within two minutes beside the running gates and self-test. The added lines hold no `grep -c`.
+- I ran no suite and no gate, as instructed; the 351 count is read from the attested logs and R-3's pasted run.
+
+Load assumed: one hook process per tool call, on one machine.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-11-29T22:33:36Z
-    commit: 344fe24 (working tree had uncommitted changes)
-    tree:   f37ae229bb8622404ca18b345e5f00dff75dbe2c
+    run:    2026-11-29T23:31:17Z
+    commit: f9b9293
+    tree:   c6670cd9be5f9bc44d914a8597873d62173db846
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
