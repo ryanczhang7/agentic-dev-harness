@@ -4,8 +4,8 @@ title: check-boundaries validates every story file in one pass
 slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -427,6 +427,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -456,6 +457,38 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One level: the whole script, run as a process in a `make_project_fixture`
+tree, in one new describe of `.claude/tests/boundaries.test.sh`,
+"HARNESS-130: block 1 validates every story file in one pass, and says what
+it said", placed after HARNESS-103's block and before HARNESS-107's exit-trap
+assertion. It owns one fixture, `H130F`, and rewrites its story files per
+case. Cost is read from `trace_script`'s TOTAL (process counts, so identical
+on any host); output is compared WHOLE with `assert_eq` against lines spelled
+in the suite from C-2's formats, exit status asserted separately (C-6). 46
+assertions, all unconditional and loop-free.
+
+| Assertions | AC | What |
+|---|---|---|
+| 1 | AC-1 control | both traced block-1 runs' `.out` holds `ok    story files validated` exactly once |
+| 1 | AC-1 | TOTAL over 6 stories equals TOTAL over 3 |
+| 1 | AC-1 | both TOTALs at most 6 |
+| 1 | AC-1 | `basename` count 0 in both traces |
+| 1 | AC-1 | `grep` count 0 in both traces |
+| 2 | AC-2 | 3 clean stories: whole output = the three lines; exit 0 |
+| 22 | AC-3 | 11 cases (no `---`; 0-byte; no title / type / status; no id; no phase; `id: T-9`; `phase: BOGUS`; `phase: RE`; no criteria heading), each whole output + exit 1, T-1 and T-3 beside it |
+| 2 | AC-4 | T-2 with five keys and heading gone + T-3 `BOGUS`: the nine FAIL lines in order, then closing lines; exit 1 |
+| 8 | AC-5 | `title:` only in body (clean, 0); `phase: RED   # a comment` (clean, 0); `id:` only in body (id-mismatch with `''`, 1); `phase: R.D` (clean, 0) |
+| 2 | C-2 rule 1 | a DIRECTORY named `T-2.md`: the only `FAIL` line is its missing-frontmatter line; exit 1 (stderr not pinned: gawk warns, mawk may differ) |
+| 1 | AC-6 | on `bug/none`, base `main`, empty diff: TOTAL over 6 stories equals TOTAL over 3 |
+| 1 | AC-6 | both `.out`s hold `  no story claims branch 'bug/none'; the story checks below did not run` exactly once |
+| 1 | AC-6 | T-1 (REVIEW) claims the branch: `ok    story T-1 is in REVIEW` once |
+| 2 | AC-6 | T-1 and T-2 claim it: the whole `FAIL  branch 'bug/none' is claimed by more than one story (T-1 T-2). ...` line once; exit non-zero |
+
+The HARNESS-107 AC-4 exit-trap assertion's expected text gains
+`"${H130F:-}"`, matching the trap line at the top of the suite (the new
+fixture is removed by the trap if the suite dies mid-block, and by an
+explicit `rm -rf` at the block's end). It adds no assertion.
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -475,6 +508,233 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer, RED, 2026-11-30, model `claude-opus-5-5`
+(Opus 5.5; dispatched on `opus`, no override).
+
+### Commands
+
+    bash scripts/selftest.sh boundaries     # the suite holding the new describe (~26 min here)
+    bash scripts/selftest.sh floors         # the hand-copied floor table
+    bash scripts/gates.sh --fast
+
+Attested runs on this tree (tree `8769454dd05e0aa001476fae3c2d434b6db574e3`):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh boundaries
+      status: ok  exit: 1  duration: 1584s
+      last:   1 of 1 harness suite(s) FAILED.
+      log:    .claude/state/attest-logs/20261130T071742Z.1424.log
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+      status: ok  exit: 0  duration: 1s
+      last:   All required gates passed (0 ran, 5 unconfigured, 0 known).
+      log:    .claude/state/attest-logs/20261130T074426Z.68031.log
+
+Plain `bash scripts/selftest.sh floors`: `floors: 9 passed, 0 failed`.
+`check-sigpipe.sh` and `check-grep-count.sh` over the tree: 0 findings.
+`gates.sh --fast` is green because every gate is unconfigured in this
+repository; the suite's floor is what judges it.
+
+### The failure (verbatim, from the boundaries log)
+
+```
+  HARNESS-130: block 1 validates every story file in one pass, and says what it said
+    FAIL HARNESS-130 AC-1: a block-1 run spawns as many external processes over 6 story files as over 3
+         3 story files: 38 processes; 6 story files: 71
+         by command, 3 story files:
+         1 rm
+         1 dirname
+         2 git
+         21 grep
+         9 awk
+         3 basename
+         1 mkdir
+         38 TOTAL
+         by command, 6 story files:
+         1 rm
+         1 dirname
+         2 git
+         42 grep
+         18 awk
+         6 basename
+         1 mkdir
+         71 TOTAL
+    FAIL HARNESS-130 AC-1: a block-1 run spawns at most 6 external processes (five fixed and one awk), over 3 story files and over 6
+         expected: yes yes
+         actual:   no (38) no (71)
+    FAIL HARNESS-130 AC-1: no basename is run by a block-1 run, over 3 story files or over 6
+         expected: 0 0
+         actual:   3 6
+    FAIL HARNESS-130 AC-1: no grep is run by a block-1 run, over 3 story files or over 6
+         expected: 0 0
+         actual:   21 42
+    FAIL HARNESS-130 AC-6: looking for the story that claims the branch spawns as many external processes over 6 story files as over 3
+         3 story files: 51 processes; 6 story files: 87
+         by command, 3 story files:
+         1 rm
+         1 dirname
+         4 git
+         25 grep
+         1 sed
+         15 awk
+         3 basename
+         1 mkdir
+         51 TOTAL
+         by command, 6 story files:
+         1 rm
+         1 dirname
+         4 git
+         46 grep
+         1 sed
+         27 awk
+         6 basename
+         1 mkdir
+         87 TOTAL
+
+boundaries: 744 passed, 5 failed
+FAIL boundaries  did 744 units of work, below the floor of 749 in .claude/tests/floors.conf
+```
+
+**Why it is the right failure.** Exactly the five cost assertions C-6
+predicts, and nothing else: the four of AC-1 and AC-6's equality. Each
+fails on the measured per-story programs (11 per story in block 1:
+`basename` 1, `grep` 7, `awk` 3; one more `awk` per story in the claimant
+lookup), and the AC-1 control in the same run passed, so both traced runs
+reached the end of block 1 rather than dying before it. Every other
+HARNESS-130 assertion passed, and so did all 703 pre-existing ones (744 =
+703 + 41). No failure is a fixture, timeout or harness error.
+
+### Measured baselines (this tree, Windows host, Git Bash, gawk 5.4.1, local)
+
+| Run | Story files | TOTAL | C-8's figure (main `d495ae7`) |
+|---|---|---|---|
+| block-1 run (`no-such-base`) | 3 | 38 | 38 |
+| block-1 run | 6 | 71 | 71 |
+| `bug/none` against `main`, no claimant | 3 | 51 | 51 |
+| `bug/none` against `main`, no claimant | 6 | 87 | 87 |
+
+All four read out unchanged. The AC-6 pair here differs from the PLANNED
+measurement in one respect that does not move the numbers: both fixtures
+commit their stories on `main` and cut `bug/none` from it (`checkout -B`),
+so the diff is empty in both and only the story count differs. The fixed
+part of a block-1 run is `rm`, `dirname`, `mkdir` and two `git` = 5, as C-8
+says, so AC-1's bound of 6 leaves exactly the one `awk`.
+
+### Files touched
+
+- `.claude/tests/boundaries.test.sh` - the new describe (AC-1..AC-6, C-2);
+  the suite's EXIT trap gains `"${H130F:-}"`, and HARNESS-107 AC-4's
+  expected trap text with it.
+- `.claude/tests/floors.conf` - `boundaries` 703 -> 749 (+46), with a dated
+  note.
+- `.claude/tests/floors.test.sh` - the hand-copied table, `boundaries 749`.
+- this story: `## Test plan`, this handoff.
+
+Not touched: `scripts/check-boundaries.sh`, `.claude/hooks/lib.sh`,
+`.claude/tests/_lib.sh`, `phases.conf`, and `.claude/tests/sigpipe.test.sh`
+(its re-pin is C-7's planned return to RED after GREEN).
+`.claude/tests/selftest.test.sh` is on the Writes line but no longer holds
+the floor table (HARNESS-131 moved it to `floors.test.sh`) and was not
+written.
+
+### Export shape the tests pin
+
+No module, no function. The interface is the script's stdout+stderr and its
+exit status, for `bash scripts/check-boundaries.sh <base>` run from the
+repository root with `GITHUB_HEAD_REF` and `PR_HEAD_SHA` empty or unset:
+
+- lines `ok    <text>` (four spaces), `FAIL  <text>` (two spaces), notes
+  `  <text>` (two leading spaces), exactly as C-2 and today's script spell
+  them; block 1's lines before `ok    harness state not tracked`;
+- the process count of a `bash -x` trace (`trace_externals`): a block-1 run
+  at most 6, the same at 3 and at 6 story files, no `basename`, no `grep`;
+  the claimant lookup the same at 3 and 6;
+- for a block-1 run on a tree with any story fault, stderr is part of the
+  compared output, so the new block must print nothing on stderr for an
+  ordinary file (an empty file included).
+
+Not constrained: how the awk program is written or where it lives in the
+script, whether the phase table is read via a file argument or `-v`, the
+record format the awk hands back to the shell, how `problem` is replayed
+(provided `fail` is set in the script's own shell), and the count of the
+claimant run's fixed part (only equality is asserted).
+
+### Passed on arrival, and what earns them
+
+Every output and exit assertion (41 of the 46: AC-1's control, AC-2, AC-3,
+AC-4, AC-5, C-2's directory case, AC-6's four output/exit assertions) passes
+on arrival, because today's script already prints those lines. That is by
+design (C-6): they pin behaviour the rewrite must keep. Nothing in RED earns
+them; **DV-2 (owner GATES)** is the mutation that does, and **DV-3 (owner
+GATES)** runs the new block over the real story files. DV-1 (owner GATES)
+puts the per-story program back and must turn AC-1's three claims and
+AC-6's equality red. **I did not run DV-1, DV-2 or DV-3**: they mutate the
+new block, which does not exist in RED. They stay with GATES.
+
+The edited HARNESS-107 AC-4 assertion also passes on arrival; it is a
+string compare of `trap -p EXIT` against the trap line at the top of the
+file, which this edit changed in the same step.
+
+### Expected value of every control
+
+The suite does not fail at import; every assertion executed in this run, so
+the measured column is from the attested run itself. GREEN confirms the
+same numbers against the shipped block.
+
+| Control | Threshold | Today (measured) | After GREEN (expected) |
+|---|---|---|---|
+| AC-1 `.out` holds `ok    story files validated` | 1 and 1 | 1 1 | 1 1 |
+| AC-1 TOTAL, 3 / 6 stories | equal, each <= 6 | 38 / 71 | 6 / 6 (5 fixed + 1 awk) |
+| AC-1 `basename` | 0 0 | 3 6 | 0 0 |
+| AC-1 `grep` | 0 0 | 21 42 | 0 0 |
+| AC-6 TOTAL, 3 / 6 stories | equal | 51 / 87 (differ by 36 = 3 x 11 + 3) | equal (value not pinned; about 51 - 33 - 3 + 2 = 17 if only block 1 and the lookup change) |
+| AC-3 T-1/T-3 never named | no FAIL line for them | none | none |
+| AC-3.7 `BOGUS` / `RE` refused (AC-5's control) | the unknown-phase line | printed | printed |
+
+### For GREEN: what changes the approach
+
+- **CI's awk is mawk** (ubuntu runner); here it is gawk 5.4.1. Keep to
+  POSIX (C-9): no `BEGINFILE`/`ENDFILE`, no `gensub`, no `length(arr)` if
+  you can avoid it, no `nextfile` reliance for correctness. POSIX classes
+  like `[[:space:]]` work in mawk 1.3.4 but check any regex you build.
+- **A directory named `*.md` in the stories dir** (pinned by the C-2 case):
+  today `[ -e ]` passes it and the per-file awk prints `missing YAML
+  frontmatter` (gawk also warns on stderr: `awk: warning: command line
+  argument ... is a directory: skipped`). With one awk over all files, gawk
+  skips it and carries on; mawk may treat it as a read error and stop,
+  which would silence every file after it. Do not pass a non-regular file to
+  the awk: test `[ -f "$f" ] && [ -r "$f" ]` in the shell while building the
+  argument list (no extra process: builtins), report the rest as missing
+  frontmatter in order. The test pins only the FAIL lines and exit status,
+  so stderr from this case is free.
+- **The empty file** (AC-3.2) produces no record, so FNR never reaches 1;
+  find it from ARGV at END (C-3) and emit its line at its place in order -
+  i.e. buffer per-file output and emit in ARGV order at END, or emit at each
+  file boundary and backfill empty files when the next file starts (and at
+  END).
+- **C-3 details that today's helpers fix:** the key test is
+  `grep -qE "^$key:"` over the whole file (a body line counts); the value is
+  `frontmatter_value`'s: line 1 must begin `---`, frontmatter ends at the
+  next line beginning `---` (or EOF if none), the FIRST line beginning
+  `key:` wins, `sub(/^[^:]*:[[:space:]]*/, "")` then
+  `sub(/[[:space:]]*#.*/, "")` - that removes from the FIRST `#`, not only
+  a trailing comment (`id: A#B` gives `A`). A frontmatter key line counts
+  for the key test too, so a story whose `id:` is only in the body gets no
+  `missing 'id'` but an empty-id mismatch (AC-5).
+- **Empty phase** (AC-3.5, AC-4) falls outside C-4's safe character set,
+  so it goes back to the shell's `grep`, which refuses it today (no line of
+  `phases.conf` begins with optional space then `|`; the header comment
+  `# Format:  <PHASE> | ...` begins with `#`). That is one `grep` per such
+  file - acceptable, since AC-1's clean tree never takes that path. If you
+  instead decide it in the awk, the answer must still be "unknown".
+- **The criteria heading test** is a prefix match (`## Acceptance criteria
+  (frozen)` counts).
+- Lines are compared whole, so the awk's records must not carry a trailing
+  space or CR into the message.
+
+### Contract amendments
+
+None. C-6's predicted RED (38 against 71; 51 against 87, every output
+assertion passing) is what was measured.
 
 ## Regressions
 
@@ -570,3 +830,5 @@ name, below the table.
 **Planning.** Planned by a `lead-po` dispatch on `fable`, resolved
 `claude-fable-5-2`, 2026-11-25; no override.
 
+
+- **RED verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `8769454d`: `selftest.sh boundaries` exit 1 with exactly the five cost assertions failing (AC-1 equality 38/71, at most 6, no `basename` 3/6, no `grep` 21/42; AC-6 equality 51/87), 744 passed; `gates.sh --fast` exit 0 (nothing configured). Not re-run. `scripts/`, `.claude/hooks`, `_lib.sh`, `phases.conf` and `sigpipe.test.sh` identical to the branch base. The `boundaries` suite took 1584 s on this host.
