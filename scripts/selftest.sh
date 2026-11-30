@@ -105,7 +105,10 @@
 # What it trusts, and the evidence. The upstream suites read only harness
 # paths: of the 62 direct reads of the tree scanned at d495ae7, 50 are harness
 # paths and 12 are fixture lines, and shipped-docs.test.sh pins the `docs/`
-# half. So a diff with no harness path cannot change what they see. A
+# half. So a diff with no harness path cannot change what they see. One
+# exception: .claude/tests/gates.test.sh runs `gates.sh --audit` on the real
+# tree, whose cwd check reads project directories, and the workflow's own
+# `gates.sh --audit` step covers that read on every pull request. A
 # project's own suites may read anything, so they always run. That scan is a
 # snapshot: the scheduled full run is the only thing that catches a wrong
 # skip, which is why scripts/doctor.sh reports a workflow using `--ci` when no
