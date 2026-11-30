@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -357,10 +357,71 @@ summary line and `mutate.sh`'s restore line.
   cannot run it against the new block: it does not exist yet. **Owner:
   GATES.**
 
+  Result (GATES, 2026-11-30): as predicted. Four failures, exactly AC-1's
+  three claims and AC-6's equality; every output assertion passed.
+
+```
+$ bash scripts/mutate.sh scripts/check-boundaries.sh \
+    '/^# --- 2\. Runtime state must never be committed/i for f in docs/backlog/stories/*.md; do basename "$f" >/dev/null; done' \
+    -- bash scripts/selftest.sh boundaries
+    FAIL HARNESS-130 AC-1: a block-1 run spawns as many external processes over 6 story files as over 3
+         3 story files: 9 processes; 6 story files: 12
+         (by command: 1 rm, 1 dirname, 2 git, 1 awk, 3|6 basename, 1 mkdir)
+    FAIL HARNESS-130 AC-1: a block-1 run spawns at most 6 external processes (five fixed and one awk), over 3 story files and over 6
+         expected: yes yes
+         actual:   no (9) no (12)
+    FAIL HARNESS-130 AC-1: no basename is run by a block-1 run, over 3 story files or over 6
+         expected: 0 0
+         actual:   3 6
+    FAIL HARNESS-130 AC-6: looking for the story that claims the branch spawns as many external processes over 6 story files as over 3
+         3 story files: 20 processes; 6 story files: 23
+         (by command: 1 rm, 1 dirname, 4 grep, 4 git, 1 sed, 5 awk, 3|6 basename, 1 mkdir)
+
+boundaries: 745 passed, 4 failed
+FAIL boundaries  did 745 units of work, below the floor of 749 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-130/.claude/state/mutations/scripts_check-boundaries.sh.20261130T161253Z.163.bak) ===
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
 - **DV-2 (AC-3 to AC-5: a check dropped).** With `status` removed from the
   key list of the new awk, AC-3's missing-`status` case and AC-4's ordered
   output **must** fail, and the missing-`title` and missing-`type` cases
   still pass. **Owner: GATES.**
+
+  Result (GATES, 2026-11-30): as predicted. Three failures: AC-3.3
+  missing-`status` (output and exit status) and AC-4's ordered output; the
+  AC-3.3 missing-`title` and missing-`type` cases are among the 746 passed.
+
+```
+$ bash scripts/mutate.sh scripts/check-boundaries.sh \
+    's/split("id title type status phase"/split("id title type phase"/' \
+    -- bash scripts/selftest.sh boundaries
+    FAIL HARNESS-130 AC-3.3: a story with no status: line is told the status is missing: the whole output, line for line
+         expected: FAIL  docs/backlog/stories/T-2.md: frontmatter missing 'status'
+         ok    harness state not tracked
+           base ref 'no-such-base' not available; skipped diff checks
+         actual:   ok    story files validated
+         ok    harness state not tracked
+           base ref 'no-such-base' not available; skipped diff checks
+    FAIL HARNESS-130 AC-3.3: a story with no status: line is told the status is missing: the exit status
+         expected: 1
+         actual:   0
+    FAIL HARNESS-130 AC-4: T-2's five missing keys (id, title, type, status, phase), its id, phase and criteria lines, then T-3's phase, in that order: the whole output, line for line
+         expected: ... frontmatter missing 'type'
+                       FAIL  docs/backlog/stories/T-2.md: frontmatter missing 'status'
+                       FAIL  docs/backlog/stories/T-2.md: frontmatter missing 'phase' ...
+         actual:   ... frontmatter missing 'type'
+                       FAIL  docs/backlog/stories/T-2.md: frontmatter missing 'phase' ...
+         (every other line identical)
+
+boundaries: 746 passed, 3 failed
+FAIL boundaries  did 746 units of work, below the floor of 749 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-130/.claude/state/mutations/scripts_check-boundaries.sh.20261130T170635Z.63002.bak) ===
+  194:     BEGIN { nk = split("id title type status phase", key, " ") }
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
 
 - **DV-3 (the rule against the tree it judges).** Through `bash
   scripts/mutate.sh docs/backlog/stories/HARNESS-001.md '<expression that
@@ -372,6 +433,33 @@ summary line and `mutate.sh`'s restore line.
   restore line. This is the only run of the new block over the real story
   files, of which there are more than a hundred, written over three months
   by hand and by script. **Owner: GATES.**
+
+  Result (GATES, 2026-11-30): as predicted. Mutated: the one FAIL line,
+  exit 1. Unmutated: `ok    story files validated`, exit 0.
+
+```
+$ bash scripts/mutate.sh docs/backlog/stories/HARNESS-001.md 's/^phase: DONE$/phase: BOGUS/' \
+    -- bash scripts/check-boundaries.sh no-such-base
+=== mutate: docs/backlog/stories/HARNESS-001.md (1 line(s) changed by s/^phase: DONE$/phase: BOGUS/) ===
+  8 - phase: DONE
+  8 + phase: BOGUS
+
+=== mutate: running bash scripts/check-boundaries.sh no-such-base ===
+FAIL  docs/backlog/stories/HARNESS-001.md: unknown phase 'BOGUS'
+ok    harness state not tracked
+  base ref 'no-such-base' not available; skipped diff checks
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-130/.claude/state/mutations/docs_backlog_stories_HARNESS-001.md.20261130T173814Z.1552.bak) ===
+  8: phase: DONE
+
+$ bash scripts/check-boundaries.sh no-such-base; echo "exit=$?"
+ok    story files validated
+ok    harness state not tracked
+  base ref 'no-such-base' not available; skipped diff checks
+exit=0
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
 
 ## Amendments
 
@@ -437,6 +525,7 @@ name, below the table.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - ADJUDICATE R-1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; UPHELD; no override reported.
 - RED return R-1, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported. DV-1..3 as predicted; gates exit 0 (nothing configured, BOOTSTRAPPED=no).
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -947,10 +1036,21 @@ worktree:382:   *) problem "story $sid is in phase '$ph'; a PR should be opened 
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-11-30T17:38:47Z
+    commit: 94f7fdd (working tree had uncommitted changes)
+    tree:   d5cd575d398d948d8acb11db7fd012b295522c5a
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
