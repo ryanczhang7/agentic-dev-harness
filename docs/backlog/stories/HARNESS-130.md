@@ -5,7 +5,7 @@ slug: check-boundaries-validates-every-story-f
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-130-check-boundaries-validates-every-story-f
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -428,6 +428,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -832,3 +833,5 @@ assertion passing) is what was measured.
 
 
 - **RED verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `8769454d`: `selftest.sh boundaries` exit 1 with exactly the five cost assertions failing (AC-1 equality 38/71, at most 6, no `basename` 3/6, no `grep` 21/42; AC-6 equality 51/87), 744 passed; `gates.sh --fast` exit 0 (nothing configured). Not re-run. `scripts/`, `.claude/hooks`, `_lib.sh`, `phases.conf` and `sigpipe.test.sh` identical to the branch base. The `boundaries` suite took 1584 s on this host.
+- **GREEN verified by the orchestrator (2026-11-30).** `attest.sh check` answered ok on tree `331c411a` for all four runs, none re-run: `bash .claude/tests/boundaries.test.sh` exit 0, `boundaries: 749 passed, 0 failed` (1187 s); `check-sigpipe.sh` exit 0, 0 findings; `check-grep-count.sh` exit 0, 0 findings; `gates.sh --fast` exit 0. Only `scripts/check-boundaries.sh` changed (+106/-19). Controls measured by the developer against the shipped script: AC-1 6/6 programs at 3/6 stories (`rm`, `dirname`, `git` 2, `awk`, `mkdir`), `basename` 0/0, `grep` 0/0; AC-6 17/17. Old-vs-new output compared over about 20 awkward story files: identical, stderr included, except gawk's "is a directory: skipped" warning, which the new script no longer prints; identical again under `gawk --posix`. mawk is not on this host, so CI's awk is not exercised locally. One addition beyond the contract: a non-zero exit of block 1's awk reports `could not validate the story files: awk exited N` (fails closed).
+- **For the C-7 re-pin (RED return).** Block 1 grew by 87 lines. `sigpipe.test.sh`'s `DISCARDED` pins move 399 → **486** (`res=$(printf ... result: ... | head -1)`), 438 → **525** (`rec=$(printf ... tree: ... | head -1)`), 630 → **717** (`ph_at="$(git show "$c:$sfile" ... | tr -d ...)"`). Its comment references were already stale before this story: `:1127` says `check-boundaries.sh:323` for the gate-marker matcher, now line **483**; `:1174` says `:382` for the required-gate PASS matcher, now line **560**.
