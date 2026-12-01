@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -541,6 +541,7 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GATES, `feature-developer` (deferred verifications DV-1..DV-3 and the unloaded DV-4 runs): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GATES, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -884,6 +885,67 @@ mutate, in `.claude/tests/run-queue.test.sh` on the final tree:
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (the watchdog's sleep outlives `wait_bounded`)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 1, finding 1
+
+Which test: none existed. Contract C-3 says nothing `wait_bounded` starts outlives the call; AC-4's `jobs -pr` check sees only the call's own children, not the watchdog's `sleep`, a grandchild. The review reproduced the lost `kill` on this host (8 orphans in 20 calls) and a `$( ... 2>&1)` capture held open by the orphan for the whole bound. The user chose to fix all three round 1 findings (2026-12-01). The test-developer adds one assertion that fails on the leak, then the helper fix, and earns the assertion below.
+
+### R-2 (the `$SECONDS` fallback can measure the stretch short)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 1, finding 2
+
+Which test: none; no assertion reads `WAIT_STRETCH`, by C-5's design. On a bash without `EPOCHREALTIME` the whole-second `$SECONDS` difference can be almost a second under the real time, so a wait could give up sooner than the old loop did, which C-5 rule 3 forbids. One line in the fallback and its comment. The user chose to fix it (2026-12-01).
+
+### R-3 (the stretch has no ceiling)
+
+- **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 1, finding 3
+
+Which test: none. One stall during the one-second measurement multiplies every bound in the run (8.6 measured in scratch), so a failing run spends that much longer on each timeout. A cap on `WAIT_STRETCH10`. The user chose to fix it (2026-12-01).
+
+## Diff review
+
+### Round 1 (2026-12-01)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no repository file and ran no suite; the four helpers were extracted into the session scratchpad and exercised there (bash 5.3.15, Git Bash, Windows, while another self-test was running).
+
+What this change does: the `run-queue` suite's own helpers start fewer programs. `new_case` resets with one `rm` and one `mkdir`, `is_queued` reads with builtins, `wait_bounded` waits with the `wait` builtin while a background watchdog subshell enforces the bound, and a `WAIT_STRETCH` factor measured once lengthens every bound so no wait gives up sooner than before; 28 new assertions, floor 904 -> 932.
+
+**Must fix:**
+
+1. **The watchdog's `sleep` outlives the call when the child ends quickly** (`.claude/tests/run-queue.test.sh:401-417`)
+   - **What this is:** `wait_bounded`'s watchdog runs `sleep <bound x stretch> &`, and the call stops it with TERM once the child has ended; the watchdog's trap then kills that sleep.
+   - **Problem:** a `kill` sent to the sleep just after `&`, before it has finished starting, is lost on this host, so the watchdog exits and the sleep is orphaned for the whole bound. Reproduced with the shipped helper in the suite's own shape, `kill -TERM "$p"; wait_bounded "$p" N` (lines 867, 891, 984, 2156): 8 orphans in 20 calls, and 13 `sleep 771.0` with parent 1 after 32 calls on children that had already ended. The orphan inherits the suite's stderr, and `scripts/selftest.sh:751` captures a suite with `out="$(bash "$suite" 2>&1)"`: a scratch script that finished its calls at 10 s was returned by that capture only after 40 s (bound 30). Contract C-3 says "nothing it started outlives the call"; AC-4's `jobs -pr` check cannot see this, because the sleep is a grandchild.
+   - **Fix:** in `.claude/tests/run-queue.test.sh`, make the three stop paths confirm the sleep is gone, e.g. replace each `kill "$s" 2>/dev/null` with `while kill "$s" 2>/dev/null; do :; done` (no process started, so AC-3's count stays 1). Tried in scratch: 0 orphans over the same 45 calls, and the capture returned at 10 s. Add one assertion to the HARNESS-132 block that fails on the leak: ten rounds of TERM-then-`wait_bounded "$p" 30` inside a `$( ... 2>&1)` capture must return in well under 30 s. Raise the floor by the same count in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+   - **If we skip it:** every run on Windows leaves stray sleeps of 15 to 120 seconds times the stretch, and a serial `selftest.sh run-queue` can sit silent for up to that long after the suite has printed its summary (the stretch measured 4.5 and 8.6 here under load, so minutes).
+   - **Route:** RED
+
+**Should fix:**
+
+2. **On a bash without `EPOCHREALTIME` the stretch can be measured short** (`.claude/tests/run-queue.test.sh:361-362`)
+   - **What this is:** the fallback for bash 3.2 and 4.x (which `selftest.sh` says it supports) takes the stretch from a difference of `$SECONDS`.
+   - **Problem:** `$SECONDS` ticks on whole seconds, so the difference can be almost one second under the real time, not only over it as the C-5 amendment and the comment say. Run in scratch with `EPOCHREALTIME` unset: stretch 3.0 for a real 3.6 s. Then `wait_bounded` and `wait_until` give up sooner than the old loops did on that host, which C-5 rule 3 forbids.
+   - **Fix:** add the missing second in the fallback, `$(( (SECONDS - _ws_s0 + 1) * 10 ))`, and correct the comment, in `.claude/tests/run-queue.test.sh`. One line.
+   - **If we skip it:** on macOS's bash 3.2 a loaded host can lose up to one stretch unit of margin, with nothing reporting it, since no assertion reads the value.
+   - **Route:** RED
+
+**Nice to have:**
+
+3. **The stretch has no ceiling** (`.claude/tests/run-queue.test.sh:363`)
+   - **What this is:** the one-second measurement at the top of the suite sets the multiplier for every bound in the run.
+   - **Problem:** one stall during that second inflates all of them: it measured 8.6 in scratch while the suite's own runs recorded 1.3 to 1.7. A run in which waits do time out then spends 8.6 times as long on each (a 120 s bound becomes 17 minutes). Passing runs are not affected.
+   - **Fix:** cap `WAIT_STRETCH10` (for example at 40) in `.claude/tests/run-queue.test.sh`; C-5 names "two to three" as the range it protects.
+   - **If we skip it:** a failing run on a busy host takes much longer to say so.
+   - **Route:** RED
+
+Checked and found sound: `is_queued` gives `count_re`'s answer for CR line endings, a last line with no newline, an empty file, a leading space, a BOM, a directory and a missing file (12 inputs side by side). `wait_until` never returns 1 before its polls are spent and cannot wait forever. `wait_bounded` returned `143 yes` after a timeout, `137 yes` for a TERM-ignoring child after the grace, and `no` with the right status for a child already ended or already waited for; no `wb.<pid>` file was left behind; the suite has no `set -e`. A child that ends by itself in the few milliseconds after the bound reports `WTO=yes` with its own status, an edge the old loop also had. `new_case` skips an unset tree, passes an unmatched `run.lock*` through to `rm -f` as before, and no case makes a per-tree lock a directory. AC-5: all 25 removed lines sit inside the four helpers; `POLL` is unchanged; `scripts/` and `_lib.sh` have no diff. Floor arithmetic 904 + 28 = 932 in both files.
+
+Not checked: the suite itself was not run (a self-test held that worktree), so how often finding 1 fires inside a real run is inferred from the helper in isolation; nothing was run on bash 3.2 or on Linux, where finding 1's lost-kill window is much narrower.
+
+Verdict: fix 1 first.
+
+Route labels checked by the orchestrator: `bash scripts/classify.sh` gives `harness` for `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`; the lock permits both phases, so the `RED` labels can be followed.
 
 ## Gate results
 
