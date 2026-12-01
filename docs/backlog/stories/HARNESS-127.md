@@ -5,7 +5,7 @@ slug: a-push-run-is-skipped-only-when-a-passin
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-127-a-push-run-is-skipped-only-when-a-passin
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/proven-tree.sh, .claude/tests/proven-tree.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .github/workflows/gates.yml, CLAUDE.md, .claude/state/README.md, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -381,6 +381,7 @@ name, below the table.
 
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-124 to 127). The oracle partition is in `## Contract`: AC-1 to AC-5 mechanical, AC-6 read at REVIEW.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -738,3 +739,4 @@ phase. Both are owned by GATES and left there.
 
 - **RED verified by the orchestrator (2026-12-01).** `attest.sh check` ok, none re-run: `proven-tree` exit 1, 50 passed / 141 failed, every failure from the missing script (43 exit-127 statuses, 93 empty outputs, 4 `No such file or directory` stdout lines, 1 missing marker file); the 50 that pass are 7 fixture premises and 43 "nothing happened" assertions, each with a red positive twin. `floors` and `settings` exit 0; `gates.sh --fast` exit 0 (nothing configured). No source, workflow or `CLAUDE.md` change.
 - **One real `gh` call during RED (2026-12-01).** While checking that a stub would shadow `gh` on Windows, the test-developer's scratch `PATH` held a `C:/...` entry whose colon split it, and the real `gh.exe` ran `gh api x`: read-only, answered 404, nothing written. The suite now refuses to run any case unless `command -v gh` resolves to its own stub.
+- **GREEN verified by the orchestrator (2026-12-01).** `attest.sh check` ok on tree `e2ca585a` for every run, none re-run: `proven-tree` 191/0; both tree guards 0 findings over 69 files (the new script included); `ci-local.sh --dry-run` exit 0, identical before and after the `gates.yml` edit (the developer diffed the two captures); `ci-local` suite 52/0 (it reads the real `gates.yml`); `gates.sh --fast` exit 0. No test changed; every added line of `gates.yml` is a comment. Every negative control in the handoff measured as RED recorded it, against a stub `gh` on a colon-free path, no network. One addition beyond C-5, for the reviewer and DV-2: the example's upload step sets `include-hidden-files: true`, because upload-artifact v4 skips hidden paths by default and the marker is under `.claude/` (from the developer's knowledge, not checked against the network).
