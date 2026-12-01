@@ -352,14 +352,20 @@ leftovers() {
 # started a process or two, so on a loaded host a bound of N seconds really
 # lasted two or three times N, and a case may rely on that. Measured once: five
 # polls of the old wait_until shape (count_re's awk, then sleep 0.2), over one
-# second, never below 1. Held in tenths (WAIT_STRETCH10) so that no wait needs
-# a process to multiply by it. No assertion reads it.
+# second, never below 1 and never above 4. Held in tenths (WAIT_STRETCH10) so
+# that no wait needs a process to multiply by it. No assertion reads it.
+# Without EPOCHREALTIME (bash 3.2, 4.x) the time is a difference of $SECONDS,
+# which ticks whole seconds and can be almost one second under the real time,
+# so the fallback adds that second: it can err long, never short (R-2).
+# The cap, 40 tenths: C-5 protects a stretch of two to three, and one stall in
+# the measured second must not multiply every bound of a failing run (R-3).
 _ws_t0="${EPOCHREALTIME:-}"; _ws_t0="${_ws_t0//[!0-9]/}"; _ws_s0=$SECONDS
 for _ws_i in 1 2 3 4 5; do [ "$(count_re '^run-queue: queued: ' /dev/null)" -gt 0 ]; sleep 0.2; done
 _ws_t1="${EPOCHREALTIME:-}"; _ws_t1="${_ws_t1//[!0-9]/}"
 if [ -n "$_ws_t0" ] && [ -n "$_ws_t1" ]; then WAIT_STRETCH10=$(( (_ws_t1 - _ws_t0 + 99999) / 100000 ))
-else WAIT_STRETCH10=$(( (SECONDS - _ws_s0) * 10 )); fi   # bash 3.2 has no EPOCHREALTIME
+else WAIT_STRETCH10=$(( (SECONDS - _ws_s0 + 1) * 10 )); fi   # whole seconds, plus the one $SECONDS can lose
 [ "$WAIT_STRETCH10" -ge 10 ] 2>/dev/null || WAIT_STRETCH10=10
+[ "$WAIT_STRETCH10" -le 40 ] || WAIT_STRETCH10=40   # the cap: stretch 4.0 (R-3)
 WAIT_STRETCH="$(( WAIT_STRETCH10 / 10 )).$(( WAIT_STRETCH10 % 10 ))"
 printf '  WAIT_STRETCH %s\n' "$WAIT_STRETCH"
 
@@ -394,21 +400,25 @@ started_or_queued() { is_started "$1" || is_queued "$2"; }
 # A watchdog subshell enforces both, each stretched by WAIT_STRETCH, and
 # records a timeout in $W/wb.<pid>; once the child ends the call stops the
 # watchdog and its sleep, and waits for it, so nothing it started outlives it.
+# Each stop repeats `kill` until the sleep is gone, a builtin and no process:
+# on Windows a kill sent just after `&`, before the sleep has finished starting,
+# can be lost, and the sleep then outlived the call by its whole bound, holding
+# any capture of this suite's stderr open (R-1, diff review round 1, finding 1).
 WRC=""; WTO=""
 wait_bounded() {
   local c="$1" f="$W/wb.$1" g="${3:-10}" d wd
   d="$(( $2 * WAIT_STRETCH10 / 10 )).$(( $2 * WAIT_STRETCH10 % 10 ))"   # seconds x WAIT_STRETCH
   g="$(( g * WAIT_STRETCH10 / 10 )).$(( g * WAIT_STRETCH10 % 10 ))"
   ( s=""; stop=""
-    trap 'stop=1; [ -z "$s" ] || kill "$s" 2>/dev/null' TERM
+    trap 'stop=1; [ -z "$s" ] || while kill "$s" 2>/dev/null; do :; done' TERM
     sleep "$d" & s=$!
-    [ -z "$stop" ] || { kill "$s" 2>/dev/null; exit 0; }
+    [ -z "$stop" ] || { while kill "$s" 2>/dev/null; do :; done; exit 0; }
     wait "$s"; [ -z "$stop" ] || exit 0
     : > "$f"; release_all
     [ -z "$stop" ] || exit 0
     kill -TERM "$c" 2>/dev/null
     s=""; sleep "$g" & s=$!
-    [ -z "$stop" ] || { kill "$s" 2>/dev/null; exit 0; }
+    [ -z "$stop" ] || { while kill "$s" 2>/dev/null; do :; done; exit 0; }
     wait "$s"; [ -z "$stop" ] || exit 0
     kill -KILL "$c" 2>/dev/null ) < /dev/null > /dev/null &
   wd=$!
@@ -627,6 +637,27 @@ H132_J="$(jobs -pr | tr '\n' ' ')"
 wait_bounded "$H132_P" 1 1
 assert_eq "HARNESS-132 AC-4: a child that ignores TERM, under a 1 s bound and a 1 s grace: WTO yes, WRC 137" "yes 137" "$WTO $WRC"
 assert_eq "HARNESS-132 AC-4: and after a kill nothing the call started is still running once it returns" "" "$(h132_new_jobs "$H132_J")"
+
+# C-3, "nothing it started outlives the call" (R-1, diff review round 1,
+# finding 1). The watchdog's sleep is a grandchild, so `jobs -pr` above cannot
+# see it; a sleep left behind holds every pipe it inherited, and selftest.sh
+# captures a suite with $( ... 2>&1). So: ten calls in that shape, each on a
+# child that has already ended (TERM sent first, as the cases do), where the
+# stop reaches the watchdog just after it starts its sleep. A leaked sleep
+# holds the capture for 30 x WAIT_STRETCH s; the limit is 20 x WAIT_STRETCH,
+# so it scales with the load that slows the calls and still sits ten stretched
+# seconds under the leak (measured healthy, local: 8-10 s at stretch 1.3).
+H132_T0=$SECONDS
+H132_O="$( { n=0
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    ( exit 0 ) & p=$!; kill -TERM "$p" 2>/dev/null
+    wait_bounded "$p" 30; [ "$WTO" = no ] && n=$((n+1))
+  done
+  printf '%s' "$n" > "$W/h132-r1.n"; } 2>&1 )"
+H132_E=$(( SECONDS - H132_T0 )); H132_L=$(( (20 * WAIT_STRETCH10 + 9) / 10 ))
+assert_eq "HARNESS-132 C-3 (R-1): ten wait_bounded 30 calls on a child already ended, captured with stderr, return within 20 x WAIT_STRETCH s (a watchdog sleep left behind holds the capture 30 x WAIT_STRETCH s)" \
+  "10 calls, returned in time" \
+  "$(readf "$W/h132-r1.n") calls, $(if [ "$H132_E" -le "$H132_L" ]; then printf 'returned in time'; else printf 'returned after %s s, over the %s s limit' "$H132_E" "$H132_L"; fi)"
 new_case
 
 # The status each kind of full run has alone, with the queue off: what AC-1

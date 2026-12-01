@@ -221,6 +221,8 @@ timeout path), so no stale file can answer for a later child. The watchdog's
 stdin and stdout are `/dev/null`; its stderr is inherited, so its `sleep` is
 in a trace of the call and counts (AC-3 measures 1 for each child).
 
+*Amended in RED (2026-12-01, test-developer, diff review round 1, finding 1 / R-1):* each of the watchdog's three stops repeats `kill` on its sleep until the sleep is gone (`while kill "$s" 2>/dev/null; do :; done`, a builtin, so AC-3's count stays 1), because on Windows a single `kill` sent just after `&` can be lost and the orphaned sleep then held any `$( ... 2>&1)` capture of the suite for its whole bound; a new assertion in the HARNESS-132 block pins it.
+
 **C-4. `wait_until` and `is_queued`, and `POLL`.**
 
 - `wait_until` keeps its arithmetic (five polls a stated second, a `sleep
@@ -303,6 +305,8 @@ long. `wait_until`'s condition is `SECONDS - t0 > ceil(seconds x stretch)`,
 strictly greater because `$SECONDS` ticks whole seconds and `>=` could give
 up up to one second early. Measured: 2.8 and 3.7 on this host under load,
 1.4 on a quieter moment.
+
+*Amended in RED (2026-12-01, test-developer, diff review round 1, findings 2 and 3 / R-2, R-3):* the `$SECONDS` fallback is `(SECONDS - _ws_s0 + 1) * 10`, because a whole-second difference can be almost one second under the real time, so without the added second it could err short (the sentence above, "can only err long", was wrong for the fallback); and `WAIT_STRETCH10` is capped at 40 (stretch 4.0), above the two to three this rule protects, so one stall in the measured second cannot multiply every bound of a failing run.
 
 **C-6. The new block.** One `describe`, for HARNESS-132, after the trees
 and helpers are defined and before the first queue case. Counts come from a
@@ -542,6 +546,7 @@ name, below the table.
 - GATES, `feature-developer` (deferred verifications DV-1..DV-3 and the unloaded DV-4 runs): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GATES, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
+- RED return (R-1..R-3), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -892,17 +897,101 @@ mutate, in `.claude/tests/run-queue.test.sh` on the final tree:
 
 Which test: none existed. Contract C-3 says nothing `wait_bounded` starts outlives the call; AC-4's `jobs -pr` check sees only the call's own children, not the watchdog's `sleep`, a grandchild. The review reproduced the lost `kill` on this host (8 orphans in 20 calls) and a `$( ... 2>&1)` capture held open by the orphan for the whole bound. The user chose to fix all three round 1 findings (2026-12-01). The test-developer adds one assertion that fails on the leak, then the helper fix, and earns the assertion below.
 
+What it asserts now (test-developer, RED, 2026-12-01). A new assertion in the HARNESS-132 block, after AC-4's second `jobs -pr` check:
+
+    HARNESS-132 C-3 (R-1): ten wait_bounded 30 calls on a child already ended, captured with stderr, return within 20 x WAIT_STRETCH s (a watchdog sleep left behind holds the capture 30 x WAIT_STRETCH s)
+    expected: 10 calls, returned in time
+
+Ten rounds of `( exit 0 ) & p=$!; kill -TERM "$p"; wait_bounded "$p" 30` inside one `$( { ...; } 2>&1 )`, timed by `$SECONDS` (no process). The child is a subshell that ends by itself rather than a `sleep 20` sent TERM, because a TERM to a just-started `sleep` can itself be lost on this host (the defect being pinned), which would make a healthy helper wait 20 s a round and fail the assertion for the wrong reason; the TERM is still sent, as the cases send it. The threshold is `20 x WAIT_STRETCH` s (`(20 * WAIT_STRETCH10 + 9) / 10`), an expression over what drives the cost: a leaked sleep holds the capture at least `30 x WAIT_STRETCH` s after the call that leaked it, so a leak is always over the limit (by ten stretched seconds, more than `$SECONDS`' one-second error), and a healthy run is given twice what it took here. Timings, all local, Windows host: healthy, the fixed helper in a scratch copy of the helper, 3, 8, 9 and 10 s at stretch 1.3; leaked, 41 and 47 s at stretch 1.3 in scratch, and in suite runs below 201 s (limit 128, stretch 6.4) and 78 s (limit 50, stretch 2.5). No CI timing yet: CI is the first Linux run of the new loop.
+
+The fix, in all three of the watchdog's stops: `kill "$s" 2>/dev/null` becomes `while kill "$s" 2>/dev/null; do :; done`, a builtin, so AC-3's count is unchanged at 1.
+
+Watched to fail on the helpers before the fix (run 1, `bash scripts/attest.sh -- bash scripts/selftest.sh run-queue`, log `.claude/state/attest-logs/20261201T141227Z.1098967.log`, 4103 s under load). The other two failures are the "queue lock a directory" preconditions of HARNESS-120 C-1 R-1 and HARNESS-121 AC-4 (c), the race in `scripts/run-queue.sh` this story already reports (C-4 amendment), not this block:
+
+```
+  WAIT_STRETCH 6.4
+    FAIL HARNESS-132 C-3 (R-1): ten wait_bounded 30 calls on a child already ended, captured with stderr, return within 20 x WAIT_STRETCH s (a watchdog sleep left behind holds the capture 30 x WAIT_STRETCH s)
+         expected: 10 calls, returned in time
+         actual:   10 calls, returned after 201 s, over the 128 s limit
+run-queue: 930 passed, 3 failed
+```
+
+Earned against the fixed helper with the defect put back: ONE of the three stops (the first, the stop seen when the TERM arrives before the sleep's pid is assigned) reverted to a single `kill`. The leak is a race, but this mutation reproduced it in the one run made (and in a scratch run of the same mutated helper beforehand: 41 s at stretch 1.3, against 3 s fixed), so no deterministic fallback mutation was needed. The two other failures are again the known race's preconditions (HARNESS-121 AC-4 (c), two of its preconditions this time; HARNESS-120 C-1 R-1 passed):
+
+```
+$ bash scripts/mutate.sh .claude/tests/run-queue.test.sh '0,/done; exit 0; }$/s/{ while kill "\$s" 2>\/dev\/null; do :; done; exit 0; }$/{ kill "$s" 2>\/dev\/null; exit 0; }/' -- bash scripts/selftest.sh run-queue
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by 0,/done; exit 0; }$/s/{ while kill "\$s" 2>\/dev\/null; do :; done; exit 0; }$/{ kill "$s" 2>\/dev\/null; exit 0; }/) ===
+  415 -     [ -z "$stop" ] || { while kill "$s" 2>/dev/null; do :; done; exit 0; }
+  415 +     [ -z "$stop" ] || { kill "$s" 2>/dev/null; exit 0; }
+
+=== mutate: running bash scripts/selftest.sh run-queue ===
+  WAIT_STRETCH 2.5
+    FAIL HARNESS-132 C-3 (R-1): ten wait_bounded 30 calls on a child already ended, captured with stderr, return within 20 x WAIT_STRETCH s (a watchdog sleep left behind holds the capture 30 x WAIT_STRETCH s)
+         expected: 10 calls, returned in time
+         actual:   10 calls, returned after 78 s, over the 50 s limit
+    FAIL HARNESS-121 AC-4 (c): precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+    FAIL HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then 120's unreadable-lock line
+run-queue: 930 passed, 3 failed
+FAIL run-queue  did 930 units of work, below the floor of 932 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_run-queue.test.sh.20261201T152450Z.1154866.bak) ===
+  415:     [ -z "$stop" ] || { while kill "$s" 2>/dev/null; do :; done; exit 0; }
+```
+
+(The floor named is 932 because the floor was raised to 933 after this run; the run executed 933.)
+
+On the final tree (fix, R-2, R-3, floor 933), two attested runs, local, Windows host, under load. The first, `WAIT_STRETCH 2.0`, 2217 s: `run-queue: 932 passed, 1 failed`, the one failure HARNESS-120 C-1 R-1's "queue lock a directory" precondition, the race reported in the C-4 amendment; the new assertion passed. The second, the record of the final tree:
+
+```
+  WAIT_STRETCH 3.9
+run-queue: 933 passed, 0 failed
+assertion floors: all 1 suite(s) met their declared floor (933 assertions executed, 933 declared).
+1 harness suite(s) passed.
+```
+
+(log `.claude/state/attest-logs/20261201T162738Z.1204061.log`, 1714 s.)
+
 ### R-2 (the `$SECONDS` fallback can measure the stretch short)
 
 - **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 1, finding 2
 
 Which test: none; no assertion reads `WAIT_STRETCH`, by C-5's design. On a bash without `EPOCHREALTIME` the whole-second `$SECONDS` difference can be almost a second under the real time, so a wait could give up sooner than the old loop did, which C-5 rule 3 forbids. One line in the fallback and its comment. The user chose to fix it (2026-12-01).
 
+What changed (test-developer, RED, 2026-12-01). No assertion reads `WAIT_STRETCH`, by C-5's design, so no assertion pins this change and none was added or edited; the evidence is a run of the measurement lines themselves. The fallback line in `.claude/tests/run-queue.test.sh`, as changed:
+
+    else WAIT_STRETCH10=$(( (SECONDS - _ws_s0 + 1) * 10 )); fi   # whole seconds, plus the one $SECONDS can lose
+
+and the block's comment now says the fallback "can err long, never short" because of that added second (the old comment said a `$SECONDS` difference "can only err long", which was wrong). Shown reached with `EPOCHREALTIME` unset: a scratch script made of the suite's measurement lines, extracted verbatim from the changed file with `sed -n '/^_ws_t0=/,/^WAIT_STRETCH=/p'`, preceded by `unset EPOCHREALTIME` (bash 5.3 then behaves as bash 3.2 does here) and the suite's `count_re`, and followed by a report line. `real` is a `date +%s%N` difference around the block, so it includes two `date` starts; the fallback's values are whole multiples of 10, which only the `$SECONDS` branch produces, and each is above the real time. Local, Windows host, under load from another run:
+
+```
+$ bash demo.sh noepoch 0   (three times), then bash demo.sh epoch 0
+EPOCHREALTIME unset  stall 0s  real 2522 ms  SECONDS diff 3  WAIT_STRETCH10 40  WAIT_STRETCH 4.0
+EPOCHREALTIME unset  stall 0s  real 2626 ms  SECONDS diff 3  WAIT_STRETCH10 30  WAIT_STRETCH 3.0
+EPOCHREALTIME unset  stall 0s  real 2246 ms  SECONDS diff 2  WAIT_STRETCH10 30  WAIT_STRETCH 3.0
+EPOCHREALTIME set  stall 0s  real 2364 ms  SECONDS diff 2  WAIT_STRETCH10 23  WAIT_STRETCH 2.3
+```
+
+(`SECONDS diff` is printed after the block, so it can be one tick later than the difference the block used: in the first row the block saw 3, giving `(3 + 1) x 10 = 40`. In the third, a real 2.2 s gives 3.0; without the added second the same tick difference would have given 2.0, under the real time.)
+
 ### R-3 (the stretch has no ceiling)
 
 - **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 1, finding 3
 
 Which test: none. One stall during the one-second measurement multiplies every bound in the run (8.6 measured in scratch), so a failing run spends that much longer on each timeout. A cap on `WAIT_STRETCH10`. The user chose to fix it (2026-12-01).
+
+What changed (test-developer, RED, 2026-12-01). One line after the floor of 10, with the reason in the block's comment ("never above 4"; C-5 protects two to three, and one stall in the measured second must not multiply every bound of a failing run):
+
+    [ "$WAIT_STRETCH10" -le 40 ] || WAIT_STRETCH10=40   # the cap: stretch 4.0 (R-3)
+
+No assertion reads the value, so none pins the cap. Shown with the same scratch script as R-2 (the suite's measurement lines verbatim), with its `count_re` sleeping once for the given stall inside the measured second. Local, Windows host, under load; the 6 s stall stretched to about 30 s on that host, which is the kind of stall the finding describes. The `SECONDS diff` of 33 would have given 330 to 340 tenths uncapped:
+
+```
+$ bash demo.sh noepoch 6; bash demo.sh epoch 6
+EPOCHREALTIME unset  stall 6s  real 32915 ms  SECONDS diff 33  WAIT_STRETCH10 40  WAIT_STRETCH 4.0
+EPOCHREALTIME set  stall 6s  real 33069 ms  SECONDS diff 33  WAIT_STRETCH10 40  WAIT_STRETCH 4.0
+```
+
+The first suite run of this return, on the helpers before the fix, measured `WAIT_STRETCH 6.4` (log `.claude/state/attest-logs/20261201T141227Z.1098967.log`, line 11), so the uncapped stretch did go above 4 on this host in a real run, and a 120 s bound there was 768 s.
 
 ## Diff review
 
@@ -1038,3 +1127,4 @@ last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
 
   The negative-control values RED recorded were measured on the final tree by the RED run itself (AC-1 count 2, AC-2 0 others, AC-3 counts 1 and 1); the controls that pass on the old helpers (AC-2 answers, AC-4 statuses) are earned at GATES by DV-2 and DV-3.
 - **GATES verified by the orchestrator (2026-12-01).** DV-1..DV-3 pasted by the GATES dispatch, each one changed line, restored and verified; DV-4's loaded half re-run by the orchestrator from the main checkout (the per-worktree run lock refuses a second `selftest.sh` in one tree), all three runs 932/0. VERSION 151 -> 152. `gates.sh` `attest.sh check` ok on tree `f60579ab`, exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).` (BOOTSTRAPPED=no; the suite is the gate). `mutate.sh --check` clean. DV-1..DV-4 were not run through `attest.sh`; the logs are the GATES dispatch's and the orchestrator's scratch logs, and the summary lines are pasted in each block.
+- **RED return verified by the orchestrator (2026-12-01).** `attest.sh check` ok on tree `1e52e1ac`, none re-run: `run-queue` exit 0 at 933 (floor 932 -> 933), `floors` exit 0, `gates.sh --fast` exit 0; `mutate.sh --check` clean. The test-developer's first run on the final tree ended 932/1 on the known HARNESS-120 C-1 R-1 "queue lock a directory" precondition (the `scripts/run-queue.sh` race HARNESS-138 fixes) and was re-run; the race is intermittent here and can fire on CI too.
