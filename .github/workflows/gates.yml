@@ -41,8 +41,13 @@ name: gates
 # different tree, no artifact matches it, and the push runs in full.
 #
 # Always full, whatever the API says: a change under `.github/` (it changes what
-# "the same workflow" means), a dependency manifest or lockfile (`paths.conf`
-# calls it `manifest`), a toolchain file (`rust-toolchain[.toml]`, `.nvmrc`,
+# "the same workflow" means), a path `paths.conf` classifies `manifest` (in
+# the stock file only the root-level `package.json`, `package-lock.json`,
+# `pnpm-lock.yaml`, `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock`;
+# another lockfile or a workspace - `yarn.lock`, `poetry.lock`, a nested
+# `package.json` or `Cargo.toml` - needs a `manifest` rule there or a
+# `PROVEN_TREE_FULL_ON` pattern such as `'yarn.lock */package.json
+# */Cargo.toml'`), a toolchain file (`rust-toolchain[.toml]`, `.nvmrc`,
 # `.node-version`, `.python-version`, `.tool-versions`, `go.mod`, `go.sum`,
 # `requirements*.txt`), and any path matching a space-separated bash `case`
 # pattern in `PROVEN_TREE_FULL_ON` (for example `'migrations/* *.sql'`).
