@@ -4,8 +4,8 @@ title: The run-queue suite waits without a process per poll
 slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
-status: in-progress
-phase: RED
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -550,6 +550,7 @@ name, below the table.
 - GATES after round 1, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
 - Self-test before REVIEW, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- Re-check after R-4, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1074,9 +1075,9 @@ Route label checked by the orchestrator: `.claude/tests/run-queue.test.sh` class
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-01T16:58:16Z
-    commit: 550c415
-    tree:   f21a956e8a9c26f0aa58e1acc396b4ca6b44b76b
+    run:    2026-12-01T18:29:21Z
+    commit: 020f672
+    tree:   8d8fac6830608664c4370b80d292f63d7d4e441d
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1172,3 +1173,4 @@ exit:     0
 last:     1 harness suite(s) passed.
 ```
 - **Self-test before REVIEW (2026-12-01).** `selftest-needed.sh --suites` selected 8 of 38. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `1e52e1ac` (after round 1's fixes): exit 0, `8 harness suite(s) passed.`, 916 s, floors met (1673 executed, 1673 declared); `attest.sh check` ok. run-queue 933/0. An earlier run started alongside review round 1 was voided by its fixes and stopped by the user.
+- **After the self-test (2026-12-01)**, round 2's one finding (R-4) changed only a comment of `.claude/tests/run-queue.test.sh` (tree `27bc903b`), by the user's choice to fix it before the PR. On that tree, through attest: `run-queue` 933/0 (`WAIT_STRETCH 1.4`, 794 s) and `gates.sh` exit 0. The other 7 selected suites were not re-run on the comment change; CI runs every suite on the PR. GREEN on this re-entry was a no-op (`git diff --quiet main HEAD -- scripts/` exit 0).
