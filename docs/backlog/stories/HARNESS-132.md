@@ -548,6 +548,8 @@ name, below the table.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
 - RED return (R-1..R-3), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GATES after round 1, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
+- Self-test before REVIEW, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1037,6 +1039,27 @@ Verdict: fix 1 first.
 
 Route labels checked by the orchestrator: `bash scripts/classify.sh` gives `harness` for `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`; the lock permits both phases, so the `RED` labels can be followed.
 
+### Round 2 (2026-12-01)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no repository file and ran no suite; the helpers were extracted into the session scratchpad and exercised there (Git Bash on Windows, while another self-test was running; raw stretch 3.0 to 4.6 during the experiments). No stray process was left behind.
+
+What it checked: round 1's three fixes. R-1: the fixed helper left 0 sleeps after 60 and 80 calls in the suite's own shape, against 13 of 30 and 10 of 20 with the single `kill` put back; the trap stop and the grace stop left none; the bare loop always ended (1 to about 380 kills, 0 to 200 ms); one TERM per call, no trap re-entry; no reachable pid-reuse case. The new assertion cannot pass with a leak (a leaked sleep holds the capture 30 x stretch s against a 20 x stretch limit) and also requires ten `WTO=no`; healthy runs took 2 to 7 s against 60 to 80 s limits. The R-1 mutation evidence is sound; the trap and grace stops are covered by scratch runs, within the one-mutation budget. R-2: `(d + 1) x 10` is never under the real stretch. R-3: the cap is a Contract decision the user chose, not an acceptance criterion, so nothing routes `AMEND`; `wait_until` with any predicate but `is_queued` / `started_or_queued` (24 of 52 lines) is never shorter than main; `wait_until N is_queued` (28 lines) is shorter once the raw stretch passes 4.0 (240 s against 384 s for a 60 s bound at 6.4); `wait_bounded` only above about 7. No case is known to need the lost time. Correction to round 1: a stretch above 4 is not "one stall" on this host under a concurrent self-test (6.4 in a real run, 4.1 to 4.6 in three of six samples). The HARNESS-120/121 "queue lock a directory" failure: nothing in this branch makes it more likely as far as code and logs show (a race in the `rm -f "$QL"; mkdir "$QL"` gap, not a timeout; both cases byte-identical to main; the waits after the gap are of the kind the cap cannot shorten); recorded failures fall on both sides of the cap. Floor 932 + 1 = 933 in both files.
+
+**Nice to have:**
+
+1. **Two sentences still promise "never sooner" without the cap** (`.claude/tests/run-queue.test.sh:372-374`, and C-5 rule 3's first sentence in `docs/backlog/stories/HARNESS-132.md`)
+   - **What this is:** the comment above `wait_until` says "it never gives up sooner than it did", and C-5 rule 3 opens with "No wait gives up sooner than it does today on the same host".
+   - **Problem:** with the cap, both hold only while the raw stretch is 4.0 or less. At the 6.4 this host measured today, `wait_until 60 is_queued` gives up after 240 s where main's loop took about 384 s. The R-3 amendment says so; these two sentences do not.
+   - **Fix:** add "up to the cap of 4.0" to the comment in `.claude/tests/run-queue.test.sh` and to rule 3's first sentence in the story's Contract. Words only.
+   - **If we skip it:** someone reading a timeout on a heavily loaded host is told the wait was as long as before, when it was not.
+   - **Route:** RED
+
+Not checked: nothing run on Linux or bash 3.2 (the loop ending there rests on how bash reaps a child; CI is its first Linux run); the suite itself was not run; no run has combined a raw stretch above 4.0 with the capped helpers.
+
+Verdict: Ship.
+
+Route label checked by the orchestrator: `.claude/tests/run-queue.test.sh` classifies `harness`; the label can be followed.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1138,3 +1161,4 @@ status:   ok
 exit:     0
 last:     1 harness suite(s) passed.
 ```
+- **Self-test before REVIEW (2026-12-01).** `selftest-needed.sh --suites` selected 8 of 38. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `1e52e1ac` (after round 1's fixes): exit 0, `8 harness suite(s) passed.`, 916 s, floors met (1673 executed, 1673 declared); `attest.sh check` ok. run-queue 933/0. An earlier run started alongside review round 1 was voided by its fixes and stopped by the user.
