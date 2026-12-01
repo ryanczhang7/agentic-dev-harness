@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -547,6 +547,7 @@ name, below the table.
 - GATES, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
 - RED return (R-1..R-3), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- GATES after round 1, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1040,9 +1041,9 @@ Route labels checked by the orchestrator: `bash scripts/classify.sh` gives `harn
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-01T08:11:44Z
-    commit: 34cc8f1 (working tree had uncommitted changes)
-    tree:   73c8e61a445bb1876a356610b4e962c39fcd7e8b
+    run:    2026-12-01T16:58:16Z
+    commit: 550c415
+    tree:   f21a956e8a9c26f0aa58e1acc396b4ca6b44b76b
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
