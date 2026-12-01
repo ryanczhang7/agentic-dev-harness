@@ -95,7 +95,7 @@ expect() {
 
 SUBDIR=src
 D='—'   # the em dash the Contract pins
-CI_TAIL='; CI runs the self-test on the PR'
+CI_TAIL='; the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci'
 
 # ---------------------------------------------------------------------------
 describe "the script exists"
@@ -1764,5 +1764,46 @@ assert_eq "AC-6: the real selftest suite holds floors.conf directly after \${REP
   "$(h131_st_holding "\${REPO_ROOT}/$H115_F")"
 assert_eq "AC-6: the real selftest suite names suites_without_floor on no line, so it cannot call it on the real tree" 0 \
   "$(h131_st_holding 'suites_without_floor')"
+
+# ---------------------------------------------------------------------------
+# HARNESS-126 AC-7. Once a project's CI uses `selftest.sh --ci`, a pull request
+# that changes no harness path runs no upstream suite, so "CI runs the
+# self-test on the PR" stops being true. The skip line's own ending is pinned
+# whole above, through CI_TAIL (Contract C-6). This block pins the prose that
+# says the same thing: the header of scripts/selftest-needed.sh, read as its
+# opening comment block (up to the `--suites` section) with each line's `# `
+# stripped and the lines joined by single spaces, so a reflow does not matter;
+# and step 2 of GATES -> REVIEW in advance-story.md, as AS_STEP2 above joins it.
+# Each old sentence must be gone AND the replacement must name the schedule:
+# a deleted sentence alone passes the absence checks, and the presence check
+# is the one an untouched file fails as well (neither text says `schedule`
+# today).
+describe "HARNESS-126 AC-7: the header and advance-story.md no longer say CI runs the self-test on every PR"
+
+H126_HDR="$(awk '
+    /^# --- `--suites/ { exit }
+    /^#/ { s = $0; sub(/^#[ \t]*/, "", s); sub(/[ \t]+$/, "", s)
+           if (s != "") out = (out == "" ? s : out " " s) }
+    END { print out }' <<H126_SNH
+$SNH_TEXT
+H126_SNH
+)"
+h126_occ() {   # <needle> <text>   occurrences of <needle> in <text>
+  awk -v n="$1" '{ s = $0; c = 0; while ((k = index(s, n)) > 0) { c++; s = substr(s, k + length(n)) } t += c } END { print t + 0 }' <<H126_TEXT
+$2
+H126_TEXT
+}
+assert_eq "precondition: the header block was read (it names the run/skip usage line once)" 1 \
+  "$(h126_occ 'bash scripts/selftest-needed.sh [base-ref]' "$H126_HDR")"
+assert_eq "the header no longer says \`CI still runs the self-test\`" 0 \
+  "$(h126_occ 'CI still runs the self-test' "$H126_HDR")"
+assert_eq "the header no longer says CI's own run on the PR is the backstop either way" 0 \
+  "$(h126_occ "CI's own run on the PR is the backstop either way" "$H126_HDR")"
+assert_eq "the header names the scheduled full run as what still runs the self-test" yes \
+  "$( [ "$(h126_occ 'schedule' "$H126_HDR")" -ge 1 ] && printf yes || printf no)"
+assert_eq "advance-story.md's step 2 no longer says CI runs the self-test on the PR" 0 \
+  "$(h126_occ 'CI runs the self-test on the PR' "$AS_STEP2")"
+assert_eq "advance-story.md's step 2 names the scheduled full run" yes \
+  "$( [ "$(h126_occ 'schedule' "$AS_STEP2")" -ge 1 ] && printf yes || printf no)"
 
 summary "selftest-needed"

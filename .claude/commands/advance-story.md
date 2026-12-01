@@ -311,8 +311,10 @@ Then, **in this order**:
    not loading) it says why and answers `run`. On `skip`,
    paste its line into `## Notes` as
    `- Self-test skipped at GATES → REVIEW (<date>): selftest-needed: skip — ...`
-   and go on to step 3. CI runs the self-test on the PR either way, so a
-   skipped run is deferred to CI, not lost. On `run`,
+   and go on to step 3. A skipped run is deferred to CI, not lost: the full
+   self-test still runs there, on the PR, or on the workflow's schedule
+   where the step is `selftest.sh --ci`, which skips the upstream suites
+   on the same answer. On `run`,
    `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` — the suites this
    story's diff can break, once, while the story is still at GATES.
    `selftest-needed.sh --suites` chooses them: a suite that mentions a

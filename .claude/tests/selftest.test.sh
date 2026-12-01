@@ -2294,7 +2294,7 @@ cfgit add -A >/dev/null 2>&1; cfgit commit -qm "source only" >/dev/null 2>&1
 crun - --changed
 assert_eq "\`--changed\` over a source-only diff exits 1" 1 "$CRC"
 assert_eq "and stdout is exactly the selected-no-suite line, the skip line appended" \
-  "selftest: --changed selected no suite — selftest-needed: skip — no harness path among 1 changed path(s) against main (merge-base $(cfgit rev-parse --short main 2>/dev/null)); CI runs the self-test on the PR" \
+  "selftest: --changed selected no suite — selftest-needed: skip — no harness path among 1 changed path(s) against main (merge-base $(cfgit rev-parse --short main 2>/dev/null)); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci" \
   "$(tr -d '\r' < "$HW/c.out")"
 assert_eq "and no run.lock was left in the fixture" absent "$(present "$CF/.claude/state/run.lock")"
 
@@ -2327,5 +2327,352 @@ assert_eq "\`--changed -x\` (a usage error from --suites) exits 2" 2 "$CRC"
 assert_eq "and prints nothing on stdout" "" "$(cat "$HW/c.out")"
 assert_eq "and stderr's first line says it cannot select" "selftest: --changed cannot select: " \
   "$(awk 'NR == 1 { print substr($0, 1, length("selftest: --changed cannot select: ")) }' "$HW/c.err")"
+
+# ===========================================================================
+# HARNESS-126: `selftest.sh --ci`. On a pull request whose diff changes no
+# harness path - `selftest-needed.sh origin/$GITHUB_BASE_REF` answers skip,
+# exit 1 - it runs the two tree guards and every project-*.test.sh suite, and
+# no upstream suite. In every other state it is the full run, byte for byte
+# from the first suite header on (Contract C-2, C-3).
+#
+# THE FIXTURE. CI_FX is a project fixture whose scripts/selftest-needed.sh,
+# scripts/check-sigpipe.sh and scripts/check-grep-count.sh are STUBS: each
+# appends a line to ci/ran/<name> when it runs, prints one fixed stdout line,
+# and exits with the status in ci/<name>.rc (needed: 1, the guards: 0, when
+# the file is absent). The needed stub records its arguments, each in <>, so
+# that "asked about origin/<base>" is observable. Its stdout is ci/needed.out,
+# printed only when that file exists. The suites:
+#   upstream        THE MARKER. An upstream suite (3 assertions, floored in
+#                   floors.conf) that appends to ci/ran/upstream. It must NOT
+#                   run on the skip path (AC-1's negative) and MUST run in
+#                   every full state (AC-4's positive): the same file in both.
+#   project-alpha   2 assertions, floored in project-floors.conf (from AC-2)
+#   project-beta    1 assertion, likewise; ci/beta.fail makes it fail.
+# The two GITHUB_* variables are set or removed explicitly on every run,
+# because this suite itself runs in CI, where Actions sets both.
+#
+# THE RED SHAPE. Today `--ci` is a suite name that matches nothing: every
+# `--ci` run exits 1 with `No suites matched '--ci'` on stderr and nothing on
+# stdout, and `--ci x` / `project-alpha --ci` exit 1 the same way. Nothing
+# hangs, every assertion below is unconditional, and the executed count is
+# the same in RED and GREEN.
+# ===========================================================================
+
+describe "HARNESS-126  the --ci fixture"
+
+CI_FX="$(make_project_fixture)"; CFS="$CFS $CI_FX"
+mkdir -p "$CI_FX/.claude/tests"
+cp "$REPO_ROOT/.claude/tests/_lib.sh" "$CI_FX/.claude/tests/_lib.sh"
+
+# ci_stub <script> <marker> <line>   A stub that records, prints, and exits as
+# ci/<marker>.rc says (default 1 for `needed`, 0 otherwise).
+ci_stub() {
+  local def=0
+  [ "$2" = needed ] && def=1
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"\n'
+    printf 'mkdir -p "$R/ci/ran"\n'
+    printf 'for a in "$@"; do printf "<%%s>" "$a"; done >> "$R/ci/ran/%s"\n' "$2"
+    printf 'printf "\\n" >> "$R/ci/ran/%s"\n' "$2"
+    printf 'rc=%s; [ -f "$R/ci/%s.rc" ] && rc="$(cat "$R/ci/%s.rc")"\n' "$def" "$2" "$2"
+    if [ "$2" = needed ]; then
+      printf '[ -f "$R/ci/needed.out" ] && cat "$R/ci/needed.out"\n'
+    else
+      printf 'printf "%s, exit %%s\\n" "$rc"\n' "$3"
+    fi
+    printf 'exit "$rc"\n'
+  } > "$CI_FX/scripts/$1"
+}
+ci_stubs() {
+  ci_stub selftest-needed.sh  needed    ''
+  ci_stub check-sigpipe.sh    sigpipe   'check-sigpipe: stub ran'
+  ci_stub check-grep-count.sh grepcount 'check-grep-count: stub ran'
+}
+
+# ci_suite <name> <n> [failfile]   A suite of <n> assertions that records its
+# run in ci/ran/<name>; with [failfile], its first assertion fails while
+# ci/<failfile> exists.
+ci_suite() {
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"\n'
+    printf 'mkdir -p "$REPO_ROOT/ci/ran"; printf "ran\\n" >> "$REPO_ROOT/ci/ran/%s"\n' "$1"
+    if [ -n "${3:-}" ]; then
+      printf 'v=x; [ -f "$REPO_ROOT/ci/%s" ] && v=failed\n' "$3"
+    else
+      printf 'v=x\n'
+    fi
+    printf 'assert_eq "case 0" x "$v"\n'
+    printf 'i=1\n'
+    printf 'while [ $i -lt %d ]; do\n' "$2"
+    printf '  assert_eq "case $i" x x\n'
+    printf '  i=$((i+1))\n'
+    printf 'done\n'
+    printf 'summary "%s"\n' "$1"
+  } > "$CI_FX/.claude/tests/$1.test.sh"
+}
+
+ci_stubs
+ci_suite upstream 3 upstream.fail
+printf 'floor | upstream | 3\n' > "$CI_FX/.claude/tests/floors.conf"
+
+CI_SKIP="selftest-needed: skip — no harness path among 1 changed path(s) against origin/main (merge-base 0abc123); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci"
+CI_RUN="selftest-needed: run — 1 harness path(s) changed against origin/main (merge-base 0abc123): scripts/x.sh"
+CI_PASSED="selftest: --ci — passed. The upstream suites were not run; they run on any pull request that changes a harness path, and in full on schedule."
+CI_HDR0="selftest: --ci — no harness path changed against origin/main: running the tree guards, not the upstream suites"
+CI_HDR2="selftest: --ci — no harness path changed against origin/main: running the tree guards and 2 project suite(s), not the upstream suites"
+
+# ci_reset   No markers, no rc files, the stubs back, and the skip answer.
+ci_reset() {
+  rm -rf "$CI_FX/ci"
+  mkdir -p "$CI_FX/ci/ran"
+  ci_stubs
+  printf '%s\n' "$CI_SKIP" > "$CI_FX/ci/needed.out"
+}
+
+# ci_run <event> <base> [args...]   The fixture's selftest.sh with
+# GITHUB_EVENT_NAME=<event> and GITHUB_BASE_REF=<base>, either removed when
+# given as `-` (an empty <base> is set, empty). SELFTEST_JOBS removed, VERBOSE
+# empty. stdout to $HW/ci.out, stderr to $HW/ci.err, status in CIRC.
+CIRC=""
+ci_run() {
+  local ev="$1" br="$2"
+  shift 2
+  local e=(env -u SELFTEST_JOBS -u GITHUB_EVENT_NAME -u GITHUB_BASE_REF VERBOSE=)
+  [ "$ev" = - ] || e+=("GITHUB_EVENT_NAME=$ev")
+  [ "$br" = - ] || e+=("GITHUB_BASE_REF=$br")
+  ( cd "$CI_FX" && "${e[@]}" bash scripts/selftest.sh "$@" ) > "$HW/ci.out" 2> "$HW/ci.err"
+  CIRC=$?
+}
+ci_keep() { cp "$HW/ci.out" "$HW/ci.out.$1"; cp "$HW/ci.err" "$HW/ci.err.$1"; }
+
+# ci_ran <marker>   How many times that stub or suite ran (lines in its record).
+ci_ran() { h_lines "$CI_FX/ci/ran/$1"; }
+# ci_asked   The needed stub's recorded arguments, or `not asked`.
+ci_asked() { if [ -f "$CI_FX/ci/ran/needed" ]; then tr -d '\r' < "$CI_FX/ci/ran/needed"; else printf 'not asked'; fi; }
+# ci_ran_any   Every record in ci/ran, space-joined; empty when nothing ran.
+ci_ran_any() {
+  local f l=""
+  for f in "$CI_FX"/ci/ran/*; do [ -e "$f" ] && l="$l ${f##*/}"; done
+  printf '%s' "${l# }"
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-126 AC-1  a pull request with no harness path runs the guards and no upstream suite"
+
+ci_reset
+cat > "$HW/golden.ci1" <<GOLDEN
+$CI_SKIP
+$CI_HDR0
+check-sigpipe: stub ran, exit 0
+check-grep-count: stub ran, exit 0
+$CI_PASSED
+GOLDEN
+ci_run pull_request main --ci
+ci_keep ac1
+assert_eq "\`--ci\` on a pull_request against main, needed answering skip, exits 0" 0 "$CIRC"
+assert_eq "the marker suite \`upstream\` did not run" 0 "$(ci_ran upstream)"
+assert_eq "check-sigpipe.sh ran exactly once" 1 "$(ci_ran sigpipe)"
+assert_eq "check-grep-count.sh ran exactly once" 1 "$(ci_ran grepcount)"
+assert_eq "selftest-needed.sh was asked about origin/main, and only that" "<origin/main>" "$(ci_asked)"
+assert_eq "stdout carries the selftest-needed skip line exactly once" 1 "$(h_exact "$CI_SKIP" "$HW/ci.out.ac1")"
+assert_eq "stdout carries C-3's opening line, with no project-suite clause, exactly once" 1 \
+  "$(h_exact "$CI_HDR0" "$HW/ci.out.ac1")"
+assert_eq "stdout carries C-3's closing passed line exactly once" 1 "$(h_exact "$CI_PASSED" "$HW/ci.out.ac1")"
+assert_eq "stdout is the skip line, the opening line, both guards' output and the passed line, in that order, and nothing else" \
+  identical "$(h_same "$HW/golden.ci1" "$HW/ci.out.ac1")"
+assert_eq "with no project suite, stderr carries no \`No suites matched\` line" 0 \
+  "$(grep -c 'No suites matched' "$HW/ci.err.ac1")"
+
+ci_reset
+ci_run pull_request release --ci
+assert_eq "against GITHUB_BASE_REF=release, selftest-needed.sh is asked about origin/release" "<origin/release>" "$(ci_asked)"
+assert_eq "and the opening line names origin/release" 1 \
+  "$(h_exact "selftest: --ci — no harness path changed against origin/release: running the tree guards, not the upstream suites" "$HW/ci.out")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-126 AC-2  the project's own suites still run on the skip path, with their floors"
+
+ci_suite project-alpha 2
+ci_suite project-beta 1 beta.fail
+printf 'floor | project-alpha | 2\nfloor | project-beta | 1\n' > "$CI_FX/.claude/tests/project-floors.conf"
+
+# The reference: C-3 step 3 is the several-name run of exactly those suites.
+ci_reset
+ci_run - - project-alpha project-beta
+ci_keep names
+assert_eq "precondition: \`selftest.sh project-alpha project-beta\` exits 0 in this fixture" 0 "$CIRC"
+assert_eq "precondition: and prints the two-suite floors line" 1 \
+  "$(h_exact 'assertion floors: all 2 suite(s) met their declared floor (3 assertions executed, 3 declared).' "$HW/ci.out.names")"
+{ printf '%s\n%s\n' "$CI_SKIP" "$CI_HDR2"
+  printf 'check-sigpipe: stub ran, exit 0\ncheck-grep-count: stub ran, exit 0\n'
+  cat "$HW/ci.out.names"
+  printf '%s\n' "$CI_PASSED"; } > "$HW/golden.ci2"
+
+ci_reset
+ci_run pull_request main --ci
+ci_keep ac2
+assert_eq "\`--ci\` with two floored project suites exits 0" 0 "$CIRC"
+assert_eq "stdout is the skip line, the opening line naming 2 project suite(s), the guards, the two-suite run's stdout, then the passed line" \
+  identical "$(h_same "$HW/golden.ci2" "$HW/ci.out.ac2")"
+assert_eq "project-alpha ran once" 1 "$(ci_ran project-alpha)"
+assert_eq "project-beta ran once" 1 "$(ci_ran project-beta)"
+assert_eq "the marker suite \`upstream\` still did not run" 0 "$(ci_ran upstream)"
+assert_eq "exactly two suite headers were printed" 2 "$(grep -cE '^=== .* ===$' "$HW/ci.out.ac2")"
+assert_eq "and the floors line for those two suites" 1 \
+  "$(h_exact 'assertion floors: all 2 suite(s) met their declared floor (3 assertions executed, 3 declared).' "$HW/ci.out.ac2")"
+
+ci_reset
+: > "$CI_FX/ci/beta.fail"
+ci_run pull_request main --ci
+ci_keep ac2-fail
+assert_eq "a failing project suite makes \`--ci\` exit 1" 1 "$CIRC"
+assert_eq "its run is reported as one of two failed" 1 "$(h_exact '1 of 2 harness suite(s) FAILED.' "$HW/ci.out.ac2-fail")"
+assert_eq "and the closing passed line is not printed" 0 "$(h_exact "$CI_PASSED" "$HW/ci.out.ac2-fail")"
+assert_eq "both guards still ran" "1 1" "$(ci_ran sigpipe) $(ci_ran grepcount)"
+
+ci_reset
+printf 'floor | project-alpha | 3\nfloor | project-beta | 1\n' > "$CI_FX/.claude/tests/project-floors.conf"
+ci_run pull_request main --ci
+ci_keep ac2-floor
+printf 'floor | project-alpha | 2\nfloor | project-beta | 1\n' > "$CI_FX/.claude/tests/project-floors.conf"
+assert_eq "a project suite under its floor makes \`--ci\` exit 1" 1 "$CIRC"
+assert_eq "the shortfall names project-alpha and project-floors.conf" 1 \
+  "$(h_exact 'FAIL project-alpha  did 2 units of work, below the floor of 3 in .claude/tests/project-floors.conf' "$HW/ci.out.ac2-floor")"
+assert_eq "and the closing passed line is not printed" 0 "$(h_exact "$CI_PASSED" "$HW/ci.out.ac2-floor")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-126 AC-3  a failing tree guard fails the step, and everything else still runs"
+
+ci_reset
+printf '1\n' > "$CI_FX/ci/sigpipe.rc"
+ci_run pull_request main --ci
+ci_keep ac3-sp
+assert_eq "check-sigpipe.sh exiting 1 makes \`--ci\` exit 1" 1 "$CIRC"
+assert_eq "its output is printed" 1 "$(h_exact 'check-sigpipe: stub ran, exit 1' "$HW/ci.out.ac3-sp")"
+assert_eq "check-grep-count.sh still ran, once" 1 "$(ci_ran grepcount)"
+assert_eq "and both project suites still ran" "1 1" "$(ci_ran project-alpha) $(ci_ran project-beta)"
+assert_eq "the marker suite \`upstream\` did not run" 0 "$(ci_ran upstream)"
+assert_eq "the closing passed line is not printed" 0 "$(h_exact "$CI_PASSED" "$HW/ci.out.ac3-sp")"
+
+ci_reset
+printf '1\n' > "$CI_FX/ci/grepcount.rc"
+ci_run pull_request main --ci
+ci_keep ac3-gc
+assert_eq "check-grep-count.sh exiting 1 makes \`--ci\` exit 1" 1 "$CIRC"
+assert_eq "its output is printed" 1 "$(h_exact 'check-grep-count: stub ran, exit 1' "$HW/ci.out.ac3-gc")"
+assert_eq "check-sigpipe.sh ran, once" 1 "$(ci_ran sigpipe)"
+assert_eq "and both project suites still ran" "1 1" "$(ci_ran project-alpha) $(ci_ran project-beta)"
+assert_eq "the closing passed line is not printed" 0 "$(h_exact "$CI_PASSED" "$HW/ci.out.ac3-gc")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-126 AC-4  anything but a clean skip is the full run"
+
+# The reference: `bash scripts/selftest.sh` with no argument, in this fixture.
+# No suite here reads GITHUB_*, ci/ or the three stubbed scripts, so the
+# no-argument run is the same in every state below; it is taken once per
+# fixture content (passing, then with the marker failing).
+ci_reset
+ci_run - -
+ci_keep full
+CI_FULL_RC="$CIRC"
+assert_eq "precondition: the no-argument run of the fixture exits 0" 0 "$CI_FULL_RC"
+assert_eq "precondition: and the marker suite ran in it" 1 "$(ci_ran upstream)"
+CI_FULL_N="$(h_lines "$HW/ci.out.full")"
+
+# ci_full_case <label> <prefix:none|exact|one> <want> <asked> <event> <base>
+# Runs `--ci` in the state already arranged, and asserts: the exit status is
+# the no-argument run's, every suite ran (the marker included), no guard ran,
+# what selftest-needed.sh was asked, the stdout lines before the full run's
+# are exactly <prefix>, and the rest is the no-argument stdout byte for byte.
+#   none    nothing before the first suite: the whole stdout is identical
+#   exact   one line, exactly <want>
+#   one     one line, matching the ERE <want>
+ci_full_case() {
+  local label="$1" kind="$2" want="$3" asked="$4" n pre
+  shift 4
+  ci_run "$@" --ci
+  assert_eq "$label: exits as the no-argument run does" "$CI_FULL_RC" "$CIRC"
+  assert_eq "$label: the marker suite ran" 1 "$(ci_ran upstream)"
+  assert_eq "$label: no tree guard ran" "0 0" "$(ci_ran sigpipe) $(ci_ran grepcount)"
+  assert_eq "$label: selftest-needed.sh was asked: $asked" "$asked" "$(ci_asked)"
+  n="$(h_lines "$HW/ci.out")"
+  tail -n "$CI_FULL_N" "$HW/ci.out" > "$HW/ci.out.tail"
+  assert_eq "$label: stdout from the first suite header on is the no-argument run's, byte for byte" \
+    identical "$(h_same "$HW/ci.out.full" "$HW/ci.out.tail")"
+  # A stdout shorter than the full run's has no prefix to judge: say so, so
+  # that no prefix check below can pass on it.
+  if [ "$n" -lt "$CI_FULL_N" ]; then
+    pre="<stdout has $n line(s), fewer than the full run's $CI_FULL_N>"
+  else
+    pre="$(awk -v k=$((n - CI_FULL_N)) 'NR <= k' "$HW/ci.out" | tr -d '\r')"
+  fi
+  case "$kind" in
+    none)
+      assert_eq "$label: nothing is printed before the first suite header" "" "$pre" ;;
+    exact)
+      assert_eq "$label: the one line before the first suite header is exactly the one expected" "$want" "$pre" ;;
+    one)
+      assert_eq "$label: exactly one line before the first suite header, matching /$want/" "1 1" \
+        "$(printf '%s\n' "$pre" | awk -v re="$want" '$0 ~ re { m++ } END { print NR " " m + 0 }')" ;;
+  esac
+  return 0
+}
+
+ci_reset; ci_full_case "GITHUB_EVENT_NAME unset" none "" "not asked" - main
+ci_reset; ci_full_case "schedule" none "" "not asked" schedule main
+ci_reset; ci_full_case "workflow_dispatch" none "" "not asked" workflow_dispatch main
+ci_reset; ci_full_case "push" none "" "not asked" push main
+ci_reset; ci_full_case "pull_request, GITHUB_BASE_REF empty" one 'GITHUB_BASE_REF' "not asked" pull_request ""
+ci_reset; printf '0\n' > "$CI_FX/ci/needed.rc"; printf '%s\n' "$CI_RUN" > "$CI_FX/ci/needed.out"
+ci_full_case "selftest-needed.sh answering run" exact "$CI_RUN" "<origin/main>" pull_request main
+ci_reset; printf '2\n' > "$CI_FX/ci/needed.rc"; rm -f "$CI_FX/ci/needed.out"
+ci_full_case "selftest-needed.sh exiting 2" one '(^|[^0-9])2([^0-9]|$).*full|full.*(^|[^0-9])2([^0-9]|$)' "<origin/main>" pull_request main
+ci_reset; printf '127\n' > "$CI_FX/ci/needed.rc"; rm -f "$CI_FX/ci/needed.out"
+ci_full_case "selftest-needed.sh exiting 127" one '(^|[^0-9])127([^0-9]|$).*full|full.*(^|[^0-9])127([^0-9]|$)' "<origin/main>" pull_request main
+ci_reset; rm -f "$CI_FX/scripts/selftest-needed.sh"
+ci_full_case "selftest-needed.sh absent" one 'selftest-needed\.sh' "not asked" pull_request main
+ci_reset; rm -f "$CI_FX/scripts/check-sigpipe.sh"
+ci_full_case "check-sigpipe.sh absent" one 'check-sigpipe\.sh' "not asked" pull_request main
+ci_reset; rm -f "$CI_FX/scripts/check-grep-count.sh"
+ci_full_case "check-grep-count.sh absent" one 'check-grep-count\.sh' "not asked" pull_request main
+
+# The exit-status clause, with a status that is not 0: the marker suite fails,
+# so the no-argument run exits 1, and `--ci` in a full state must too.
+ci_reset; : > "$CI_FX/ci/upstream.fail"
+ci_run - -
+ci_keep full-fail
+CI_FULL_RC="$CIRC"
+CI_FULL_N="$(h_lines "$HW/ci.out.full-fail")"
+cp "$HW/ci.out.full-fail" "$HW/ci.out.full"
+assert_eq "precondition: with the marker suite failing, the no-argument run exits 1" 1 "$CI_FULL_RC"
+ci_reset; : > "$CI_FX/ci/upstream.fail"
+ci_full_case "push, the marker suite failing" none "" "not asked" push main
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-126 AC-5  --ci takes no other argument"
+
+# In the skip state, so that an implementation that ignored the extra
+# argument would run the guards and leave a record.
+ci_usage_case() {   # <label> <args...>
+  local label="$1"
+  shift
+  ci_reset
+  ci_run pull_request main "$@"
+  assert_eq "$label: exits 2" 2 "$CIRC"
+  assert_eq "$label: prints nothing on stdout" "" "$(cat "$HW/ci.out")"
+  assert_eq "$label: stderr's first line is a usage line for scripts/selftest.sh" "usage: bash scripts/selftest.sh" \
+    "$(awk 'NR == 1 { sub(/\r$/, ""); print substr($0, 1, length("usage: bash scripts/selftest.sh")) }' "$HW/ci.err")"
+  # A line that begins `usage:` and names --ci: today's `No suites matched
+  # '--ci'` also names it, so the needle is the usage line, not the word.
+  assert_eq "$label: and a usage line on stderr names --ci" yes \
+    "$(awk '{ sub(/\r$/, "") } /^usage:/ && index($0, "--ci") { m = 1 } END { print (m ? "yes" : "no") }' "$HW/ci.err")"
+  assert_eq "$label: runs nothing: no stub and no suite left a record" "" "$(ci_ran_any)"
+}
+ci_usage_case "\`--ci x\`" --ci x
+ci_usage_case "\`--ci --ci\`" --ci --ci
+ci_usage_case "\`--ci ''\`" --ci ""
+ci_usage_case "\`project-alpha --ci\`" project-alpha --ci
 
 summary "selftest"
