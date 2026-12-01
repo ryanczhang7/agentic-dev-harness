@@ -4,8 +4,8 @@ title: The run-queue suite waits without a process per poll
 slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
-status: in-review
-phase: REVIEW
+status: in-progress
+phase: RED
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -122,7 +122,7 @@ them (builtins and the suite's own functions are not processes).
   after this story, then every assertion it executed on main is still
   executed with the same description, needle and expected value; its
   executed count is today's plus this story's new ones (901 is today's
-  floor); and outside the four helpers, the `POLL` line, the new block and
+  floor); and outside the four helpers, `cleanup`'s guard, the `POLL` line, the new block and
   comments, the file is byte-identical to main.
   *Control:* the floor is raised to the new count, so an assertion that
   stopped executing is a count below the floor.
@@ -508,6 +508,9 @@ summary line and the restore line.
      entry. A change
      the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
      requested by the user, <date>`. -->
+
+- **AM-1 (AC-5).** AC-5's third clause said "outside the four helpers, the `POLL` line, the new block and comments, the file is byte-identical to main". It now says "outside the four helpers, `cleanup`'s guard, the `POLL` line, the new block and comments, the file is byte-identical to main". Why: PR 223's ubuntu CI run (46715633635) ended `run-queue: 366 passed, 567 failed` because the suite's `cleanup` EXIT trap ran in a forked child of the suite's shell (most likely `wait_bounded`'s watchdog, TERMed before it reset the inherited trap) and deleted every fixture mid-suite (R-5). The remedy is a guard in `cleanup` so only the suite's own shell runs it, and `cleanup` is not one of the four helpers. What every case asserts is unchanged, which is AC-5's purpose. Approved by the user, 2026-12-01 ("Yes, amend AC-5").
+- **Adjudicated AM-1:** `fable` (resolved claude-fable-5-2), 2026-12-01, the ADJUDICATE dispatch on the PR 223 CI failure (run 46715633635) read the log independently, found `cleanup` removing `$W` and tree A inside the first AC-7 `wait_bounded` while all 933 assertions still executed, upheld the guard in `cleanup`, and named the AC-5 amendment as the condition
 
 ## Suppressions
 
@@ -1006,6 +1009,12 @@ Which test: none; words only. The comment above `wait_until` in `.claude/tests/r
     -# passed by $SECONDS (C-5: it never gives up sooner than it did).
     +# passed by $SECONDS (C-5: up to the cap of 4.0, it never gives up sooner
     +# than it did).
+
+### R-5 (on Linux, `cleanup` ran in a forked child and deleted the fixtures mid-suite)
+
+- **Adjudicated R-5:** `fable` (resolved claude-fable-5-2), 2026-12-01, PR 223 CI failure (run 46715633635), the log shows `cleanup` removing `$W` and tree A inside the first AC-7 `wait_bounded` while all 933 assertions still executed, so it ran in a forked child; the fork-then-TERM trigger is reasoned and not reproduced on Git Bash (0 of 600 the adjudicator's, 0 of 200 the investigator's); the guard in `cleanup` is upheld subject to an AC-5 amendment (AM-1, approved by the user)
+
+Which test: none existed. On PR 223's ubuntu run `run-queue` ended 366 passed, 567 failed in about 53 minutes. The log shows `run-queue.test.sh: line 100: wait_for: No record of process 117429` (inside `cleanup()`), then `$W/q` reading `no-dir`, `touch: cannot touch '/tmp/.../m/k/release'`, holder A `gone` and exiting 143, and every later `rq_run` failing to write `$W/*.out`, while the suite went on executing every assertion. **The effect is shown by the log; the trigger is reasoned:** `wait_bounded`'s watchdog `( ... ) &` is TERMed straight after the fork when the child has already ended (first in the AC-7 `beside_case`, queue off), and on Linux the TERM can land before the subshell drops the inherited EXIT trap. Git Bash never shows it. The fix: `cleanup` returns at once unless `${BASHPID:-$$}` is `$$` (the idiom of `scripts/run-lock.sh` and `scripts/run-queue.sh`), printing one stderr note when it does, so a later CI log can show the trigger firing and being contained. The new assertion runs `cleanup` in a subshell over decoy directories (never the live fixtures) and requires both to survive; it is earned by removing the guard through `mutate.sh`. **Success condition:** locally the suite passes at 934 and the mutation turns exactly that assertion red; the fix is confirmed only by the PR's ubuntu run going green.
 
 ## Diff review
 
