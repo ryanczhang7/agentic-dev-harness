@@ -471,6 +471,47 @@ expect "AC-2 state 14 (GITHUB_SHA is not HEAD)" \
   "$FULL GITHUB_SHA is not HEAD" "$FALSE" ""
 
 # ---------------------------------------------------------------------------
+describe "C-4  the always-full rule fails closed, and reads a name git would quote"
+
+# A paths.conf that cannot be read is itself a reason for full (C-4). The
+# copy RN is R without paths.conf, run on the package.json merge: were the
+# guard gone, the manifest rule could not fire and the tree would read as
+# proven. The script finds paths.conf beside itself, not through HARNESS_DIR:
+# sourcing lib.sh resets HARNESS_DIR to <root>/.claude/harness, so an
+# exported HARNESS_DIR cannot point it elsewhere (HARNESS-127 R-1).
+RN="$W/no-paths-conf"
+cp -r "$R" "$RN"
+rm -f "$RN/.claude/harness/paths.conf"
+RN_ROOT="$(cd "$RN" && pwd)"
+assert_eq "C-4 the no-paths.conf copy holds no paths.conf" "absent" \
+  "$([ -e "$RN/.claude/harness/paths.conf" ] && printf present || printf absent)"
+stub_proven "$M_PKG" "$(tree_of "$M_PKG")" "$H_PKG"
+pt "$RN" "$M_PKG" -- check
+expect "C-4 paths.conf cannot be read (the package.json merge)" \
+  "$FULL cannot classify the changed paths: no $RN_ROOT/.claude/harness/paths.conf" "$FALSE" ""
+
+# A changed path with a non-ASCII name. With core.quotepath on (git's
+# default, pinned in the copy), `git diff --name-only` without -z prints
+# "caf\303\251/package.json", quotes and octal included, and no rule would
+# match it. The copy RC declares nested package.json files manifests, as a
+# workspace consumer's paths.conf does; the stock rules name only the root's.
+read -r M_CAFE H_CAFE <<< "$(merge_of 'café/package.json={}')"
+RC="$W/cafe"
+cp -r "$R" "$RC"
+git -C "$RC" config core.quotepath true
+{ printf 'manifest | **/package.json\n'; cat "$R/.claude/harness/paths.conf"; } \
+  > "$RC/.claude/harness/paths.conf"
+assert_eq "C-4 the copy's paths.conf classifies café/package.json manifest" "manifest" \
+  "$(cd "$RC" && bash scripts/classify.sh 'café/package.json' | awk -F'\t' '{ print $1 }')"
+assert_eq "C-4 without -z, git quotes café/package.json in the copy" \
+  '"caf\303\251/package.json"' \
+  "$(git -C "$RC" diff --no-renames --name-only "$M_CAFE^1" "$M_CAFE" | grep -v '^src/')"
+stub_proven "$M_CAFE" "$(tree_of "$M_CAFE")" "$H_CAFE"
+pt "$RC" "$M_CAFE" -- check
+expect "C-4 a manifest under a non-ASCII directory name" \
+  "$FULL always-full path café/package.json: a manifest" "$FALSE" ""
+
+# ---------------------------------------------------------------------------
 describe "C-3  the runs a marker names are examined in order, at most ten"
 
 # Two runs for the tree: the first failed, the second qualifies.

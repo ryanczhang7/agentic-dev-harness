@@ -5,7 +5,7 @@ slug: a-push-run-is-skipped-only-when-a-passin
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-127-a-push-run-is-skipped-only-when-a-passin
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/proven-tree.sh, .claude/tests/proven-tree.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .github/workflows/gates.yml, CLAUDE.md, .claude/state/README.md, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -204,6 +204,7 @@ the order of the rows below.
 | 1, sha | `proven-tree: full — GITHUB_SHA is not HEAD` |
 | 1, output | `proven-tree: full — GITHUB_OUTPUT is unset` / `proven-tree: full — GITHUB_OUTPUT is not writable` (nothing is written anywhere) |
 | 2, parent | `proven-tree: full — HEAD has no parent in this checkout` |
+| 2, classify | before any path is judged, in this order: `proven-tree: full — cannot read HEAD's tree`; `proven-tree: full — cannot locate the harness this script belongs to`; `proven-tree: full — cannot load <root>/.claude/hooks/lib.sh`; `proven-tree: full — <root>/.claude/hooks/lib.sh defines no classify_stdin`; `proven-tree: full — cannot classify the changed paths: no <root>/.claude/harness/paths.conf`; `proven-tree: full — git diff against HEAD^1 failed`; `proven-tree: full — cannot classify the changed paths: classify_stdin failed`. `<root>` is the tree holding the script, as `pwd` spells it after `cd` into it. *Amended in RED (R-1, 2026-12-01):* the table had no row for these, and R-1's first case pins the `paths.conf` line whole; the text is what the shipped script prints, written down rather than changed. `paths.conf` is found under `<root>`, not through `HARNESS_DIR`: sourcing `lib.sh` resets `HARNESS_DIR` to `<root>/.claude/harness`, so an exported value never reaches the check |
 | 2, C-4 | `proven-tree: full — always-full path <p>: under .github/` / `: a manifest` / `: a toolchain file` / `: matches PROVEN_TREE_FULL_ON`, the four tested in that order for each path, paths in `git diff` order, first hit wins |
 | 3, gh | `proven-tree: full — gh is not on PATH` |
 | 3, any call | `proven-tree: full — the <call> lookup failed: gh exited <rc>` / `proven-tree: full — the <call> lookup printed an unexpected answer`, where `<call>` is `pull request`, `marker` or `run` |
@@ -481,6 +482,8 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported. DV-1 and DV-2 as predicted (DV-2 read-only against the real API); `include-hidden-files` confirmed with default false in upload-artifact v4; gates exit 0 (nothing configured).
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported. Verdict fix 1 first: one Must fix (GATES), two Should fix (GATES, RED).
+- RED return R-1, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -799,6 +802,135 @@ phase. Both are owned by GATES and left there.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (two always-full guards with no test)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 1, finding 3
+
+Which test: none existed. C-4 says a `paths.conf` or library that cannot be read is itself a reason for `full`, and the diff is read with `-z` so git does not quote unusual names; no case removed `paths.conf` and no case had a non-ASCII path, so deleting either guard kept `proven-tree` green while a manifest change could read as `proven`. The user chose to fix all three round 1 findings (2026-12-01). The test-developer adds the two cases and earns each below.
+
+How it was found: diff review round 1, finding 3, by reading the suite against `scripts/proven-tree.sh:126-146` and `:138`.
+
+What it asserts now: a new block in `.claude/tests/proven-tree.test.sh`, `describe "C-4  the always-full rule fails closed, and reads a name git would quote"`, between AC-2 state 14 and C-3. 11 assertions, all unconditional; proven-tree floor 191 -> 202 in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+
+- **(a) `paths.conf` cannot be read.** A copy of the fixture (`$W/no-paths-conf`) with `.claude/harness/paths.conf` removed, run with `check` on the `package.json` merge (`M_PKG`), the stub answering as for a proven tree. One premise (the copy holds no `paths.conf`), then `expect`: exit 0; stdout exactly `proven-tree: full — cannot classify the changed paths: no <root>/.claude/harness/paths.conf` (`<root>` the copy as `pwd` spells it); `GITHUB_OUTPUT` exactly `proven=false\n`; no `gh` call. The finding suggested pointing `HARNESS_DIR` elsewhere; that cannot work, because sourcing `lib.sh` resets `HARNESS_DIR` to `<root>/.claude/harness` (`HARNESS_DIR=/nowhere ... . .claude/hooks/lib.sh; echo "$HARNESS_DIR"` prints `/d/adh-HARNESS-127/.claude/harness`), so the case removes the file from a copy instead. C-3's line table had no row for this reason; it was amended in RED (row `2, classify`) to the text the shipped script prints.
+- **(b) a non-ASCII name.** A merge changing `café/package.json` (and `src/main.ts`), run in a copy (`$W/cafe`) with `core.quotepath true` pinned and `manifest | **/package.json` prepended to its `paths.conf`: the stock rules name only the root `package.json` (`café/package.json` classifies `source` under them), so no non-ASCII path can be a manifest without a consumer's workspace rule. Two premises (the copy classifies `café/package.json` as `manifest`; without `-z` git prints `"caf\303\251/package.json"` in that copy), then `expect`: exit 0; stdout exactly `proven-tree: full — always-full path café/package.json: a manifest`; `GITHUB_OUTPUT` exactly `proven=false\n`; no `gh` call.
+
+What earns it: one `scripts/mutate.sh` run per case against `bash .claude/tests/proven-tree.test.sh`. In each, only the new case's three output assertions go red, and the mutant reaches `proven` on a manifest change, the outcome the finding named.
+
+Probe (a), the `paths.conf` check at line 134 neutralised:
+
+```
+=== mutate: scripts/proven-tree.sh (1 line(s) changed by s/\[ -r "\$RULES" \] || full/true || full/) ===
+  C-4  the always-full rule fails closed, and reads a name git would quote
+    FAIL C-4 paths.conf cannot be read (the package.json merge): prints exactly the one line
+         expected: proven-tree: full — cannot classify the changed paths: no /tmp/tmp.4HpjiFUG1z/no-paths-conf/.claude/harness/paths.conf
+         actual:   proven-tree: proven — tree 825617c44ea4c7d7151620759e0662a38ce4acce, pull_request run 4242
+    FAIL C-4 paths.conf cannot be read (the package.json merge): GITHUB_OUTPUT holds exactly what it should
+         expected: proven=false
+         
+         actual:   proven=true
+         
+    FAIL C-4 paths.conf cannot be read (the package.json merge): the gh calls are exactly these
+         expected: 
+         actual:   api	repos/acme/widgets/commits/1ff7bca4ca6d33b9a3c8f31335eab68ca3fd8b8b/pulls	--jq	.[] | select(.merged_at != null and .merge_commit_sha == "1ff7bca4ca6d33b9a3c8f31335eab68ca3fd8b8b") | .head.sha
+         api	repos/acme/widgets/actions/artifacts?name=proven-tree-825617c44ea4c7d7151620759e0662a38ce4acce&per_page=100	--jq	.artifacts[] | select(.expired == false) | .workflow_run.id
+         api	repos/acme/widgets/actions/runs/4242	--jq	[.event, .status, .conclusion, .head_sha, .path] | @tsv
+proven-tree: 199 passed, 3 failed
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-127/.claude/state/mutations/scripts_proven-tree.sh.20261201T021337Z.592382.bak) ===
+  134: [ -r "$RULES" ] || full "cannot classify the changed paths: no $RULES"
+```
+
+Probe (b), `-z` dropped from the `git diff` at line 138 (the `tr` is then a no-op, so the one expression is the whole mutant):
+
+```
+=== mutate: scripts/proven-tree.sh (1 line(s) changed by s/git diff -z --no-renames/git diff --no-renames/) ===
+  138 - changed="$(git diff -z --no-renames --name-only 'HEAD^1' HEAD 2>/dev/null | tr '\0' '\n')" \
+  138 + changed="$(git diff --no-renames --name-only 'HEAD^1' HEAD 2>/dev/null | tr '\0' '\n')" \
+    FAIL C-4 a manifest under a non-ASCII directory name: prints exactly the one line
+         expected: proven-tree: full — always-full path café/package.json: a manifest
+         actual:   proven-tree: proven — tree 2d34ab4fc952a4bef2a87b9dfa1feec5706bce0b, pull_request run 4242
+    FAIL C-4 a manifest under a non-ASCII directory name: GITHUB_OUTPUT holds exactly what it should
+         expected: proven=false
+         
+         actual:   proven=true
+         
+    FAIL C-4 a manifest under a non-ASCII directory name: the gh calls are exactly these
+         expected: 
+         actual:   api	repos/acme/widgets/commits/4877db3602ca53be784a0d0b70bdfb97689406a2/pulls	--jq	.[] | select(.merged_at != null and .merge_commit_sha == "4877db3602ca53be784a0d0b70bdfb97689406a2") | .head.sha
+         api	repos/acme/widgets/actions/artifacts?name=proven-tree-2d34ab4fc952a4bef2a87b9dfa1feec5706bce0b&per_page=100	--jq	.artifacts[] | select(.expired == false) | .workflow_run.id
+         api	repos/acme/widgets/actions/runs/4242	--jq	[.event, .status, .conclusion, .head_sha, .path] | @tsv
+proven-tree: 199 passed, 3 failed
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-127/.claude/state/mutations/scripts_proven-tree.sh.20261201T021648Z.599196.bak) ===
+  138: changed="$(git diff -z --no-renames --name-only 'HEAD^1' HEAD 2>/dev/null | tr '\0' '\n')" \
+```
+
+After both probes:
+
+```
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+The unmutated suite, `bash scripts/attest.sh -- bash .claude/tests/proven-tree.test.sh`, tail:
+
+```
+  C-4  the always-full rule fails closed, and reads a name git would quote
+
+  C-3  the runs a marker names are examined in order, at most ten
+
+  AC-3  a squash merge (one parent) is proven the same way
+
+  AC-4  record writes the marker in a pull_request run, and nothing otherwise
+
+  AC-5  GITHUB_OUTPUT unset or unwritable never fails the job and never proves
+
+proven-tree: 202 passed, 0 failed
+```
+
+**GREEN no-op.** To be filled by the orchestrator.
+
+## Diff review
+
+### Round 1 (2026-12-01)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file and ran no suite; scratch fixture `dr127` in the session scratchpad. It made read-only `gh api` GETs only.
+
+What it checked: every exit path of `check` and `record`, the three API calls, the commented example, and the suite. No path in the script writes `proven=true` without every C-3 condition holding.
+
+**Must fix:**
+
+1. **A failed `proven` job skips the expensive gates** (`.github/workflows/gates.yml`, the commented example, `gates:` job, `if: needs.proven.outputs.proven != 'true'`)
+   - **What this is:** the condition that decides whether the consumer's expensive job runs.
+   - **Problem:** GitHub skips a job whose `needs` job failed unless its `if` uses a status function (`always()`, `!cancelled()`). If checkout or the upload step in `proven` fails, `gates` is skipped on both pull request and push runs. The script never fails the job, but those two steps can. C-1 says an error must cost a full run, never a skip.
+   - **Fix:** in the commented example in `.github/workflows/gates.yml`, change the line to `if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}` and add one sentence saying why.
+   - **If we skip it:** a transient upload or checkout failure leaves main unjudged; with required checks the skipped `gates` job even reports as passing.
+   - **Route:** GATES
+
+**Should fix:**
+
+2. **A rebase merge is only checked on its last commit for always-full paths** (`scripts/proven-tree.sh:138`, and the header sentence "A squash or rebase merge is proven the same way")
+   - **What this is:** the rule that forces a full run when a lockfile, toolchain file or `.github/` path changed, so main's caches get seeded.
+   - **Problem:** the rule reads `git diff HEAD^1 HEAD`; a rebase merge lands several commits and the push run sees only the tip. Reproduced with a stub `gh`: commit 1 adds `package.json` and `.github/workflows/gates.yml`, commit 2 changes `src/a`, and `check` prints `proven`. The tree is still genuinely proven; what is lost is the cache-seeding run.
+   - **Fix:** in the `.github/workflows/gates.yml` header and the `scripts/proven-tree.sh` header, say that for a rebase merge the always-full rule sees only the last commit. Covering all landed commits would change AC-2 states 8-10 and belongs in a follow-up story.
+   - **If we skip it:** a consumer that rebase-merges gets cold caches after a lockfile change while the header says that case always runs in full.
+   - **Route:** GATES
+
+3. **Two always-full behaviours have no test that fails when they break** (`.claude/tests/proven-tree.test.sh`; behaviour at `scripts/proven-tree.sh:126-146` and `:138`)
+   - **What this is:** the fail-closed handling when paths cannot be classified, and the `-z` flag that stops git quoting unusual file names.
+   - **Problem:** (a) no case removes `paths.conf` or the library; deleting the checks at lines 134 and 146 keeps the suite green, and a manifest change would then read as `proven`. (b) no case has a non-ASCII path; without `-z`, git prints `"caf\303\251/package.json"` quoted, the manifest and `.github/` rules stop matching, and the suite still passes.
+   - **Fix:** in `.claude/tests/proven-tree.test.sh`, one case with `HARNESS_DIR` pointing at a directory with no `paths.conf` on the `package.json` merge, expecting `full`; one case merging `café/package.json`, expecting `full ... a manifest`. Earn each with one `scripts/mutate.sh` run; raise the floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+   - **If we skip it:** a later edit can remove either guard and nothing goes red; the result is a skipped cache-seeding run, not a wrongly proven tree.
+   - **Route:** RED
+
+What held up: forgery (a fork's artifact still needs a successful `pull_request` run of the same workflow path whose `head_sha` is the merged PR's head; the workflow file is part of `T`); `pull_request_target`, `workflow_run`, `merge_group` fail the event test; cancelled and in-progress runs fail; `?name=` is exact and case-sensitive (read-only: `gate-log` 0, `gate-logs` 1, `GATE-LOGS` 0); every `gh` error or malformed answer ends in `full`; pagination and the ten-run cap can only lose a proof; earlier `GITHUB_OUTPUT` content without a final newline loses the `proven` line (reads as not proven); `lib.sh` sourcing has no side effects the script depends on; the example's permissions, output wiring, `steps.record.outputs.name != ''` guard and `include-hidden-files: true` are right; the suite's stub guard and whole-value equality assertions leave no needle that cannot fail.
+
+Not checked: the commented workflow has never executed; whether upload-artifact v4 refuses the same artifact name on "Re-run all jobs" (finding 1 covers that failure too); no suite run.
+
+Route labels checked by the orchestrator with `classify.sh`: harness .github/workflows/gates.yml;harness scripts/proven-tree.sh;harness .claude/tests/proven-tree.test.sh;harness .claude/tests/floors.conf;harness .claude/tests/floors.test.sh; every path classifies `harness`, which the lock permits in both phases; the labels can be followed.
+
+Verdict: fix 1 first.
 
 ## Gate results
 
