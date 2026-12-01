@@ -5,7 +5,7 @@ slug: a-push-run-is-skipped-only-when-a-passin
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-127-a-push-run-is-skipped-only-when-a-passin
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/proven-tree.sh, .claude/tests/proven-tree.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .github/workflows/gates.yml, CLAUDE.md, .claude/state/README.md, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -484,6 +484,7 @@ name, below the table.
 - GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported. DV-1 and DV-2 as predicted (DV-2 read-only against the real API); `include-hidden-files` confirmed with default false in upload-artifact v4; gates exit 0 (nothing configured).
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported. Verdict fix 1 first: one Must fix (GATES), two Should fix (GATES, RED).
 - RED return R-1, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- GATES fix (round 1 findings 1 and 2), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported. Comments only; suite 202/0, dry run unchanged, gates exit 0.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -945,9 +946,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-01T01:40:29Z
-    commit: 8de8abc (working tree had uncommitted changes)
-    tree:   5cde9fa47c6192a39f656296393e565a3b53648e
+    run:    2026-12-01T02:32:29Z
+    commit: c51346a (working tree had uncommitted changes)
+    tree:   1f3fd8a780567103876d29b5c10f9d499394b4d3
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format

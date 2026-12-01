@@ -27,9 +27,10 @@ name: gates
 # answers `proven=true` only when: exactly one merged pull request has the
 # pushed commit as its merge commit; an unexpired `proven-tree-<tree>` artifact
 # exists; and a run it names is a completed, successful `pull_request` run of
-# that pull request's head, in this workflow's file. A squash or rebase merge is
-# proven the same way. Every other answer, and every error, is `proven=false`
-# and the full run; the script never fails the job.
+# that pull request's head, in this workflow's file. A squash or rebase merge's
+# tree is proven the same way (but see the rebase caveat under "Always full"
+# below). Every other answer, and every error, is `proven=false` and the full
+# run; the script never fails the job.
 #
 # What is proven: that the gates already passed on this exact tree, in this
 # workflow, for the pull request that produced the commit. What is NOT: that
@@ -46,7 +47,10 @@ name: gates
 # `requirements*.txt`), and any path matching a space-separated bash `case`
 # pattern in `PROVEN_TREE_FULL_ON` (for example `'migrations/* *.sql'`).
 # Tree equality holds for those too; they run in full because the push run on
-# main is what seeds the caches a later pull request restores.
+# main is what seeds the caches a later pull request restores. For a rebase
+# merge this rule reads only the last landed commit's diff against its parent,
+# so a project that rebase-merges should not rely on it for cache seeding after
+# a lockfile, toolchain or workflow change; the tree itself is still proven.
 #
 # Cost: the `proven` job is one more billed minute on every run, pull request
 # and push alike, on a private repository. `scripts/ci-local.sh` replays both
@@ -92,7 +96,10 @@ name: gates
 #
 #     gates:
 #       needs: proven
-#       if: needs.proven.outputs.proven != 'true'
+#       # A job whose `needs` failed is skipped unless its `if` uses a status
+#       # function; with `!cancelled()` a failed `proven` job leaves the output
+#       # empty, and the gates run.
+#       if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}
 #       runs-on: ubuntu-latest
 #       steps:
 #         - uses: actions/checkout@v5

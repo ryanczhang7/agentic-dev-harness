@@ -27,7 +27,11 @@
 #               is writable (checked without creating anything);
 #            2. HEAD^1 resolves, and no path changed against it is always-full:
 #               under .github/, a `manifest` by paths.conf, a toolchain file,
-#               or a match for a pattern in PROVEN_TREE_FULL_ON (C-4);
+#               or a match for a pattern in PROVEN_TREE_FULL_ON (C-4). For a
+#               rebase merge HEAD^1 is the previous landed commit, so this reads
+#               only the last commit's diff: a project that rebase-merges should
+#               not rely on it for cache seeding after a lockfile, toolchain or
+#               workflow change (the tree itself is still proven);
 #            3. gh is on PATH, and the API says: exactly one merged pull request
 #               has GITHUB_SHA as its merge commit, with head H; an unexpired
 #               artifact proven-tree-<T> exists; and one of the first ten runs
