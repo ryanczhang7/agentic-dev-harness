@@ -4,8 +4,8 @@ title: The CI self-test skips a pull request that changes no harness path
 slug: the-ci-self-test-skips-a-pull-request-th
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/selftest.sh, scripts/selftest-needed.sh, scripts/doctor.sh, .github/workflows/gates.yml, .claude/commands/advance-story.md, .claude/commands/complete-story.md, CLAUDE.md, .claude/tests/selftest.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -1203,3 +1203,4 @@ Verdict: Ship.
 - **GATES re-run after the round 1 fixes (2026-11-30).** Run by the orchestrator itself rather than a dispatch, because with `BOOTSTRAPPED=no` every gate is unconfigured and the run does no work: `bash scripts/attest.sh -- bash scripts/gates.sh` exit 0, `attest.sh check` ok; it rewrote `## Gate results` against the current tree. DV-1..DV-3 were not re-run: the fixes do not touch the code they mutate (C-2 step 1 and the C-6 ending).
 - **Diff review round 2's Nice to have not fixed (2026-11-30).** The user chose to ship as is: doctor's one-line `on: {...}` reader ignores quotes, so a `#` inside a quoted branch pattern gives a false MISSING (the safe side, in an advisory check); the false `ok` needs a branch pattern of `]}`. A candidate follow-up, not started.
 - **Self-test before REVIEW (2026-11-30).** `selftest-needed.sh --suites` answered `all` (`scripts/selftest.sh` is read by every suite). A `feature-developer` on the GATES row (planned `opus`, resolved `claude-opus-5-5`, no override) ran `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `8a4bc366`: exit 0, `37 harness suite(s) passed.`, 3836 s, floors met (8659 executed, 8629 declared); `attest.sh check` answered ok, not re-run. An earlier run started alongside review round 1 was voided by the round 1 fixes and stopped by the user. At REVIEW: the PR's own CI run must print `selftest-needed: run` and every suite's block, since this PR changes harness paths (DV-2's note).
+- **Merged 2026-12-01** as PR #221 (merge commit 38c67fa). CI on the PR: boundaries passed (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46544901821), gates passed (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46544901713). The PR's own `--ci` self-test step printed `selftest-needed: run — 13 harness path(s) changed against origin/main (merge-base 652abcb)` and `37 harness suite(s) passed.`, so it ran in full, as DV-2's note requires. Still owed by the first docs-only pull request after this merge: its `selftest: --ci` lines, added here, which are what show `fetch-depth: 0` working.
