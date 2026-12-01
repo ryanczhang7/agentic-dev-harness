@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -869,3 +869,18 @@ queues nothing but takes half an hour on this host).
 
 - **Before RED (2026-12-01), orchestrator.** HARNESS-131 has merged, so the hand-copied floor table is `.claude/tests/floors.test.sh` (`run-queue 904` at line 170), not `selftest.test.sh`: `touches:` and the Contract's `**Writes:**` line now name it (C-1 step 3 already allowed for this). AC-5's "901 is today's floor" was true at planning; HARNESS-126 has since raised it to 904 (release 151), so "today's" executed count is the one on main `f4bd784`, and the byte-identical comparison is against that main. The Contract's line numbers are from `d495ae7`; HARNESS-126 moved some (`is_queued` is at `:360`, `wait_bounded` `:367`, `new_case` `:427`, `POLL` `:89`).
 - **RED verified by the orchestrator (2026-12-01).** `attest.sh check` ok, none re-run, on tree `b3d259b7`: `run-queue` exit 0, 932 passed / 0 failed (floor raised 904 -> 932 in `floors.conf` and `floors.test.sh`); `floors` exit 0; `gates.sh --fast` exit 0 (nothing configured); `mutate.sh --check` clean. Step 1, the new block against the unchanged helpers (log `20261201T044056Z.727341`): 924 passed / 8 failed, the six expected reds (AC-1 count 20, AC-2 others 5 and 1, AC-3 equality and both at-most-3) plus the two known intermittent "queue lock a directory" preconditions (HARNESS-120 C-1 R-1, HARNESS-121 AC-4 (c)), which failed on main's helpers too. Contract C-4 amended by RED: `POLL` stays 1, because those two preconditions depend on the poll count and keeping `POLL=1` per case would edit lines AC-5 freezes. **RED's finding, outside this story:** a check-then-act race in `scripts/run-queue.sh` `run_queue_link` lets a waiter link its record into a queue lock that has just become a directory and start without queuing; reproduced in isolation by the test-developer. Not fixed here (C-1 forbids `scripts/run-queue.sh`); offered to the user as its own story.
+- **GREEN verified by the orchestrator (2026-12-01): a no-op, no dispatch.** No file written. `git diff --quiet main HEAD -- scripts/` exit 0 (no production change). On the unchanged tree:
+
+```
+$ bash scripts/attest.sh check -- bash scripts/selftest.sh run-queue
+tree:     b3d259b7fd2acd7cfec01147c9692384e8300600
+status:   ok
+exit:     0
+last:     1 harness suite(s) passed.
+$ bash scripts/attest.sh check -- bash scripts/gates.sh --fast
+status:   ok
+exit:     0
+last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+```
+
+  The negative-control values RED recorded were measured on the final tree by the RED run itself (AC-1 count 2, AC-2 0 others, AC-3 counts 1 and 1); the controls that pass on the old helpers (AC-2 answers, AC-4 statuses) are earned at GATES by DV-2 and DV-3.
