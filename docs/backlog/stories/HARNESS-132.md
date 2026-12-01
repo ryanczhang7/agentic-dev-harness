@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1128,3 +1128,12 @@ last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
   The negative-control values RED recorded were measured on the final tree by the RED run itself (AC-1 count 2, AC-2 0 others, AC-3 counts 1 and 1); the controls that pass on the old helpers (AC-2 answers, AC-4 statuses) are earned at GATES by DV-2 and DV-3.
 - **GATES verified by the orchestrator (2026-12-01).** DV-1..DV-3 pasted by the GATES dispatch, each one changed line, restored and verified; DV-4's loaded half re-run by the orchestrator from the main checkout (the per-worktree run lock refuses a second `selftest.sh` in one tree), all three runs 932/0. VERSION 151 -> 152. `gates.sh` `attest.sh check` ok on tree `f60579ab`, exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).` (BOOTSTRAPPED=no; the suite is the gate). `mutate.sh --check` clean. DV-1..DV-4 were not run through `attest.sh`; the logs are the GATES dispatch's and the orchestrator's scratch logs, and the summary lines are pasted in each block.
 - **RED return verified by the orchestrator (2026-12-01).** `attest.sh check` ok on tree `1e52e1ac`, none re-run: `run-queue` exit 0 at 933 (floor 932 -> 933), `floors` exit 0, `gates.sh --fast` exit 0; `mutate.sh --check` clean. The test-developer's first run on the final tree ended 932/1 on the known HARNESS-120 C-1 R-1 "queue lock a directory" precondition (the `scripts/run-queue.sh` race HARNESS-138 fixes) and was re-run; the race is intermittent here and can fire on CI too.
+- **GREEN on re-entry: a verified no-op (2026-12-01).** No file written; `git diff --quiet main HEAD -- scripts/` exit 0.
+
+```
+$ bash scripts/attest.sh check -- bash scripts/selftest.sh run-queue
+tree:     1e52e1ac3bed5e0cea5f899df5e21f207d689141
+status:   ok
+exit:     0
+last:     1 harness suite(s) passed.
+```
