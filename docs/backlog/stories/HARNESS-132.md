@@ -4,8 +4,8 @@ title: The run-queue suite waits without a process per poll
 slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -212,6 +212,15 @@ child's status; `WTO` is `yes` exactly when the watchdog recorded that the
 bound passed. The optional `grace` exists so AC-4's second case does not
 cost ten seconds; no existing caller passes it.
 
+*Amended in RED (2026-12-01, test-developer):* the grace is stretched by
+`WAIT_STRETCH` too, as the bound is, because today's grace is `50 x 0.2`
+polls each costing a process start, and C-5 sentence 3 applies to it as
+much as to the bound. The record file is `$W/wb.<child pid>`, read after the
+watchdog has been reaped and removed when present (an `rm` only on the
+timeout path), so no stale file can answer for a later child. The watchdog's
+stdin and stdout are `/dev/null`; its stderr is inherited, so its `sleep` is
+in a trace of the call and counts (AC-3 measures 1 for each child).
+
 **C-4. `wait_until` and `is_queued`, and `POLL`.**
 
 - `wait_until` keeps its arithmetic (five polls a stated second, a `sleep
@@ -229,6 +238,31 @@ cost ten seconds; no existing caller passes it.
   already use `qlock`, not `qsnap`, for the reason its comment gives
   (`:324-327`). An assertion that does depend on the poll count keeps
   `POLL=1` for its own case; the assertion is not changed.
+
+*Amended in RED (2026-12-01, test-developer): `POLL` stays `1`.* The listing
+found two assertions that are not poll-indifferent: the "queue lock a
+directory" preconditions of HARNESS-120 C-1 R-1 and HARNESS-121 AC-4 (c)
+(`rm -f "$QL"; mkdir "$QL"` while B waits, then "B prints the cannot-use
+line once"). They race B's poll against the gap between the case's `rm`
+and its `mkdir`, in two shapes. (a) B's poll links a fresh lock in the gap,
+so the case's `mkdir` fails: the step-1 run, at `POLL=1` on the unchanged
+helpers, printed `mkdir: cannot create directory '/tmp/tmp.VvCOSWono7/q/run-queue.lock': File exists`
+just before the HARNESS-120 failure. (b) `scripts/run-queue.sh`'s
+`run_queue_link` checks that the lock is not a directory BEFORE writing the
+record (a `date` process) and linking it, so a poll that checks in the gap
+then links its record INTO the new directory, takes the queue and prints
+`starting`, not `cannot use`: reproduced in isolation at `POLL=0.2` (B's
+stderr ends `run-queue: starting scripts/gates.sh after waiting 0m01s.` and
+the lock directory is left non-empty). Both cases failed in the step-1 run
+and in a run at `POLL=0.2`, and HARNESS-125 recorded one of them failing
+under load, so the race is on main. Keeping
+`POLL=1` "for its own case" would edit two cases outside the four helpers,
+which AC-5's byte-identity forbids; and a faster poll makes the race
+likelier on CI, where the poll period, not process cost, sets the rate.
+`POLL` was never a criterion (Notes: the criteria claim no saving from it),
+so the least change that keeps every criterion is not to make it. The race
+itself is in a file this story does not write; it is a finding for the
+orchestrator.
 
 **C-5. How each margin is kept.** Three rules, each because of the loaded
 host.
@@ -258,6 +292,17 @@ host.
 
 If RED finds a simpler rule that also satisfies sentence 3's first line, it
 amends this block and says why.
+
+*Amended in RED (2026-12-01, test-developer), how rule 3 is built:* the
+measurement sits immediately above `wait_until`, at top level, and prints one
+line, `  WAIT_STRETCH <n.n>`, so DV-4 can read it off the log. It is held in
+tenths (`WAIT_STRETCH10`, `ceil(elapsed_us / 100000)`, floor 10) so no wait
+needs a process to multiply by it; elapsed comes from `$EPOCHREALTIME`, and
+on a bash without it (3.2) from `$SECONDS`, whole seconds, which can only err
+long. `wait_until`'s condition is `SECONDS - t0 > ceil(seconds x stretch)`,
+strictly greater because `$SECONDS` ticks whole seconds and `>=` could give
+up up to one second early. Measured: 2.8 and 3.7 on this host under load,
+1.4 on a quieter moment.
 
 **C-6. The new block.** One `describe`, for HARNESS-132, after the trees
 and helpers are defined and before the first queue case. Counts come from a
@@ -415,6 +460,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -446,6 +492,33 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One new `describe` in `.claude/tests/run-queue.test.sh`, "HARNESS-132  the
+suite's own helpers: ...", placed after `PLANT_STARTED` and before the solo
+runs, so it runs before the first queue case with all six trees set. Level:
+the suite testing its own helpers, in its own shell. Counts are read from a
+`bash -x` trace of one call, taken in a subshell, through `trace_externals`
+(`_lib.sh`) naming this suite and `_lib.sh` as the function sources. 28
+assertions, all unconditional:
+
+- AC-1 (12): precondition, six trees set; the traced `new_case` count is
+  `2 rm=1 mkdir=1`; control premise, all 26 planted files present before the
+  untraced call; queue directory and marker directory `empty`; per tree (x6)
+  `m/k` empty, no `run.lock`/`run.lock.*`, no `run.queued`; the queue
+  environment equals `rq_defaults`' after being set to non-defaults.
+- AC-2 (6): control, the two files differ only in line 2 (`xrun-queue:
+  queued: ...` against `run-queue: queued: ...`, both ending in CR); no
+  queued line returns 1 with `sleep >= 4, others 0`; queued line returns 0
+  with count 0; missing file returns 1.
+- AC-3 (5): children exiting 7 after 1 s and 3 s, bound 30: `7 no` each;
+  counts equal; each at most 3.
+- AC-4 (5): `sleep 20` under bound 1: `yes 143`; every tree's
+  `m/k/release` exists; no new `jobs -pr` entry. A TERM-ignoring child under
+  bound 1, grace 1: `yes 137`; no new `jobs -pr` entry.
+- AC-5: the floor 904 -> 932 (`floors.conf`, `floors.test.sh`); the diff
+  against main `f4bd784` touches only the four helpers, the stretch
+  measurement above `wait_until`, the new block and comments (hunks listed in
+  the handoff).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -465,6 +538,234 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the `test-developer` (RED, 2026-12-01; dispatched on `opus`,
+resolved Opus 5.5, `claude-opus-5-5`, no override reported). This is a
+chore whose whole change lives in a harness test file, so RED wrote the
+helpers too (C-1). **GREEN is a verified no-op**: there is no production code
+to write, and the final run below passes on the tree RED leaves.
+
+**Commands** (every one through `attest.sh`, the last record of each on the
+final tree `b3d259b7fd2acd7cfec01147c9692384e8300600`):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh run-queue
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+**Step 1: the new block against the unchanged helpers** (`POLL=1`, the four
+helpers as on main). Record: `last: 1 of 1 harness suite(s) FAILED.`, exit 1,
+3120 s, log `.claude/state/attest-logs/20261201T044056Z.727341.log`. Verbatim:
+
+```
+  HARNESS-132  the suite's own helpers: a reset costs two processes, a wait costs none per poll
+    FAIL HARNESS-132 AC-1: new_case with six trees set starts exactly two processes, one rm and one mkdir
+         expected: 2 rm=1 mkdir=1
+         actual:   20 rm=13 mkdir=7
+      the trace counted: 13 rm 7 mkdir 20 TOTAL 
+    FAIL HARNESS-132 AC-2: and its trace holds at least 4 sleep and no other external process
+         expected: sleep>=4 yes, others 0
+         actual:   sleep>=4 yes, others 5
+    FAIL HARNESS-132 AC-2: and starts no process
+         expected: 0
+         actual:   1
+    FAIL HARNESS-132 AC-3: waiting 3 s starts as many processes as waiting 1 s
+         expected: 5
+         actual:   12
+    FAIL HARNESS-132 AC-3: waiting 1 s starts at most 3 processes
+         expected: yes
+         actual:   no (5: 5 sleep 5 TOTAL )
+    FAIL HARNESS-132 AC-3: waiting 3 s starts at most 3 processes
+         expected: yes
+         actual:   no (12: 12 sleep 12 TOTAL )
+...
+mkdir: cannot create directory '/tmp/tmp.VvCOSWono7/q/run-queue.lock': File exists
+    FAIL HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+         expected: 1 yes
+         actual:   0 yes
+...
+    FAIL HARNESS-121 AC-4 (c): precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+         expected: 1 yes
+         actual:   0 yes
+
+run-queue: 924 passed, 8 failed
+```
+
+The right failures: AC-1's count is the 20 the story read out at PLANNED;
+AC-2's `others 5` is one `awk` per poll, and its second file's 1 is the one
+`awk` of a poll that answers at once; AC-3's counts grow with the wait (5
+against 12). AC-1's state half, AC-2's return values and AC-4 pass on the old
+helpers, as C-1 expected (DV-2, DV-3 earn them). 932 executed = main's 904 +
+28. The last two failures are not this block's: see "Discovered" below.
+
+**Final run** (the four helpers rewritten, `POLL` unchanged): record
+`last: 1 harness suite(s) passed.`, status ok, exit 0, 547 s, log
+`.claude/state/attest-logs/20261201T060147Z.812224.log`:
+
+```
+  WAIT_STRETCH 1.5
+run-queue: 932 passed, 0 failed
+assertion floors: all 1 suite(s) met their declared floor (932 assertions executed, 932 declared).
+```
+
+A run on the tree before the last comment edit also passed 932/0 (448 s,
+`WAIT_STRETCH 1.5`, log `.claude/state/attest-logs/20261201T055349Z.797112.log`,
+void only because I edited `floors.conf`'s comment during it). `floors`:
+`last: 1 harness suite(s) passed.`, `floors: 9 passed, 0 failed`, log
+`.claude/state/attest-logs/20261201T060133Z.811680.log`. `gates.sh --fast`:
+`last: All required gates passed (0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261201T060143Z.812101.log` - every gate is
+unconfigured here, so it judges nothing; the `run-queue` suite is the gate.
+
+**New executed count: 932** (floor raised 904 -> 932 in `floors.conf` line 68
+with a dated comment at the end of the file, and in `floors.test.sh` line 170).
+
+**Files touched:** `.claude/tests/run-queue.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, this story.
+Not touched: every file C-1 lists as not written, and `VERSION` (GATES).
+
+**AC-5, the diff against main `f4bd784`** (`git diff -U0 f4bd784 --
+.claude/tests/run-queue.test.sh`, hunk headers):
+
+```
+@@ -350 +350,19 @@ leftovers() {
+@@ -352 +370 @@ wait_until() {
+@@ -354 +372 @@ wait_until() {
+@@ -360 +378,10 @@ is_started()        { [ -e "$1/m/k/started" ]; }
+@@ -363,3 +390,7 @@ started_or_queued() { is_started "$1" || is_queued "$2"; }
+@@ -368,13 +399,19 @@ wait_bounded() {
+@@ -427,3 +464,3 @@ hold_run() {
+@@ -432,2 +469,2 @@ new_case() {
+@@ -434,0 +472 @@ new_case() {
+@@ -459,0 +498,134 @@ PLANT_STARTED="2026-01-02T03:04:05Z"
+```
+
+That is: `wait_until`'s comment and body, with the `WAIT_STRETCH`
+measurement inserted directly above it (C-5 as amended); `is_queued`;
+`wait_bounded`'s comment and body; `new_case`; the new block. No `-` line
+outside those helpers. The `POLL` line is unchanged (C-4 as amended).
+
+**One line per test** (all in the HARNESS-132 block):
+
+| Assertion | AC |
+|---|---|
+| precondition: all six fixture trees are set | AC-1 |
+| new_case with six trees set starts exactly two processes, one rm and one mkdir (`2 rm=1 mkdir=1`) | AC-1 |
+| control: all 26 planted files are in place before new_case | AC-1 control |
+| queue directory existing and empty | AC-1 |
+| shared marker directory existing and empty | AC-1 |
+| tree A/B/C/X/Y/Z: m/k empty, no run.lock, run.lock.*, run.queued (six) | AC-1 |
+| the queue environment as rq_defaults sets it | AC-1 |
+| control: the two files differ in their second line and nowhere else | AC-2 control |
+| no queued line: returns 1 | AC-2 |
+| and its trace holds at least 4 sleep and no other external process | AC-2 |
+| a queued second line: returns 0 | AC-2 |
+| and starts no process | AC-2 |
+| a file that does not exist: returns 1 | AC-2 |
+| child exits 7 after 1 s, bound 30: `7 no` | AC-3 |
+| child exits 7 after 3 s, bound 30: `7 no` | AC-3 |
+| waiting 3 s starts as many processes as waiting 1 s | AC-3 |
+| waiting 1 s starts at most 3 processes | AC-3 |
+| waiting 3 s starts at most 3 processes | AC-3 |
+| `sleep 20`, bound 1: `yes 143` | AC-4 |
+| every tree's release file was written | AC-4 |
+| after a timeout nothing the call started is still running | AC-4 |
+| TERM-ignoring child, bound 1, grace 1: `yes 137` | AC-4 |
+| after a kill nothing the call started is still running | AC-4 |
+
+**The shape the tests pin** (no module imports; the suite's own functions):
+`new_case` (no args); `wait_until <seconds> <cmd> [args]` returning 0/1;
+`is_queued <file>` returning 0/1; `wait_bounded <pid> <seconds> [grace]`
+setting the globals `WRC` (child status) and `WTO` (`yes`/`no`). Not
+constrained: how the watchdog is built, the record file's name, how the
+stretch is measured, so long as the counts and statuses hold.
+
+**Controls, measured** (the block's controls ran in the suite, so these are
+measured against the shipped helpers, not claims; a direct run of the block
+with its traces printed, 2026-12-01, Windows host, local, `WAIT_STRETCH 2.1`):
+
+| Control | Threshold | Old helpers (step 1) | New helpers |
+|---|---|---|---|
+| AC-1 count | exactly 2 | 20 (13 rm, 7 mkdir) | 2 |
+| AC-1 state half, `new_case` that does nothing | 26 planted files must go | premise 26 present (passes) | 26 present, then all gone |
+| AC-2 no-queued file | `sleep >= 4`, others 0 | others 5 | 12 sleep, others 0 |
+| AC-2 queued file | 0 | 1 | 0 |
+| AC-2 files differ in line 2 only | `2` | 2 | 2 |
+| AC-3 1 s / 3 s child | equal, each <= 3 | 5 / 12 | 1 / 1 |
+| AC-4 statuses | `yes 143`, `yes 137` | pass | pass |
+
+**Poll-count indifference (C-4)**, every assertion whose expected value could
+depend on how often a waiter polls, read against main:
+
+- the heartbeat (AC-3 `:517` on main): `at_least 1` over a 3.5 s hold with a
+  1 s heartbeat, compared through `$SECONDS`; a faster poll prints at least
+  as many - indifferent;
+- every "exactly once" line count - queued lines q1/q2/q3, the starting
+  line, the stale and unreadable reclaim lines, the cannot-use line in
+  `unremovable_case`: `run-queue.sh` prints each once per wait, guarded by
+  `queued` or by the reclaim's own checks - indifferent;
+- `qsnap` comparisons (`:494`, `:554`, `:584`, `:622`, `:650`, `:677`,
+  `:723`, `:751`, `:761`, `:845`, `:865`, `:898`, `:974`, `:1000`, `:1029`,
+  `:1054`, `:1068`, `:1191`): each is taken once no waiter is alive (after
+  `wait_bounded`) or, where a run is alive, before it starts; comparisons
+  made while a waiter lives use `qlock` (`:324-327`) - indifferent;
+- HARNESS-121's `other_rq` (`:1977` region) excludes heartbeat lines by
+  pattern, so their number cannot move it - indifferent;
+- the run-status answers name the waiter's marker `since`, written once when
+  it queues - indifferent;
+- **not indifferent**: the two "queue lock a directory" preconditions
+  (HARNESS-120 C-1 R-1, HARNESS-121 AC-4 (c)). Their failure rate rises with
+  the poll rate. Hence the C-4 amendment: `POLL` stays 1.
+
+**WAIT_STRETCH measured** (all local, this Windows host): 3.7 (the block
+alone, while step 1 ran beside it), 2.8 (a whole run at `POLL=0.2`), 1.5 and
+1.5 (the two passing whole runs), 2.1 (the controls run above), 1.4 (the
+isolated race repro).
+Rule 3 is met by construction: a `wait_until` gives up only after its polls
+AND `ceil(seconds x stretch) + 1` seconds of `$SECONDS`; the watchdog sleeps
+`seconds x stretch`, and the grace `grace x stretch`.
+
+**Contract amendments** (in place above, each with its reason): C-3 (the
+grace is stretched; the record file and how it is read), C-4 (`POLL` stays
+1), C-5 (where and how the stretch is measured, and `>` not `>=`).
+
+**Discovered - for the orchestrator.**
+
+1. *A race on main in two cases, and in `scripts/run-queue.sh`.* The "queue
+   lock a directory" preconditions failed in the step-1 run (unchanged
+   helpers, `POLL=1`) and in a run at `POLL=0.2`, and HARNESS-125 recorded
+   one failing under load. Two shapes, evidence in C-4's amendment: B's poll
+   links a fresh lock between the case's `rm -f "$QL"` and `mkdir "$QL"` (the
+   `mkdir: ... File exists` above), or `run_queue_link` passes its
+   not-a-directory check in the gap and then `ln` links the record INTO the
+   new directory and reports success, so the run takes the queue it should
+   have refused (reproduced in isolation; the directory is left holding the
+   record). The second is a real TOCTOU in production: the comment at
+   `run_queue_link` says a directory lock is "refused before the record is
+   written", and it is only refused if it is a directory at the moment of the
+   check. Both are outside this story (`scripts/run-queue.sh` and two cases
+   are not written). Both passing runs here passed them; on this host they
+   are intermittent.
+2. Wall time is not a criterion, but for DV-5's context: whole-suite runs on
+   this host took 3120 s (step 1, old helpers), and 448 s and 547 s (new
+   helpers). Host load moved between them; no saving is claimed from these.
+
+**Deferred verifications - declined in RED, each left to its owner.** I did
+not run DV-1 to DV-4. They need the final helpers to be mutated and the
+suite rerun under GATES' control; DV-5 is REVIEW's. The lines GATES will
+mutate, in `.claude/tests/run-queue.test.sh` on the final tree:
+
+- DV-1, line 470: `    m+=("$t/m/k")` - append a per-tree `rm`, e.g.
+  `bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's|^    m+=("$t/m/k")$|&; rm -f "$t/.claude/state/run.queued"|' -- bash scripts/selftest.sh run-queue`;
+  AC-1's count must read `8 rm=7 mkdir=1` and fail; its state assertions pass.
+- DV-2, line 384: `    case "$l" in "run-queue: queued: "*) return 0 ;; esac`
+  - change one character of the prefix (e.g. `queued:` -> `queuedX:`); AC-2's
+  "a queued second line ... returns 0" must fail (queue cases that wait on
+  `is_queued` fail with it).
+- DV-3, line 409: `    kill -TERM "$c" 2>/dev/null` (the watchdog's TERM;
+  the call's own `kill -TERM "$wd"` is a different line) - replace with `:`;
+  AC-4's first case must fail on `WRC` (137 after the grace, not 143).
+- DV-4: the two runs under load, as written; read `WAIT_STRETCH` off the
+  line the suite prints after its fixtures.
 
 ## Regressions
 
@@ -567,3 +868,4 @@ queues nothing but takes half an hour on this host).
 `claude-fable-5-2`, 2026-11-25; no override.
 
 - **Before RED (2026-12-01), orchestrator.** HARNESS-131 has merged, so the hand-copied floor table is `.claude/tests/floors.test.sh` (`run-queue 904` at line 170), not `selftest.test.sh`: `touches:` and the Contract's `**Writes:**` line now name it (C-1 step 3 already allowed for this). AC-5's "901 is today's floor" was true at planning; HARNESS-126 has since raised it to 904 (release 151), so "today's" executed count is the one on main `f4bd784`, and the byte-identical comparison is against that main. The Contract's line numbers are from `d495ae7`; HARNESS-126 moved some (`is_queued` is at `:360`, `wait_bounded` `:367`, `new_case` `:427`, `POLL` `:89`).
+- **RED verified by the orchestrator (2026-12-01).** `attest.sh check` ok, none re-run, on tree `b3d259b7`: `run-queue` exit 0, 932 passed / 0 failed (floor raised 904 -> 932 in `floors.conf` and `floors.test.sh`); `floors` exit 0; `gates.sh --fast` exit 0 (nothing configured); `mutate.sh --check` clean. Step 1, the new block against the unchanged helpers (log `20261201T044056Z.727341`): 924 passed / 8 failed, the six expected reds (AC-1 count 20, AC-2 others 5 and 1, AC-3 equality and both at-most-3) plus the two known intermittent "queue lock a directory" preconditions (HARNESS-120 C-1 R-1, HARNESS-121 AC-4 (c)), which failed on main's helpers too. Contract C-4 amended by RED: `POLL` stays 1, because those two preconditions depend on the poll count and keeping `POLL=1` per case would edit lines AC-5 freezes. **RED's finding, outside this story:** a check-then-act race in `scripts/run-queue.sh` `run_queue_link` lets a waiter link its record into a queue lock that has just become a directory and start without queuing; reproduced in isolation by the test-developer. Not fixed here (C-1 forbids `scripts/run-queue.sh`); offered to the user as its own story.
