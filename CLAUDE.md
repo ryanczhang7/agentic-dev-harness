@@ -170,6 +170,7 @@ bash scripts/check-boundaries.sh # the other half of CI: the commit, not the cod
 bash scripts/check-sigpipe.sh   # refuse a pipefail SIGPIPE matcher, tree-wide
 bash scripts/check-grep-count.sh # refuse a printing `grep -c` fallback
 bash scripts/ci-local.sh         # every step CI runs, in order, on this machine
+bash scripts/proven-tree.sh record|check   # in CI: may a push run skip a tree a passing PR run proved? (gates.yml header)
 bash scripts/plan.sh ID          advance-story or complete-story, and why
 bash scripts/plan.sh write ID    put the per-phase model plan in the story
 bash scripts/plan.sh conflicts   which startable stories share a declared file
