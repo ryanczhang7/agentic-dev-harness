@@ -4,8 +4,8 @@ title: The CI self-test skips a pull request that changes no harness path
 slug: the-ci-self-test-skips-a-pull-request-th
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-126-the-ci-self-test-skips-a-pull-request-th
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/selftest.sh, scripts/selftest-needed.sh, scripts/doctor.sh, .github/workflows/gates.yml, .claude/commands/advance-story.md, .claude/commands/complete-story.md, CLAUDE.md, .claude/tests/selftest.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -525,6 +525,7 @@ name, below the table.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship; one Should fix (RED), two Nice to have (GATES).
 - RED return R-1/R-2, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
 - GREEN re-entry (round 1 findings 2 and 3), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-11-30; no override reported.
+- DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-30; no override reported. Verdict Ship; one Nice to have (RED).
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -1126,6 +1127,27 @@ Route labels checked by the orchestrator with `classify.sh`: every path the thre
 
 Verdict: Ship.
 
+### Round 2 (2026-11-30)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file and ran no suite; fixtures and the extracted reader in the session scratchpad (`r2/`).
+
+What it checked: round 1's three fixes. The reader extracted from `scripts/doctor.sh:205-242` and run over 36 fixtures under `gawk`, `gawk --posix` and `gawk --traditional`, all three agreeing on every fixture. Correct `ok`: `on: {schedule: [{cron: '0 6 * * 1'}]}`, `{workflow_dispatch: {}, schedule: [...]}`, quoted `schedule` keys, a trailing comment, a tab after `on:`, CRLF, `{pull_request,schedule}`, a `'v{1,2}'` tag pattern beside a real schedule. Correct `missing`: `schedule` as a branch name at any depth, `{workflow_dispatch: schedule}`, `{scheduled: 1}`, `{pull_request_schedule: x}`, a quoted `'a,schedule: x'` branch. `--ci` uses seen with both quote kinds, a tab, two spaces, `./scripts/...`, `"$GITHUB_WORKSPACE/scripts/selftest.sh"  --ci`, CRLF; not seen, correctly, `--changed`, `--ci` only in a trailing comment, `selftestXsh`. The new regexes are literals; `\047` and `[[:space:]]` were already used in this block and in `ci-local.sh`. R-1's test (`run-queue.test.sh:597-604`): `GITHUB_EVENT_NAME=schedule` overrides a CI runner's `pull_request`, `new_case` clears the lock copy, the command is compared whole, the probe turned exactly assertions 1 and 2 red. R-2 (e): the wrapper fails only calls naming a `.yml` or using `FILENAME`; doctor's other awk and the helpers do neither. Floors 904 and 173 add up. The three known unpinned behaviours in `## Notes` are not defects: each lands on MISSING, the safe side.
+
+**Nice to have:**
+
+1. **The flow-mapping reader does not understand quotes** (`scripts/doctor.sh:221-236`)
+   - **What this is:** the walker that finds first-level keys in a one-line `on: {...}`, and the comment strip before it.
+   - **Problem:** `on: {push: {branches: ['#1']}, schedule: [{cron: '0 6 * * 1'}]}` answers `missing` though the schedule is there (the `#` inside quotes is cut as a comment; that strip predates the fix). `on: {pull_request: {branches: ["]}", schedule: x]}}` answers `ok` with no schedule (the quoted `]}` closes two levels).
+   - **Fix:** in `scripts/doctor.sh`, skip characters inside quotes in the walker and cut a comment only at a `#` outside quotes; a case each in `.claude/tests/doctor.test.sh`, floor raised in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+   - **If we skip it:** a consumer with a `#` in a branch pattern on a one-line `on:` gets a false MISSING from an advisory check. The false `ok` needs a branch pattern of `]}`, which nobody writes.
+   - **Route:** RED
+
+Seen and not raised: `bash scripts/selftest.sh "--ci"`, `scripts\selftest.sh --ci` and `selftest.sh -j 4 --ci` are not seen as uses; no real workflow writes them, and `selftest.sh` rejects `--ci` with another argument.
+
+Not checked: no real `mawk`, BusyBox or BWK awk (three gawk modes only); no suite run; the intermittent `HARNESS-120 C-1 R-1` precondition failure in `## Notes` not investigated.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1179,3 +1201,5 @@ Verdict: Ship.
 - **R-1/R-2 RED verified by the orchestrator (2026-11-30).** `attest.sh check` ok on the RED tree, none re-run: `run-queue` exit 0, 904/0 (R-1 passes, earned by its probe in `## Regressions`); `doctor` exit 1, 143/30 (exactly R-2's six MISSING cases x 5; controls pass); `floors` exit 0. No source changed. **An intermittent failure, cause not known:** one `run-queue` run on the same tree (`.claude/state/attest-logs/20261130T223536Z.212109.log`, 903/1) failed `HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work` (expected `1 yes`, actual `0 yes`); it passed in the run before, in the probe run and in the run after. R-1's new case precedes that describe and resets its state per case. Not investigated in this story.
 - **GREEN re-entry verified by the orchestrator (2026-11-30).** `attest.sh check` ok on tree `8a4bc366` for every run, none re-run: `doctor` 173/0 (R-2's six cases now pass), `run-queue` 904/0, `selftest` 538/0, both tree guards 0 findings, `gates.sh --fast` exit 0. No test changed. `doctor.sh`'s edits are all in the C-4 block below line 191 (lines 68 and 140 unmoved); `doctor.sh` on the real tree prints `ok ci`, also with `awk` mapped to `gawk --posix`. Known and unpinned: the `--ci` match is a prefix (`--ci-foo` counts as a use); a flow mapping spread over several lines is read from its first line only (lands on MISSING, the safe side); a failed reader reports MISSING even where no workflow uses `--ci`.
 - **GATES re-run after the round 1 fixes (2026-11-30).** Run by the orchestrator itself rather than a dispatch, because with `BOOTSTRAPPED=no` every gate is unconfigured and the run does no work: `bash scripts/attest.sh -- bash scripts/gates.sh` exit 0, `attest.sh check` ok; it rewrote `## Gate results` against the current tree. DV-1..DV-3 were not re-run: the fixes do not touch the code they mutate (C-2 step 1 and the C-6 ending).
+- **Diff review round 2's Nice to have not fixed (2026-11-30).** The user chose to ship as is: doctor's one-line `on: {...}` reader ignores quotes, so a `#` inside a quoted branch pattern gives a false MISSING (the safe side, in an advisory check); the false `ok` needs a branch pattern of `]}`. A candidate follow-up, not started.
+- **Self-test before REVIEW (2026-11-30).** `selftest-needed.sh --suites` answered `all` (`scripts/selftest.sh` is read by every suite). A `feature-developer` on the GATES row (planned `opus`, resolved `claude-opus-5-5`, no override) ran `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `8a4bc366`: exit 0, `37 harness suite(s) passed.`, 3836 s, floors met (8659 executed, 8629 declared); `attest.sh check` answered ok, not re-run. An earlier run started alongside review round 1 was voided by the round 1 fixes and stopped by the user. At REVIEW: the PR's own CI run must print `selftest-needed: run` and every suite's block, since this PR changes harness paths (DV-2's note).
