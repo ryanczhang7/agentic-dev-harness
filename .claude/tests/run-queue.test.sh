@@ -371,7 +371,8 @@ printf '  WAIT_STRETCH %s\n' "$WAIT_STRETCH"
 
 # wait_until <seconds> <cmd> [args]   Polls every 0.2 s. 0 once cmd succeeds;
 # 1 once <seconds> x 5 polls are spent AND <seconds> x WAIT_STRETCH have
-# passed by $SECONDS (C-5: it never gives up sooner than it did).
+# passed by $SECONDS (C-5: up to the cap of 4.0, it never gives up sooner
+# than it did).
 wait_until() {
   local n=$(( $1 * 5 )) need=$(( ($1 * WAIT_STRETCH10 + 9) / 10 )) t0=$SECONDS i=0; shift
   while ! "$@"; do

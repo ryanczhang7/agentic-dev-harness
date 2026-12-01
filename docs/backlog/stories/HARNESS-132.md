@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -277,7 +277,7 @@ host.
    before, so every "has not started" assertion is harder to pass by
    accident, not easier.
 2. *No stated bound changes*, in any `wait_until` or `wait_bounded` call.
-3. *No wait gives up sooner than it does today on the same host.* Today a
+3. *Up to the cap of 4.0 (R-3), no wait gives up sooner than it does today on the same host.* Today a
    bound of N seconds is N x 5 polls, and each poll costs 0.2 s plus one or
    two process starts, so on the loaded host the real bound is two to three
    times N, and cases that pass there may be relying on it. A watchdog that
@@ -995,6 +995,16 @@ EPOCHREALTIME set  stall 6s  real 33069 ms  SECONDS diff 33  WAIT_STRETCH10 40  
 ```
 
 The first suite run of this return, on the helpers before the fix, measured `WAIT_STRETCH 6.4` (log `.claude/state/attest-logs/20261201T141227Z.1098967.log`, line 11), so the uncapped stretch did go above 4 on this host in a real run, and a 120 s bound there was 768 s.
+
+### R-4 (two sentences still promised "never sooner" without the cap)
+
+- **Adjudicated R-4:** `fable` (resolved claude-fable-5-2), 2026-12-01, diff review round 2, finding 1
+
+Which test: none; words only. The comment above `wait_until` in `.claude/tests/run-queue.test.sh` and C-5 rule 3's first sentence now say "up to the cap of 4.0". No assertion, needle, expected value, sleep or bound changed, so there is no assertion to earn; the change is shown by its diff. The user chose to fix it before the PR (2026-12-01). Made by the orchestrator, since it is a comment and a Contract sentence and no test changed.
+
+    -# passed by $SECONDS (C-5: it never gives up sooner than it did).
+    +# passed by $SECONDS (C-5: up to the cap of 4.0, it never gives up sooner
+    +# than it did).
 
 ## Diff review
 
