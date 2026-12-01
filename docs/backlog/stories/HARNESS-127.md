@@ -5,7 +5,7 @@ slug: a-push-run-is-skipped-only-when-a-passin
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-127-a-push-run-is-skipped-only-when-a-passin
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/proven-tree.sh, .claude/tests/proven-tree.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .github/workflows/gates.yml, CLAUDE.md, .claude/state/README.md, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -301,6 +301,55 @@ AC-1 must still pass. Run against
 `bash .claude/tests/proven-tree.test.sh` only. RED cannot run it: the
 script does not exist until GREEN. **Owner: GATES.**
 
+Result (GATES, 2026-12-01): as predicted. AC-2 state 3 fails reading
+`proven=true` where it expects `proven=false`; AC-1 has no failure (its
+header prints with no FAIL beneath it). The two C-3 ordering cases also go
+red, since every run now qualifies at the first one examined. 184 passed,
+7 failed; restore verified by `cmp`; `mutate.sh --check` clean after.
+
+```
+=== mutate: scripts/proven-tree.sh (1 line(s) changed by s/elif \[ "\$f_concl" != success \]; then/elif false; then/) ===
+  217 -   elif [ "$f_concl" != success ]; then
+  217 +   elif false; then
+
+=== mutate: running bash .claude/tests/proven-tree.test.sh ===
+
+  fixture premises
+
+  AC-1  a merge commit whose tree a passing pull request run judged is proven
+
+  AC-2  the AC-1 fixture changed in exactly one respect runs in full
+    FAIL AC-2 state 3 (run R concluded failure): prints exactly the one line
+         expected: proven-tree: full — run 4242 concluded failure, not success
+         actual:   proven-tree: proven — tree 03ac0abb24bcbe5497567af179493f614b2a6fd5, pull_request run 4242
+    FAIL AC-2 state 3 (run R concluded failure): GITHUB_OUTPUT holds exactly what it should
+         expected: proven=false
+
+         actual:   proven=true
+
+  C-3  the runs a marker names are examined in order, at most ten
+    FAIL C-3 a later run qualifies where an earlier one did not: prints exactly the one line
+    FAIL C-3 a later run qualifies where an earlier one did not: the gh calls are exactly these
+    FAIL C-3 an eleventh run is never examined: prints exactly the one line
+    FAIL C-3 an eleventh run is never examined: GITHUB_OUTPUT holds exactly what it should
+    FAIL C-3 an eleventh run is never examined: the gh calls are exactly these
+    (expected/actual detail of the C-3 failures elided)
+
+  AC-3  a squash merge (one parent) is proven the same way
+
+  AC-4  record writes the marker in a pull_request run, and nothing otherwise
+
+  AC-5  GITHUB_OUTPUT unset or unwritable never fails the job and never proves
+
+proven-tree: 184 passed, 7 failed
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-127/.claude/state/mutations/scripts_proven-tree.sh.20261201T013607Z.553689.bak) ===
+  217:   elif [ "$f_concl" != success ]; then
+
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
 **DV-2. The three filters against the real API.** The stub never runs a
 `--jq` filter, so a filter that selected the wrong field would pass every
 case. Against this repository's real API, read-only, with the filter
@@ -317,6 +366,55 @@ of digits. If the repository holds no artifact at all, say so and record
 the three commands and their output. RED and GREEN cannot run it as a
 test: no suite may depend on the network or on `gh` being installed.
 **Owner: GATES.**
+
+Result (GATES, 2026-12-01): as predicted, all three, including (c)'s second
+half. Endpoints and `--jq` filters copied verbatim from
+`scripts/proven-tree.sh` lines 179-186 and 202, with `$REPO`, `$SHA` and the
+artifact name substituted. Merge commit `38c67faf…` is PR #221's; run
+46544901713 is its `gates` pull_request run. `cat -A` on (b) shows the
+separators as `^I` (TAB) and one line. The repository holds one artifact,
+`gate-logs` (id 10278347043, expired false, expires 2026-12-10), so (c)'s
+second half ran with only the name changed.
+
+```
+$ gh api "repos/ryanczhang7/agentic-dev-harness/commits/38c67faffcae7dbc881bd6eb5575a7141cabc2b2/pulls" \
+    --jq '.[] | select(.merged_at != null and .merge_commit_sha == "38c67faffcae7dbc881bd6eb5575a7141cabc2b2") | .head.sha'
+d107506a36aa6f35248ad4825dbdab67b51720f6
+exit 0
+$ gh api repos/ryanczhang7/agentic-dev-harness/pulls/221 --jq .head.sha
+d107506a36aa6f35248ad4825dbdab67b51720f6
+exit 0
+$ gh api "repos/ryanczhang7/agentic-dev-harness/actions/runs/46544901713" \
+    --jq '[.event, .status, .conclusion, .head_sha, .path] | @tsv' | cat -A
+pull_request^Icompleted^Isuccess^Id107506a36aa6f35248ad4825dbdab67b51720f6^I.github/workflows/gates.yml$
+exit 0
+$ gh api "repos/ryanczhang7/agentic-dev-harness/actions/artifacts?name=proven-tree-0000000000000000000000000000000000000000&per_page=100" \
+    --jq '.artifacts[] | select(.expired == false) | .workflow_run.id'
+exit 0
+$ gh api "repos/ryanczhang7/agentic-dev-harness/actions/artifacts?per_page=5" --jq '.artifacts[].name'
+gate-logs
+exit 0
+$ gh api "repos/ryanczhang7/agentic-dev-harness/actions/artifacts?name=gate-logs&per_page=100" \
+    --jq '.artifacts[] | select(.expired == false) | .workflow_run.id'
+34636486562
+exit 0
+```
+
+For the reviewer, on the C-5 example's `include-hidden-files: true`: checked
+read-only against `actions/upload-artifact`'s `action.yml` at ref `v4` (tag
+commit `ea165f8d`). It declares `include-hidden-files` with `default: 'false'`
+("If false, hidden files will be excluded from the artifact"); the default
+branch (latest release v7.0.2) declares the same input with the same default.
+The marker sits under `.claude/`, so the setting is needed.
+
+```
+$ gh api 'repos/actions/upload-artifact/contents/action.yml?ref=v4' --jq .content | base64 -d | grep -n -A4 include-hidden-files
+43:  include-hidden-files:
+44-    description: >
+45-      If true, hidden files will be included in the artifact.
+46-      If false, hidden files will be excluded from the artifact.
+47-    default: 'false'
+```
 
 Not verified by this story, and said here so that nobody reads the green
 suite as covering it: the commented workflow of C-5 is never executed
@@ -382,6 +480,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-124 to 127). The oracle partition is in `## Contract`: AC-1 to AC-5 mechanical, AC-6 read at REVIEW.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- GATES, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported. DV-1 and DV-2 as predicted (DV-2 read-only against the real API); `include-hidden-files` confirmed with default false in upload-artifact v4; gates exit 0 (nothing configured).
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -703,10 +802,21 @@ phase. Both are owned by GATES and left there.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-01T01:40:29Z
+    commit: 8de8abc (working tree had uncommitted changes)
+    tree:   5cde9fa47c6192a39f656296393e565a3b53648e
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
