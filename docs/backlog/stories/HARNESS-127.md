@@ -5,7 +5,7 @@ slug: a-push-run-is-skipped-only-when-a-passin
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-127-a-push-run-is-skipped-only-when-a-passin
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/proven-tree.sh, .claude/tests/proven-tree.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .github/workflows/gates.yml, CLAUDE.md, .claude/state/README.md, .claude/harness/VERSION]  # files this story expects to write; `plan.sh conflicts` reads it
@@ -889,7 +889,16 @@ The unmutated suite, `bash scripts/attest.sh -- bash .claude/tests/proven-tree.t
 proven-tree: 202 passed, 0 failed
 ```
 
-**GREEN no-op.** To be filled by the orchestrator.
+**GREEN no-op** (verified by the orchestrator, 2026-12-01). After the R-1 RED commit `505d2f1`, no source, workflow, hook, harness-config or `CLAUDE.md` file differs from the GATES commit `50233ad`; the suite passes on that tree:
+
+```
+$ git diff --quiet 50233ad 505d2f1 -- scripts/ .github .claude/hooks .claude/harness CLAUDE.md && echo identical
+identical
+$ bash scripts/attest.sh check -- bash .claude/tests/proven-tree.test.sh
+status:   ok
+exit:     0
+last:     proven-tree: 202 passed, 0 failed
+```
 
 ## Diff review
 
