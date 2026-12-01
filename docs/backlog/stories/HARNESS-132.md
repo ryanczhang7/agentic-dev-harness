@@ -8,7 +8,7 @@ status: todo
 phase: PLANNED
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -164,7 +164,7 @@ them (builtins and the suite's own functions are not processes).
          caller of it still compiles and is absent from RED's typecheck. One
          such file went missing and took 25 tests with it, silently, at GREEN. -->
 
-**Writes:** `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason. The acceptance
 criteria are not amendable this way. No function changes its arguments
@@ -566,3 +566,4 @@ queues nothing but takes half an hour on this host).
 **Planning.** Planned by a `lead-po` dispatch on `fable`, resolved
 `claude-fable-5-2`, 2026-11-25; no override.
 
+- **Before RED (2026-12-01), orchestrator.** HARNESS-131 has merged, so the hand-copied floor table is `.claude/tests/floors.test.sh` (`run-queue 904` at line 170), not `selftest.test.sh`: `touches:` and the Contract's `**Writes:**` line now name it (C-1 step 3 already allowed for this). AC-5's "901 is today's floor" was true at planning; HARNESS-126 has since raised it to 904 (release 151), so "today's" executed count is the one on main `f4bd784`, and the byte-identical comparison is against that main. The Contract's line numbers are from `d495ae7`; HARNESS-126 moved some (`is_queued` is at `:360`, `wait_bounded` `:367`, `new_case` `:427`, `POLL` `:89`).
