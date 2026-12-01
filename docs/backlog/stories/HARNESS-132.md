@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -376,14 +376,81 @@ summary line and the restore line.
   queue case still pass. RED cannot run it against the new helper before
   writing it. **Owner: GATES.**
 
+  Result (GATES, 2026-12-01, 541 s): AC-1's count fails reading 8, and it is
+  the only failure, so the state assertions and every queue case passed.
+
+  ```
+  $ bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's|^    m+=("$t/m/k")$|&; rm -f "$t/.claude/state/run.queued"|' -- bash scripts/selftest.sh run-queue
+  === mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s|^    m+=("$t/m/k")$|&; rm -f "$t/.claude/state/run.queued"|) ===
+    470 -     m+=("$t/m/k")
+    470 +     m+=("$t/m/k"); rm -f "$t/.claude/state/run.queued"
+    WAIT_STRETCH 1.6
+      FAIL HARNESS-132 AC-1: new_case with six trees set starts exactly two processes, one rm and one mkdir
+           expected: 2 rm=1 mkdir=1
+           actual:   8 rm=7 mkdir=1
+        the trace counted: 7 rm 1 mkdir 8 TOTAL
+  run-queue: 931 passed, 1 failed
+  === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_run-queue.test.sh.20261201T063440Z.839754.bak) ===
+    470:     m+=("$t/m/k")
+  ```
+
 - **DV-2 (AC-2: the answer).** With the prefix `is_queued` looks for
   changed by one character, AC-2's "returns 0 for a file holding a queued
   line" **must** fail. Queue cases that wait on `is_queued` will fail with
   it; the entry is earned by the AC-2 line. **Owner: GATES.**
 
+  Result (GATES, 2026-12-01, 2,929 s): AC-2's queued-line answer fails (1,
+  not 0), and so does its "starts no process" (10, one `sleep` per poll of a
+  wait that never ends early). The other 41 failures are all HARNESS-121
+  AC-1 and AC-2 cases, which wait on `is_queued` (counts by case below).
+
+  ```
+  $ bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's|"run-queue: queued: "\*) return 0|"run-queue: queuedX: "*) return 0|' -- bash scripts/selftest.sh run-queue
+  === mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s|"run-queue: queued: "\*) return 0|"run-queue: queuedX: "*) return 0|) ===
+    384 -     case "$l" in "run-queue: queued: "*) return 0 ;; esac
+    384 +     case "$l" in "run-queue: queuedX: "*) return 0 ;; esac
+    WAIT_STRETCH 1.5
+      FAIL HARNESS-132 AC-2: wait_until 1 is_queued over a file whose second line is a queued line returns 0
+           expected: 0
+           actual:   1
+      FAIL HARNESS-132 AC-2: and starts no process
+           expected: 0
+           actual:   10
+  failures by case (grep 'FAIL HARNESS' | uniq -c):
+        2 HARNESS-132 AC-2
+        3 HARNESS-121 AC-1
+        7 HARNESS-121 AC-1 --all in A (the holder)
+        9 HARNESS-121 AC-1 --all in B (the first waiter)
+        9 HARNESS-121 AC-1 --all in C (the second waiter)
+        6 HARNESS-121 AC-1 --all in D (nothing runs there)
+        2 HARNESS-121 AC-2
+        5 HARNESS-121 AC-2 --all in D, one waiter through
+  run-queue: 889 passed, 43 failed
+  === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_run-queue.test.sh.20261201T064347Z.856040.bak) ===
+    384:     case "$l" in "run-queue: queued: "*) return 0 ;; esac
+  ```
+
 - **DV-3 (AC-4: the watchdog acts).** With the watchdog's TERM removed,
   AC-4's first case **must** fail on `WRC` (the child runs its own 20
   seconds and exits 0 or is killed, not 143). **Owner: GATES.**
+
+  Result (GATES, 2026-12-01, 337 s): AC-4's first case fails on `WRC`,
+  reading 137 (the watchdog's KILL after the grace), and it is the only
+  failure.
+
+  ```
+  $ bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's|^    kill -TERM "$c" 2>/dev/null$|    :|' -- bash scripts/selftest.sh run-queue
+  === mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s|^    kill -TERM "$c" 2>/dev/null$|    :|) ===
+    409 -     kill -TERM "$c" 2>/dev/null
+    409 +     :
+    WAIT_STRETCH 1.3
+      FAIL HARNESS-132 AC-4: a child that would run 20 s, under a 1 s bound: WTO yes, WRC 143
+           expected: yes 143
+           actual:   yes 137
+  run-queue: 931 passed, 1 failed
+  === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_run-queue.test.sh.20261201T073245Z.925808.bak) ===
+    409:     kill -TERM "$c" 2>/dev/null
+  ```
 
 - **DV-4 (the margin, under load).** `bash scripts/selftest.sh run-queue`
   twice on the loaded host: once alone, once while `bash
@@ -392,6 +459,17 @@ summary line and the restore line.
   the `WAIT_STRETCH` each run measured. A failure here that does not
   reproduce on CI is a margin C-5 did not keep: back to RED, with the
   failing assertion named. **Owner: GATES.**
+
+  **Result (GATES, 2026-12-01).** Method changed by the orchestrator: a second `selftest.sh` in the same worktree is refused by the per-worktree run lock (`run-lock: refusing to start scripts/selftest.sh boundaries: another harness run holds this worktree's lock.`), so the load ran from the main checkout, which has its own lock: `bash scripts/selftest.sh boundaries` there, started 5 s before `run-queue` here and still running when `run-queue` finished. Two unloaded runs by the GATES `feature-developer` and the loaded run by the orchestrator:
+
+  ```
+  alone 1:  run-queue: 932 passed, 0 failed   WAIT_STRETCH 1.3   335 s   rc 0
+  alone 2:  run-queue: 932 passed, 0 failed   WAIT_STRETCH 1.4   360 s   rc 0   (the in-worktree "loaded" attempt; boundaries was refused, so this ran alone)
+  loaded:   run-queue: 932 passed, 0 failed   WAIT_STRETCH 1.7   383 s   rc 0
+            beside it, in the main checkout: boundaries: 751 passed, 0 failed   1194 s   rc 0
+  ```
+
+  Every run passed at the new count. The loaded run measured a higher stretch (1.7), the margin C-5 widens for. Against the 2,205 s profile of C-8 (a different load), DV-5 owns the comparable number.
 
 - **DV-5 (the saving, measured where it is stable).** From the PR's CI
   self-test log, the `run-queue` suite's time, beside the 95.9 s baseline
@@ -461,6 +539,8 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of five (HARNESS-128 to 132).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- GATES, `feature-developer` (deferred verifications DV-1..DV-3 and the unloaded DV-4 runs): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- GATES, `feature-developer` (full `gates.sh`): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -807,10 +887,21 @@ mutate, in `.claude/tests/run-queue.test.sh` on the final tree:
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-01T08:11:44Z
+    commit: 34cc8f1 (working tree had uncommitted changes)
+    tree:   73c8e61a445bb1876a356610b4e962c39fcd7e8b
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -884,3 +975,4 @@ last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
 ```
 
   The negative-control values RED recorded were measured on the final tree by the RED run itself (AC-1 count 2, AC-2 0 others, AC-3 counts 1 and 1); the controls that pass on the old helpers (AC-2 answers, AC-4 statuses) are earned at GATES by DV-2 and DV-3.
+- **GATES verified by the orchestrator (2026-12-01).** DV-1..DV-3 pasted by the GATES dispatch, each one changed line, restored and verified; DV-4's loaded half re-run by the orchestrator from the main checkout (the per-worktree run lock refuses a second `selftest.sh` in one tree), all three runs 932/0. VERSION 151 -> 152. `gates.sh` `attest.sh check` ok on tree `f60579ab`, exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).` (BOOTSTRAPPED=no; the suite is the gate). `mutate.sh --check` clean. DV-1..DV-4 were not run through `attest.sh`; the logs are the GATES dispatch's and the orchestrator's scratch logs, and the summary lines are pasted in each block.
