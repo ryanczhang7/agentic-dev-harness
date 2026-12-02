@@ -4,8 +4,8 @@ title: The run-queue suite waits without a process per poll
 slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -481,6 +481,15 @@ summary line and the restore line.
   first run beside the 2,205 s profile. No number is promised. If the CI
   time did not fall, say so; the process counts of AC-1 to AC-3 are the
   criteria. **Owner: REVIEW.**
+
+  **Result (REVIEW, 2026-12-02).** The CI log does not print a per-suite time, and suites' output is flushed together at the end of the step, so `run-queue`'s own CI time cannot be read from it. What can be read, one sample each:
+
+  ```
+  PR 222 (release 151, main helpers)  Harness self-test step  03:04:32 -> 03:06:52   140 s
+  PR 223 (this story, final push)     Harness self-test step  06:15:24 -> 06:18:17   173 s   run-queue: 934 passed, 0 failed, WAIT_STRETCH 1.1
+  ```
+
+  The CI step did not fall; on these two samples it rose 33 s, within what one sample each cannot separate from runner variance, and the new block adds about 28 s of its own fixed waits (AC-3's 1 s and 3 s children, AC-4's 1 s bound and grace, R-1's ten calls) plus the one-second stretch measurement. Locally, the final runs on the loaded Windows host took 335 s, 360 s and 383 s (DV-4, quiet to loaded) and 794 s to 6,000+ s under heavier load, against the 2,205 s profile of C-8 and 3,120 s for the old helpers on 2026-12-01; host load varied between every run, so no local number is a measured saving either. The criteria are the process counts of AC-1 to AC-3, which hold (2, 0 per poll, equal and at most 1).
 
 ## Amendments
 
@@ -1262,3 +1271,4 @@ last:     1 harness suite(s) passed.
 - **GREEN on re-entry after R-5: a verified no-op (2026-12-02).** `git diff --quiet main HEAD -- scripts/` exit 0; `attest.sh check -- bash scripts/selftest.sh run-queue` ok on tree `3e9e081a`, exit 0.
 - **GATES after R-5 (2026-12-02).** On tree `3e9e081a`, through attest, `attest.sh check` ok: `gates.sh` exit 0 (0 ran, 7 unconfigured); `grep-count` 38/0, `sigpipe` 91/0, `shipped-docs` 24/0 (the three suites that scan `.claude/tests/*.sh`); `run-queue` 934/0 and `floors` from RED. The other selected suites (doctor, lib, worktree) read only `VERSION`, unchanged since the 8-suite self-test. Host heavily loaded throughout (sigpipe took 6,812 s).
 - **Round 3 findings deferred by the user (2026-12-02, "Push").** The user chose to push the R-5 fix for the PR's ubuntu run first; finding 1 (the bash 3.2 guard fallback) and finding 2 (the comments) are open, to be decided after CI.
+- **Merged 2026-12-02** as PR #223 (merge commit e3352e5). CI on the final push passed: boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46823212789, gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/46823212811 (`run-queue: 934 passed, 0 failed`, `38 harness suite(s) passed.`). The first push had failed on ubuntu (run 46715633635, R-5). **R-5 confirmed on Linux:** the final run logged `note: cleanup skipped in forked child <pid> of suite shell 2487` four times, each after `wait_for: No record of process <pid>` at line 100, so the forked-child cleanup fired and the guard contained it. DV-5 is in its block: the CI self-test step did not fall on one sample (140 s -> 173 s). Round 3 findings 1 (the bash 3.2 guard fallback) and 2 (the comments) remain open.
