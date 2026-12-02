@@ -30,7 +30,8 @@ approval between phases is exactly when they get quietly reordered:
   A suite can pass RED, pass GREEN, pass every local gate, and still fail a
   required gate in CI on a timeout nobody measured. GATES runs the full gates
   again only when `bash scripts/attest.sh check -- bash scripts/gates.sh` is
-  not `fresh` with `exit: 0`, after the deferred verifications and
+  not `fresh` with `exit: 0` or the story's `## Gate results` shows no
+  passing run on that tree, after the deferred verifications and
   `bash scripts/mutate.sh --check`.
 - **The subagent runs them; you check the record.** RED runs the test command
   and `--fast` through `bash scripts/attest.sh --`; GREEN runs the full gate

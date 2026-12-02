@@ -177,8 +177,8 @@ seconds and stays your own run. The full gate run is GREEN's closing run,
 `bash scripts/attest.sh -- bash scripts/gates.sh`, made by the GREEN dispatch;
 at GATES it goes to the GATES row only when
 `bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh` with
-`exit: 0` - a record that is fresh and passing already judged the code GATES
-holds.
+`exit: 0` or the story's `## Gate results` shows no passing run on that tree -
+a record that is fresh and passing already judged the code GATES holds.
 
 Verification is a ladder, and every rung is something you run, or have run
 under `scripts/attest.sh` and check - never something you are told:

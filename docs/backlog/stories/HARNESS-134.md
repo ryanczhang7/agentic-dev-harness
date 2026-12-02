@@ -5,7 +5,7 @@ slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -551,6 +551,7 @@ name, below the table.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 1.
 - RED (R-1), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- GATES (review fixes 1, 3, 4), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -1097,9 +1098,9 @@ Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh`, `.cl
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-02T19:11:22Z
-    commit: e31b687 (working tree had uncommitted changes)
-    tree:   6d2d4d7b0751b05bf611c71060e98212fdbfac17
+    run:    2026-12-02T21:07:45Z
+    commit: 68e2aa0 (working tree had uncommitted changes)
+    tree:   bc5b21bbc1c57e2929032453e0cfc6bc4e0e83bb
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1124,6 +1125,56 @@ Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh`, `.cl
        * what was broken, and where
        * the gate output proving it failed
        * confirmation the probe was reverted -->
+
+### Finding 1 (diff review round 1): the bounded hash
+
+GATES, feature-developer (2026-12-02). `full_run_stands` now computes the hash
+under `timeout 12` in a child `bash -c` that re-sources `lib.sh`, and treats
+expiry, a non-zero exit or empty output as no match. Checked first on this
+tree: the bounded and the unbounded hash were identical
+(`bc5b21bbc1c57e2929032453e0cfc6bc4e0e83bb` both), and `timeout 0.01` on the
+same call exited 124. Probe: the bound set to 0.001 s through `mutate.sh`,
+against the `gate-reminder` suite. Every case that relies on the stamp
+standing goes red, the AC-3 main assertion first, so a hash that does not come
+back blocks. The two R-1 cases go red too: there the hook now blocks where the
+note should be said. Restored and verified by `mutate.sh`; the unmutated suite
+passes 79/0. Passing describes, and the repeats of the first block message,
+elided as `...`; local path prefix stripped.
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/timeout 12 bash/timeout 0.001 bash/) ===
+  160 -     now="$(timeout 12 bash -c '. "$1" && set_harness_root "$2" && gate_tree_hash' _ \
+  160 +     now="$(timeout 0.001 bash -c '. "$1" && set_harness_root "$2" && gate_tree_hash' _ \
+
+=== mutate: running bash scripts/selftest.sh gate-reminder ===
+
+=== gate-reminder ===
+  ...
+  HARNESS-134 AC-3: in GATES a full run on the unchanged tree stands, whenever it was made
+    FAIL allows: AC-3: GATES, FULL=yes, TREE equal to gate_tree_hash now, the run made before the phase change
+         blocked with: The last gate run for story T-1 happened before the story entered GATES, so nothing has judged the code this phase produced. Run the gates:    bash scripts/gates.sh          in GATES: the full run, recorded in the story   bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates
+    FAIL silent: AC-3 (C-2): and with a passing run and nothing changed since, it says nothing either
+         it blocked: The last gate run for story T-1 happened before the story entered GATES, ...
+    FAIL warns: R-1: GATES, a matching full run made before the phase change that FAILED
+         it blocked instead: The last gate run for story T-1 happened before the story entered GATES, ...
+    FAIL R-1: and the FAILED note is said as it is today, not hidden by the stamp standing
+         expected to begin with: The last gate run for story T-1 FAILED, and that result is recorded in the story.
+         actual:
+    FAIL warns: R-1: GATES, a matching full run made before the phase change that was BLOCKED
+         it blocked instead: The last gate run for story T-1 happened before the story entered GATES, ...
+    FAIL R-1: and the BLOCKED note is said as it is today, not hidden by the stamp standing
+         expected to begin with: The last gate run for story T-1 reported BLOCKED: the environment refused to launch a required gate
+         actual:
+
+gate-reminder: 73 passed, 6 failed
+FAIL gate-reminder  did 73 units of work, below the floor of 79 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_gate-reminder.sh.20261202T195657Z.559.bak) ===
+  160:     now="$(timeout 12 bash -c '. "$1" && set_harness_root "$2" && gate_tree_hash' _ \
+```
 
 ## Scaffold inventory
 

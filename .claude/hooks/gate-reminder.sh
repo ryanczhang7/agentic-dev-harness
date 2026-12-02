@@ -153,8 +153,16 @@ full_run_stands() {
   [ "$PHASE" = GATES ] && [ "$(stamp_value FULL)" = yes ] || return 1
   t="$(stamp_value TREE)"
   case "$t" in ''|unavailable) return 1 ;; esac
-  now="$(gate_tree_hash 2>/dev/null)"
-  [ "$now" = "$t" ]
+  # Bounded below the Stop hook's 20 s (settings.json): a hash that does not
+  # come back in time, fails or prints nothing is unavailable, and blocks.
+  # `timeout` cannot call a shell function, so a child shell re-sources lib.sh.
+  if command -v timeout >/dev/null 2>&1; then
+    now="$(timeout 12 bash -c '. "$1" && set_harness_root "$2" && gate_tree_hash' _ \
+      "$(dirname "${BASH_SOURCE[0]}")/lib.sh" "$HARNESS_ROOT" 2>/dev/null)" || return 1
+  else
+    now="$(gate_tree_hash 2>/dev/null)" || return 1
+  fi
+  [ -n "$now" ] && [ "$now" = "$t" ]
 }
 
 if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && ! full_run_stands; then

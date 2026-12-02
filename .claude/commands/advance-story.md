@@ -206,11 +206,15 @@ only when that record no longer describes the tree. In this order:
 3. `bash scripts/mutate.sh --check`. Not clean: stop, as `gates.sh` would
    have; a mutation that could not be restored is not a tree to judge.
 4. `bash scripts/attest.sh check -- bash scripts/gates.sh`. `fresh` with
-   `exit: 0`, and `All required gates passed` in the log it names: the full
-   run GREEN made judged the code GATES holds, and it stands. Do not run it
+   `exit: 0`, `All required gates passed` in the log it names, and the
+   story's `## Gate results` showing `result: pass` with the `tree:` of the
+   stamp's `TREE=`: the full run GREEN made judged the code GATES holds, and
+   it stands. The record is keyed to the tree, not the story, so without that
+   `## Gate results` it is another run's. Do not run it
    again and do not dispatch; write one line in `## Notes`,
    `- GATES (<date>): GREEN's full gate run stands, tree <hash>; not run again.`
-5. Otherwise (`stale`, `void`, `none`, or a non-zero `exit:`) dispatch the
+5. Otherwise (`stale`, `void`, `none`, a non-zero `exit:`, or no passing
+   `## Gate results` on that tree) dispatch the
    full run as below. The dispatch happens only when the answer is
    not `fresh` with `exit: 0`.
 
