@@ -99,6 +99,10 @@ release_all() {
 
 cleanup() {
   local p t f
+  # R-5: only the suite's own shell may clean up. On Linux a forked child
+  # (wait_bounded's watchdog, TERMed before it drops the inherited EXIT trap)
+  # ran this and deleted $W and every tree mid-suite on PR 223's ubuntu run.
+  [ "${BASHPID:-$$}" = "$$" ] || { printf '      note: cleanup skipped in forked child %s of suite shell %s\n' "${BASHPID:-?}" "$$" >&2; return 0; }
   release_all
   for t in "$A" "$B" "$C" "$X" "$Y" "$Z"; do
     [ -n "$t" ] || continue
@@ -347,37 +351,85 @@ leftovers() {
   printf '%s' "$n"
 }
 
-# wait_until <seconds> <cmd> [args]   Polls every 0.2 s. 0 once cmd succeeds.
+# WAIT_STRETCH (HARNESS-132 C-5)   How much longer than its stated seconds a
+# wait took before HARNESS-132, on this host, now. Each poll of the old loops
+# started a process or two, so on a loaded host a bound of N seconds really
+# lasted two or three times N, and a case may rely on that. Measured once: five
+# polls of the old wait_until shape (count_re's awk, then sleep 0.2), over one
+# second, never below 1 and never above 4. Held in tenths (WAIT_STRETCH10) so
+# that no wait needs a process to multiply by it. No assertion reads it.
+# Without EPOCHREALTIME (bash 3.2, 4.x) the time is a difference of $SECONDS,
+# which ticks whole seconds and can be almost one second under the real time,
+# so the fallback adds that second: it can err long, never short (R-2).
+# The cap, 40 tenths: C-5 protects a stretch of two to three, and one stall in
+# the measured second must not multiply every bound of a failing run (R-3).
+_ws_t0="${EPOCHREALTIME:-}"; _ws_t0="${_ws_t0//[!0-9]/}"; _ws_s0=$SECONDS
+for _ws_i in 1 2 3 4 5; do [ "$(count_re '^run-queue: queued: ' /dev/null)" -gt 0 ]; sleep 0.2; done
+_ws_t1="${EPOCHREALTIME:-}"; _ws_t1="${_ws_t1//[!0-9]/}"
+if [ -n "$_ws_t0" ] && [ -n "$_ws_t1" ]; then WAIT_STRETCH10=$(( (_ws_t1 - _ws_t0 + 99999) / 100000 ))
+else WAIT_STRETCH10=$(( (SECONDS - _ws_s0 + 1) * 10 )); fi   # whole seconds, plus the one $SECONDS can lose
+[ "$WAIT_STRETCH10" -ge 10 ] 2>/dev/null || WAIT_STRETCH10=10
+[ "$WAIT_STRETCH10" -le 40 ] || WAIT_STRETCH10=40   # the cap: stretch 4.0 (R-3)
+WAIT_STRETCH="$(( WAIT_STRETCH10 / 10 )).$(( WAIT_STRETCH10 % 10 ))"
+printf '  WAIT_STRETCH %s\n' "$WAIT_STRETCH"
+
+# wait_until <seconds> <cmd> [args]   Polls every 0.2 s. 0 once cmd succeeds;
+# 1 once <seconds> x 5 polls are spent AND <seconds> x WAIT_STRETCH have
+# passed by $SECONDS (C-5: up to the cap of 4.0, it never gives up sooner
+# than it did).
 wait_until() {
-  local n=$(( $1 * 5 )) i=0; shift
+  local n=$(( $1 * 5 )) need=$(( ($1 * WAIT_STRETCH10 + 9) / 10 )) t0=$SECONDS i=0; shift
   while ! "$@"; do
-    i=$((i+1)); [ "$i" -ge "$n" ] && return 1
+    i=$((i+1)); [ "$i" -ge "$n" ] && [ $(( SECONDS - t0 )) -gt "$need" ] && return 1
     sleep 0.2
   done
   return 0
 }
 is_started()        { [ -e "$1/m/k/started" ]; }
-is_queued()         { [ "$(count_re '^run-queue: queued: ' "$1")" -gt 0 ]; }
+# is_queued <file>   0 at the first line that begins `run-queue: queued: `;
+# the answer count_re '^run-queue: queued: ' gives, read with builtins only.
+is_queued() {
+  local l
+  [ -f "$1" ] || return 1
+  while IFS= read -r l || [ -n "$l" ]; do
+    case "$l" in "run-queue: queued: "*) return 0 ;; esac
+  done < "$1"
+  return 1
+}
 started_or_queued() { is_started "$1" || is_queued "$2"; }
 
-# wait_bounded <pid> <seconds>   Waits for a child of this shell. Sets WRC to
-# its status and WTO to yes if it outlived the bound - in which case every
-# holder is released and it is sent TERM, then KILL.
+# wait_bounded <pid> <seconds> [grace]   Waits for a child of this shell with
+# the wait builtin, so it starts no process per poll. Sets WRC to its status
+# and WTO to yes if it outlived the bound - in which case every holder is
+# released and it is sent TERM, then KILL after <grace> seconds (default 10).
+# A watchdog subshell enforces both, each stretched by WAIT_STRETCH, and
+# records a timeout in $W/wb.<pid>; once the child ends the call stops the
+# watchdog and its sleep, and waits for it, so nothing it started outlives it.
+# Each stop repeats `kill` until the sleep is gone, a builtin and no process:
+# on Windows a kill sent just after `&`, before the sleep has finished starting,
+# can be lost, and the sleep then outlived the call by its whole bound, holding
+# any capture of this suite's stderr open (R-1, diff review round 1, finding 1).
 WRC=""; WTO=""
 wait_bounded() {
-  local i=0 n=$(( $2 * 5 ))
-  while kill -0 "$1" 2>/dev/null && [ "$i" -lt "$n" ]; do sleep 0.2; i=$((i+1)); done
-  if kill -0 "$1" 2>/dev/null; then
-    WTO=yes
-    release_all
-    kill -TERM "$1" 2>/dev/null
-    i=0
-    while kill -0 "$1" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.2; i=$((i+1)); done
-    kill -KILL "$1" 2>/dev/null
-  else
-    WTO=no
-  fi
-  wait "$1" 2>/dev/null; WRC=$?
+  local c="$1" f="$W/wb.$1" g="${3:-10}" d wd
+  d="$(( $2 * WAIT_STRETCH10 / 10 )).$(( $2 * WAIT_STRETCH10 % 10 ))"   # seconds x WAIT_STRETCH
+  g="$(( g * WAIT_STRETCH10 / 10 )).$(( g * WAIT_STRETCH10 % 10 ))"
+  ( s=""; stop=""
+    trap 'stop=1; [ -z "$s" ] || while kill "$s" 2>/dev/null; do :; done' TERM
+    sleep "$d" & s=$!
+    [ -z "$stop" ] || { while kill "$s" 2>/dev/null; do :; done; exit 0; }
+    wait "$s"; [ -z "$stop" ] || exit 0
+    : > "$f"; release_all
+    [ -z "$stop" ] || exit 0
+    kill -TERM "$c" 2>/dev/null
+    s=""; sleep "$g" & s=$!
+    [ -z "$stop" ] || { while kill "$s" 2>/dev/null; do :; done; exit 0; }
+    wait "$s"; [ -z "$stop" ] || exit 0
+    kill -KILL "$c" 2>/dev/null ) < /dev/null > /dev/null &
+  wd=$!
+  wait "$c" 2>/dev/null; WRC=$?
+  kill -TERM "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
+  if [ -e "$f" ]; then WTO=yes; rm -f "$f"; else WTO=no; fi
 }
 
 # The queue environment of the next rq_run. rq_defaults: queue on (empty
@@ -424,14 +476,15 @@ hold_run() {
 
 # new_case   Empty queue directory, no shared markers, every tree's markers
 # and run lock gone, the default queue environment.
-new_case() {
-  local t
-  rm -rf "$Q" "$SH"; mkdir -p "$Q" "$SH"
+new_case() {   # one rm and one mkdir, whatever the number of trees (HARNESS-132 C-2)
+  local t r m
+  r=("$Q" "$SH"); m=("$Q" "$SH")
   for t in "$A" "$B" "$C" "$X" "$Y" "$Z"; do
     [ -n "$t" ] || continue
-    rm -rf "$t/m/k"; mkdir -p "$t/m/k"
-    rm -f "$t"/.claude/state/run.lock* "$t/.claude/state/run.queued"
+    r+=("$t/m/k" "$t"/.claude/state/run.lock* "$t/.claude/state/run.queued")
+    m+=("$t/m/k")
   done
+  rm -rf "${r[@]}"; mkdir -p "${m[@]}"
   rq_defaults
 }
 
@@ -456,6 +509,174 @@ hold_until_killed LIVE1; BG="$BG $LIVE1"
 hold_until_killed LIVE2; BG="$BG $LIVE2"
 bash -c 'exit 0' & DEAD=$!; wait "$DEAD" 2>/dev/null
 PLANT_STARTED="2026-01-02T03:04:05Z"
+
+# ---------------------------------------------------------------------------
+# HARNESS-132 (the suite's own waiting). The four helpers above - new_case,
+# wait_until, is_queued, wait_bounded - are exercised here, on this suite,
+# before the first queue case. "The count" is the number of external
+# processes in a `bash -x` trace of the call, as trace_externals in _lib.sh
+# counts them; functions of this suite and of _lib.sh are not processes. A
+# trace is taken in a subshell, so a count call never changes this shell's
+# queue environment; AC-1's state half is a second, untraced call here.
+describe "HARNESS-132  the suite's own helpers: a reset costs two processes, a wait costs none per poll"
+
+H132_SELF="${BASH_SOURCE[0]}"
+H132_LIB="$(dirname "$H132_SELF")/_lib.sh"
+
+# h132_count <trace>   The TOTAL line of trace_externals over a trace.
+h132_count() { ext_count "$(trace_externals "$1" "$H132_SELF" "$H132_LIB")" TOTAL; }
+# h132_table <trace>   trace_externals' whole table, on one line, for a report.
+h132_table() { trace_externals "$1" "$H132_SELF" "$H132_LIB" | tr '\n' ' '; }
+# dir_state <dir>   missing, empty, or `holds: <names>`.
+dir_state() {
+  local f n=""
+  [ -d "$1" ] || { printf missing; return 0; }
+  for f in "$1"/* "$1"/.[!.]*; do [ -e "$f" ] && n="$n ${f##*/}"; done
+  if [ -z "$n" ]; then printf empty; else printf 'holds:%s' "$n"; fi
+}
+# h132_plant   A file in the queue directory, in the shared marker directory,
+# in each tree's m/k, and as each tree's run.lock, run.lock.1 and run.queued.
+h132_plant() {
+  local t
+  mkdir -p "$Q" "$SH"; : > "$Q/planted"; : > "$SH/planted"
+  for t in "$A" "$B" "$C" "$X" "$Y" "$Z"; do
+    mkdir -p "$t/m/k" "$t/.claude/state"
+    : > "$t/m/k/planted"; : > "$t/.claude/state/run.lock"
+    : > "$t/.claude/state/run.lock.1"; : > "$t/.claude/state/run.queued"
+  done
+}
+# h132_planted   How many of the 2 + 4 x 6 planted files are in place.
+h132_planted() {
+  local t f n=0
+  [ -e "$Q/planted" ] && n=$((n+1)); [ -e "$SH/planted" ] && n=$((n+1))
+  for t in "$A" "$B" "$C" "$X" "$Y" "$Z"; do
+    for f in "$t/m/k/planted" "$t/.claude/state/run.lock" "$t/.claude/state/run.lock.1" "$t/.claude/state/run.queued"; do
+      [ -e "$f" ] && n=$((n+1))
+    done
+  done
+  printf '%s' "$n"
+}
+
+# AC-1: the count, in a subshell.
+assert_eq "HARNESS-132 AC-1: precondition: all six fixture trees are set" "6" \
+  "$(n=0; for t in "$A" "$B" "$C" "$X" "$Y" "$Z"; do [ -n "$t" ] && [ -d "$t/m" ] && n=$((n+1)); done; printf '%s' "$n")"
+h132_plant
+( { set -x; new_case; set +x; } 2> "$W/h132-ac1.trace" )
+H132_T="$(trace_externals "$W/h132-ac1.trace" "$H132_SELF" "$H132_LIB")"
+assert_eq "HARNESS-132 AC-1: new_case with six trees set starts exactly two processes, one rm and one mkdir" \
+  "2 rm=1 mkdir=1" "$(ext_count "$H132_T" TOTAL) rm=$(ext_count "$H132_T" rm) mkdir=$(ext_count "$H132_T" mkdir)"
+[ "$(ext_count "$H132_T" TOTAL)" = 2 ] || printf '      the trace counted: %s\n' "$(printf '%s\n' "$H132_T" | tr '\n' ' ')"
+
+# AC-1: the state, untraced, in this shell, over a fresh plant and a
+# non-default queue environment.
+h132_plant
+RQ_MODE=off; RQ_DIR="$W/elsewhere"; RQ_XLOCK=x; RQ_XPID=1; RQ_NOHOME=1; RQ_CI=true; RQ_PATH="$W/shim"
+assert_eq "HARNESS-132 AC-1 control: precondition: all 26 planted files are in place before new_case" 26 "$(h132_planted)"
+new_case
+assert_eq "HARNESS-132 AC-1: new_case leaves the queue directory existing and empty" empty "$(dir_state "$Q")"
+assert_eq "HARNESS-132 AC-1: new_case leaves the shared marker directory existing and empty" empty "$(dir_state "$SH")"
+for t in A B C X Y Z; do
+  eval "tp=\$$t"
+  assert_eq "HARNESS-132 AC-1: new_case leaves tree $t's m/k existing and empty, with no run.lock, run.lock.* or run.queued" \
+    "empty 0 absent" "$(dir_state "$tp/m/k") $(leftovers "$tp") $(present "$tp/.claude/state/run.queued")"
+done
+assert_eq "HARNESS-132 AC-1: new_case leaves the queue environment as rq_defaults sets it" \
+  "mode= dir=$Q xlock= xpid= nohome= ci= path=" \
+  "mode=$RQ_MODE dir=$RQ_DIR xlock=$RQ_XLOCK xpid=$RQ_XPID nohome=$RQ_NOHOME ci=$RQ_CI path=$RQ_PATH"
+
+# AC-2: wait_until with is_queued. Two files that differ in their second line
+# only; the queued one ends that line in CR, as a Windows stderr may.
+printf 'selftest: running\nxrun-queue: queued: scripts/gates.sh waits for another harness run on this machine to finish.\r\nrun-queue: starting scripts/gates.sh after waiting 0m01s.\n' > "$W/h132-noq"
+printf 'selftest: running\nrun-queue: queued: scripts/gates.sh waits for another harness run on this machine to finish.\r\nrun-queue: starting scripts/gates.sh after waiting 0m01s.\n' > "$W/h132-q"
+assert_eq "HARNESS-132 AC-2 control: the two files differ in their second line and nowhere else" "2" \
+  "$(awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { if (a[FNR] != $0) d = d (d == "" ? "" : " ") FNR; m = FNR } END { if (n != m) d = d " length"; print d }' "$W/h132-noq" "$W/h132-q")"
+( { set -x; wait_until 1 is_queued "$W/h132-noq"; r=$?; set +x; } 2> "$W/h132-ac2a.trace"; printf '%s' "$r" > "$W/h132-ac2a.rc" )
+assert_eq "HARNESS-132 AC-2: wait_until 1 is_queued over a file with no queued line returns 1" 1 "$(readf "$W/h132-ac2a.rc")"
+H132_T="$(trace_externals "$W/h132-ac2a.trace" "$H132_SELF" "$H132_LIB")"
+assert_eq "HARNESS-132 AC-2: and its trace holds at least 4 sleep and no other external process" "sleep>=4 yes, others 0" \
+  "sleep>=4 $(at_least 4 "$(ext_count "$H132_T" sleep)"), others $(( $(ext_count "$H132_T" TOTAL) - $(ext_count "$H132_T" sleep) ))"
+( { set -x; wait_until 1 is_queued "$W/h132-q"; r=$?; set +x; } 2> "$W/h132-ac2b.trace"; printf '%s' "$r" > "$W/h132-ac2b.rc" )
+assert_eq "HARNESS-132 AC-2: wait_until 1 is_queued over a file whose second line is a queued line returns 0" 0 "$(readf "$W/h132-ac2b.rc")"
+assert_eq "HARNESS-132 AC-2: and starts no process" 0 "$(h132_count "$W/h132-ac2b.trace")"
+( wait_until 1 is_queued "$W/h132-no-such-file" 2> /dev/null; printf '%s' "$?" > "$W/h132-ac2c.rc" )
+assert_eq "HARNESS-132 AC-2: wait_until 1 is_queued over a file that does not exist returns 1" 1 "$(readf "$W/h132-ac2c.rc")"
+
+# AC-3: wait_bounded on a child that ends inside the bound. The child is
+# started in the traced subshell, before set -x, so `wait` can wait for it
+# and its own sleep is not in the trace.
+h132_child() {   # <label> <seconds before the child exits 7>
+  ( ( sleep "$2"; exit 7 ) & c=$!
+    { set -x; wait_bounded "$c" 30; set +x; } 2> "$W/$1.trace"
+    printf '%s %s' "$WRC" "$WTO" > "$W/$1.res" )
+}
+h132_child h132-ac3-1 1
+h132_child h132-ac3-3 3
+H132_C1="$(h132_count "$W/h132-ac3-1.trace")"; H132_C3="$(h132_count "$W/h132-ac3-3.trace")"
+assert_eq "HARNESS-132 AC-3: a child that exits 7 after 1 s, under a 30 s bound: WRC 7, WTO no" "7 no" "$(readf "$W/h132-ac3-1.res")"
+assert_eq "HARNESS-132 AC-3: a child that exits 7 after 3 s, under a 30 s bound: WRC 7, WTO no" "7 no" "$(readf "$W/h132-ac3-3.res")"
+assert_eq "HARNESS-132 AC-3: waiting 3 s starts as many processes as waiting 1 s" "$H132_C1" "$H132_C3"
+assert_eq "HARNESS-132 AC-3: waiting 1 s starts at most 3 processes" yes \
+  "$(if [ "$H132_C1" -le 3 ] 2>/dev/null; then printf yes; else printf 'no (%s: %s)' "$H132_C1" "$(h132_table "$W/h132-ac3-1.trace")"; fi)"
+assert_eq "HARNESS-132 AC-3: waiting 3 s starts at most 3 processes" yes \
+  "$(if [ "$H132_C3" -le 3 ] 2>/dev/null; then printf yes; else printf 'no (%s: %s)' "$H132_C3" "$(h132_table "$W/h132-ac3-3.trace")"; fi)"
+
+# AC-4: wait_bounded on a child that outlives the bound, in this shell, as
+# every case calls it. `jobs -pr` before the call (the child listed) and after.
+# h132_new_jobs <before>   The running jobs now that were not in <before>.
+h132_new_jobs() {
+  local p n=""
+  for p in $(jobs -pr); do case " $1 " in *" $p "*) ;; *) n="$n $p" ;; esac; done
+  printf '%s' "${n# }"
+}
+new_case
+sleep 20 & H132_P=$!; BG="$BG $H132_P"
+H132_J="$(jobs -pr | tr '\n' ' ')"
+wait_bounded "$H132_P" 1
+assert_eq "HARNESS-132 AC-4: a child that would run 20 s, under a 1 s bound: WTO yes, WRC 143" "yes 143" "$WTO $WRC"
+assert_eq "HARNESS-132 AC-4: and every tree's release file was written (release_all ran)" "" \
+  "$(for t in A B C X Y Z; do eval "tp=\$$t"; [ -e "$tp/m/k/release" ] || printf '%s ' "$t"; done)"
+assert_eq "HARNESS-132 AC-4: and after a timeout nothing the call started is still running once it returns" "" "$(h132_new_jobs "$H132_J")"
+new_case
+bash -c 'trap "" TERM; i=0; while [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done' & H132_P=$!; BG="$BG $H132_P"
+H132_J="$(jobs -pr | tr '\n' ' ')"
+wait_bounded "$H132_P" 1 1
+assert_eq "HARNESS-132 AC-4: a child that ignores TERM, under a 1 s bound and a 1 s grace: WTO yes, WRC 137" "yes 137" "$WTO $WRC"
+assert_eq "HARNESS-132 AC-4: and after a kill nothing the call started is still running once it returns" "" "$(h132_new_jobs "$H132_J")"
+
+# C-3, "nothing it started outlives the call" (R-1, diff review round 1,
+# finding 1). The watchdog's sleep is a grandchild, so `jobs -pr` above cannot
+# see it; a sleep left behind holds every pipe it inherited, and selftest.sh
+# captures a suite with $( ... 2>&1). So: ten calls in that shape, each on a
+# child that has already ended (TERM sent first, as the cases do), where the
+# stop reaches the watchdog just after it starts its sleep. A leaked sleep
+# holds the capture for 30 x WAIT_STRETCH s; the limit is 20 x WAIT_STRETCH,
+# so it scales with the load that slows the calls and still sits ten stretched
+# seconds under the leak (measured healthy, local: 8-10 s at stretch 1.3).
+H132_T0=$SECONDS
+H132_O="$( { n=0
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    ( exit 0 ) & p=$!; kill -TERM "$p" 2>/dev/null
+    wait_bounded "$p" 30; [ "$WTO" = no ] && n=$((n+1))
+  done
+  printf '%s' "$n" > "$W/h132-r1.n"; } 2>&1 )"
+H132_E=$(( SECONDS - H132_T0 )); H132_L=$(( (20 * WAIT_STRETCH10 + 9) / 10 ))
+assert_eq "HARNESS-132 C-3 (R-1): ten wait_bounded 30 calls on a child already ended, captured with stderr, return within 20 x WAIT_STRETCH s (a watchdog sleep left behind holds the capture 30 x WAIT_STRETCH s)" \
+  "10 calls, returned in time" \
+  "$(readf "$W/h132-r1.n") calls, $(if [ "$H132_E" -le "$H132_L" ]; then printf 'returned in time'; else printf 'returned after %s s, over the %s s limit' "$H132_E" "$H132_L"; fi)"
+new_case
+
+# R-5: cleanup is this shell's EXIT trap, and a forked child that runs it
+# (on Linux, wait_bounded's watchdog TERMed before it drops the inherited
+# trap) deleted $W and every tree mid-suite on PR 223's ubuntu run. Run it in
+# a subshell over DECOYS only - W, every tree and BG overridden, so it can
+# reach no live fixture and no live pid - and require both decoys to survive.
+H132_R5="$W/h132-r5"; : "${H132_R5:?}"
+mkdir -p "$H132_R5/w" "$H132_R5/t/m/k"
+( W="$H132_R5/w"; A="$H132_R5/t"; B=""; C=""; X=""; Y=""; Z=""; BG=""; cleanup ) 2> "$W/h132-r5.err"
+assert_eq "HARNESS-132 R-5: cleanup run in a forked child of the suite's shell deletes nothing (two decoys, a work directory and a tree, both survive)" \
+  "w present, t present" \
+  "w $(present "$H132_R5/w"), t $(present "$H132_R5/t/m/k")"
+rm -rf "${H132_R5:?}"
 
 # The status each kind of full run has alone, with the queue off: what AC-1
 # compares a queued run's status with. Measured, not assumed.
