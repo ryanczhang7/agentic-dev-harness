@@ -503,13 +503,14 @@ describe "HARNESS-134 AC-3: in GATES a full run on the unchanged tree stands, wh
 rhash() { ( cd "$FIX" && CLAUDE_PROJECT_DIR="$FIX" bash -c '. "$1/.claude/hooks/lib.sh" && gate_tree_hash' _ "$REPO_ROOT" 2>/dev/null ); }
 H134_HASH='^[0-9a-f]{40}([0-9a-f]{24})?$'
 
-# stamp134 <full> <tree-lines>   A finished pass, made BEFORE the phase
+# stamp134 <full> <tree-lines> [result]   A finished run (a pass unless
+# <result> says otherwise), made BEFORE the phase
 # changed: everything settles into 2020, the stamp lands in mid-2020 with
 # FULL=<full> and <tree-lines> (printf-expanded, may be empty), and the state
 # file moves to 2021. stamp_run and phase_moved, with the TREE line added.
 stamp134() {
   find "$FIX" -type f -exec touch -t 202001010000 {} + 2>/dev/null
-  printf 'RESULT=pass\nWHEN=2020-06-01T00:00:00Z\nFULL=%s\n%b' "$1" "$2" > "$STAMP"
+  printf 'RESULT=%s\nWHEN=2020-06-01T00:00:00Z\nFULL=%s\n%b' "${3:-pass}" "$1" "$2" > "$STAMP"
   touch -t 202006010000 "$STAMP"
   phase_moved
 }
@@ -568,5 +569,34 @@ mv "$FIX/.git-h134" "$FIX/.git"
 # TREE=unavailable with the repository back: unavailable is never a match.
 stamp134 yes "TREE=unavailable\n"
 assert_blocks "AC-3 control: TREE=unavailable with a repository present" "before the story entered GATES"
+
+# A carried-over full run that did NOT pass is said, not hidden (C-2; diff
+# review round 1, finding 2; R-1). The same matching FULL=yes stamp, older
+# than the phase change, with RESULT=fail and then RESULT=blocked:
+# full_run_stands is true, so the block is skipped, and the existing
+# non-blocking note must still be printed. An early "exit 0 when
+# full_run_stands" keeps every case above green and fails these. The needle is
+# the note's own opening, anchored at the start of the message: a floating
+# "FAILED" or "BLOCKED" would also match a later note that merely mentions it.
+
+# assert_note_opens <label> <prefix>   What the hook said begins with <prefix>.
+assert_note_opens() {
+  local w; w="$(warned)"
+  case "$w" in
+    "$2"*) _ok "$1" ;;
+    *) _bad "$1" "expected to begin with: $2
+actual:                $w" ;;
+  esac
+}
+stamp134 yes "TREE=$H134_T\n" fail
+assert_warns "R-1: GATES, a matching full run made before the phase change that FAILED" "FAILED"
+stamp134 yes "TREE=$H134_T\n" fail
+assert_note_opens "R-1: and the FAILED note is said as it is today, not hidden by the stamp standing" \
+  "The last gate run for story T-1 FAILED, and that result is recorded in the story."
+stamp134 yes "TREE=$H134_T\n" blocked
+assert_warns "R-1: GATES, a matching full run made before the phase change that was BLOCKED" "BLOCKED"
+stamp134 yes "TREE=$H134_T\n" blocked
+assert_note_opens "R-1: and the BLOCKED note is said as it is today, not hidden by the stamp standing" \
+  "The last gate run for story T-1 reported BLOCKED: the environment refused to launch a required gate"
 
 summary "gate-reminder"

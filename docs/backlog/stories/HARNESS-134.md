@@ -5,7 +5,7 @@ slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -550,6 +550,7 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 1.
+- RED (R-1), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -966,6 +967,74 @@ C-4 for this repository: every gate is `<unconfigured>`, so the test command
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (a carried-over failing run was not pinned)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-02, diff review round 1, finding 2
+
+* **Which test, and what was wrong.** Not a wrong assertion but a missing
+  one, in `.claude/tests/gate-reminder.test.sh`'s HARNESS-134 block. Every
+  fixture stamp the block wrote (`stamp134`) said `RESULT=pass`, and the
+  existing fail and blocked note tests (H16, H17) use stamps newer than the
+  phase change, so they never enter the new `full_run_stands` branch. C-2's
+  promise that a full run carried into GATES with `RESULT=fail` or
+  `RESULT=blocked` is still reported, not hidden, rested on code order alone:
+  rewriting the hook's line 160 as "if `full_run_stands`, exit 0" kept every
+  assertion green.
+* **How it was found.** Diff review round 1, finding 2, by reading the test
+  file against C-2; route RED.
+* **What it asserts now.** `stamp134` takes an optional third argument, the
+  result (default `pass`, so every earlier call is unchanged). Four new
+  assertions at the end of the block, with GATES, a `FULL=yes` stamp older
+  than `current-story.env` and `TREE` equal to `gate_tree_hash` now:
+  `RESULT=fail` is allowed and warns `FAILED`, and the message *begins with*
+  `The last gate run for story T-1 FAILED, and that result is recorded in the story.`;
+  `RESULT=blocked` is allowed and warns `BLOCKED`, and the message begins with
+  `The last gate run for story T-1 reported BLOCKED: the environment refused to launch a required gate`.
+  The opening is anchored (a `case "$w" in "$prefix"*` match in a new
+  `assert_note_opens` helper), because a floating `FAILED` would also match a
+  later note that merely mentions the word.
+* **What earns it.** They passed on arrival (`gate-reminder: 79 passed, 0
+  failed`), so one probe: an early `exit 0` when the stamp predates the phase
+  and `full_run_stands` is true, inserted before the block at line 160, through
+  `scripts/mutate.sh`. Exactly the four new assertions go red; the other 75
+  stay green; the file is restored and verified with `cmp`.
+
+```
+$ bash scripts/mutate.sh .claude/hooks/gate-reminder.sh 's/^if \[ ! "\$GATE_STAMP" -nt "\$STATE_FILE" \] && ! full_run_stands; then$/[ ! "$GATE_STAMP" -nt "$STATE_FILE" ] \&\& full_run_stands \&\& exit 0; &/' -- bash scripts/selftest.sh gate-reminder
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/^if \[ ! "\$GATE_STAMP" -nt "\$STATE_FILE" \] && ! full_run_stands; then$/[ ! "$GATE_STAMP" -nt "$STATE_FILE" ] \&\& full_run_stands \&\& exit 0; &/) ===
+  160 - if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && ! full_run_stands; then
+  160 + [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && full_run_stands && exit 0; if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && ! full_run_stands; then
+=== mutate: running bash scripts/selftest.sh gate-reminder ===
+=== gate-reminder ===
+    FAIL warns: R-1: GATES, a matching full run made before the phase change that FAILED
+         the hook said nothing at all
+    FAIL R-1: and the FAILED note is said as it is today, not hidden by the stamp standing
+         expected to begin with: The last gate run for story T-1 FAILED, and that result is recorded in the story.
+         actual:                
+    FAIL warns: R-1: GATES, a matching full run made before the phase change that was BLOCKED
+         the hook said nothing at all
+    FAIL R-1: and the BLOCKED note is said as it is today, not hidden by the stamp standing
+         expected to begin with: The last gate run for story T-1 reported BLOCKED: the environment refused to launch a required gate
+         actual:                
+gate-reminder: 75 passed, 4 failed
+assertion floors: all 1 suite(s) met their declared floor (75 assertions executed, 75 declared).
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_gate-reminder.sh.20261202T194736Z.516.bak) ===
+  160: if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && ! full_run_stands; then
+```
+
+  (The mutated run's floor line reads 75 because the floor was still 75 when
+  it ran; it is now 79.)
+* **Floors.** `gate-reminder` 75 -> 79 in `.claude/tests/floors.conf` (with a
+  dated comment) and `.claude/tests/floors.test.sh`.
+* **Source.** Untouched: `git status` shows only the test file, the two
+  floor files and this story. After the change, through `attest.sh`:
+  `bash scripts/selftest.sh gate-reminder` exit 0, `last: 1 harness suite(s)
+  passed.` (`gate-reminder: 79 passed, 0 failed`, log
+  `.claude/state/attest-logs/20261202T194936Z.940.log`), and
+  `bash scripts/selftest.sh floors` exit 0, `last: 1 harness suite(s) passed.`
+  (`floors: 9 passed, 0 failed`). GREEN has nothing to change for R-1.
 
 ## Diff review
 
