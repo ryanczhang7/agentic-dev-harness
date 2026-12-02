@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -556,6 +556,8 @@ name, below the table.
 - Re-check after R-4, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - ADJUDICATE R-5 / AM-1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
 - RED return (R-5), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- DIFF-REVIEW round 3, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported.
+- GATES after R-5, `feature-developer` (gates and scanner suites): planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1123,13 +1125,43 @@ Verdict: Ship.
 
 Route label checked by the orchestrator: `.claude/tests/run-queue.test.sh` classifies `harness`; the label can be followed.
 
+### Round 3 (2026-12-02)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. Scope: `git diff 78a68e6 HEAD -- .claude/tests/ .claude/harness/` (the R-5 fix after PR 223's ubuntu failure). It changed no repository file and ran no suite; `release_all` and `cleanup` were extracted into the session scratchpad and exercised there.
+
+What it checked: the guard sits in `cleanup` itself, so it covers every forked child whatever started it, not only the watchdog (line 658's fork-then-TERM, `rq_run` / `hold_run` subshells and every `$( )` inherit the trap for the same instant); no other destructive work runs from a child (the watchdog's TERM trap kills only its own `sleep`; its `release_all` is the intended timeout path); after the guard returns the child still dies of the TERM, so `wait "$wd"` returns as before. The stderr note is never read by `selftest.sh` (which reads only a column-one `run-queue: N passed, M failed`), never by an assertion, and never lands in a trace window. The decoy assertion reaches nothing live (scratch: a live directory beside the decoys survived both guarded and unguarded runs; `BG=""` kills no pid). The R-5 mutation changes exactly line 105, turns R-5 red with `w absent, t absent`, 931 + 3 = 934 executed, restore verified. Nothing outside AM-1's allowance changed. Linux behaviour (EXIT trap on a fatal signal in the fork window, `BASHPID` already the child's) is reasoned, not run.
+
+**Should fix:**
+
+1. **On a bash without `BASHPID` the guard does nothing and the new assertion is red** (`.claude/tests/run-queue.test.sh:105`, `:675-678`)
+   - **What this is:** the guard's fallback, `${BASHPID:-$$}`, for shells older than bash 4 (macOS ships 3.2; `selftest.sh` and this suite's line 361 allow for 3.2).
+   - **Problem:** with `BASHPID` unset the test reads `$$ = $$`, always true, so `cleanup` runs in every child. Simulated with `unset BASHPID`: the R-5 line gives `w absent, t absent`. On such a shell the suite is one failure red on every run and the defect is unguarded. In `scripts/run-lock.sh:209` the same fallback is harmless because a second check follows it; here nothing does.
+   - **Fix:** in `.claude/tests/run-queue.test.sh`, the guard only: `${BASHPID:-$(exec sh -c 'echo "$PPID"')}`, evaluated only when `BASHPID` is missing, so bash 4+ starts no process. Tried in scratch with `BASHPID` unset: `own` in the main shell, `child` in `( )` and `( ) &`. Inside AM-1's "`cleanup`'s guard"; the assertion and floor do not change.
+   - **If we skip it:** ubuntu CI and Git Bash are unaffected (both have `BASHPID`); anyone running the self-test under macOS's stock bash gets a permanent red in `run-queue`.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **The R-5 comments name only the watchdog** (`.claude/tests/run-queue.test.sh:102-104`, `:668-670`)
+   - **What this is:** the two comments explaining why the guard exists.
+   - **Problem:** they say the child is `wait_bounded`'s watchdog; the log shows where it happened, not which child, and line 658 forks and TERMs at once the same way. A reader could move the guard to the watchdog.
+   - **Fix:** in `.claude/tests/run-queue.test.sh`, comment only: "any forked child TERMed before it drops the inherited trap, e.g. the watchdog".
+   - **If we skip it:** nothing breaks; the guard is already in the right place.
+   - **Route:** RED
+
+Not checked: Linux behaviour and a real bash 3.2 (reasoned or simulated, not run); whether the suite otherwise passes on bash 3.2. Finding 1 does not affect PR 223's ubuntu run.
+
+Verdict: Ship.
+
+Route labels checked by the orchestrator: `.claude/tests/run-queue.test.sh` classifies `harness`; the labels can be followed.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-01T18:29:21Z
-    commit: 020f672
-    tree:   8d8fac6830608664c4370b80d292f63d7d4e441d
+    run:    2026-12-02T02:28:28Z
+    commit: 9bb55e2
+    tree:   9cbeddceb9476ce322b60dcc964ee08e9f10de99
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1228,3 +1260,4 @@ last:     1 harness suite(s) passed.
 - **After the self-test (2026-12-01)**, round 2's one finding (R-4) changed only a comment of `.claude/tests/run-queue.test.sh` (tree `27bc903b`), by the user's choice to fix it before the PR. On that tree, through attest: `run-queue` 933/0 (`WAIT_STRETCH 1.4`, 794 s) and `gates.sh` exit 0. The other 7 selected suites were not re-run on the comment change; CI runs every suite on the PR. GREEN on this re-entry was a no-op (`git diff --quiet main HEAD -- scripts/` exit 0).
 - **R-5 verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `3e9e081a`, none re-run: `run-queue` exit 0, 934 passed / 0 failed (`WAIT_STRETCH 3.4`), floor 933 -> 934; `floors` exit 0; `gates.sh --fast` exit 0; `mutate.sh --check` clean. The earning mutation (guard line deleted) turned R-5 red and, among the HARNESS-132 assertions, only R-5; its two other reds were the known HARNESS-120/121 "queue lock a directory" preconditions. The fix is confirmed only by the PR's ubuntu run.
 - **GREEN on re-entry after R-5: a verified no-op (2026-12-02).** `git diff --quiet main HEAD -- scripts/` exit 0; `attest.sh check -- bash scripts/selftest.sh run-queue` ok on tree `3e9e081a`, exit 0.
+- **GATES after R-5 (2026-12-02).** On tree `3e9e081a`, through attest, `attest.sh check` ok: `gates.sh` exit 0 (0 ran, 7 unconfigured); `grep-count` 38/0, `sigpipe` 91/0, `shipped-docs` 24/0 (the three suites that scan `.claude/tests/*.sh`); `run-queue` 934/0 and `floors` from RED. The other selected suites (doctor, lib, worktree) read only `VERSION`, unchanged since the 8-suite self-test. Host heavily loaded throughout (sigpipe took 6,812 s).
