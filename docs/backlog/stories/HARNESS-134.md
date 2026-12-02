@@ -5,7 +5,7 @@ slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -416,12 +416,57 @@ must stay green. RED cannot run this: the branch does not exist yet.
 **Owner: GATES.** The expression is the feature-developer's to write against
 the line it added; the command is `bash scripts/selftest.sh gate-reminder`.
 
+Result (GATES, 2026-12-02, orchestrator): line 160's `&& ! full_run_stands` removed through `mutate.sh`. Exactly AC-3's two main assertions went red; controls (a) to (e) and every other case stayed green (73 passed, 2 failed). Restore verified.
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by 160s/ \&\& ! full_run_stands//) ===
+    FAIL allows: AC-3: GATES, FULL=yes, TREE equal to gate_tree_hash now, the run made before the phase change
+         blocked with: The last gate run for story T-1 happened before the story entered GATES, so nothing has judged the code this phase produced. Run the gates:    bash scripts/gates.sh          in GATES: the full run, recorded in the story   bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates
+    FAIL silent: AC-3 (C-2): and with a passing run and nothing changed since, it says nothing either
+         it blocked: The last gate run for story T-1 happened before the story entered GATES, so nothing has judged the code this phase produced. Run the gates:    bash scripts/gates.sh          in GATES: the full run, recorded in the story   bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates
+
+gate-reminder: 73 passed, 2 failed
+FAIL gate-reminder  did 73 units of work, below the floor of 75 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_hooks_gate-reminder.sh.20261202T185018Z.1758113.bak) ===
+```
+
 **DV-2. Earning AC-2, which passes on arrival.** `gates.sh` already records
 in GREEN, so AC-2's assertions are written against existing code and never
 fail in RED. With `scripts/gates.sh` mutated so that a full run in the
 fixture is not recorded (the `if [ -z "$STORY" ]` test of the record block
 forced true), AC-2's `## Gate results` assertions must go red. One mutation,
 against `bash scripts/selftest.sh gates`. **Owner: GATES.**
+
+Result (GATES, 2026-12-02, orchestrator): line 1273's `if [ -z "$STORY" ]; then` forced to `if true; then` through `mutate.sh`. Every AC-2 assertion went red, the twin included. The other 55 failures are older stories' recording assertions, which the same mutation disables (988 passed, 63 failed). Restore verified; `mutate.sh --check` clean afterwards.
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by 1273s/if \[ -z "\$STORY" \]; then/if true; then/) ===
+    FAIL AC-2: the run in GREEN says it recorded, whole line
+         expected: 1
+         actual:   0
+    FAIL AC-2: ## Gate results holds the marker, whole line
+         expected: 1
+         actual:   0
+    FAIL AC-2: and one run: line
+         expected: 1
+         actual:   0
+    FAIL AC-2: and one commit: line
+         expected: 1
+         actual:   0
+    FAIL AC-2: and one tree: line holding gate_tree_hash now
+         expected: 1
+         actual:   0
+    FAIL AC-2: and result: pass
+         expected: 1
+         actual:   0
+    FAIL AC-2: check-boundaries.sh prints the ok line: gate record matches the working tree, for that tree
+         expected: 1
+         actual:   0
+    FAIL AC-2 twin: one line '(not recorded: 1 untracked gated file(s) ...)'
+         expected: 1
+gates: 988 passed, 63 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261202T185226Z.1761956.bak) ===
+```
 
 **DV-3. A real line, not a fixture: the stamp of this repository.** After
 GREEN's closing `bash scripts/attest.sh -- bash scripts/gates.sh` on this
@@ -433,6 +478,14 @@ after DV-1 and DV-2 have run and restored,
 `stale` and the story records which file. This is the first story to follow
 its own procedure. RED cannot run it: nothing writes the line yet.
 **Owner: GATES.**
+
+Result (GATES, 2026-12-02, orchestrator): first half, after GREEN's closing run: the stamp held `TREE=cf10e6f257114c98fb17e5914ebf5d8f262d8ab0`, and `## Gate results` held the same `tree:`. Second half: after DV-1 and DV-2 restored, `attest.sh check -- bash scripts/gates.sh` still answered `status: ok`, `exit: 0` on tree 576c82f1, so the mutations left nothing behind. Then `.claude/harness/VERSION` was bumped to 153, a gated file, as Context predicts, and the full run was made again: stamp and record agree once more.
+
+```
+TREE=6d2d4d7b0751b05bf611c71060e98212fdbfac17          (.claude/state/last-gate-run)
+    tree:   6d2d4d7b0751b05bf611c71060e98212fdbfac17   (## Gate results)
+    result: pass (0 ran, 7 unconfigured, 0 known)
+```
 
 ## Amendments
 
@@ -917,9 +970,9 @@ C-4 for this repository: every gate is `<unconfigured>`, so the test command
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-02T18:44:07Z
-    commit: 88f18a5 (working tree had uncommitted changes)
-    tree:   cf10e6f257114c98fb17e5914ebf5d8f262d8ab0
+    run:    2026-12-02T19:11:22Z
+    commit: e31b687 (working tree had uncommitted changes)
+    tree:   6d2d4d7b0751b05bf611c71060e98212fdbfac17
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -981,3 +1034,4 @@ C-4 for this repository: every gate is `<unconfigured>`, so the test command
 - **RED verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `b1a489b4`, none re-run. `gates` exit 1, 1034 passed / 17 failed, every failure an AC-1 / C-1 assertion reading a `TREE=` line (AC-2 green on arrival, earned by DV-2). `gate-reminder` exit 1, 73 / 2, the AC-3 main case and its "says nothing" twin; controls (a) to (e) green. `attest` exit 1, 219 / 3: the real-tree `attest_problems` (feature-developer step), the real-tree `green_close_problems` (the prose sites) and AC-4's Stop-hook assertion. `floors` exit 0 at the raised floors (gates 1051, gate-reminder 75, attest 222); `gates.sh --fast` exit 0 (nothing configured). No production or prose file changed. The superseded HARNESS-084 AC-5 feature-developer rows are reworked in RED, as C-5 says.
 
 - **GREEN verified (orchestrator, 2026-12-02).** Checked with `bash scripts/attest.sh check -- ...`, not re-run: `selftest.sh gate-reminder`, `attest`, `gates`, `floors` and `run-queue` each `ok`, `exit: 0`, `1 harness suite(s) passed.` on the final tree; the closing `bash scripts/gates.sh` is `ok`, `exit: 0`, and its log holds `All required gates passed (0 ran, 7 unconfigured, 0 known).` The developer also attested dispatch, procedure, story, briefs, policy, selftest-needed, reporting, shipped-docs, settings and sigpipe, all passing. `git diff HEAD -- .claude/tests/` is empty, so no test changed in GREEN. Every negative control matched RED's measured value (handoff, "GREEN: negative controls confirmed"). DV-3's first half: the stamp's `TREE=` equals `## Gate results`' `tree:` (`cf10e6f2...`). For GATES' Notes line, take the hash from the stamp or `## Gate results`, not from the attest record's `tree:`, which is a different hash. Left for later: `quality-gates/SKILL.md` line 32 still says GREEN relies on `--fast` (no pin reads it).
+- **GATES (orchestrator, 2026-12-02).** DV-1..DV-3 were run by the orchestrator through `mutate.sh`, each against its one suite. The VERSION bump to 153 moved the tree, as Context predicts, so the full `bash scripts/gates.sh` was run again through `attest.sh` by the orchestrator directly (opus, `claude-opus-5-5`), not by a dispatch: in this repository it runs 0 gates and takes about 5 s. `attest.sh check` gives `ok`, `exit: 0`, log `.claude/state/attest-logs/20261202T191121Z.1807907.log`, verdict `All required gates passed (0 ran, 7 unconfigured, 0 known).`
