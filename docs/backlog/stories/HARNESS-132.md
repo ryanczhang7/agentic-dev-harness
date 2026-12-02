@@ -554,6 +554,8 @@ name, below the table.
 - DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
 - Self-test before REVIEW, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 - Re-check after R-4, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
+- ADJUDICATE R-5 / AM-1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported.
+- RED return (R-5), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-01; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1016,6 +1018,47 @@ Which test: none; words only. The comment above `wait_until` in `.claude/tests/r
 
 Which test: none existed. On PR 223's ubuntu run `run-queue` ended 366 passed, 567 failed in about 53 minutes. The log shows `run-queue.test.sh: line 100: wait_for: No record of process 117429` (inside `cleanup()`), then `$W/q` reading `no-dir`, `touch: cannot touch '/tmp/.../m/k/release'`, holder A `gone` and exiting 143, and every later `rq_run` failing to write `$W/*.out`, while the suite went on executing every assertion. **The effect is shown by the log; the trigger is reasoned:** `wait_bounded`'s watchdog `( ... ) &` is TERMed straight after the fork when the child has already ended (first in the AC-7 `beside_case`, queue off), and on Linux the TERM can land before the subshell drops the inherited EXIT trap. Git Bash never shows it. The fix: `cleanup` returns at once unless `${BASHPID:-$$}` is `$$` (the idiom of `scripts/run-lock.sh` and `scripts/run-queue.sh`), printing one stderr note when it does, so a later CI log can show the trigger firing and being contained. The new assertion runs `cleanup` in a subshell over decoy directories (never the live fixtures) and requires both to survive; it is earned by removing the guard through `mutate.sh`. **Success condition:** locally the suite passes at 934 and the mutation turns exactly that assertion red; the fix is confirmed only by the PR's ubuntu run going green.
 
+Step 1, the new assertion against the unguarded `cleanup` (`bash scripts/selftest.sh run-queue`, 2026-12-01, Windows host, local, 107 min wall clock with two `gates.sh` runs from another repository on the host). The new assertion is red as intended; 934 executed (912 + 22):
+
+```
+  HARNESS-132  the suite's own helpers: a reset costs two processes, a wait costs none per poll
+    FAIL HARNESS-132 R-5: cleanup run in a forked child of the suite's shell deletes nothing (two decoys, a work directory and a tree, both survive)
+         expected: w present, t present
+         actual:   w absent, t absent
+...
+run-queue: 912 passed, 22 failed
+```
+
+The same run had 21 other failures, observed under heavy host load: two other `gates.sh` runs on the host when the suite started and another repository's `gates.sh --fast` runs during it, 107 min wall clock against 4 min user CPU. One is the known HARNESS-120 C-1 R-1 "queue lock a directory" precondition (`expected: 1 yes`, `actual: 0 yes`). The other 20 are "within the bound" / 143 assertions: four HARNESS-112 AC-1/AC-2 ("exits within the bound", `actual: yes`; status `143`) and sixteen HARNESS-121 AC-1, AC-3 (b), C-2 and AC-5 `--all` assertions ("answers within the bound: it never waits", `actual: yes`; exit `143`; the stdout lines that follow missing; one `A is still running`, `actual: ... gone`). Their cause is not established. In that run `cleanup` was unchanged and the new assertion reaches only decoy paths, so the 21 are not this change's. The orchestrator directed the test developer to go on.
+
+Step 2 added the guard as the first statement of `cleanup` (after its `local` line): `[ "${BASHPID:-$$}" = "$$" ] || { printf '      note: cleanup skipped in forked child %s of suite shell %s\n' ... >&2; return 0; }`. No assertion reads the note.
+
+Step 3 earned the assertion on the guarded code by deleting the guard line through `mutate.sh`. The first attempt ran under load from other sessions on the host. It ended `run-queue: 924 passed, 10 failed`: the R-5 assertion, the known HARNESS-121 AC-4 (c) precondition, and eight bound / 143 assertions (HARNESS-132 AC-4 and C-3 among them, C-3 `returned after 147 s, over the 80 s limit`). Their cause is not established. The re-run waited until no other `gates.sh` or `selftest.sh` was running on the host:
+
+```
+$ bash scripts/mutate.sh .claude/tests/run-queue.test.sh '/cleanup skipped in forked child/d' -- bash scripts/selftest.sh run-queue
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by /cleanup skipped in forked child/d) ===
+  105 -   [ "${BASHPID:-$$}" = "$$" ] || { printf '      note: cleanup skipped in forked child %s of suite shell %s\n' "${BASHPID:-?}" "$$" >&2; return 0; }
+...
+    FAIL HARNESS-132 R-5: cleanup run in a forked child of the suite's shell deletes nothing (two decoys, a work directory and a tree, both survive)
+         expected: w present, t present
+         actual:   w absent, t absent
+...
+    FAIL HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+         expected: 1 yes
+         actual:   0 yes
+...
+    FAIL HARNESS-121 AC-4 (c): precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+         expected: 1 yes
+         actual:   0 yes
+...
+run-queue: 931 passed, 3 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_run-queue.test.sh.20261202T010925Z.1399833.bak) ===
+  105:   [ "${BASHPID:-$$}" = "$$" ] || { printf '      note: cleanup skipped in forked child %s of suite shell %s\n' "${BASHPID:-?}" "$$" >&2; return 0; }
+```
+
+Of the HARNESS-132 assertions, only R-5 went red. The two other reds are the known "queue lock a directory" preconditions, the `scripts/run-queue.sh` race that HARNESS-138 fixes, and the mutation does not touch them. All 934 assertions executed. `bash scripts/mutate.sh --check` reports no stranded mutation.
+
 ## Diff review
 
 ### Round 1 (2026-12-01)
@@ -1183,3 +1226,4 @@ last:     1 harness suite(s) passed.
 ```
 - **Self-test before REVIEW (2026-12-01).** `selftest-needed.sh --suites` selected 8 of 38. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `1e52e1ac` (after round 1's fixes): exit 0, `8 harness suite(s) passed.`, 916 s, floors met (1673 executed, 1673 declared); `attest.sh check` ok. run-queue 933/0. An earlier run started alongside review round 1 was voided by its fixes and stopped by the user.
 - **After the self-test (2026-12-01)**, round 2's one finding (R-4) changed only a comment of `.claude/tests/run-queue.test.sh` (tree `27bc903b`), by the user's choice to fix it before the PR. On that tree, through attest: `run-queue` 933/0 (`WAIT_STRETCH 1.4`, 794 s) and `gates.sh` exit 0. The other 7 selected suites were not re-run on the comment change; CI runs every suite on the PR. GREEN on this re-entry was a no-op (`git diff --quiet main HEAD -- scripts/` exit 0).
+- **R-5 verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `3e9e081a`, none re-run: `run-queue` exit 0, 934 passed / 0 failed (`WAIT_STRETCH 3.4`), floor 933 -> 934; `floors` exit 0; `gates.sh --fast` exit 0; `mutate.sh --check` clean. The earning mutation (guard line deleted) turned R-5 red and, among the HARNESS-132 assertions, only R-5; its two other reds were the known HARNESS-120/121 "queue lock a directory" preconditions. The fix is confirmed only by the PR's ubuntu run.

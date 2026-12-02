@@ -99,6 +99,10 @@ release_all() {
 
 cleanup() {
   local p t f
+  # R-5: only the suite's own shell may clean up. On Linux a forked child
+  # (wait_bounded's watchdog, TERMed before it drops the inherited EXIT trap)
+  # ran this and deleted $W and every tree mid-suite on PR 223's ubuntu run.
+  [ "${BASHPID:-$$}" = "$$" ] || { printf '      note: cleanup skipped in forked child %s of suite shell %s\n' "${BASHPID:-?}" "$$" >&2; return 0; }
   release_all
   for t in "$A" "$B" "$C" "$X" "$Y" "$Z"; do
     [ -n "$t" ] || continue
@@ -660,6 +664,19 @@ assert_eq "HARNESS-132 C-3 (R-1): ten wait_bounded 30 calls on a child already e
   "10 calls, returned in time" \
   "$(readf "$W/h132-r1.n") calls, $(if [ "$H132_E" -le "$H132_L" ]; then printf 'returned in time'; else printf 'returned after %s s, over the %s s limit' "$H132_E" "$H132_L"; fi)"
 new_case
+
+# R-5: cleanup is this shell's EXIT trap, and a forked child that runs it
+# (on Linux, wait_bounded's watchdog TERMed before it drops the inherited
+# trap) deleted $W and every tree mid-suite on PR 223's ubuntu run. Run it in
+# a subshell over DECOYS only - W, every tree and BG overridden, so it can
+# reach no live fixture and no live pid - and require both decoys to survive.
+H132_R5="$W/h132-r5"; : "${H132_R5:?}"
+mkdir -p "$H132_R5/w" "$H132_R5/t/m/k"
+( W="$H132_R5/w"; A="$H132_R5/t"; B=""; C=""; X=""; Y=""; Z=""; BG=""; cleanup ) 2> "$W/h132-r5.err"
+assert_eq "HARNESS-132 R-5: cleanup run in a forked child of the suite's shell deletes nothing (two decoys, a work directory and a tree, both survive)" \
+  "w present, t present" \
+  "w $(present "$H132_R5/w"), t $(present "$H132_R5/t/m/k")"
+rm -rf "${H132_R5:?}"
 
 # The status each kind of full run has alone, with the queue off: what AC-1
 # compares a queued run's status with. Measured, not assumed.
