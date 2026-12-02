@@ -554,6 +554,7 @@ name, below the table.
 - GATES (review fixes 1, 3, 4), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 2.
 - GATES (review round 2 fixes), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 3.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -1142,6 +1143,29 @@ Not checked: no suite, `selftest.sh` or `gates.sh` was run, as instructed. No su
 Verdict: Ship.
 
 Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh` and `.claude/commands/advance-story.md` classify `harness`; every label can be followed.
+
+### Round 3 (2026-12-02)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. No repository file changed; no permission check refused anything. Scope: `git diff 63b40fd HEAD -- .claude/` (commit `f986d04`) and the last `## Notes` entry.
+
+**Round-2 findings:** 1 resolved (the comment says the fallback is unbounded without `timeout`); 2 reduced, not closed, as `## Notes` records, and accepting that is sound; 3 resolved.
+
+What was checked, with no finding:
+
+- **The quoting parses** (`bash -n` passes); the child receives `trap 'rm -f "${HARNESS_ROOT:?}/.claude/state/.tree-index.$$"; exit 143' TERM`.
+- **`$$` expands in the child**, and a `( ... )` subshell inside it reports the same pid, which is the one `gate_tree_hash` names its index after (`lib.sh:1496`).
+- **The child still computes the parent's hash:** `fb862487c2d7f780c26bc2e1a786239d676588bf`, the stamp's `TREE=`; `full_run_stands` returned 0 in 1.93 s, and 1 with a wrong stamp value.
+- **`exit 143` cannot make a slow hash a match:** `timeout` returns 124 once it fires and `|| return 1` refuses any non-zero; six runs at a 0.3 s bound all returned 1, in 0.50 to 0.79 s, with no index left.
+- **TERM before `set_harness_root`:** `:?` aborts the child, nothing printed, exit 124, stderr goes to `/dev/null`; nothing is removed and the stop blocks.
+- **The trap cannot hang the kill:** both paths exit; `lib.sh` sets no trap of its own.
+- **Step 5 against step 4:** both now name the `## Gate results` case; the pinned span `` not `fresh` with `exit: 0` `` (`attest.test.sh:846`) is intact.
+- **The partial fix for finding 2:** what remains is a gitignored file that only appears when a hash takes more than 12 s, and changes no later hash; the full fix belongs in `lib.sh`, outside `touches:`, so a follow-up story is right.
+
+No findings.
+
+Not checked: no suite, `selftest.sh` or `gates.sh` was run, as instructed; Linux and macOS were not run; the Notes' leak rate was not reproduced (0 in 6 here). No test pins the trap; one would depend on timing, so none is asked for.
+
+Verdict: Ship.
 
 ## Gate results
 
