@@ -8,7 +8,7 @@ status: todo
 phase: PLANNED
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
-touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/selftest.test.sh, .claude/harness/VERSION]
+touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the gates, gate-reminder and attest suites, which CI runs in full on the PR
 ---
 
@@ -187,7 +187,7 @@ instruction is where the agent reads it, not that an agent follows it.
 RED may amend any block below, in place, with a reason; GREEN builds what the
 amended block says.
 
-**Writes:** `scripts/gates.sh`, `.claude/hooks/gate-reminder.sh`, `.claude/commands/advance-story.md`, `.claude/commands/complete-story.md`, `.claude/agents/feature-developer.md`, `.claude/agents/lead-po.md`, `CLAUDE.md`, `.claude/skills/tdd-cycle/SKILL.md`, `.claude/skills/quality-gates/SKILL.md`, `.claude/state/README.md`, `.claude/tests/gates.test.sh`, `.claude/tests/gate-reminder.test.sh`, `.claude/tests/attest.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/selftest.test.sh`, `.claude/harness/VERSION`
+**Writes:** `scripts/gates.sh`, `.claude/hooks/gate-reminder.sh`, `.claude/commands/advance-story.md`, `.claude/commands/complete-story.md`, `.claude/agents/feature-developer.md`, `.claude/agents/lead-po.md`, `CLAUDE.md`, `.claude/skills/tdd-cycle/SKILL.md`, `.claude/skills/quality-gates/SKILL.md`, `.claude/state/README.md`, `.claude/tests/gates.test.sh`, `.claude/tests/gate-reminder.test.sh`, `.claude/tests/attest.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 **C-1. The stamp line (`scripts/gates.sh`).** Each of the three `printf`s
 that write `$STAMP` (lines 1232-1243 today: fail, blocked, pass) adds one
@@ -326,7 +326,7 @@ only job was the full gate run happened 195 times since 2026-11-01, at a
 median of 5 model turns and about 175 k tokens each.
 
 **C-9. Floors.** `gates` 1002, `gate-reminder` 32, `attest` 179 in
-`floors.conf` and in the copy in `selftest.test.sh`. RED reads the executed
+`floors.conf` and in the copy in `floors.test.sh` (HARNESS-131 moved it there). RED reads the executed
 counts; GREEN raises both copies in the same commit.
 
 **No existing export changes signature.** `gate_tree_hash` is called, not
@@ -565,3 +565,5 @@ name, below the table.
   would remove the go-ahead between GREEN and GATES, which makes an unchanged
   tree at GATES entry the usual case rather than a common one.
 
+- **The user's answers before RED (2026-12-02, "Accept all three").** PO decision 1 accepted: the Stop hook changes (Context, finding 3). Open question 1: one story, not split; the seam Context names stays available if RED finds the story too wide. Open question 2: GREEN's longer closing run, which waits in the machine-wide queue, is accepted.
+- **Before RED (2026-12-02), orchestrator.** HARNESS-131 has merged, so the hand-copied floor table is `.claude/tests/floors.test.sh` (`attest 179`, `gate-reminder 32`, `gates 1002` at lines 143, 151, 152), not `selftest.test.sh`: `touches:`, the `**Writes:**` line and C-9 now name it. The Context's line numbers are from `d495ae7` (release 142); main is now release 152, and RED re-reads every cited line.
