@@ -5,7 +5,7 @@ slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1227,3 +1227,4 @@ last:     1 harness suite(s) passed.
 - **Self-test before REVIEW (2026-12-01).** `selftest-needed.sh --suites` selected 8 of 38. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through attest on tree `1e52e1ac` (after round 1's fixes): exit 0, `8 harness suite(s) passed.`, 916 s, floors met (1673 executed, 1673 declared); `attest.sh check` ok. run-queue 933/0. An earlier run started alongside review round 1 was voided by its fixes and stopped by the user.
 - **After the self-test (2026-12-01)**, round 2's one finding (R-4) changed only a comment of `.claude/tests/run-queue.test.sh` (tree `27bc903b`), by the user's choice to fix it before the PR. On that tree, through attest: `run-queue` 933/0 (`WAIT_STRETCH 1.4`, 794 s) and `gates.sh` exit 0. The other 7 selected suites were not re-run on the comment change; CI runs every suite on the PR. GREEN on this re-entry was a no-op (`git diff --quiet main HEAD -- scripts/` exit 0).
 - **R-5 verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `3e9e081a`, none re-run: `run-queue` exit 0, 934 passed / 0 failed (`WAIT_STRETCH 3.4`), floor 933 -> 934; `floors` exit 0; `gates.sh --fast` exit 0; `mutate.sh --check` clean. The earning mutation (guard line deleted) turned R-5 red and, among the HARNESS-132 assertions, only R-5; its two other reds were the known HARNESS-120/121 "queue lock a directory" preconditions. The fix is confirmed only by the PR's ubuntu run.
+- **GREEN on re-entry after R-5: a verified no-op (2026-12-02).** `git diff --quiet main HEAD -- scripts/` exit 0; `attest.sh check -- bash scripts/selftest.sh run-queue` ok on tree `3e9e081a`, exit 0.
