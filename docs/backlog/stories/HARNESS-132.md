@@ -4,8 +4,8 @@ title: The run-queue suite waits without a process per poll
 slug: the-run-queue-suite-waits-without-a-proc
 epic: 
 type: chore
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-132-the-run-queue-suite-waits-without-a-proc
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1261,3 +1261,4 @@ last:     1 harness suite(s) passed.
 - **R-5 verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `3e9e081a`, none re-run: `run-queue` exit 0, 934 passed / 0 failed (`WAIT_STRETCH 3.4`), floor 933 -> 934; `floors` exit 0; `gates.sh --fast` exit 0; `mutate.sh --check` clean. The earning mutation (guard line deleted) turned R-5 red and, among the HARNESS-132 assertions, only R-5; its two other reds were the known HARNESS-120/121 "queue lock a directory" preconditions. The fix is confirmed only by the PR's ubuntu run.
 - **GREEN on re-entry after R-5: a verified no-op (2026-12-02).** `git diff --quiet main HEAD -- scripts/` exit 0; `attest.sh check -- bash scripts/selftest.sh run-queue` ok on tree `3e9e081a`, exit 0.
 - **GATES after R-5 (2026-12-02).** On tree `3e9e081a`, through attest, `attest.sh check` ok: `gates.sh` exit 0 (0 ran, 7 unconfigured); `grep-count` 38/0, `sigpipe` 91/0, `shipped-docs` 24/0 (the three suites that scan `.claude/tests/*.sh`); `run-queue` 934/0 and `floors` from RED. The other selected suites (doctor, lib, worktree) read only `VERSION`, unchanged since the 8-suite self-test. Host heavily loaded throughout (sigpipe took 6,812 s).
+- **Round 3 findings deferred by the user (2026-12-02, "Push").** The user chose to push the R-5 fix for the PR's ubuntu run first; finding 1 (the bash 3.2 guard fallback) and finding 2 (the comments) are open, to be decided after CI.
