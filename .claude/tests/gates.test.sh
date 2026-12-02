@@ -4390,4 +4390,160 @@ assert_eq "AC-2: --list exits 0" 0 "$rc"
 set_phase "$FIX" ""
 git -C "$FIX" checkout -q -- . 2>/dev/null
 
+# ---------------------------------------------------------------------------
+# HARNESS-134: the gate stamp carries the tree it judged (AC-1), and a full run
+# made in GREEN is recorded exactly as one made in GATES (AC-2).
+#
+# A fixture of its own, F134, so nothing earlier in this file can leave a
+# stamp, a record or a phase behind that these assertions would read. Every
+# assertion below runs unconditionally: the executed count is the same in RED
+# and GREEN (floors.conf). The needles are whole lines: `TREE=<hash>` with the
+# hash computed independently by the fixture's own lib.sh, so a stamp carrying
+# a second TREE line, a TREE line with anything after the hash, or a TREE line
+# of another tree fails it. AC-2 passes on arrival (it describes what gates.sh
+# already does); DV-2, owned by GATES, earns it with a mutation.
+F134="$(make_project_fixture)"
+trap '[ -n "$H30_SLEEP" ] && kill "$H30_SLEEP" 2>/dev/null; rm -rf "$FIX" "$H30W" "$F69" "$F134"' EXIT
+g134() { ( cd "$F134" && bash scripts/gates.sh "$@" 2>&1 ); }
+# h134   gate_tree_hash as F134's own lib.sh computes it over F134, or
+# `unavailable`. GIT_CEILING_DIRECTORIES so that, with .git moved away, git
+# cannot find a repository above the fixture.
+h134() { ( cd "$F134" && GIT_CEILING_DIRECTORIES="${F134%/*}" CLAUDE_PROJECT_DIR="$F134" bash -c '. .claude/hooks/lib.sh && gate_tree_hash' 2>/dev/null ); }
+s134() { tr -d '\r' < "$F134/.claude/state/last-gate-run" 2>/dev/null; }
+c134() { git -C "$F134" add -A -- . ':!.claude/state' >/dev/null 2>&1
+         git -C "$F134" -c user.email=t@t -c user.name=t commit -qm "$1" >/dev/null 2>&1; }
+H134_T1="$F134/docs/backlog/stories/T-1.md"
+H134_MARKER="$(sed -n "s/^GATE_MARKER='\(.*\)'$/\1/p" "$F134/.claude/hooks/lib.sh")"
+H134_HASH='^[0-9a-f]{40}([0-9a-f]{24})?$'
+# is134 <s>   yes when <s> is one git object id, else what it was.
+is134() { if [[ $1 =~ $H134_HASH ]]; then printf yes; else printf 'no: [%s]' "$1"; fi; }
+# tree134 <label>   AC-1's claim about the stamp the run just wrote: exactly one
+# line begins TREE=, and it is the whole line TREE=<gate_tree_hash now>.
+tree134() {
+  local h s; h="$(h134)"; s="$(s134)"
+  assert_eq "$1: the hash it is compared with is a hash (fixture precondition)" yes "$(is134 "$h")"
+  assert_eq "$1: the stamp has exactly one line beginning TREE=" 1 "$(count_re '^TREE=' "$s")"
+  assert_eq "$1: and that line is TREE=<what gate_tree_hash prints for this tree>, whole" 1 "$(count_line "TREE=$h" "$s")"
+}
+
+write_conf "$F134" <<'EOF'
+gate     | unit | required | . | printf 'Tests  47 passed (47)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+story "$F134" T-1 GREEN </dev/null
+c134 "HARNESS-134 fixture: a conf and story T-1"
+H134_BASE="$(git -C "$F134" branch --show-current)"
+git -C "$F134" checkout -q -B story/T-1-fixture 2>/dev/null
+set_phase "$F134" GREEN
+
+describe "HARNESS-134 AC-1  every run that writes the gate stamp writes TREE=<gate_tree_hash>"
+
+out="$(g134)"; rc=$?
+assert_eq "AC-1 fixture precondition: the full run in GREEN records and exits 0" "1 0" \
+  "$(count_re '^recorded in docs/backlog/stories/T-1\.md' "$out") $rc"
+tree134 "AC-1 full run"
+H134_REC="$(sed -n 's/^    tree:   //p' "$H134_T1" | tr -d '\r')"
+assert_eq "AC-1: after a full recorded run the stamp's TREE equals the tree: line the same run wrote into ## Gate results" 1 \
+  "$(count_line "TREE=$H134_REC" "$(s134)")"
+assert_eq "AC-1: and that tree: line is a hash, so the equality is not two empty strings" yes "$(is134 "$H134_REC")"
+git -C "$F134" checkout -q -- docs/backlog/stories/T-1.md 2>/dev/null
+
+out="$(g134 --fast)"
+assert_eq "AC-1 fixture precondition: --fast wrote FULL=no" 1 "$(count_line 'FULL=no' "$(s134)")"
+tree134 "AC-1 --fast"
+out="$(g134 --gate unit)"
+tree134 "AC-1 --gate unit"
+out="$(g134 --required)"
+tree134 "AC-1 --required"
+
+write_conf "$F134" <<'EOF'
+gate     | unit | required | . | printf 'boom\n'; exit 1
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+out="$(g134)"
+assert_eq "AC-1 fixture precondition: the failing run wrote RESULT=fail" 1 "$(count_line 'RESULT=fail' "$(s134)")"
+tree134 "AC-1 a failing run"
+git -C "$F134" checkout -q -- docs/backlog/stories/T-1.md 2>/dev/null
+
+write_conf "$F134" <<'EOF'
+gate     | unit | required | . | printf 'error: could not execute process (never executed)\n'; exit 101
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+out="$(g134)"
+assert_eq "AC-1 fixture precondition: the blocked run wrote RESULT=blocked" 1 "$(count_line 'RESULT=blocked' "$(s134)")"
+tree134 "AC-1 a blocked run"
+git -C "$F134" checkout -q -- docs/backlog/stories/T-1.md .claude/harness/project.conf 2>/dev/null
+
+# A run refused for an untracked gated file still writes the stamp, and the
+# hash in it leaves the untracked file out, as gate_tree_hash does.
+printf 'export const stray = 1\n' > "$F134/src/stray134.ts"
+out="$(g134)"
+assert_eq "AC-1 fixture precondition: the run was refused for the untracked file" 1 \
+  "$(count_re '^\(not recorded: 1 untracked gated file' "$out")"
+tree134 "AC-1 a run refused for an untracked file"
+rm -f "$F134/src/stray134.ts"
+git -C "$F134" checkout -q -- docs/backlog/stories/T-1.md 2>/dev/null
+
+# The control: one byte of a tracked source file, and the stamp no longer
+# describes the tree. Without it, a TREE line that ignored the tree would pass.
+out="$(g134)"
+H134_BEFORE="$(sed -n 's/^TREE=//p' <<< "$(s134)")"
+printf 'export const x = 2\n' > "$F134/src/main.ts"
+H134_AFTER="$(h134)"
+assert_eq "AC-1 control: after one byte of src/main.ts changed, gate_tree_hash is still a hash" yes "$(is134 "$H134_AFTER")"
+assert_eq "AC-1 control: and it no longer equals the stamp's TREE" 0 "$(count_line "TREE=$H134_AFTER" "$(s134)")"
+assert_eq "AC-1 control: while the stamp's TREE is still a hash (it did not simply go missing)" yes "$(is134 "$H134_BEFORE")"
+git -C "$F134" checkout -q -- src/main.ts docs/backlog/stories/T-1.md 2>/dev/null
+
+# C-1: with no git repository the hash is unavailable, and the line says so.
+mv "$F134/.git" "$F134/.git-h134"
+out="$( cd "$F134" && GIT_CEILING_DIRECTORIES="${F134%/*}" bash scripts/gates.sh --fast 2>&1 )"
+assert_eq "C-1: with no repository the hash is unavailable (fixture precondition)" unavailable "$(h134)"
+assert_eq "C-1: and the stamp says TREE=unavailable, once, whole" "1 1" \
+  "$(count_re '^TREE=' "$(s134)") $(count_line 'TREE=unavailable' "$(s134)")"
+mv "$F134/.git-h134" "$F134/.git"
+
+describe "HARNESS-134 AC-2  a full run in GREEN is recorded, and check-boundaries.sh accepts the record at REVIEW"
+
+# A file the story created, staged before the closing run: the rule GREEN ->
+# GATES states today, met one phase earlier.
+printf 'export const created = 1\n' > "$F134/src/created134.ts"
+git -C "$F134" add src/created134.ts >/dev/null 2>&1
+set_phase "$F134" GREEN
+out="$(g134)"; rc=$?
+GR134="$(sed -n '/^## Gate results/,/^## Notes/p' "$H134_T1" | tr -d '\r')"
+assert_eq "AC-2: the run in GREEN says it recorded, whole line" 1 \
+  "$(count_line 'recorded in docs/backlog/stories/T-1.md (## Gate results)' "$out")"
+assert_eq "AC-2: and exits 0" 0 "$rc"
+assert_eq "AC-2: ## Gate results holds the marker, whole line" 1 "$(count_line "$H134_MARKER" "$GR134")"
+assert_eq "AC-2: and one run: line" 1 "$(count_re '^    run:    [0-9-]+T[0-9:]+Z$' "$GR134")"
+assert_eq "AC-2: and one commit: line" 1 "$(count_re '^    commit: [0-9a-f]+' "$GR134")"
+assert_eq "AC-2: and one tree: line holding gate_tree_hash now" 1 "$(count_line "    tree:   $(h134)" "$GR134")"
+assert_eq "AC-2: and result: pass" 1 "$(count_re '^    result: pass \(' "$GR134")"
+assert_eq "AC-2: the stamp says FULL=yes" 1 "$(count_line 'FULL=yes' "$(s134)")"
+H134_TREE="$(h134)"
+out="$( cd "$F134" && bash scripts/phase.sh set T-1 GATES 2>&1 )"; rc=$?
+assert_eq "AC-2 fixture precondition: phase.sh set T-1 GATES exits 0" 0 "$rc"
+out="$( cd "$F134" && bash scripts/phase.sh set T-1 REVIEW 2>&1 )"; rc=$?
+assert_eq "AC-2 fixture precondition: phase.sh set T-1 REVIEW exits 0" 0 "$rc"
+c134 "HARNESS-134 fixture: T-1 at REVIEW with GREEN's record"
+assert_eq "AC-2 fixture precondition: committing the story moved no gated file" "$H134_TREE" "$(h134)"
+out="$( cd "$F134" && bash scripts/check-boundaries.sh "$H134_BASE" 2>&1 )"
+assert_eq "AC-2: check-boundaries.sh prints the ok line: gate record matches the working tree, for that tree" 1 \
+  "$(count_line "ok    gate record matches the working tree (tree $H134_TREE)" "$(tr -d '\r' <<< "$out")")"
+assert_eq "AC-2: and does not refuse the record" 0 "$(count_re '^FAIL  story T-1: gates were recorded against tree' "$out")"
+
+# The twin: the same run with the created file left untracked.
+story "$F134" T-1 GREEN </dev/null
+c134 "HARNESS-134 fixture: T-1 back to GREEN"
+set_phase "$F134" GREEN
+printf 'export const created2 = 1\n' > "$F134/src/created134b.ts"
+out="$(g134)"; rc=$?
+assert_eq "AC-2 twin: one line '(not recorded: 1 untracked gated file(s) ...)'" 1 \
+  "$(count_re '^\(not recorded: 1 untracked gated file\(s\) are not in the tree this run would stamp' "$out")"
+assert_eq "AC-2 twin: and the run exits 1" 1 "$rc"
+assert_eq "AC-2 twin: nothing claims to have recorded" 0 "$(count_re '^recorded in docs/backlog/stories/T-1\.md' "$out")"
+rm -f "$F134/src/created134b.ts"
+set_phase "$F134" ""
+
 summary "gates"

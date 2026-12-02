@@ -140,7 +140,7 @@ while read -r n v; do
   got="$(floor_of "$n" "$REAL")"
   [ "$got" = "$v" ] || wrong="$wrong $n=${got:-<none>}(want $v)"
 done <<'COUNTS'
-attest 179
+attest 222
 boundaries 751
 briefs 31
 ci-local 52
@@ -148,8 +148,8 @@ classify 55
 dispatch 248
 doctor 173
 floors 9
-gate-reminder 32
-gates 1002
+gate-reminder 75
+gates 1051
 guard-equiv 351
 grep-count 38
 host-load 72

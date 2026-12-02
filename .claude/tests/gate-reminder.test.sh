@@ -483,4 +483,90 @@ rm -f "$LOCK"
 
 kill "$H118_LIVE" 2>/dev/null
 
+# --- a full run made before GATES, on the tree GATES holds (HARNESS-134) ------
+describe "HARNESS-134 AC-3: in GATES a full run on the unchanged tree stands, whenever it was made"
+
+# GREEN now closes with the full gate run, and the move to GATES rewrites
+# current-story.env after it, so every stop in GATES would be blocked with
+# "happened before the story entered GATES". The phase change stood in for
+# "has this phase's code been judged"; the stamp's TREE line is the real
+# answer. The main case is red until the hook reads it. The five controls are
+# the cases where any doubt must still block, with the message it blocks with
+# today; they pass on arrival, and DV-1 (GATES) earns the main case by putting
+# the clock back.
+#
+# The hash is computed here by the REAL lib.sh over the fixture, exactly as the
+# hook will compute it, and refused if it is not a hash: two empty strings, or
+# two `unavailable`s, are equal and prove nothing.
+
+# rhash   gate_tree_hash over FIX, or `unavailable`.
+rhash() { ( cd "$FIX" && CLAUDE_PROJECT_DIR="$FIX" bash -c '. "$1/.claude/hooks/lib.sh" && gate_tree_hash' _ "$REPO_ROOT" 2>/dev/null ); }
+H134_HASH='^[0-9a-f]{40}([0-9a-f]{24})?$'
+
+# stamp134 <full> <tree-lines>   A finished pass, made BEFORE the phase
+# changed: everything settles into 2020, the stamp lands in mid-2020 with
+# FULL=<full> and <tree-lines> (printf-expanded, may be empty), and the state
+# file moves to 2021. stamp_run and phase_moved, with the TREE line added.
+stamp134() {
+  find "$FIX" -type f -exec touch -t 202001010000 {} + 2>/dev/null
+  printf 'RESULT=pass\nWHEN=2020-06-01T00:00:00Z\nFULL=%s\n%b' "$1" "$2" > "$STAMP"
+  touch -t 202006010000 "$STAMP"
+  phase_moved
+}
+
+git -C "$FIX" checkout -q -B story/T-1-fixture 2>/dev/null
+rm -f "$LOCK"
+set_phase "$FIX" GATES
+H134_T="$(rhash)"
+if [[ $H134_T =~ $H134_HASH ]]; then _ok "AC-3 fixture precondition: gate_tree_hash over the fixture is a hash"
+else _bad "AC-3 fixture precondition: gate_tree_hash over the fixture is a hash" "got: [$H134_T]"; fi
+
+stamp134 yes "TREE=$H134_T\n"
+assert_eq "AC-3 fixture precondition: the stamp is older than current-story.env" yes \
+  "$([ "$STATE" -nt "$STAMP" ] && printf yes || printf no)"
+assert_allows "AC-3: GATES, FULL=yes, TREE equal to gate_tree_hash now, the run made before the phase change"
+stamp134 yes "TREE=$H134_T\n"
+assert_silent "AC-3 (C-2): and with a passing run and nothing changed since, it says nothing either"
+
+# (a) A tracked gated file edited since the run: TREE no longer matches.
+stamp134 yes "TREE=$H134_T\n"
+printf 'export const x = 134\n' > "$FIX/src/main.ts"
+assert_blocks "AC-3 control (a): a tracked source file edited since the run" "before the story entered GATES"
+printf 'export const x = 1\n' > "$FIX/src/main.ts"
+assert_eq "AC-3 control (a): restoring the file restores the hash (fixture precondition)" "$H134_T" "$(rhash)"
+
+# (b) The same matching TREE on a partial run.
+stamp134 no "TREE=$H134_T\n"
+assert_blocks "AC-3 control (b): the same TREE with FULL=no" "before the story entered GATES"
+
+# (c) A stamp an older gates.sh wrote: no TREE line; and one with TREE empty.
+stamp134 yes ""
+assert_blocks "AC-3 control (c): a full stamp with no TREE line" "before the story entered GATES"
+stamp134 yes "TREE=\n"
+assert_blocks "AC-3 control (c): a full stamp whose TREE is empty" "before the story entered GATES"
+
+# (d) GREEN is excluded: on a return from GATES the code is about to change.
+set_phase "$FIX" GREEN
+stamp134 yes "TREE=$H134_T\n"
+assert_blocks "AC-3 control (d): the same matching stamp while the phase is GREEN" "before the story entered GREEN"
+set_phase "$FIX" GATES
+
+# (e) The hash unavailable: no repository. Twice - with the TREE the run
+# recorded, and with TREE=unavailable, which is EQUAL to what gate_tree_hash
+# prints with no repository and must still block.
+mv "$FIX/.git" "$FIX/.git-h134"
+export GIT_CEILING_DIRECTORIES="${FIX%/*}"
+assert_eq "AC-3 control (e): with .git moved away gate_tree_hash prints unavailable (fixture precondition)" \
+  unavailable "$(rhash)"
+stamp134 yes "TREE=$H134_T\n"
+assert_blocks "AC-3 control (e): no repository, the stamp's TREE a real hash" "before the story entered GATES"
+stamp134 yes "TREE=unavailable\n"
+assert_blocks "AC-3 control (e): no repository, TREE=unavailable equal to what the hash prints" "before the story entered GATES"
+unset GIT_CEILING_DIRECTORIES
+mv "$FIX/.git-h134" "$FIX/.git"
+
+# TREE=unavailable with the repository back: unavailable is never a match.
+stamp134 yes "TREE=unavailable\n"
+assert_blocks "AC-3 control: TREE=unavailable with a repository present" "before the story entered GATES"
+
 summary "gate-reminder"

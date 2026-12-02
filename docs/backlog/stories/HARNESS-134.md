@@ -4,8 +4,8 @@ title: A full gate run at the end of GREEN is not run again when GATES starts on
 slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -200,6 +200,14 @@ no phase is read, the refusals and exit statuses are as they are.
 **All edits to `gates.sh` stay below line 801.** `sigpipe.test.sh:580-581`
 pins `scripts/gates.sh:93` and `scripts/gates.sh:801` by line number; an edit
 below both leaves that suite untouched, which is why it is not in `touches:`.
+*Amended in RED (2026-12-02), test-developer:* `record_in_story` computes
+`tree="$(gate_tree_hash)"` at line 446, above 801, so "reused by
+`record_in_story`" cannot be met below 801. The rule is the line numbers, not
+the region: an edit above line 801 is allowed when it replaces lines one for
+one (`tree="$(gate_tree_hash)"` -> `tree="$RUN_TREE"`, say), adds and removes
+no line, and leaves lines 93 and 801 byte for byte. Everything else goes below
+801. AC-1's tests do not see which way GREEN does it; they see that the stamp's
+`TREE` equals the record's `tree:` after the same run.
 
 **C-2. The hook branch (`.claude/hooks/gate-reminder.sh`).** Today:
 
@@ -279,6 +287,62 @@ PLANNED; RED re-checks and states it in the handoff.
 | `selftest-needed.test.sh` 866-885, 1039-1068 | `CLAUDE.md`'s `--suites` lines and their placement in `## Running things` | Edit `CLAUDE.md` in place; add or remove no line above the `--suites` paragraph |
 | `settings.test.sh` 250-396 | the `last-gate-run` row and its deny rule | Untouched; C-6 edits the paragraph below the table, not the row |
 
+*Amended in RED (2026-12-02), test-developer: the pins as written.* Re-checked
+against release 152; line numbers moved but every row above holds as stated,
+and the two superseded rows are changed in RED, not left for GREEN. In
+`attest.test.sh`, `attest_problems`' feature-developer rows are now one call,
+`fd_close_problem`, judged over the `## Method` list flattened (a span wrapped
+over a line break is one span), reporting at most one line, the first that
+applies:
+
+1. no `bash scripts/attest.sh -- bash scripts/gates.sh` + closing backtick:
+   `.claude/agents/feature-developer.md: does not close GREEN with the attested full run`
+2. a bare `` `bash scripts/gates.sh` ``:
+   `...: runs the full gate run outside attest.sh`
+3. no `git add` before the first closing span:
+   `...: does not stage the created files before the closing run`
+4. "end/close (GREEN) with" directly followed by a code span holding `--fast`
+   (ERE ``([Ee]nds?|[Cc]loses?)( GREEN)? with `[^`]*--fast` ``):
+   `...: still closes GREEN with --fast`
+
+AC-6 to AC-8 are a new guard beside it, `green_close_problems <root>`, one line
+per site at most, the first that applies (needles: `CHECK_FULL` =
+`bash scripts/attest.sh check -- bash scripts/gates.sh` + closing backtick;
+`ATTEST_FULL` as above):
+
+- advance-story `**PLANNED → RED.**`: lacks
+  `bash scripts/attest.sh check -- bash scripts/gates.sh --fast` ->
+  `.claude/commands/advance-story.md: PLANNED → RED does not check --fast`.
+- `**RED → GREEN.**` (to the next `**X → Y.**` line): no `CHECK_FULL` ->
+  `...: RED → GREEN does not check GREEN's full gate run`; else names
+  `gates.sh --fast` anywhere -> `...: RED → GREEN still checks --fast`; else
+  no `` `exit: 0` `` -> ``...: RED → GREEN does not require `exit: 0` ``.
+- `**GREEN → GATES.**` (to `**GATES → REVIEW.**`), first occurrences: no
+  `` `bash scripts/mutate.sh --check` `` -> ``...: GREEN → GATES does not run
+  `bash scripts/mutate.sh --check` ``; no `CHECK_FULL` -> `...: GREEN → GATES
+  does not check GREEN's full gate run`; no `## Deferred verifications` ->
+  ``...: GREEN → GATES does not name `## Deferred verifications` ``; the first
+  `feature-developer` before any of the three -> `...: GREEN → GATES
+  dispatches before it checks`; the three not in that order -> `...: GREEN →
+  GATES checks out of order`; no `` not `fresh` with `exit: 0` `` (lines
+  joined by one space) -> `...: GREEN → GATES does not say it dispatches only
+  when the record is not fresh`.
+- `complete-story.md` (body after frontmatter) and `lead-po.md`
+  `## Orchestrating`: a "GREEN ends with --fast" saying (below) -> `<f>: still
+  says GREEN ends with --fast`; else no block (a paragraph, or one list item)
+  holding both `ATTEST_FULL` and `GREEN` -> `<f>: does not say GREEN ends with
+  the attested full run`; else no block holding both `CHECK_FULL` and
+  `` not `fresh` `` -> `<f>: does not say GATES runs the full gates again
+  only when the record is not fresh`.
+- `CLAUDE.md`, `tdd-cycle/SKILL.md`, `quality-gates/SKILL.md`, whole file:
+  a saying -> `<f>: still says GREEN ends with --fast`.
+
+The sayings, each the shape of a sentence the tree holds today, matched on the
+file flattened: `RED and GREEN (each |both )?end with`; `[Ee]nd RED and GREEN
+with`; ``GREEN (ends|closes) with `[^`]*--fast` ``; `— for RED and GREEN`;
+`` `--fast` exists because RED and GREEN ``. "RED ends with `--fast`" matches
+none of them.
+
 The supersession is recorded here, as HARNESS-098 did for HARNESS-096: the
 HARNESS-084 story file is DONE and is not edited, its describe keeps its name,
 and a comment there names this story. HARNESS-084 kept the full run out of
@@ -328,6 +392,12 @@ median of 5 model turns and about 175 k tokens each.
 **C-9. Floors.** `gates` 1002, `gate-reminder` 32, `attest` 179 in
 `floors.conf` and in the copy in `floors.test.sh` (HARNESS-131 moved it there). RED reads the executed
 counts; GREEN raises both copies in the same commit.
+*Amended in RED (2026-12-02), test-developer, on the orchestrator's brief:*
+RED raised both copies itself, to the executed counts measured in RED -
+`gates` 1051, `gate-reminder` 75, `attest` 222 - with the measurement in a
+`floors.conf` comment, as earlier stories did. Every new assertion is
+unconditional, so the counts do not move in GREEN. GREEN does not touch
+either floor file.
 
 **No existing export changes signature.** `gate_tree_hash` is called, not
 changed. The stamp gains a line; its readers are `gate-reminder.sh`
@@ -424,6 +494,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -452,10 +523,313 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All in bash suites; every assertion runs unconditionally, so the executed
+count is the same in RED and GREEN.
+
+- **`gates.test.sh`, block `HARNESS-134 AC-1` / `AC-2`** (integration: the real
+  `gates.sh` in a project fixture `F134` of its own). AC-1: after a full
+  recorded run, `--fast`, `--gate unit`, `--required`, a failing run, a
+  BLOCKED run and a run refused for an untracked file, the stamp has exactly
+  one line beginning `TREE=` and it is the whole line `TREE=<gate_tree_hash>`
+  (hash computed independently by the fixture's lib.sh, refused if not a
+  hash); after the full run it equals the `tree:` the run wrote. Control: one
+  byte of `src/main.ts` changed and the stamp's `TREE` no longer matches.
+  C-1 pin: with no repository the stamp says `TREE=unavailable`. AC-2: a full
+  run in GREEN with the created file staged records marker, `run:`,
+  `commit:`, `tree:`, `result: pass`, stamp `FULL=yes`; after
+  `phase.sh set` GATES then REVIEW and a commit, `check-boundaries.sh`
+  prints `ok    gate record matches the working tree (tree <hash>)`. Twin:
+  the created file left untracked gives the `(not recorded: 1 untracked
+  gated file(s) ...)` line and exit 1. AC-2 passes on arrival (DV-2).
+- **`gate-reminder.test.sh`, block `HARNESS-134 AC-3`** (the real hook over
+  the suite's fixture). Main: GATES, `FULL=yes`, `TREE` = `gate_tree_hash`,
+  stamp older than `current-story.env` -> allowed, and silent (C-2). Controls
+  (a)-(e), each blocking with `before the story entered GATES|GREEN`: (a)
+  tracked source edited; (b) `FULL=no`; (c) no `TREE` line, and `TREE=`
+  empty; (d) phase GREEN; (e) no repository, with the real hash and with
+  `TREE=unavailable` (equal to what the hash prints there); plus
+  `TREE=unavailable` with the repository present.
+- **`attest.test.sh`, block `HARNESS-134 AC-4`** (project fixture): GREEN's
+  attested full run, phase to GATES, `mutate.sh src/main.ts ... -- true`
+  restored -> hook allows, `attest.sh check -- bash scripts/gates.sh` is
+  `fresh`, exit 0. Control: the edit left in -> hook blocks, check `stale`,
+  exit 1.
+- **`attest.test.sh`, `attest_problems` (AC-5)**: HARNESS-084's two
+  feature-developer rows superseded by `fd_close_problem`; regressions in a
+  compliant-by-construction tree, one line each.
+- **`attest.test.sh`, `green_close_problems` (AC-6, AC-7, AC-8)**: a new
+  structural guard with its own compliant tree (`gc_tree`), silent on the real
+  tree once GREEN lands; regressions one line each, including today's text for
+  every site the ACs name as a control.
 
 ## Handoff: RED -> GREEN
+
+Written by the test-developer, 2026-12-02, dispatched on `opus`, resolved
+Opus 5.5 (`claude-opus-5-5`); no override reported.
+
+### Commands
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh gates          # AC-1, AC-2 (about 7 min here)
+    bash scripts/attest.sh -- bash scripts/selftest.sh gate-reminder  # AC-3
+    bash scripts/attest.sh -- bash scripts/selftest.sh attest         # AC-4..AC-8
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+Records, all on tree `b1a489b409f277295dbdd134a7a962eb229f8d71` (this file is
+docs and does not move it):
+
+| Command | `exit:` | `last:` | log |
+|---|---|---|---|
+| `selftest.sh gates` | 1 | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261202T074321Z.1510831.log` |
+| `selftest.sh gate-reminder` | 1 | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261202T075015Z.1532623.log` |
+| `selftest.sh attest` | 1 | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261202T074134Z.1505510.log` |
+| `selftest.sh floors` | 0 | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261202T074309Z.1510449.log` |
+| `gates.sh --fast` | 0 | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261202T075058Z.1534582.log` |
+
+`--fast` is green because every gate in this repository is unconfigured: the
+artifact is judged by the suites, not the gates (Context). No suite failed on
+a timeout, a config error or a lint rule; every red is an assertion below.
+
+### The failures, verbatim, and why each is the right one
+
+`gates` - 17 reds, every one an assertion that reads a `TREE=` line, which
+`gates.sh` does not write yet. Every AC-2 assertion passes (on arrival; DV-2).
+
+```
+  HARNESS-134 AC-1  every run that writes the gate stamp writes TREE=<gate_tree_hash>
+    FAIL AC-1 full run: the stamp has exactly one line beginning TREE=
+         expected: 1
+         actual:   0
+    FAIL AC-1 full run: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+         expected: 1
+         actual:   0
+    FAIL AC-1: after a full recorded run the stamp's TREE equals the tree: line the same run wrote into ## Gate results
+         expected: 1
+         actual:   0
+    FAIL AC-1 --fast: the stamp has exactly one line beginning TREE=
+    FAIL AC-1 --fast: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+    FAIL AC-1 --gate unit: the stamp has exactly one line beginning TREE=
+    FAIL AC-1 --gate unit: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+    FAIL AC-1 --required: the stamp has exactly one line beginning TREE=
+    FAIL AC-1 --required: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+    FAIL AC-1 a failing run: the stamp has exactly one line beginning TREE=
+    FAIL AC-1 a failing run: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+    FAIL AC-1 a blocked run: the stamp has exactly one line beginning TREE=
+    FAIL AC-1 a blocked run: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+    FAIL AC-1 a run refused for an untracked file: the stamp has exactly one line beginning TREE=
+    FAIL AC-1 a run refused for an untracked file: and that line is TREE=<what gate_tree_hash prints for this tree>, whole
+    FAIL AC-1 control: while the stamp's TREE is still a hash (it did not simply go missing)
+         expected: yes
+         actual:   no: []
+    FAIL C-1: and the stamp says TREE=unavailable, once, whole
+         expected: 1 1
+         actual:   0 0
+
+gates: 1034 passed, 17 failed
+FAIL gates  did 1034 units of work, below the floor of 1051 in .claude/tests/floors.conf
+```
+
+(Each elided `expected: 1 / actual: 0` pair is in the log as shown for the
+first three.)
+
+`gate-reminder` - 2 reds: the main case and its silence; the hook still blocks
+on the clock. Every control passes (they block today, as they must after).
+
+```
+  HARNESS-134 AC-3: in GATES a full run on the unchanged tree stands, whenever it was made
+    FAIL allows: AC-3: GATES, FULL=yes, TREE equal to gate_tree_hash now, the run made before the phase change
+         blocked with: The last gate run for story T-1 happened before the story entered GATES, so nothing has judged the code this phase produced. Run the gates:    bash scripts/gates.sh          in GATES: the full run, recorded in the story   bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates
+    FAIL silent: AC-3 (C-2): and with a passing run and nothing changed since, it says nothing either
+         it blocked: The last gate run for story T-1 happened before the story entered GATES, so nothing has judged the code this phase produced. Run the gates:    bash scripts/gates.sh          in GATES: the full run, recorded in the story   bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates
+
+gate-reminder: 73 passed, 2 failed
+FAIL gate-reminder  did 73 units of work, below the floor of 75 in .claude/tests/floors.conf
+```
+
+`attest` - 3 reds: both guards over the real tree (the prose is unchanged),
+and AC-4's hook assertion (same cause as AC-3). Every regression fixture
+passes, i.e. each fires exactly its one line; AC-4's `fresh` assertion and
+its control pass.
+
+```
+  AC-5  the guard is silent on the real tree
+    FAIL attest_problems over REPO_ROOT prints nothing
+         expected: 
+         actual:   .claude/agents/feature-developer.md: does not close GREEN with the attested full run
+
+  HARNESS-134 AC-6..AC-8  the guard is silent on the real tree
+    FAIL green_close_problems over REPO_ROOT prints nothing
+         expected: 
+         actual:   .claude/commands/advance-story.md: RED → GREEN does not check GREEN's full gate run
+         .claude/commands/advance-story.md: GREEN → GATES does not run `bash scripts/mutate.sh --check`
+         .claude/commands/complete-story.md: still says GREEN ends with --fast
+         .claude/agents/lead-po.md: does not say GREEN ends with the attested full run
+         CLAUDE.md: still says GREEN ends with --fast
+         .claude/skills/tdd-cycle/SKILL.md: still says GREEN ends with --fast
+         .claude/skills/quality-gates/SKILL.md: still says GREEN ends with --fast
+
+  HARNESS-134 AC-4  a restored mutation leaves GREEN's full run standing
+    FAIL AC-4: after a restored mutation the Stop hook does not block in GATES
+         expected: allow
+         actual:   block
+
+attest: 219 passed, 3 failed
+FAIL attest  did 219 units of work, below the floor of 222 in .claude/tests/floors.conf
+```
+
+The real-tree output above is also the evidence for each "today's file is
+reported with exactly one line" control on the tree as it stands: one line per
+site. The controls themselves are fixtures carrying today's text verbatim
+(`$WORK/*.today` in `attest.test.sh`), so they keep meaning something after
+GREEN rewrites the files.
+
+### Tests, one line each
+
+`gates.test.sh`, block `HARNESS-134` (fixture `F134`, story T-1 on its own branch):
+- `tree134 "AC-1 <kind>"` x7 (full, `--fast`, `--gate unit`, `--required`, failing, BLOCKED, refused for an untracked file): hash precondition; exactly one `^TREE=` line; that line is `TREE=<gate_tree_hash>` whole. AC-1.
+- stamp's `TREE` equals the record's `tree:` after the full run, and that `tree:` is a hash. AC-1.
+- control: one byte of `src/main.ts` changed -> `gate_tree_hash` is a hash, is not the stamp's `TREE`, and the stamp's `TREE` is a hash. AC-1 control.
+- with `.git` moved away, `gate_tree_hash` is `unavailable` and the stamp says `TREE=unavailable` once. C-1.
+- GREEN full run with `src/created134.ts` staged: `recorded in ...` line, exit 0, marker, `run:`, `commit:`, `tree:` = hash now, `result: pass (`, stamp `FULL=yes`; `phase.sh set` GATES and REVIEW exit 0; the commit moves no gated file; `check-boundaries.sh` prints `ok    gate record matches the working tree (tree <hash>)` and no `gates were recorded against tree` FAIL. AC-2.
+- twin: an untracked created file -> one `(not recorded: 1 untracked gated file(s) are not in the tree this run would stamp` line, exit 1, nothing recorded. AC-2 twin.
+
+`gate-reminder.test.sh`, block `HARNESS-134 AC-3`:
+- main: allowed; and silent (C-2: the notes below the branch say nothing for a passing run with nothing changed). AC-3.
+- (a) `src/main.ts` edited -> blocks `before the story entered GATES`; restoring restores the hash. (b) `FULL=no` -> blocks. (c) no `TREE` line; `TREE=` empty -> block. (d) phase GREEN -> blocks `before the story entered GREEN`. (e) `.git` moved away: real hash in the stamp -> blocks; `TREE=unavailable` (equal to what the hash prints there) -> blocks. Plus `TREE=unavailable` with the repository present -> blocks. AC-3 controls.
+
+`attest.test.sh`:
+- AC-4 block: preconditions (attested full run exit 0, `FULL=yes`, stamp older than state, `mutate.sh` exit 0, file back as HEAD); hook allows after the restored mutation; `attest.sh check -- bash scripts/gates.sh` is `fresh 0`. Control: edit left in -> hook blocks, check `stale 1`. AC-4.
+- `attest_problems` over the real tree silent; compliant tree silent; feature-developer regressions `fd-full`, `fd-full-cont` (bare run), `fd-today` (AC-5 control), `fd-fast-span` (backtick anchor), `fd-close-out`, `fd-no-add`, `fd-add-after`, `fd-end-fast`, `fd-ends-fast`, and `fd-wrapped` (silent). AC-5.
+- `green_close_problems` over the real tree silent; `gc_tree` silent; `rg-today` (AC-6 control), `rg-span`, `rg-fast`, `rg-exit`, `pr-fast`; `gg-today`, `gg-no-mc` (AC-7 control b), `gg-dispatch-first` (AC-7 control a), `gg-no-check`, `gg-no-dv`, `gg-order`, `gg-ungated`; `cs-today`, `cs-no-full`, `cs-no-check`, `cs-green-fast`, `lp-today`, `lp-no-check`, `lp-out`, `cm-today`, `cm-comment`, `cm-para`, `td-today`, `td-end`, `qg-today` (AC-8 controls and pins); a missing site. AC-6, AC-7, AC-8.
+
+### Files touched
+
+- `.claude/tests/gates.test.sh`, `.claude/tests/gate-reminder.test.sh`, `.claude/tests/attest.test.sh` - the tests above.
+- `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh` - `gates` 1051, `gate-reminder` 75, `attest` 222 (C-9 as amended), with the measurement in a `floors.conf` comment.
+- this story: `## Test plan`, this handoff, and amendments to C-1, C-5 and C-9 (each marked "Amended in RED").
+
+No new file was created; nothing to `git add` beyond the modified files.
+
+### What the tests pin (the "export shape")
+
+- **The stamp** (`scripts/gates.sh`): every stamp-writing run writes exactly one line `TREE=<h>`, `<h>` = `gate_tree_hash` for the tree at that moment, `TREE=unavailable` with no repository; after a recorded full run `<h>` equals the record's `tree:`. Not pinned: the line's position in the stamp, the variable name, where the hash is computed (C-1 as amended: only lines 93 and 801 and the line count above 801 are fixed).
+- **The hook** (`.claude/hooks/gate-reminder.sh`): in GATES with `FULL=yes` and a `TREE` that is neither empty nor `unavailable` and equals `gate_tree_hash` now, a stamp older than `current-story.env` does not block; everything else blocks with the existing text (`before the story entered <PHASE>`). Not pinned: how `TREE` is read (`stamp_value TREE` is the obvious one), or the order of the conditions; C-2 asks that the hash be computed only inside that branch.
+- **The prose**: exactly the needles and reasons in C-5 as amended. GREEN's wording is free inside them. Things that trip the guards and are easy to write by accident:
+  - in `**RED → GREEN.**`, any `gates.sh --fast` at all (even "may still run `bash scripts/gates.sh --fast`"); write `--fast` alone if it has to be mentioned;
+  - in `**GREEN → GATES.**`, the word `feature-developer` before the record check (say "the developer" in steps 1-4); the needle `` not `fresh` with `exit: 0` `` must appear (lines are joined by one space, so a line break inside it is fine);
+  - in `complete-story.md` and `lead-po.md`, the attested full run and the word `GREEN` must share one paragraph or one list item, and so must the full-run check and `` not `fresh` ``;
+  - in feature-developer `## Method`, `git add` must appear before the closing span; "end/close with `...--fast`" anywhere in the list fires.
+
+### Negative controls (all executed in RED; these suites do not fail at import)
+
+| Control | Threshold / expectation | Measured in RED | GREEN confirms |
+|---|---|---|---|
+| AC-1: one byte of `src/main.ts` changed | `gate_tree_hash` != stamp `TREE` | passes (trivially: no `TREE` yet); "stamp's TREE is a hash" red | all three green |
+| AC-2 twin: untracked created file | refusal line, exit 1 | refusal line 1, exit 1 | unchanged |
+| AC-3 (a) source edited | blocks, `before the story entered GATES` | blocks | still blocks |
+| AC-3 (b) `FULL=no` | blocks | blocks | still blocks |
+| AC-3 (c) no `TREE`; `TREE=` | blocks | blocks | still blocks |
+| AC-3 (d) GREEN | blocks, `...entered GREEN` | blocks | still blocks |
+| AC-3 (e) no repo, real hash; no repo, `TREE=unavailable` | blocks | blocks; `gate_tree_hash` printed `unavailable` | still blocks |
+| AC-3 `TREE=unavailable`, repo present | blocks | blocks | still blocks |
+| AC-4 control: edit left in | hook blocks; check `stale`, exit 1 | `block`; `stale 1` | unchanged |
+| AC-5 control: today's step 6 | exactly `...does not close GREEN with the attested full run` | that line, alone | unchanged (fixture text) |
+| AC-6 control: today's `RED → GREEN` | exactly `...RED → GREEN does not check GREEN's full gate run` | that line, alone | unchanged |
+| AC-7 control (a): dispatch before checks | `...dispatches before it checks` | that line, alone | unchanged |
+| AC-7 control (b): no `mutate.sh --check` | `` ...does not run `bash scripts/mutate.sh --check` `` | that line, alone | unchanged |
+| AC-8 controls: today's five files | one line each, as in the real-tree output above | one line each | unchanged |
+
+The controls that block today pass for the right reason only if GREEN's branch
+is narrow; DV-1 is what shows the main case depends on the branch.
+
+### Callers and pins (C-5, re-checked on release 152)
+
+- Superseded and changed here: `attest.test.sh` HARNESS-084 AC-5's two
+  feature-developer rows (`still runs the full gate run in GREEN`, `does not
+  run --fast through attest.sh`) and their four regressions (`fd-full`,
+  `fd-full-cont` re-pointed; `fd-fast`, `fd-fast-out` removed). The
+  test-developer rows are unchanged.
+- Still satisfied after GREEN if GREEN keeps them (none of these suites is
+  changed in RED; GREEN should run each after the prose, one at a time):
+  `attest` (`bash scripts/attest.sh check` in PLANNED → RED, RED → GREEN,
+  complete-story's body and lead-po's `## Orchestrating`; no `run the tests
+  yourself` in either region); `dispatch` (GREEN → GATES still carries
+  `feature-developer`, `GATES row`, both full-run attest spans, `exit
+  status`, `last line`, `duration`, `log`; lead-po's long-run paragraph keeps
+  the `--changed` span, `feature-developer`, `GATES row` and the `--changed`
+  check; `every rung is something you run, not` stays out); `run-queue`
+  (GREEN → GATES keeps `bash scripts/run-status.sh`, the never-stop sentence,
+  `queued behind`); `procedure` (complete-story's GATES → REVIEW bullet);
+  `story` (complete-story and lead-po name `bash scripts/story.sh section`);
+  `briefs` (feature-developer step 2 points at the reuse ladder); `policy`
+  (advance-story, complete-story and tdd-cycle keep deferring to `Mutation
+  work per story`, name no `mutation-tester`, carry no "two/three
+  mutations"); `selftest-needed` (CLAUDE.md's `--suites` lines, their
+  paragraph and its position: edit lines 164 and 217-222 in place);
+  `reporting` (CLAUDE.md's reporting section); `shipped-docs` (no
+  `docs/wiki/` reference added to a skill).
+- Fixture text, unaffected: `dispatch.test.sh` 502, 1367 and
+  `procedure.test.sh` 607 write `RED and GREEN each end with ...` into their
+  own fixtures.
+- Stamp readers: none reads `last-gate-run` by line position
+  (`grep -n last-gate-run` over tests, scripts and hooks); `settings.test.sh`
+  reads only the README row, which C-6 does not touch.
+
+### What GREEN changes, file by file
+
+- `scripts/gates.sh` (C-1 as amended): one `TREE=<hash>` line in each of the
+  three stamp `printf`s, the hash computed once and reused by
+  `record_in_story`; `unavailable` when the hash is.
+- `.claude/hooks/gate-reminder.sh` (C-2): the skip branch on the
+  "before the story entered" block, GATES only.
+- `.claude/commands/advance-story.md` (C-3): RED → GREEN and GREEN → GATES as
+  pinned above.
+- `.claude/agents/feature-developer.md` (C-4, C-6): step 6 per AC-5, the C-4
+  `gates.sh --list` comparison, the "not yours in GREEN" sentence gone.
+- `.claude/commands/complete-story.md`, `.claude/agents/lead-po.md`,
+  `CLAUDE.md`, `.claude/skills/tdd-cycle/SKILL.md` (lines 38 and 468),
+  `.claude/skills/quality-gates/SKILL.md` (line 338) (C-6, AC-8).
+- `.claude/state/README.md`: `TREE=` beside `RESULT=` and `FULL=` in the
+  `last-gate-run` paragraph (not pinned by a test).
+- `.claude/harness/VERSION`: the release bump.
+- Not GREEN's: the floor files (raised in RED), any test file.
+
+### Deferred verifications: declined in RED
+
+I cannot run DV-1, DV-2 or DV-3: each needs the production change, and in
+RED it does not exist. I ran none of them. GATES owns all three; the lines to
+mutate:
+
+- **DV-1**: the condition GREEN adds in `.claude/hooks/gate-reminder.sh` that
+  skips the `if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ]` block, forced false
+  (so a stamp older than the phase always blocks), against
+  `bash scripts/selftest.sh gate-reminder`. Expected: exactly the two AC-3
+  reds above (`allows: AC-3: GATES, FULL=yes, ...` and its `silent:`), every
+  control green. `attest`'s AC-4 hook assertion would also go red under the
+  same mutation if run, but DV-1 names one suite.
+- **DV-2**: in `scripts/gates.sh`, the record block's
+  `if [ -z "$STORY" ]; then` (today line 1266, just under `# --- record ---`)
+  forced true, e.g. `s/  if \[ -z "\$STORY" \]; then/  if true; then/`,
+  against `bash scripts/selftest.sh gates`. Expected red: AC-2's
+  `the run in GREEN says it recorded`, `## Gate results holds the marker`,
+  `run:`, `commit:`, `tree:`, `result: pass`, and the `check-boundaries.sh`
+  ok line; AC-1's `TREE equals the tree: line` red too. Check that the
+  expression matches only that line: `mutate.sh` prints the count.
+- **DV-3**: after GREEN's closing `bash scripts/attest.sh -- bash
+  scripts/gates.sh` on this branch, the real `.claude/state/last-gate-run`
+  holds `TREE=` equal to this story's `## Gate results` `tree:`; after DV-1
+  and DV-2 restore, `bash scripts/attest.sh check -- bash scripts/gates.sh`
+  still `fresh` (or `stale` naming the file that changed).
+
+### Discovered
+
+- `gates.sh` runs and writes its stamp with no git repository (measured on a
+  fixture with `.git` moved away and `GIT_CEILING_DIRECTORIES` set), so
+  `TREE=unavailable` is reachable and pinned.
+- `attest.sh check` already answers `fresh` after a restored `mutate.sh` run
+  (measured in a fixture before writing AC-4): finding 4 holds. Only the hook
+  is missing.
+- The floor files classify `harness`, not `test`; C-9's "GREEN raises them"
+  was possible under the lock. RED raised them on the orchestrator's brief.
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
      to the Feature Developer, whose context is fresh. Must contain:
@@ -567,3 +941,4 @@ name, below the table.
 
 - **The user's answers before RED (2026-12-02, "Accept all three").** PO decision 1 accepted: the Stop hook changes (Context, finding 3). Open question 1: one story, not split; the seam Context names stays available if RED finds the story too wide. Open question 2: GREEN's longer closing run, which waits in the machine-wide queue, is accepted.
 - **Before RED (2026-12-02), orchestrator.** HARNESS-131 has merged, so the hand-copied floor table is `.claude/tests/floors.test.sh` (`attest 179`, `gate-reminder 32`, `gates 1002` at lines 143, 151, 152), not `selftest.test.sh`: `touches:`, the `**Writes:**` line and C-9 now name it. The Context's line numbers are from `d495ae7` (release 142); main is now release 152, and RED re-reads every cited line.
+- **RED verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `b1a489b4`, none re-run. `gates` exit 1, 1034 passed / 17 failed, every failure an AC-1 / C-1 assertion reading a `TREE=` line (AC-2 green on arrival, earned by DV-2). `gate-reminder` exit 1, 73 / 2, the AC-3 main case and its "says nothing" twin; controls (a) to (e) green. `attest` exit 1, 219 / 3: the real-tree `attest_problems` (feature-developer step), the real-tree `green_close_problems` (the prose sites) and AC-4's Stop-hook assertion. `floors` exit 0 at the raised floors (gates 1051, gate-reminder 75, attest 222); `gates.sh --fast` exit 0 (nothing configured). No production or prose file changed. The superseded HARNESS-084 AC-5 feature-developer rows are reworked in RED, as C-5 says.
