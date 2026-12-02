@@ -216,7 +216,8 @@ only when that record no longer describes the tree. In this order:
 5. Otherwise (`stale`, `void`, `none`, a non-zero `exit:`, or no passing
    `## Gate results` on that tree) dispatch the
    full run as below. The dispatch happens only when the answer is
-   not `fresh` with `exit: 0`.
+   not `fresh` with `exit: 0`, or the story has no passing
+   `## Gate results` on that tree.
 
 The dispatch: a **feature-developer** on the GATES row of `models.conf` to run
 the full gates, with the brief below. It runs

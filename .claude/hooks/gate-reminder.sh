@@ -155,9 +155,12 @@ full_run_stands() {
   case "$t" in ''|unavailable) return 1 ;; esac
   # Bounded below the Stop hook's 20 s (settings.json): a hash that does not
   # come back in time, fails or prints nothing is unavailable, and blocks.
-  # `timeout` cannot call a shell function, so a child shell re-sources lib.sh.
+  # `timeout` cannot call a shell function, so a child shell re-sources lib.sh;
+  # on TERM it removes the temporary index gate_tree_hash names after its $$.
+  # Without `timeout` (stock macOS) the fallback call below is unbounded.
   if command -v timeout >/dev/null 2>&1; then
-    now="$(timeout 12 bash -c '. "$1" && set_harness_root "$2" && gate_tree_hash' _ \
+    now="$(timeout 12 bash -c 'trap '\''rm -f "${HARNESS_ROOT:?}/.claude/state/.tree-index.$$"; exit 143'\'' TERM
+      . "$1" && set_harness_root "$2" && gate_tree_hash' _ \
       "$(dirname "${BASH_SOURCE[0]}")/lib.sh" "$HARNESS_ROOT" 2>/dev/null)" || return 1
   else
     now="$(gate_tree_hash 2>/dev/null)" || return 1

@@ -553,6 +553,7 @@ name, below the table.
 - RED (R-1), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - GATES (review fixes 1, 3, 4), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 2.
+- GATES (review round 2 fixes), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -1146,9 +1147,9 @@ Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh` and `
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-02T21:07:45Z
-    commit: 68e2aa0 (working tree had uncommitted changes)
-    tree:   bc5b21bbc1c57e2929032453e0cfc6bc4e0e83bb
+    run:    2026-12-02T22:09:39Z
+    commit: 63b40fd (working tree had uncommitted changes)
+    tree:   fb862487c2d7f780c26bc2e1a786239d676588bf
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1262,3 +1263,4 @@ assertion floors: 0 of 1 suite(s) met their declared floor.
 - **GREEN verified (orchestrator, 2026-12-02).** Checked with `bash scripts/attest.sh check -- ...`, not re-run: `selftest.sh gate-reminder`, `attest`, `gates`, `floors` and `run-queue` each `ok`, `exit: 0`, `1 harness suite(s) passed.` on the final tree; the closing `bash scripts/gates.sh` is `ok`, `exit: 0`, and its log holds `All required gates passed (0 ran, 7 unconfigured, 0 known).` The developer also attested dispatch, procedure, story, briefs, policy, selftest-needed, reporting, shipped-docs, settings and sigpipe, all passing. `git diff HEAD -- .claude/tests/` is empty, so no test changed in GREEN. Every negative control matched RED's measured value (handoff, "GREEN: negative controls confirmed"). DV-3's first half: the stamp's `TREE=` equals `## Gate results`' `tree:` (`cf10e6f2...`). For GATES' Notes line, take the hash from the stamp or `## Gate results`, not from the attest record's `tree:`, which is a different hash. Left for later: `quality-gates/SKILL.md` line 32 still says GREEN relies on `--fast` (no pin reads it).
 - **GATES (orchestrator, 2026-12-02).** DV-1..DV-3 were run by the orchestrator through `mutate.sh`, each against its one suite. The VERSION bump to 153 moved the tree, as Context predicts, so the full `bash scripts/gates.sh` was run again through `attest.sh` by the orchestrator directly (opus, `claude-opus-5-5`), not by a dispatch: in this repository it runs 0 gates and takes about 5 s. `attest.sh check` gives `ok`, `exit: 0`, log `.claude/state/attest-logs/20261202T191121Z.1807907.log`, verdict `All required gates passed (0 ran, 7 unconfigured, 0 known).`
 - **GREEN after R-1 (orchestrator, 2026-12-02): a verified no-op.** R-1 added tests only (`git diff --quiet` over `scripts/` and `.claude/hooks/` between the R-1 commit and its parent), and its gate-reminder and floors records are `ok`, `exit: 0` on the R-1 tree, so the existing hook already satisfies them.
+- **Round-2 finding 2 is reduced, not closed (orchestrator, 2026-12-02).** The TERM trap in `full_run_stands`' child removes the temporary index when it exists at the kill. Measured on Git Bash with a 0.3 s bound: without the trap 3 to 5 leftovers in 5 kills; with it 1 in 13 and 2 in 20. In every remaining leak the trap ran before the file existed and `gate_tree_hash`'s `( cd ... cp -p ... )` subshell wrote it afterwards under the same pid; closing that needs a trap inside `gate_tree_hash` in `.claude/hooks/lib.sh`, outside this story's `touches:`. The leftover is a gitignored file that changes no later hash, and only appears when a hash takes more than 12 s. Linux is expected not to race (bash runs the trap after the foreground job ends); not run. Kept the partial fix; the `lib.sh` trap is a follow-up.
