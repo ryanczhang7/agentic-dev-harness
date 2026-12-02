@@ -549,6 +549,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 1.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -965,6 +966,63 @@ C-4 for this repository: every gate is `<unconfigured>`, so the test command
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+## Diff review
+
+### Round 1 (2026-12-02)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. No file changed. One command wrote into the worktree: timing `gate_tree_hash` creates and removes its own temporary index under `.claude/state/`.
+
+What this change does: `gates.sh` now writes a `TREE=<gate tree hash>` line into `.claude/state/last-gate-run`, computed once per run and reused for the story's `tree:` record. The Stop hook stops blocking in GATES when the stamp is a full run whose `TREE` equals the tree now, even if the run was made before the phase change. The procedure prose moves the full gate run to the end of GREEN, and GATES repeats it only when `attest.sh check` is not `fresh` with `exit: 0`.
+
+What was checked, with no finding:
+
+- **Readers of the stamp.** Only `scripts/gates.sh` (writer) and `.claude/hooks/gate-reminder.sh` through `stamp_value`, which reads by key. No reader depends on line position.
+- **Pinned lines.** `scripts/gates.sh` lines 93 and 801 are byte for byte what `sigpipe.test.sh` pins. The one edit above 801 (line 446) is one for one.
+- **`RUN_TREE` ordering.** It is assigned at line 1234, and its only reader, `record_in_story`, is called once at line 1280.
+- **Refused runs.** A run refused for a mutation, a wrong branch or untracked gated files sets `FULL=no` before the stamp is written, so the hook's new branch cannot accept it.
+- **Hash failure.** An empty or `unavailable` hash on either side never matches; the tests cover both sides.
+- **Failing stamp.** A `FULL=yes` stamp with `RESULT=fail` and a matching tree falls through to the non-blocking "FAILED" note, as Contract C-2 says. See finding 2 for its test.
+- **Untracked files.** One created after GREEN's run does not move the gate hash, so the hook does not block. `code_changed_since` still names it in a note, and procedure step 4 answers `stale`, because attest's hash counts untracked files. Same register as before the change.
+- **Code that changed.** No path where GATES skips the gates on changed code. Every non-fresh answer (`stale`, `void`, `none`, non-zero exit) dispatches the run, and a return through RED or a GATES fix moves the hash.
+
+**Should fix:**
+
+1. **The hook's hash has no time limit, so a slow hash lets the stop through** (`.claude/hooks/gate-reminder.sh:151-158`)
+   - **What this is:** the new `full_run_stands` function, which computes the gate tree hash inside the Stop hook to decide whether to block.
+   - **Problem:** Contract C-2 says "a hash that does not come back is unavailable, which blocks", but nothing bounds the call. If it outlasts the hook's 20 s timeout in `settings.json`, the runner kills the hook before it prints a decision. Concrete case: GATES, an old `FULL=yes` stamp, a tracked file edited since (control a), and a hash slower than 20 s. Before this change that state blocked in milliseconds. Measured 2.1 s on this 436-file tree.
+   - **Fix:** in `.claude/hooks/gate-reminder.sh`, run the hash under coreutils `timeout` (about 12 s) where the command exists, and treat expiry or empty output as no match.
+   - **If we skip it:** on a large or heavily loaded tree the hook can go quiet in exactly the case it should block. Procedure step 4 and CI still catch the stale record.
+   - **Route:** GATES
+
+2. **No test fails if a carried-over failing run stops being reported** (`.claude/tests/gate-reminder.test.sh`, the HARNESS-134 block)
+   - **What this is:** C-2's promise that a full run carried into GATES with `RESULT=fail` or `RESULT=blocked` is still said, not hidden.
+   - **Problem:** every new fixture stamp (`stamp134`) is `RESULT=pass`. The existing fail and blocked note tests use stamps newer than the phase, so they never go through the new branch. Rewriting line 160 as "if `full_run_stands`, exit 0" would keep every assertion green and silence a failing run.
+   - **Fix:** in `.claude/tests/gate-reminder.test.sh`, add two cases: a matching `FULL=yes` stamp older than the phase with `RESULT=fail`, then `RESULT=blocked`, each asserting no block and the existing note text. Earn them with one `mutate.sh` early-exit mutation of line 160. Raise the `gate-reminder` floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+   - **If we skip it:** the safety property that made this hook change acceptable rests on code order alone.
+   - **Route:** RED
+
+**Nice to have:**
+
+3. **Step 4 accepts a fresh record that this story's GREEN did not make** (`.claude/commands/advance-story.md`, GREEN → GATES step 4)
+   - **What this is:** the rule that a `fresh`, `exit: 0` attest record means "GREEN's full run stands".
+   - **Problem:** the attest record is keyed to the tree and the command, not to the story, and docs do not move its hash. A docs-only story in a checkout where an earlier story attested `gates.sh` on the same tree gets `fresh`, as does a run that exited 0 but printed "not recorded". The story then has no `## Gate results` of its own.
+   - **Fix:** one clause in step 4 of `.claude/commands/advance-story.md`: the story's `## Gate results` must also show `result: pass` with that `tree:`; otherwise dispatch.
+   - **If we skip it:** `check-boundaries.sh` refuses the story at REVIEW ("## Gate results was not written by scripts/gates.sh"), after the procedure said not to run the gates.
+   - **Route:** GATES
+
+4. **Three leftover sentences still tie `--fast` to GREEN, and one new reason does not follow** (`.claude/skills/quality-gates/SKILL.md:32,52,338`, `README.md:234`)
+   - **What this is:** prose the story's guard patterns do not match.
+   - **Problem:** line 338 now reads "because RED ends with `--fast` and GREEN is where the source first exists", which no longer explains why `--fast` runs the `covers` check. Lines 32 and 52 still say RED and GREEN rely on `--fast`. `README.md:234` still labels `--fast` "(RED, GREEN)" while `CLAUDE.md:164` says "for RED; GREEN closes with the full run".
+   - **Fix:** reword those four lines in `.claude/skills/quality-gates/SKILL.md` and `README.md` to say `--fast` is RED's closing run and a quick look during GREEN.
+   - **If we skip it:** a reader of the skill or the README gets the old rule.
+   - **Route:** GATES
+
+Not checked: no suite, `selftest.sh` or `gates.sh` was run, as instructed; the test files were read, not executed. What the Claude Code runner does when a Stop hook times out, and a hash slower than 20 s, were not observed, so finding 1 rests on the documented timeout and the missing bound.
+
+Verdict: Ship.
+
+Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh`, `.claude/tests/gate-reminder.test.sh`, `.claude/commands/advance-story.md` and `.claude/skills/quality-gates/SKILL.md` classify `harness`, `README.md` classifies `docs`; every label can be followed.
 
 ## Gate results
 
