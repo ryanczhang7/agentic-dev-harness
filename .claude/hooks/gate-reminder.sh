@@ -140,7 +140,24 @@ if [ ! -f "$GATE_STAMP" ]; then
 A phase does not close on the claim that the code is fine."
 fi
 
-if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ]; then
+# In GATES the clock is a stand-in for "has this phase's code been judged"
+# (HARNESS-134). GREEN now closes with the full run, made before the phase
+# change; it stands in GATES when the stamp says FULL=yes and its TREE is the
+# gate tree hash of the tree as it is now. Any doubt - another phase, a partial
+# run, no TREE line, an unavailable hash on either side, a tree that moved -
+# falls through to the block. The hash is computed only here, so no other stop
+# pays for it. GREEN is excluded on purpose: on a return from GATES to GREEN the
+# code is about to change.
+full_run_stands() {
+  local t now
+  [ "$PHASE" = GATES ] && [ "$(stamp_value FULL)" = yes ] || return 1
+  t="$(stamp_value TREE)"
+  case "$t" in ''|unavailable) return 1 ;; esac
+  now="$(gate_tree_hash 2>/dev/null)"
+  [ "$now" = "$t" ]
+}
+
+if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && ! full_run_stands; then
   block "The last gate run for story ${STORY_ID} happened before the story entered ${PHASE}, so nothing has judged the code this phase produced. Run the gates:
 
   bash scripts/gates.sh          in GATES: the full run, recorded in the story

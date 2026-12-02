@@ -58,9 +58,12 @@ supported path. No `current-story.env` means no active story, which means the
 phase lock is off entirely.
 
 **`last-gate-run` — not hand-editable.** It is evidence. The Stop hook reads
-`RESULT=`, `FULL=` and this file's timestamp out of it to decide whether a phase's
-gate obligation was met, so writing `RESULT=pass` by hand forges precisely what
-law 3 exists to prevent. `bash scripts/gates.sh` is what writes it.
+`RESULT=`, `FULL=`, `TREE=` and this file's timestamp out of it to decide
+whether a phase's gate obligation was met, so writing `RESULT=pass` by hand
+forges precisely what law 3 exists to prevent. `TREE=` is the gate tree hash
+the run judged (`unavailable` without one): in GATES a `FULL=yes` stamp whose
+`TREE` is the tree as it is now stands, even when it was made in GREEN.
+`bash scripts/gates.sh` is what writes it.
 
 **`attest.log` — not hand-editable.** It is read as evidence: `bash
 scripts/attest.sh check` answers from it whether a subagent's verification run

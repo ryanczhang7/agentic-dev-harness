@@ -172,29 +172,49 @@ carry their **expected values**, not just the fact that they exist: in RED the
 suite failed at import, so no assertion in the file ran and every control is an
 unverified claim. Set the phase, then dispatch the **feature-developer** subagent
 with the story path, the handoff, and the test command, and tell it to confirm
-each recorded control value against the shipped module and to run the test
-command and `--fast` through `bash scripts/attest.sh --`. When it returns, read
-the files it wrote, then `bash scripts/attest.sh check -- <test command>` and
-`bash scripts/attest.sh check -- bash scripts/gates.sh --fast` — the same
-admissibility question, now expecting green. Run a command yourself, directly,
-only when its answer is not `fresh`, and say in the story which it was; a `fresh` record
-still has to show `exit: 0` and a passing `last:` line.
+each recorded control value against the shipped module, to `git add` every
+file it created, and to end with the full gate run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`. It runs the test command
+through `bash scripts/attest.sh --` as well unless that command is, word for
+word, a configured gate's command in `bash scripts/gates.sh --list` - then the
+full run already ran it, and it names the gate in its report. When it returns,
+read the files it wrote, then `bash scripts/attest.sh check -- bash scripts/gates.sh`:
+`fresh`, `exit: 0` and the log's `All required gates passed` line; and
+`bash scripts/attest.sh check -- <test command>` when it ran that too. Run a
+command yourself, directly, only when its answer is not `fresh`, and say in the
+story which it was; a `fresh` record still has to show `exit: 0` and a passing
+verdict.
 
-**GREEN → GATES.** Set the phase, then — **before** `gates.sh` — run every entry
-in `## Deferred verifications` that names GATES as its owner, and paste what
-happened into the block: what was mutated, which assertion went red, and that the
-file was restored. Use `scripts/mutate.sh`, which is allowed in every phase and
-verifies its own restore, and run each entry against the one suite that holds
-its assertion, not the full suite. How many entries a story carries is the
-budget in `rules.md`, "Mutation work per story": by default one "defect put
-back" mutation for the story's central claim, plus what the law owes for tests
-written against existing code; a format or codec story may add one wrong
-**value** mutation. Anything beyond that — earning every assertion that passed on
-arrival — is `/audit-mutations`' work, not this phase's. If an entry can no
-longer run, write `WAIVED` and the reason; leaving it silent is what
-`check-boundaries.sh` refuses.
+**GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
+only when that record no longer describes the tree. In this order:
 
-Then dispatch a **feature-developer** on the GATES row of `models.conf` to run
+1. Set the phase.
+2. Run every entry in `## Deferred verifications` that names GATES as its
+   owner, and paste what happened into the block: what was mutated, which
+   assertion went red, and that the file was restored. Use `scripts/mutate.sh`,
+   which is allowed in every phase and verifies its own restore, and run each
+   entry against the one suite that holds its assertion, not the full suite.
+   How many entries a story carries is the budget in `rules.md`, "Mutation
+   work per story": by default one "defect put back" mutation for the story's
+   central claim, plus what the law owes for tests written against existing
+   code; a format or codec story may add one wrong **value** mutation.
+   Anything beyond that — earning every assertion that passed on arrival — is
+   `/audit-mutations`' work, not this phase's. If an entry can no longer run,
+   write `WAIVED` and the reason; leaving it silent is what
+   `check-boundaries.sh` refuses. An entry that fails (the mutation was not
+   caught) means a test is wrong: return to RED, as below.
+3. `bash scripts/mutate.sh --check`. Not clean: stop, as `gates.sh` would
+   have; a mutation that could not be restored is not a tree to judge.
+4. `bash scripts/attest.sh check -- bash scripts/gates.sh`. `fresh` with
+   `exit: 0`, and `All required gates passed` in the log it names: the full
+   run GREEN made judged the code GATES holds, and it stands. Do not run it
+   again and do not dispatch; write one line in `## Notes`,
+   `- GATES (<date>): GREEN's full gate run stands, tree <hash>; not run again.`
+5. Otherwise (`stale`, `void`, `none`, or a non-zero `exit:`) dispatch the
+   full run as below. The dispatch happens only when the answer is
+   not `fresh` with `exit: 0`.
+
+The dispatch: a **feature-developer** on the GATES row of `models.conf` to run
 the full gates, with the brief below. It runs
 `bash scripts/attest.sh -- bash scripts/gates.sh` and returns its verdict: the
 exit status, last line, duration and log path (the record's `exit:`, `last:`,

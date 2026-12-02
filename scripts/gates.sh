@@ -443,7 +443,7 @@ record_in_story() { # <story-file> <result-text> <summary-lines>
   pn="${prev//[!0-9]/}"; cn="${RUN_STARTED_AT//[!0-9]/}"
   if [ -n "$pn" ] && [ "${#pn}" = "${#cn}" ] && [ "$pn" -gt "$cn" ]; then RECORD_SKIPPED="$prev"; return 1; fi
   commit="$(commit_with_note)"
-  tree="$(gate_tree_hash)"
+  tree="$RUN_TREE"
   block="$(printf '%s\n' \
     "$GATE_MARKER" \
     "" \
@@ -1227,20 +1227,27 @@ if [ "$FULLRUN" = yes ] && [ "$untracked_n" -gt 0 ] && [ -n "$STORY" ] && [ -f "
   REFUSED_WHY="$untracked_n untracked gated file(s) are not in the tree this run would stamp; stage them (git add) or exclude them (.git/info/exclude) or move them, then run again"
 fi
 
+# TREE is the hash of the tree this run judged, computed once here and reused by
+# record_in_story, so the stamp and the record cannot disagree. The Stop hook
+# reads it in GATES (HARNESS-134): a full run on the tree as it is now stands,
+# whenever it was made. No repository, no hash: TREE=unavailable.
+RUN_TREE="$(gate_tree_hash 2>/dev/null)"
+[ -n "$RUN_TREE" ] || RUN_TREE=unavailable
+
 if [ "$fails" -gt 0 ]; then
   result="fail ($fails required gate(s) failed$([ "$blocked" -gt 0 ] && printf ', %d blocked' "$blocked"))"
-  printf 'RESULT=fail\nWHEN=%s\nFULL=%s\nBLOCKED=%d\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FULLRUN" "$blocked" > "$STAMP"
+  printf 'RESULT=fail\nWHEN=%s\nFULL=%s\nBLOCKED=%d\nTREE=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FULLRUN" "$blocked" "$RUN_TREE" > "$STAMP"
 elif [ "$blocked" -gt 0 ]; then
   # Not a pass and not a failure: the machine refused to run a required gate,
   # so the story has no verdict on it and needs one from somewhere else.
   result="blocked ($blocked required gate(s) could not run; $ran ran, $unconfigured unconfigured, $known known)"
-  printf 'RESULT=blocked\nWHEN=%s\nFULL=%s\nBLOCKED=%d\nRAN=%d\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FULLRUN" "$blocked" "$ran" > "$STAMP"
+  printf 'RESULT=blocked\nWHEN=%s\nFULL=%s\nBLOCKED=%d\nRAN=%d\nTREE=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FULLRUN" "$blocked" "$ran" "$RUN_TREE" > "$STAMP"
 else
   result="pass ($ran ran, $unconfigured unconfigured, $known known)"
-  printf 'RESULT=pass\nWHEN=%s\nFULL=%s\nRAN=%d\nUNCONFIGURED=%d\nNOEVIDENCE=%d\nKNOWN=%d\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FULLRUN" "$ran" "$unconfigured" "$noevidence" "$known" > "$STAMP"
+  printf 'RESULT=pass\nWHEN=%s\nFULL=%s\nRAN=%d\nUNCONFIGURED=%d\nNOEVIDENCE=%d\nKNOWN=%d\nTREE=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$FULLRUN" "$ran" "$unconfigured" "$noevidence" "$known" "$RUN_TREE" > "$STAMP"
 fi
 
 if [ "$FAST" = 1 ]; then

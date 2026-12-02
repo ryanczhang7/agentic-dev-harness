@@ -335,7 +335,7 @@ in `project.conf` said which paths a gate exercises. Now something does:
     covers | integration | src/render/**
 
 With any `covers` line present and a story active, every run - `--fast`
-included, because GREEN ends with `--fast` and GREEN is where the source first
+included, because RED ends with `--fast` and GREEN is where the source first
 exists - takes the story's changed source paths, the diff against `main`
 committed or not, and matches them. A path only optional gates read **fails
 the run** and names the fix: `required_gates` in the story, or a `covers` line

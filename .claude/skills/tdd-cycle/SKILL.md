@@ -35,8 +35,9 @@ specific way software goes wrong.
    been observed to fail is not a gate. When a story adds or changes one, break
    what it guards, watch it fail, record it in `## Gate probes`, and revert.
    See the `quality-gates` skill.
-7. RED and GREEN each end with `bash scripts/gates.sh --fast`. Not for a pass -
-   in RED the test gates are supposed to be red - but because the gates judge
+7. RED ends with `bash scripts/gates.sh --fast`, and GREEN ends with the full
+   run, `bash scripts/attest.sh -- bash scripts/gates.sh`. Not for a pass in
+   RED - the test gates are supposed to be red - but because the gates judge
    your tests with a *different and slower command* than the one you have been
    running. See "The gates run your tests differently" below.
 8. A test that is wrong sends the story back to RED, and RED on a return is
@@ -465,7 +466,8 @@ was a full RED -> GREEN -> GATES -> REVIEW round trip.
 
 So:
 
-- End RED and GREEN with `bash scripts/gates.sh --fast`. In RED read it for the
+- End RED with `bash scripts/gates.sh --fast`, and GREEN with the full run,
+  `bash scripts/attest.sh -- bash scripts/gates.sh`. In RED read it for the
   *shape* of the failure: lint and typecheck should pass, and the test gates
   should fail with your assertion. A test gate failing on a timeout, a config
   error or a lint rule means the tests are not admissible and RED is not done.

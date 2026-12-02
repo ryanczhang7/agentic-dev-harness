@@ -5,7 +5,7 @@ slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -495,6 +495,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -820,6 +821,31 @@ mutate:
   and DV-2 restore, `bash scripts/attest.sh check -- bash scripts/gates.sh`
   still `fresh` (or `stale` naming the file that changed).
 
+### GREEN: negative controls confirmed (2026-12-02, feature-developer)
+
+Every control in the table above was executed against the shipped code
+(`scripts/gates.sh` with the `TREE=` line, `.claude/hooks/gate-reminder.sh`
+with the `full_run_stands` branch) in the attested runs of
+`selftest.sh gates` (1051 / 0), `selftest.sh gate-reminder` (75 / 0) and
+`selftest.sh attest` (222 / 0). Measured values match RED's column; no
+divergence:
+
+- AC-1 control: `gate_tree_hash` after one changed byte is a hash and differs
+  from the stamp's `TREE`, which is a hash - all three now green (in RED the
+  "stamp's TREE is a hash" half was red because no `TREE` existed).
+- AC-2 twin: the untracked-file refusal line, exit 1 - unchanged.
+- AC-3 (a)-(e) and `TREE=unavailable` with a repository: each still blocks
+  with `before the story entered GATES|GREEN`. The branch is reached only in
+  GATES with `FULL=yes` and a `TREE` neither empty nor `unavailable`, so (b),
+  (c), (d) and the unavailable cases never compute the hash; (a) and (e) with a
+  real hash compute it and it differs (or is `unavailable`).
+- AC-4 control: the edit left in - hook `block`, check `stale 1`; unchanged.
+- AC-5 to AC-8 controls: the fixture texts each give their one line,
+  unchanged; the real tree is now silent under both guards.
+
+C-4 for this repository: every gate is `<unconfigured>`, so the test command
+(each suite) was attested on its own as well as the closing full run.
+
 ### Discovered
 
 - `gates.sh` runs and writes its stamp with no git repository (measured on a
@@ -889,10 +915,21 @@ mutate:
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-02T18:44:07Z
+    commit: 88f18a5 (working tree had uncommitted changes)
+    tree:   cf10e6f257114c98fb17e5914ebf5d8f262d8ab0
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -942,3 +979,5 @@ mutate:
 - **The user's answers before RED (2026-12-02, "Accept all three").** PO decision 1 accepted: the Stop hook changes (Context, finding 3). Open question 1: one story, not split; the seam Context names stays available if RED finds the story too wide. Open question 2: GREEN's longer closing run, which waits in the machine-wide queue, is accepted.
 - **Before RED (2026-12-02), orchestrator.** HARNESS-131 has merged, so the hand-copied floor table is `.claude/tests/floors.test.sh` (`attest 179`, `gate-reminder 32`, `gates 1002` at lines 143, 151, 152), not `selftest.test.sh`: `touches:`, the `**Writes:**` line and C-9 now name it. The Context's line numbers are from `d495ae7` (release 142); main is now release 152, and RED re-reads every cited line.
 - **RED verified by the orchestrator (2026-12-02).** `attest.sh check` ok on tree `b1a489b4`, none re-run. `gates` exit 1, 1034 passed / 17 failed, every failure an AC-1 / C-1 assertion reading a `TREE=` line (AC-2 green on arrival, earned by DV-2). `gate-reminder` exit 1, 73 / 2, the AC-3 main case and its "says nothing" twin; controls (a) to (e) green. `attest` exit 1, 219 / 3: the real-tree `attest_problems` (feature-developer step), the real-tree `green_close_problems` (the prose sites) and AC-4's Stop-hook assertion. `floors` exit 0 at the raised floors (gates 1051, gate-reminder 75, attest 222); `gates.sh --fast` exit 0 (nothing configured). No production or prose file changed. The superseded HARNESS-084 AC-5 feature-developer rows are reworked in RED, as C-5 says.
+
+- **GREEN verified (orchestrator, 2026-12-02).** Checked with `bash scripts/attest.sh check -- ...`, not re-run: `selftest.sh gate-reminder`, `attest`, `gates`, `floors` and `run-queue` each `ok`, `exit: 0`, `1 harness suite(s) passed.` on the final tree; the closing `bash scripts/gates.sh` is `ok`, `exit: 0`, and its log holds `All required gates passed (0 ran, 7 unconfigured, 0 known).` The developer also attested dispatch, procedure, story, briefs, policy, selftest-needed, reporting, shipped-docs, settings and sigpipe, all passing. `git diff HEAD -- .claude/tests/` is empty, so no test changed in GREEN. Every negative control matched RED's measured value (handoff, "GREEN: negative controls confirmed"). DV-3's first half: the stamp's `TREE=` equals `## Gate results`' `tree:` (`cf10e6f2...`). For GATES' Notes line, take the hash from the stamp or `## Gate results`, not from the attest record's `tree:`, which is a different hash. Left for later: `quality-gates/SKILL.md` line 32 still says GREEN relies on `--fast` (no pin reads it).
