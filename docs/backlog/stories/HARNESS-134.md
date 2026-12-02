@@ -552,6 +552,7 @@ name, below the table.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 1.
 - RED (R-1), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - GATES (review fixes 1, 3, 4), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 2.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -1093,6 +1094,53 @@ Not checked: no suite, `selftest.sh` or `gates.sh` was run, as instructed; the t
 Verdict: Ship.
 
 Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh`, `.claude/tests/gate-reminder.test.sh`, `.claude/commands/advance-story.md` and `.claude/skills/quality-gates/SKILL.md` classify `harness`, `README.md` classifies `docs`; every label can be followed.
+
+### Round 2 (2026-12-02)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. No repository file changed. A built-in permission check refused one command, which tested a cleanup `trap` for finding 2 by running `rm -f` inside a `bash -c` script; the reviewer stopped there, so finding 2's fix is untested. Its kill test left one gitignored `.claude/state/.tree-index.<pid>`, removed by its literal path.
+
+Scope: `git diff 3f86dfa HEAD` (R-1's tests and GATES' fixes for findings 1, 3, 4) and their callers.
+
+**Round-1 findings:** 1 resolved where `timeout` exists (see finding 1 below); 2 resolved (the four R-1 assertions exist and the pasted mutation turns exactly those red); 3 resolved in `advance-story.md` steps 4 and 5, `complete-story.md` and `lead-po.md`, with one sentence left behind (finding 3 below); 4 resolved.
+
+What was checked, with no finding:
+
+- **The child computes the parent's hash.** Six forms (the fallback under `set -uo pipefail`; the child under `timeout` from the worktree; from the scratchpad with `CLAUDE_PROJECT_DIR` unset; root with backslashes; `lib.sh` under a path with a space; a relative `lib.sh` path) all gave `bc5b21bbc1c57e2929032453e0cfc6bc4e0e83bb`, the stamp's `TREE=` and the story's `tree:`. `HOOK_INPUT` is not exported, so the child takes `lib.sh`'s default root and `set_harness_root "$2"` sets the root the parent resolved.
+- **A killed hash is refused.** Under a 0.3 s bound the child printed `e69de29b...` (the empty-input hash) with exit 124; `|| return 1` rejects it.
+- **A killed hash does not move a later hash.** The real index is never written.
+- **The kill returns in time** (0.3 s bound back in 0.38 s on Git Bash).
+- **A wrong `timeout` fails closed** (Windows' `timeout.exe` or an old BusyBox one exits non-zero on these arguments, so the hook blocks).
+- **R-1 needles** cannot pass on an empty message or on the in-flight and other-session notes.
+- **Step 4 is checkable:** `## Gate results` carries `tree:` and `result: pass`, the stamp carries `TREE=`.
+
+**Nice to have:**
+
+1. **Without `timeout` the hash is still unbounded, and the comment says otherwise** (`.claude/hooks/gate-reminder.sh:156-164`)
+   - **What this is:** the fallback branch of `full_run_stands`, taken when no `timeout` is on the PATH.
+   - **Problem:** stock macOS ships no `timeout` (Homebrew installs `gtimeout`), so round 1's case is unchanged there, while the comment says such a hash "is unavailable, and blocks". The branch never runs in the suite on Windows or Linux.
+   - **Fix:** in `.claude/hooks/gate-reminder.sh`, one comment line saying the call is unbounded without `timeout`.
+   - **If we skip it:** on macOS a very slow hash can still let a stop through, and the comment says it cannot. Step 4 and CI still catch a stale record.
+   - **Route:** GATES
+
+2. **A hash killed by the bound leaves its temporary index behind** (`.claude/hooks/gate-reminder.sh:160-161`)
+   - **What this is:** `gate_tree_hash` copies the git index to `.claude/state/.tree-index.<pid>` and removes it at the end.
+   - **Problem:** a child killed by `timeout` never reaches the removal. Observed: one 48 KB file after a 0.3 s bound. Gitignored, does not change a later hash; litter only.
+   - **Fix:** in `.claude/hooks/gate-reminder.sh`, a `trap` on TERM in the child that removes its own `.tree-index.$$`. Untested.
+   - **If we skip it:** one index copy per timed-out stop collects in `.claude/state/`.
+   - **Route:** GATES
+
+3. **Step 5's last sentence now contradicts the clause before it** (`.claude/commands/advance-story.md`, GREEN → GATES step 5)
+   - **What this is:** "The dispatch happens only when the answer is not `fresh` with `exit: 0`."
+   - **Problem:** the step now also dispatches on a fresh, passing record when the story has no passing `## Gate results` on that tree.
+   - **Fix:** end that sentence with "or the story has no passing `## Gate results` on that tree", keeping the pinned span `` not `fresh` with `exit: 0` `` intact.
+   - **If we skip it:** a reader who trusts the last sentence skips the run, and `check-boundaries.sh` refuses the story at REVIEW.
+   - **Route:** GATES
+
+Not checked: no suite, `selftest.sh` or `gates.sh` was run, as instructed. No suite pins the new step-4 clause. macOS and Linux were not run.
+
+Verdict: Ship.
+
+Route labels checked by the orchestrator: `.claude/hooks/gate-reminder.sh` and `.claude/commands/advance-story.md` classify `harness`; every label can be followed.
 
 ## Gate results
 
