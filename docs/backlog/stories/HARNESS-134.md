@@ -4,8 +4,8 @@ title: A full gate run at the end of GREEN is not run again when GATES starts on
 slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -555,6 +555,7 @@ name, below the table.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 2.
 - GATES (review round 2 fixes), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-02; no override reported. Round 3.
+- GATES (self-test), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 ## Out of scope
 
 - RED's runs. RED still ends with the test command and `--fast`, both
@@ -1288,3 +1289,4 @@ assertion floors: 0 of 1 suite(s) met their declared floor.
 - **GATES (orchestrator, 2026-12-02).** DV-1..DV-3 were run by the orchestrator through `mutate.sh`, each against its one suite. The VERSION bump to 153 moved the tree, as Context predicts, so the full `bash scripts/gates.sh` was run again through `attest.sh` by the orchestrator directly (opus, `claude-opus-5-5`), not by a dispatch: in this repository it runs 0 gates and takes about 5 s. `attest.sh check` gives `ok`, `exit: 0`, log `.claude/state/attest-logs/20261202T191121Z.1807907.log`, verdict `All required gates passed (0 ran, 7 unconfigured, 0 known).`
 - **GREEN after R-1 (orchestrator, 2026-12-02): a verified no-op.** R-1 added tests only (`git diff --quiet` over `scripts/` and `.claude/hooks/` between the R-1 commit and its parent), and its gate-reminder and floors records are `ok`, `exit: 0` on the R-1 tree, so the existing hook already satisfies them.
 - **Round-2 finding 2 is reduced, not closed (orchestrator, 2026-12-02).** The TERM trap in `full_run_stands`' child removes the temporary index when it exists at the kill. Measured on Git Bash with a 0.3 s bound: without the trap 3 to 5 leftovers in 5 kills; with it 1 in 13 and 2 in 20. In every remaining leak the trap ran before the file existed and `gate_tree_hash`'s `( cd ... cp -p ... )` subshell wrote it afterwards under the same pid; closing that needs a trap inside `gate_tree_hash` in `.claude/hooks/lib.sh`, outside this story's `touches:`. The leftover is a gitignored file that changes no later hash, and only appears when a hash takes more than 12 s. Linux is expected not to race (bash runs the trap after the foreground job ends); not run. Kept the partial fix; the `lib.sh` trap is a follow-up.
+- **Self-test (2026-12-02).** `selftest-needed.sh` answered `run` (16 harness paths); `--suites` selected 30 of 38 (`phase-guard` and `plan` fixture-only). `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, through `attest.sh`, on tree `1b5c932b`: `ok`, `exit: 0`, `30 harness suite(s) passed.`, 7275 assertions, 4756 s, did not queue. Checked by the orchestrator with `attest.sh check`. The full `gates.sh` record on the same tree is `ok`, `exit: 0`.
