@@ -4528,7 +4528,7 @@ out="$( cd "$F134" && bash scripts/phase.sh set T-1 REVIEW 2>&1 )"; rc=$?
 assert_eq "AC-2 fixture precondition: phase.sh set T-1 REVIEW exits 0" 0 "$rc"
 c134 "HARNESS-134 fixture: T-1 at REVIEW with GREEN's record"
 assert_eq "AC-2 fixture precondition: committing the story moved no gated file" "$H134_TREE" "$(h134)"
-out="$( cd "$F134" && bash scripts/check-boundaries.sh "$H134_BASE" 2>&1 )"
+out="$( cd "$F134" && GITHUB_HEAD_REF= PR_HEAD_SHA= bash scripts/check-boundaries.sh "$H134_BASE" 2>&1 )"
 assert_eq "AC-2: check-boundaries.sh prints the ok line: gate record matches the working tree, for that tree" 1 \
   "$(count_line "ok    gate record matches the working tree (tree $H134_TREE)" "$(tr -d '\r' <<< "$out")")"
 assert_eq "AC-2: and does not refuse the record" 0 "$(count_re '^FAIL  story T-1: gates were recorded against tree' "$out")"

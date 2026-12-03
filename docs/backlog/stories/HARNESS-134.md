@@ -4,8 +4,8 @@ title: A full gate run at the end of GREEN is not run again when GATES starts on
 slug: a-full-gate-run-at-the-end-of-green-is-n
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: in-progress
+phase: RED
 branch: story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n
 depends_on: []      # none. HARNESS-135 and HARNESS-136 depend on this one; it shares lead-po.md and dispatch.test.sh with HARNESS-133, a collision that touches: declares
 touches: [scripts/gates.sh, .claude/hooks/gate-reminder.sh, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, CLAUDE.md, .claude/skills/tdd-cycle/SKILL.md, .claude/skills/quality-gates/SKILL.md, .claude/state/README.md, .claude/tests/gates.test.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1040,6 +1040,35 @@ assertion floors: all 1 suite(s) met their declared floor (75 assertions execute
   `.claude/state/attest-logs/20261202T194936Z.940.log`), and
   `bash scripts/selftest.sh floors` exit 0, `last: 1 harness suite(s) passed.`
   (`floors: 9 passed, 0 failed`). GREEN has nothing to change for R-1.
+
+### R-2 (the AC-2 check-boundaries call did not clear CI's branch variable)
+
+- **Adjudicated R-2:** `fable` (resolved Fable 5.2), 2026-12-02, upheld by read-only trace, no code of the claimant's run: with GITHUB_HEAD_REF set to the PR branch, check-boundaries.sh:259 takes it as the branch, :277-278 find no HARNESS-134 story in fixture F134 (only T-1 on story/T-1-fixture), :279-306 find no claimant, and :366-373 exit before the gate-record check at :525-535, so the ok line gates.test.sh:4532 counts is never printed; gates.test.sh:4531 is the one fixture call of check-boundaries.sh that does not clear GITHUB_HEAD_REF/PR_HEAD_SHA (boundaries.test.sh:36,374,580,4639 and worktree.test.sh:93-117 do, the latter documenting this defect); CI run 46995840240 (1059/1) and the local repro with the variable set (1050/1) show that single assertion red, and the 9-assertion difference is the MINGW skip at gates.test.sh:557-574 (3 names x 3 assertions), unrelated; remedy is the test-only prefix `GITHUB_HEAD_REF= PR_HEAD_SHA=` at :4531, no production change
+
+Which test: `.claude/tests/gates.test.sh` line 4531, the AC-2 call of `check-boundaries.sh` in fixture F134. PR 224's CI gates run (46995840240) failed `gates: 1059 passed, 1 failed` on the AC-2 ok-line assertion: on a pull_request run GitHub sets `GITHUB_HEAD_REF`, `check-boundaries.sh` takes the story from it, finds no such story in the fixture and exits before judging T-1's record. The companion assertion ("does not refuse the record") was green on CI for the wrong reason, since nothing was judged. The call now clears `GITHUB_HEAD_REF` and `PR_HEAD_SHA`, as every other fixture call does. No assertion, needle or expected value changed. Made by the orchestrator, as a one-line mechanical prefix.
+
+**Watched red.** The unchanged tree, run locally with the CI variable set (`GITHUB_HEAD_REF=story/HARNESS-134-a-full-gate-run-at-the-end-of-green-is-n bash scripts/selftest.sh gates`), reproduces CI exactly:
+
+```
+    FAIL AC-2: check-boundaries.sh prints the ok line: gate record matches the working tree, for that tree
+         expected: 1
+         actual:   0
+
+gates: 1050 passed, 1 failed
+FAIL gates  did 1050 units of work, below the floor of 1051 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+```
+
+The fix, and the same run on the fixed tree with the variable still set, is the green half. The assertion's own discrimination against the production behaviour it pins is DV-2's mutation (recording disabled turns it red), already pasted.
+
+    gates: 1051 passed, 0 failed     (fixed tree, GITHUB_HEAD_REF still set, through attest.sh: ok, exit 0)
+    1 harness suite(s) passed.
+
+
+```
+-out="$( cd "$F134" && bash scripts/check-boundaries.sh "$H134_BASE" 2>&1 )"
++out="$( cd "$F134" && GITHUB_HEAD_REF= PR_HEAD_SHA= bash scripts/check-boundaries.sh "$H134_BASE" 2>&1 )"
+```
 
 ## Diff review
 
