@@ -5,7 +5,7 @@ slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -633,6 +633,23 @@ and nothing else, now against the 309-unit suite; restore verified,
          .claude/commands/advance-story.md: the self-test step does not run the self-test itself
 dispatch: 308 passed, 1 failed
 === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T203127Z.2013.bak) ===
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+**Re-run after review round 1 (GATES, 2026-12-03):** the same command on
+2aff52c (R-2 and the round-1 fixes), by the orchestrator. Still exactly
+the two predicted lines, now against the 312-unit suite; restore verified,
+`mutate.sh --check` clean. DV-2 was not re-run: the round-1 fixes leave
+`advance-story.md`'s `allowed-tools` line, the only line it reads,
+unchanged since its last run (`git diff 9f593dd HEAD` shows no change to it).
+
+```
+=== mutate: .claude/commands/advance-story.md (2 line(s) changed by s/run_in_background/run_in_the_foreground/g) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+         actual:   .claude/commands/advance-story.md: GREEN → GATES does not run the full gate run itself
+         .claude/commands/advance-story.md: the self-test step does not run the self-test itself
+dispatch: 311 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T223718Z.1063.bak) ===
 mutate: no stranded mutation; nothing of a previous run is in the tree.
 ```
 
@@ -1662,9 +1679,9 @@ Route labels checked by the orchestrator: `.claude/commands/advance-story.md`, `
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-03T20:38:06Z
-    commit: 9f593dd
-    tree:   6d88099739561d1983186bf205bc54accbd5952a
+    run:    2026-12-03T22:39:07Z
+    commit: 2aff52c
+    tree:   3b88c85ba422427fd6d6d324cde98216abe43306
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
