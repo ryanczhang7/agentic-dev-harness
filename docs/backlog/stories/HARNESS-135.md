@@ -5,7 +5,7 @@ slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -181,8 +181,9 @@ starts. A span written with its backticks ends at the closing backtick.
   `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` ``, so the review
   is still step 1 and the self-test still step 2; the sentence `It comes
   before the self-test because` is gone; and the reviewer's brief says it
-  `writes nothing in the worktree` and starts no `gates.sh` or `selftest.sh`
-  run beyond `one named suite`. complete-story's bullet says the self-test
+  `writes nothing in the worktree`, starts no `gates.sh` or `selftest.sh`
+  run in it, and makes any experiment `in a copy outside the worktree`, and
+  step 1 no longer holds `one named suite` (AM-3). complete-story's bullet says the self-test
   is started first too, no longer holds `so it comes before the self-test`,
   and still names `diff-review` before the self-test command. *Control:*
   step 1 as it is at release 154 is reported with exactly one line.
@@ -279,7 +280,12 @@ Then the review dispatch as today, with two sentences added to its brief: a
 self-test may be running in this worktree, so it writes nothing in the
 worktree, not a scratch file (an untracked file outside `docs/` and the
 ignored paths moves the work hash and voids that run's record); and it starts
-no `gates.sh` or `selftest.sh` run beyond one named suite. Everything from
+no `gates.sh` or `selftest.sh` run in it, and makes any experiment
+`in a copy outside the worktree`. Step 1 does not hold `one named suite`.
+*(Amended in RED on return R-2, naming AM-3: it was "and it starts no
+`gates.sh` or `selftest.sh` run beyond one named suite". A named suite takes
+this worktree's run lock like any other run and is refused, exit 2, while
+the self-test holds it, so the permission could never be used.)* Everything from
 "Paste that report" to "Go on only once the report's last line is
 `Verdict: Ship.`" is unchanged, and so are HARNESS-101's needles in this
 step: `lead-po`, `DIFF-REVIEW row`, `bash scripts/plan.sh models`, `Route`,
@@ -469,7 +475,8 @@ In `dispatch.test.sh` unless said otherwise:
 | | lacks `Verdict: Ship.` or `` `exit: 0` `` | `the self-test step does not require both the verdict and the record` |
 | **S-3** advance-story, the step numbered 1 | lacks `step 2` or `before the review is dispatched` | `GATES → REVIEW step 1 does not start the self-test before the review` |
 | | holds `It comes before the self-test because` | `GATES → REVIEW step 1 still says the review comes before the self-test` |
-| | lacks `writes nothing in the worktree` or `one named suite` | `GATES → REVIEW step 1 does not tell the reviewer a self-test may be running` |
+| | *(R-2, AM-3)* holds `one named suite` | `GATES → REVIEW step 1 still lets the reviewer run one named suite` |
+| | lacks `writes nothing in the worktree` or ~~`one named suite`~~ `in a copy outside the worktree` *(R-2, AM-3)* | `GATES → REVIEW step 1 does not tell the reviewer a self-test may be running` |
 | | *(R-1)* holds `stops that run first` | `GATES → REVIEW step 1 still says a fix stops the running self-test` |
 | **S-4** complete-story, the GATES → REVIEW bullet | lacks `run_in_background`, `bash scripts/attest.sh --` or the `--changed` check span, or holds `returns a verdict` | `its GATES → REVIEW bullet does not say you run the long runs yourself` |
 | | lacks `before the review is dispatched`, or holds `so it comes before the self-test` | `its GATES → REVIEW bullet does not start the self-test before the review` |
@@ -509,6 +516,19 @@ DV-1 still print the lines they printed. `do not poll` and "The session is
 told when the run exits" are deliberately not needles: step 2 already holds
 both for the original run, so they cannot fail (AM-2 adjudication). Every
 other row's output is unchanged.
+
+*RED amendment on return R-2 (2026-12-03, test-developer), naming AM-3.*
+AC-5 was amended after diff review round 1, finding 1: the reviewer's brief
+no longer allows `one named suite`, and says any experiment is made
+`in a copy outside the worktree`. S-3 gains a refusal row for
+`one named suite`, checked after `It comes before the self-test because` and
+BEFORE the brief row, so release 155's brief - which both holds the span and
+lacks the copy clause - is reported as the refusal, "still lets the reviewer
+run one named suite", the truer description, with one line. The brief row
+now requires `writes nothing in the worktree` and
+`in a copy outside the worktree`. The release-154 controls and DV-1 are
+unchanged (they fail S-3's first row before either is read), and so is every
+other row's output.
 
 Needles that need care, because the word alone cannot fail:
 
@@ -667,6 +687,32 @@ session loaded the command file before GREEN edited it, the new
 `allowed-tools` entries are not in force: say so. The suites cannot check
 this: it is the runtime's behaviour, not the file's. **Owner: GATES.**
 
+**Result (GATES → REVIEW round 1, 2026-12-03): the session was told of
+the exit, without polling and without a permission prompt.** The
+orchestrator started the command below with the Bash tool's
+`run_in_background` at 20:57:07Z and dispatched the round-1 diff review
+beside it. It made no poll; the session received the tool's
+completion notice when the run exited (`failed with exit code 1`), about
+82 minutes later, and only then read the record. No permission prompt
+appeared at the start, but the session runs in auto mode and loaded the
+command file before GREEN added the two `allowed-tools` entries, so
+whether those entries alone would spare a prompt was not observed. The
+record is `void`, as step 2 now predicts: the review routed a fix (AM-3,
+R-2) and the tree moved under the run, so it was not read for a verdict.
+
+```
+run:      2026-12-03T20:57:07Z
+command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+tree:     9b09e1d9f78d4023477f3b5028739f9eecb1f48c
+after:    9218dc918fe9890de03715607c8a42debb73e2b2
+status:   void: tree changed during the run
+exit:     1
+duration: 4945s
+last:     1 of 20 harness suite(s) FAILED.
+log:      .claude/state/attest-logs/20261203T205707Z.437.log
+void: tree changed during the run
+```
+
 **DV-4. Stopping a self-test leaves nothing behind.** AC-6's stop rule names
 a mechanism nobody has measured on this host. Start the same command in the
 background, wait until `bash scripts/run-status.sh` shows it running (not
@@ -788,6 +834,17 @@ means.
   also says "not a fix" may run beside the self-test, which contradicts the
   fix being dispatched at once.
 - **Adjudicated AM-2:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, upheld. With DV-4's `scripts/selftest.sh --changed` holding this worktree's lock, four commands of its own were each refused with exit 2 and `run-lock: refusing to start ...: another harness run holds this worktree's lock.`, none printing a queued line: `bash scripts/selftest.sh floors`, `bash scripts/gates.sh --gate unit`, `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` and `bash scripts/gates.sh`; `run-status.sh` named the same run before and after. `scripts/run-lock.sh` read: lines 180-189 refuse on a live holder, and lines 169, 174 and 199 join the machine queue only after the lock is taken; `scripts/gates.sh` line 310 and `scripts/selftest.sh` line 629 exit 2 on the refusal. That the session is told when a `run_in_background` command exits is the Bash tool's documented behaviour, not re-measured here.
+- **AM-3 (AC-5).** It said the reviewer's brief says it `writes nothing in
+  the worktree` and starts no `gates.sh` or `selftest.sh` run beyond
+  `one named suite`. It now says the brief says it `writes nothing in the
+  worktree`, starts no `gates.sh` or `selftest.sh` run in it, and makes any
+  experiment `in a copy outside the worktree`, and that step 1 no longer
+  holds `one named suite`. Why: a single named suite takes this worktree's
+  run lock like any other run and is refused with exit 2 while the
+  self-test holds it, so the permission can never be used, and it
+  contradicted step 2's "no other `gates.sh` or `selftest.sh` run starts in
+  this worktree". Approved by the user, 2026-12-03 ("Amend AC-5").
+- **Adjudicated AM-3:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, diff review round 1, finding 1
 
 ## Suppressions
 
@@ -830,6 +887,8 @@ name, below the table.
 - ADJUDICATE (AM-2), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Upheld.
 - RED (R-1, finished), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported. Same dispatch resumed after AM-2; red run, five mutations, floors and `--fast` recorded.
 - GREEN (after R-1), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported. dispatch 309/0, procedure 193/0, attest 226/0, `--fast` exit 0, all records `fresh`.
+- DIFF-REVIEW (round 1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Four findings (1 AMEND on AC-5, 3 GATES).
+- RED (R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported. Edits made while the round-1 self-test held the lock; the runs made after it exited.
 
 ## Out of scope
 
@@ -892,7 +951,7 @@ return R-1):
 | AC-6 | S-3, step 1 | control: step 1 plus release 155's closing sentence, verbatim (`step 1 still says a fix stops the running self-test`); wrapped; the span in step 2 instead (silent) |
 | AC-6 | S-4, complete-story's bullet | control: release 155's clause, verbatim, in place of the amended one (`does not say a fix is dispatched at once and checked when the old self-test exits`); `stops it first` beside the amended clause, and wrapped; each of `dispatched at once` and `start when the old self-test exits` removed; AM-1's wording "does not wait for the running self-test" |
 | AC-6 | whole tree | release 155's stop rule at its three sites in an otherwise compliant tree prints exactly the S-2, S-3, S-4 stop lines, in that order (what the real tree prints in R-1's RED, kept as a fixture) |
-| AC-5 | S-3, the step numbered 1 | control: release-154 step 1 (one line `does not start the self-test before the review`). Rows: no `step 2`; no `before the review is dispatched`; `It comes before the self-test because`, also wrapped; no `writes nothing in the worktree`; no `one named suite`; the words in step 2 instead; no step numbered 1 |
+| AC-5 | S-3, the step numbered 1 | control: release-154 step 1 (one line `does not start the self-test before the review`). Rows: no `step 2`; no `before the review is dispatched`; `It comes before the self-test because`, also wrapped; no `writes nothing in the worktree`; ~~no `one named suite`~~ *(R-2, AM-3)* no `in a copy outside the worktree`; the amended brief wrapped (silent); control: release 155's brief (one line, `still lets the reviewer run one named suite`); `one named suite` wrapped and negated (the same line); the words in step 2 instead; no step numbered 1 |
 | AC-4, AC-5 | S-4, complete-story's bullet | control: release-154 bullet (one line). Rows: each of `run_in_background`, `bash scripts/attest.sh --`, the `--changed` check removed; `returns a verdict`; the words only in the next bullet; no bullet; no `before the review is dispatched`; `so it comes before the self-test` |
 | AC-4 | S-5, lead-po | control: release-154 long-run paragraph, ladder sentence and Two-PRs paragraph (one line). Rows: each of the bare `--changed` span, `run_in_background`, the check span removed; needles split across paragraphs; paragraph only in a later section; `are not yours to wait on` in another paragraph, wrapped, and only in another section (silent); `Dispatch `bash scripts/gates.sh` there` wrapped, and only in another section (silent); kept L_RUNG/L_CHECK cases |
 | kept | HARNESS-085 AC-3, AC-5, missing files | unchanged; old-tree fixtures (pre-085, HARNESS-094) re-expected with the new reasons; the release-154 tree prints the five lines S-1..S-5 in order |
@@ -1108,7 +1167,7 @@ since the prefix is no longer what the guard looks for):
          expected: 
          actual:   .claude/commands/complete-story.md: permits attest.sh to run any command
 attest: 221 passed, 5 failed
-=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-135/.claude/state/mutations/.claude_tests_attest.test.sh.20261203T164329Z.1550.bak) ===
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_attest.test.sh.20261203T164329Z.1550.bak) ===
 ```
 
 `bash scripts/mutate.sh --check` afterwards: `no stranded mutation`.
@@ -1219,6 +1278,34 @@ brief in step 1 still lets it run `one named suite` (AC-5). With a self-test
 holding this worktree's run lock, that run is refused too. AC-5 did not
 change and the guard still requires the span, so leave it. It is in the
 report to the orchestrator as a question, not a defect to fix in GREEN.
+
+### Addendum, return R-2 (AC-5 amended by AM-3), 2026-12-03
+
+This supersedes the R-1 addendum's last paragraph: AC-5 did change (AM-3),
+and the guard now refuses `one named suite`. Only `dispatch.test.sh`
+changed (and the dispatch floor, 309 -> 312, both copies). Command:
+`bash scripts/selftest.sh dispatch`. Expected red: `dispatch: 311 passed,
+1 failed`, the real-tree guard, with exactly this one line:
+
+    .claude/commands/advance-story.md: GATES → REVIEW step 1 still lets the reviewer run one named suite
+
+GREEN changes ONE sentence of `.claude/commands/advance-story.md`, GATES →
+REVIEW step 1, the end of the reviewer's brief (Contract C-2 step 1, as
+amended on R-2): replace
+
+    and starts no
+       `gates.sh` or `selftest.sh` run beyond one named suite.
+
+with a clause saying the reviewer starts no `gates.sh` or `selftest.sh` run
+in the worktree and makes any experiment in a copy outside it. Step 1 must
+then hold `writes nothing in the worktree` (already there) and
+`in a copy outside the worktree`, as written (wrapping is fine, the guard
+flattens whitespace), and must hold `one named suite` NOWHERE - matched as
+written, so "not even one named suite" is refused too (it says the opposite
+of the criterion while holding the span; diff review round 1 named it as no
+way round). Nothing else in step 1, step 2 or complete-story changes.
+complete-story's bullet holds no `one named suite` today and is not pinned
+for it.
 
 ## Regressions
 
@@ -1400,6 +1487,176 @@ is the evidence.
 **GREEN owes:** step 1, step 2 and complete-story's bullet rewritten per AM-1
 (and AM-2), as the Handoff addendum spells out. Source otherwise untouched.
 
+### R-2 (AC-5 amended by AM-3: the reviewer runs nothing in the worktree)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-03, diff review round 1, finding 1
+
+**Which test, and what was wrong.** `dispatch.test.sh`, site S-3's brief
+row: needle `S3_BRIEF=('writes nothing in the worktree' 'one named suite')`
+and its case `s1-no-one-suite` ("a brief without `one named suite` gives
+exactly one line"). It required the reviewer's brief in advance-story's
+GATES → REVIEW step 1 to allow the reviewer `one named suite` while the
+self-test runs. That matched AC-5 as written; the criterion was wrong. A
+named suite takes this worktree's run lock like any other run and is
+refused with exit 2 while the self-test holds it (`scripts/run-lock.sh`,
+AM-2's adjudication), so the permission can never be used, and it
+contradicted step 2's "no other `gates.sh` or `selftest.sh` run starts in
+this worktree". AM-3 amended AC-5, approved by the user.
+
+**How found.** Diff review round 1, finding 1 (routed AMEND, AC-5).
+
+**What it asserts now.** S-3 refuses `one named suite` with its own line,
+`GATES → REVIEW step 1 still lets the reviewer run one named suite`,
+checked after `It comes before the self-test because` and before the brief
+row; the brief row requires `writes nothing in the worktree` and
+`in a copy outside the worktree` (`S3_BRIEF`). The compliant fixture `S1`
+was rewritten to the amended brief with both required spans wrapped.
+Release 155's brief is copied verbatim (`R155_S1_BRIEF`) as the control.
+Cases: removed `s1-no-one-suite`; added `s1-brief-wrapped` (silent),
+`s1-no-copy-outside` (`L_S3_BRIEF`), `s1-r155-brief` (`L_S3_SUITE`) and
+`s1-suite-wrapped` (`one named\n suite`, negated, beside the amended brief:
+`L_S3_SUITE`). Net +3, dispatch floor 309 -> 312 (`floors.conf`, dated,
+and `floors.test.sh`). The real-tree guard's name now says the brief makes
+any experiment in a copy outside the worktree and no longer holds the span.
+Every other case's expected output is unchanged: the release-154 and
+HARNESS-094 trees fail S-3's first row first, and the release-155 tree
+fixture builds on `S1`, so it still prints S-2, S-3 (`stops that run
+first`), S-4.
+
+**Red, for the right reason** (`bash scripts/attest.sh -- bash
+scripts/selftest.sh dispatch`, record `fresh`, `exit: 1`, `last: 1 of 1
+harness suite(s) FAILED.`, log
+`.claude/state/attest-logs/20261203T222031Z.140230.log`, tree
+`9218dc918fe9890de03715607c8a42debb73e2b2`). The one red is the real-tree
+guard, and only release 155's `one named suite` fires; every fixture case
+and control passes:
+
+```
+    FAIL dispatch_problems over the real tree prints nothing: GREEN → GATES runs `bash scripts/attest.sh -- bash scripts/gates.sh` itself with ...
+         expected: 
+         actual:   .claude/commands/advance-story.md: GATES → REVIEW step 1 still lets the reviewer run one named suite
+dispatch: 311 passed, 1 failed
+FAIL dispatch  did 311 units of work, below the floor of 312 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+```
+
+**What earns the assertions that pass on arrival.** Each group was mutated
+once through `scripts/mutate.sh` against `bash scripts/selftest.sh
+dispatch` and watched go red; every restore verified. Absolute paths are
+stripped to the repository root.
+
+M-6, the required `in a copy outside the worktree` span, dropped from
+`S3_BRIEF`. Only its near-miss case goes silent; the real-tree line is
+unchanged, because the refusal fires first. That the needle is live is what
+makes the silent `s1-brief-wrapped` (both spans wrapped) mean the wrap is
+read through. This is narrower than either mutation proposed in the first
+R-2 pass. Changing the needle, or `S1`'s wrapped text, turns every silent
+`S1`-built case red and does not touch `s1-no-copy-outside`:
+
+```
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/ 'in a copy outside the worktree')$/)/) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+    FAIL dispatch_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/advance-story.md: GATES → REVIEW step 1 still lets the reviewer run one named suite
+    FAIL a brief without `in a copy outside the worktree` gives exactly one line
+         expected: .claude/commands/advance-story.md: GATES → REVIEW step 1 does not tell the reviewer a self-test may be running
+         actual:   
+dispatch: 310 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_dispatch.test.sh.20261203T222224Z.142001.bak) ===
+```
+
+M-7, the `one named suite` refusal (its control, the wrapped and negated
+case, and the real-tree line, which falls through to the brief row):
+
+```
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/^S3_SUITE='one named suite'/S3_SUITE='one named suites'/) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+    FAIL dispatch_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/advance-story.md: GATES → REVIEW step 1 does not tell the reviewer a self-test may be running
+    FAIL control (AM-3): release 155's brief, which lets the reviewer run `one named suite` and has no copy clause, gives exactly one line, the refusal
+         expected: .claude/commands/advance-story.md: GATES → REVIEW step 1 still lets the reviewer run one named suite
+         actual:   .claude/commands/advance-story.md: GATES → REVIEW step 1 does not tell the reviewer a self-test may be running
+    FAIL `one named suite` wrapped across a line break, beside the amended brief and even negated, is still refused: one line
+         expected: .claude/commands/advance-story.md: GATES → REVIEW step 1 still lets the reviewer run one named suite
+         actual:   
+dispatch: 309 passed, 3 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_dispatch.test.sh.20261203T222401Z.143967.bak) ===
+```
+
+The real-tree refusal is earned by the attested red above, where it is the
+line that fires on the real release-155 sentence.
+
+`bash scripts/mutate.sh --check` afterwards:
+
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+
+**Floors:** `bash scripts/attest.sh -- bash scripts/selftest.sh floors`,
+`fresh`, `exit: 0`, `last: 1 harness suite(s) passed.`, log
+`.claude/state/attest-logs/20261203T222541Z.605.log`. **Fast gates:**
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`, `fresh`,
+`exit: 0`, `last: All required gates passed (0 ran, 5 unconfigured, 0
+known).`, log `.claude/state/attest-logs/20261203T222559Z.1222.log`. This
+repository's gates are unconfigured, so that run judges nothing; the suite
+is the evidence. All four records are on tree
+`9218dc918fe9890de03715607c8a42debb73e2b2`.
+
+**GREEN owes:** the one sentence of step 1's brief, as the Handoff addendum
+for R-2 spells out. Source otherwise untouched.
+
+## Diff review
+
+### Round 1 (2026-12-03)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. It changed no file, started no run in the worktree and made no scratch directory. It ran beside the `--changed` self-test, as step 1 now says (the first time this story followed its own procedure).
+
+Scope: `git diff 196bacf HEAD` (head c0148cb) and the code it touches. Load assumed: one orchestrating session per worktree, one self-test of about 46 minutes (C-7), Windows / Git Bash.
+
+What this change does: the orchestrator runs the full gates (GREEN → GATES step 5) and the `--changed` self-test (GATES → REVIEW step 2) itself, in the background through `attest.sh`, and checks the record itself. The self-test starts before the diff review. A `feature-developer` is dispatched only for a failure. After AM-1 and AM-2, a fix routed while the self-test runs leaves that run alone, and the runs that check the fix start when it exits.
+
+Read: `advance-story.md` 186-445, all of `complete-story.md`, the diffs of `lead-po.md`, `VERSION`, `floors.conf`, `floors.test.sh`, `attest.test.sh`; `dispatch.test.sh` needle definitions (78-151); `run-lock.sh` 150-205; `selftest.sh` 610-640; `advance-story.md` 500-525 (return to RED); `feature-developer.md` "Run and report"; `test-developer.md` steps 4 and 7.
+
+What was checked, with no finding: the old self-test passing after a fix is handled (its record is not read; see finding 4); a `GATES` fix dispatch running a suite is forbidden by the brief and refused by the lock; the old run exiting while the fix dispatch is still out cannot start gates on a moving tree, because the orchestrator is blocked in the dispatch.
+
+**Must fix:**
+
+1. **The reviewer's brief permits a run the lock refuses** (`.claude/commands/advance-story.md:315-319`; needle `S3_BRIEF` at `.claude/tests/dispatch.test.sh:130`; AC-5)
+   - **What this is:** step 1's sentence telling the diff reviewer it writes nothing and starts no `gates.sh` or `selftest.sh` run "beyond one named suite".
+   - **Problem:** a single named suite takes this worktree's run lock like any other run (`scripts/selftest.sh:629` calls `run_lock_acquire`; `scripts/run-lock.sh:180-189` exits 2 when a live run holds it). AM-2's adjudication saw `bash scripts/selftest.sh floors` refused. The sentence also contradicts step 2 (lines 363-365): "no other `gates.sh` or `selftest.sh` run starts in this worktree". This round's own brief had to depart from the text.
+   - **Fix:** AC-5 is what is wrong: it requires `one named suite` as a permission. Amend AC-5 so the reviewer starts no `gates.sh` or `selftest.sh` run in the worktree at all and makes any experiment in a copy outside it; then the `S3_BRIEF` needle in `.claude/tests/dispatch.test.sh`, the sentence in `.claude/commands/advance-story.md` step 1, and Contract C-2 and C-6 (S-3) follow. Rewording to "not even one named suite" keeps the needle green but says the opposite of the criterion, so it is not a way round the amendment.
+   - **If we skip it:** every reviewer is told it may do something that fails; at worst it reads the refusal as a suite failure, or runs the suite file directly to get past the lock.
+   - **Route:** AMEND
+
+2. **A fix routed `RED` has no way through step 2** (`.claude/commands/advance-story.md:390-403`, against `:509-520` and `.claude/agents/test-developer.md:41-56`)
+   - **What this is:** step 2's rule for a fix routed while the self-test runs: dispatch at once, the dispatch starts no `gates.sh` or `selftest.sh` run and returns after its edits, then the orchestrator starts `bash scripts/gates.sh` when the old run exits.
+   - **Problem:** that fits a `GATES` fix only. A `RED` return owes a `mutate.sh -- selftest.sh <suite>` probe with its red in `## Regressions`, the attested test run and `gates.sh --fast`, all refused by the lock. A subagent is never told the old run exited (C-2). The orchestrator's one instruction is then "start `bash scripts/gates.sh`", on a story at RED with an unearned test. R-1 of this story met exactly this.
+   - **Fix:** two or three sentences in step 2 of `.claude/commands/advance-story.md`: for a `RED` route the test-developer makes its edits and returns; when the session is told the old run exited, the orchestrator dispatches the test-developer again for the runs the return owes (the red, the probe, `--fast`); `bash scripts/gates.sh` comes only after GREEN. All AC-6 spans stay; no needle changes.
+   - **If we skip it:** the first `RED` finding beside a running self-test leaves the orchestrator to improvise: no pasted red, and `check-boundaries.sh` refuses the PR, or the test-developer works around the refusal.
+   - **Route:** GATES
+
+**Should fix:**
+
+3. **A session that did not start the run is never told it exited** (`.claude/commands/advance-story.md:223`, `:366-367`, `:401-403`; `.claude/agents/lead-po.md:171`)
+   - **What this is:** every wait ends on "the session is told when the run exits", with "do not poll" and "no retry loop".
+   - **Problem:** only the session that started a background command is told. DV-4 showed the run outlives its session's stop, so it outlives a closed, crashed or restarted session too. A new `/advance-story` at GATES is then refused with exit 2 and has no next move.
+   - **Fix:** one sentence in step 2 of `.claude/commands/advance-story.md`, pointed at from step 5: "told" covers only a run this session started; when a start is refused by the lock, or the session resumes with a run in flight, ask `bash scripts/run-status.sh` once, tell the user `running since <time>`, and stop; `idle` on a later ask is the exit, and the record is checked as usual. One ask is not a loop, so `no retry loop` stands.
+   - **If we skip it:** a resumed session waits for a notice that cannot come, or reads the lock refusal as a failed self-test.
+   - **Route:** GATES
+
+**Nice to have:**
+
+4. **"never `fresh`" is not true of a docs-only fix** (`.claude/commands/advance-story.md:392-395`)
+   - **What this is:** the reason for not reading the old run's record.
+   - **Problem:** the work hash leaves `docs/` out (AM-1's adjudication notes it), so a docs-only fix leaves the old record `fresh` and valid; the text discards it and costs about 46 more minutes.
+   - **Fix:** in `.claude/commands/advance-story.md`, "never `fresh`" becomes "`fresh` only if the fix moved no gated path, and then the record stands". The `void` and `stale` needles stay.
+   - **If we skip it:** one wasted self-test in a rare case.
+   - **Route:** GATES
+
+Not checked: DV-3 (whether this session is told of the exit, without a permission prompt) was still in flight, and the wait rule rests on it. The roughly 1,500 changed fixture lines were not read case by case. No suite was run, because the lock was held.
+
+Verdict: fix 1 and 2 first.
+
+Route labels checked by the orchestrator: `.claude/commands/advance-story.md`, `.claude/agents/lead-po.md` and `.claude/tests/dispatch.test.sh` classify `harness`; finding 1's `AMEND` names AC-5; every label can be followed.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1544,3 +1801,5 @@ the full `gates.sh` (GREEN's closing run, D-3). The stamp's `TREE=` equals
 `## Gate results` `tree:` (4e2b3fed1ff8694848db3624a4292865237a46b8),
 `result: pass`. None was re-run. Diff read: the three prose sites, the two
 `allowed-tools` lines and VERSION 155 only.
+
+- **2026-12-03, the void round-1 self-test's one red suite.** The `--changed` run beside review round 1 (record `void`, not read for a verdict) had 19 of 20 suites green and `run-queue: 932 passed, 2 failed`, both in `HARNESS-121 AC-4 (c)`'s precondition: "with the queue lock a directory, B prints the cannot-use line once" (`expected: 1 yes`, `actual: 0 yes`), and run-status showing a normal holder instead of the unreadable-lock line. This story does not change `run-lock.sh`, `run-status.sh` or `run-queue.test.sh`; the suite was selected only because `advance-story.md` mentions it. Cause not established. Another tree's `gates.sh` held the machine queue at the time. The next self-test runs the suite again; if it repeats there, it goes to the user before REVIEW.

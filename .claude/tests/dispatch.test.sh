@@ -127,7 +127,14 @@ S2_BOTH=('Verdict: Ship.' '`exit: 0`')
 # S-3, the GATES -> REVIEW step numbered 1.
 S3_START=('step 2' 'before the review is dispatched')
 S3_STILL='It comes before the self-test because'
-S3_BRIEF=('writes nothing in the worktree' 'one named suite')
+# AM-3 (R-2): the brief no longer allows `one named suite` - a named suite
+# takes this worktree's run lock and is refused (exit 2) while the self-test
+# holds it. S3_SUITE is refused BEFORE S3_BRIEF is required, its own line, so
+# release 155's brief (which holds `one named suite` and lacks the copy
+# clause) is reported as what it is - "still lets the reviewer run one named
+# suite" - rather than as a missing clause.
+S3_SUITE='one named suite'
+S3_BRIEF=('writes nothing in the worktree' 'in a copy outside the worktree')
 # AM-1 (R-1): release 155's step 1 closed on "... stops that run first".
 S3_STOPS='stops that run first'
 # S-4, complete-story's GATES -> REVIEW bullet. `bash scripts/attest.sh --` is
@@ -184,6 +191,7 @@ L_S3_START="$ADVANCE: GATES → REVIEW step 1 does not start the self-test befor
 L_S3_STILL="$ADVANCE: GATES → REVIEW step 1 still says the review comes before the self-test"
 L_S3_BRIEF="$ADVANCE: GATES → REVIEW step 1 does not tell the reviewer a self-test may be running"
 L_S3_STOPS="$ADVANCE: GATES → REVIEW step 1 still says a fix stops the running self-test"
+L_S3_SUITE="$ADVANCE: GATES → REVIEW step 1 still lets the reviewer run one named suite"
 L_S4_RUN="$COMPLETE: its GATES → REVIEW bullet does not say you run the long runs yourself"
 L_S4_START="$COMPLETE: its GATES → REVIEW bullet does not start the self-test before the review"
 L_S4_FIX="$COMPLETE: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits"
@@ -455,6 +463,7 @@ s3_problem() {
     case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S3_START"; return 0 ;; esac
   done
   case "$F" in *"$S3_STILL"*) printf '%s\n' "$L_S3_STILL"; return 0 ;; esac
+  case "$F" in *"$S3_SUITE"*) printf '%s\n' "$L_S3_SUITE"; return 0 ;; esac
   for w in "${S3_BRIEF[@]}"; do
     case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S3_BRIEF"; return 0 ;; esac
   done
@@ -899,16 +908,33 @@ EOF
 )"
 
 # Step 1, in this story's words: it starts step 2's run first, then the
-# HARNESS-101 dispatch, then the reviewer's two new clauses (one of them
-# wrapped across a line break). It names step 2 by number, never by the
-# self-test's span. S1_OLD is HARNESS-101's step, for the old-tree fixtures.
-S1="$(cat <<'EOF'
+# HARNESS-101 dispatch, then the reviewer's clauses as AM-3 amended them (R-2):
+# it writes nothing in the worktree, starts no run in it, and experiments in a
+# copy outside it - both required spans wrapped across a line break, so every
+# silent case using S1 also proves the wrap is read through. It names step 2
+# by number, never by the self-test's span. S1_HEAD is everything before the
+# brief, for the release-155 brief control. S1_OLD is HARNESS-101's step, for
+# the old-tree fixtures.
+S1_HEAD="$(cat <<'EOF'
 1. Start step 2's run before the review is dispatched, when it answers `run`.
    Review the change with the `diff-review` skill: a fresh `lead-po` dispatch
-   on the DIFF-REVIEW row. A self-test may be running, so it writes nothing in
-   the worktree and starts no run beyond one named suite.
+   on the DIFF-REVIEW row.
 EOF
 )"
+S1="$S1_HEAD
+   A self-test may be running, so it writes nothing in
+   the worktree, starts no \`gates.sh\` or \`selftest.sh\` run in it, and makes
+   any experiment in a copy outside the
+   worktree."
+# Release 155's brief (GREEN commit 1d823f0, advance-story.md 315-319),
+# VERBATIM up to the end of its sentence: it allows `one named suite` and has
+# no copy clause. The AM-3 control, and what the real tree says while R-2 is
+# in RED.
+R155_S1_BRIEF='   returns its report. Its brief says a self-test may be running in this
+   worktree, so the reviewer writes nothing in the worktree, not even a
+   scratch file (an untracked file outside `docs/` and the ignored paths
+   moves the work hash and voids that run'"'"'s record), and starts no
+   `gates.sh` or `selftest.sh` run beyond one named suite.'
 S1_OLD='1. Review the change with the `diff-review` skill: a fresh `lead-po` dispatch on the DIFF-REVIEW row.'
 
 # Step 2, in this story's words. The fix rule (AC-6 as amended by AM-1 and
@@ -1121,7 +1147,7 @@ for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
 done
 assert_eq "the four files this suite reads exist in this repository" "" "$missing"
 
-assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree; step 2 runs and checks the \`--changed\` self-test itself, detached, says a fix routed while it runs leaves it running (it \`is not stopped\`, the fix is \`dispatched at once\`, its record is \`not read\`, every run that checks the fix is \`refused, not queued\` by \`this worktree's run lock\`, and \`bash scripts/gates.sh\` starts \`when the session is told the old run exited\` with \`no retry loop\`) and no longer holds \`stop the run\`, \`not a fix\` or \`waits in the machine queue\`, and requires both \`Verdict: Ship.\` and \`exit: 0\`; step 1 no longer holds \`stops that run first\`; complete-story's bullet and lead-po's ## Orchestrating say the same, the bullet saying the fix is \`dispatched at once\` and the runs that check it \`start when the old self-test exits\`, and no longer holding \`stops it first\`; lead-po no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
+assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree and makes any experiment \`in a copy outside the worktree\`, and no longer holds \`one named suite\`; step 2 runs and checks the \`--changed\` self-test itself, detached, says a fix routed while it runs leaves it running (it \`is not stopped\`, the fix is \`dispatched at once\`, its record is \`not read\`, every run that checks the fix is \`refused, not queued\` by \`this worktree's run lock\`, and \`bash scripts/gates.sh\` starts \`when the session is told the old run exited\` with \`no retry loop\`) and no longer holds \`stop the run\`, \`not a fix\` or \`waits in the machine queue\`, and requires both \`Verdict: Ship.\` and \`exit: 0\`; step 1 no longer holds \`stops that run first\`; complete-story's bullet and lead-po's ## Orchestrating say the same, the bullet saying the fix is \`dispatched at once\` and the runs that check it \`start when the old self-test exits\`, and no longer holding \`stops it first\`; lead-po no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
   "" "$(dispatch_problems "$REPO_ROOT")"
 
 # ---------------------------------------------------------------------------
@@ -1429,9 +1455,27 @@ st_case s1-no-writes-nothing "$S2_GOOD" "${S1//writes nothing in/edits nothing i
 assert_eq "a brief without \`writes nothing in the worktree\` (here wrapped, then removed) gives exactly one line" \
   "$L_S3_BRIEF" "$(dispatch_problems "$d")"
 
-st_case s1-no-one-suite "$S2_GOOD" "${S1//one named suite/one suite}"
-assert_eq "a brief without \`one named suite\` gives exactly one line" \
+# AM-3 (R-2): the brief no longer allows `one named suite`, and it says any
+# experiment is made `in a copy outside the worktree`. S1 holds both required
+# spans wrapped across a line break; the first case says so out loud.
+st_case s1-brief-wrapped "$S2_GOOD"
+assert_eq "the amended brief, \`writes nothing in the worktree\` and \`in a copy outside the worktree\` each wrapped across a line break, is silent" \
+  "" "$(dispatch_problems "$d")"
+
+st_case s1-no-copy-outside "$S2_GOOD" "${S1//in a copy outside the/in a scratch directory beside the}"
+assert_eq "a brief without \`in a copy outside the worktree\` gives exactly one line" \
   "$L_S3_BRIEF" "$(dispatch_problems "$d")"
+
+st_case s1-r155-brief "$S2_GOOD" "$S1_HEAD
+$R155_S1_BRIEF"
+assert_eq "control (AM-3): release 155's brief, which lets the reviewer run \`one named suite\` and has no copy clause, gives exactly one line, the refusal" \
+  "$L_S3_SUITE" "$(dispatch_problems "$d")"
+
+st_case s1-suite-wrapped "$S2_GOOD" "$S1
+   It runs not even one named
+   suite."
+assert_eq "\`one named suite\` wrapped across a line break, beside the amended brief and even negated, is still refused: one line" \
+  "$L_S3_SUITE" "$(dispatch_problems "$d")"
 
 st_case s1-words-in-step2 "$S2_GOOD
    Start step 2's run before the review is dispatched." "$S1_OLD"
