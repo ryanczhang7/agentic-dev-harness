@@ -700,6 +700,8 @@ name, below the table.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - ADJUDICATE (R-1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported.
 - DIFF-REVIEW (round 1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Verdict Ship, one Should fix routed RED.
+- RED (R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
+- DIFF-REVIEW (round 2), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Verdict Ship, no findings.
 
 ## Out of scope
 
@@ -1390,6 +1392,32 @@ Not checked: no suite and no full gate run (barred for this dispatch), so "the s
 Verdict: Ship.
 
 Route labels checked by the orchestrator: `.claude/tests/gates.test.sh`, `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` classify `harness`; the label can be followed.
+
+
+### Round 2 (2026-12-03)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. No file was changed; the worktree was clean at 3ac30e0, story in GATES. A built-in permission check refused one command, which ran the new describe's cases against a scratch copy of the fixture with mutations applied to the copy only; the reviewer stopped there, so the four R-2 mutations were checked by a hand trace, not re-run.
+
+Scope: `git diff a10020d HEAD` (return R-2).
+
+**Round-1 findings:** finding 1 resolved: all four shapes it named now have a case pinning the invocation counter and the summary order, and the floor was raised in both copies.
+
+What was checked, with no finding:
+
+- **Scope.** Only `gates.test.sh` (+80, nothing removed), `floors.conf`, `floors.test.sh` and the story changed; `scripts/` is byte-identical, so GREEN was the no-op the record says.
+- **Floor arithmetic.** Exactly 21 unconditional `assert_eq` lines (5 + 5 + 7 + 4); 1202 + 21 = 1223 in `floors.conf:50` and `floors.test.sh:152`; the recorded run shows `gates: 1223 passed, 0 failed`, `1223 assertions executed, 1223 declared`.
+- **Needles.** Every positive needle is a whole line (`count_line`, `grep -cxF`), a regex anchored both ends, or an exact compare of the counter (`k137`) or summary id list (`sum137`); none passes on empty output. The three zero-match needles share each case with an assertion on the same `$out` that cannot pass on empty.
+- **`sum137`** reads summary lines only; a `never accounted for` FAIL line also yields its id, which is why order assertions stay green under mutations 1-3, as pasted; neighbouring assertions catch those mutations.
+- **Fixtures against the Contract.** (a) C-2's gate between S and P; (b) C-2's "keeps its place"; (c) C-1's one P repeating several gates, both lines valid under C-4 rules 7, 9, 10; (d) C-4 reason 3, pinned text byte for byte; the no-`--separately:` control matches C-5.
+- **Each pasted mutation, traced by hand through `scripts/gates.sh:577-611` and `:856-864`:** the failure counts (3, 3, 5, 2) match the trace.
+- **The R-2 record:** its own Adjudicated line, each red in a fenced block with the verified-restore line, no local paths or addresses.
+- **Records:** `attest.sh check` for `selftest.sh gates` and for `gates.sh` both `fresh`, exit 0.
+
+No findings.
+
+Not checked: the four mutations and the green run were not reproduced by execution (the refused command above); "each mutation turns its case red" rests on the hand trace agreeing with the pasted output. No suite, full gate run or `check-boundaries.sh`. The third and fourth assertions of case (d) stay green under mutation 4, so no pasted mutation earns them; they are a manifest-order pin and a control, within the per-story budget of one mutation per case.
+
+Verdict: Ship.
 
 ## Gate results
 
