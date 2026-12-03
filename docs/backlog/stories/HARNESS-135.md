@@ -5,7 +5,7 @@ slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -614,6 +614,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - PLANNED (second pass, after HARNESS-134 and 137 merged), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 
 ## Out of scope
 
@@ -990,10 +991,21 @@ written yet. DV-3 and DV-4 observe the runtime. None was performed.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-03T17:25:26Z
+    commit: 3d0a82e (working tree had uncommitted changes)
+    tree:   4e2b3fed1ff8694848db3624a4292865237a46b8
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1112,3 +1124,12 @@ written yet. DV-3 and DV-4 observe the runtime. None was performed.
 `gates.sh --fast` exit 0. Each failing suite also reports itself below its new
 floor, the floor being the green count. Read from the logs the records name;
 the failures are the ones the criteria name. `mutate.sh --check` clean.
+
+**GREEN verified (2026-12-03, orchestrator).** `attest.sh check` answers
+`fresh`, exit 0, for `selftest.sh` dispatch (277/0), procedure (193/0),
+attest (226/0), selftest-needed (1171/0) and run-queue (934/0, run because the
+queue paragraph its needles read was rewritten), for `gates.sh --fast` and for
+the full `gates.sh` (GREEN's closing run, D-3). The stamp's `TREE=` equals
+`## Gate results` `tree:` (4e2b3fed1ff8694848db3624a4292865237a46b8),
+`result: pass`. None was re-run. Diff read: the three prose sites, the two
+`allowed-tools` lines and VERSION 155 only.

@@ -2,7 +2,7 @@
 description: Move one story forward by exactly one phase
 model: opus
 argument-hint: <story-id>
-allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
+allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
 ---
 
 Story: $1
@@ -214,46 +214,48 @@ only when that record no longer describes the tree. In this order:
    again and do not dispatch; write one line in `## Notes`,
    `- GATES (<date>): GREEN's full gate run stands, tree <hash>; not run again.`
 5. Otherwise (`stale`, `void`, `none`, a non-zero `exit:`, or no passing
-   `## Gate results` on that tree) dispatch the
-   full run as below. The dispatch happens only when the answer is
+   `## Gate results` on that tree) run the full gates yourself:
+   `bash scripts/attest.sh -- bash scripts/gates.sh`, with the Bash tool's
+   `run_in_background`. This run happens only when the answer is
    not `fresh` with `exit: 0`, or the story has no passing
-   `## Gate results` on that tree.
+   `## Gate results` on that tree. Run nothing else in this worktree while
+   it runs; `bash scripts/run-status.sh` only reads, and is the one
+   exception. The session is told when the command exits: do not poll for it.
 
-The dispatch: a **feature-developer** on the GATES row of `models.conf` to run
-the full gates, with the brief below. It runs
-`bash scripts/attest.sh -- bash scripts/gates.sh` and returns its verdict: the
-exit status, last line, duration and log path (the record's `exit:`, `last:`,
-`duration:` and `log:`), and the model it resolved to. Check it with
+When it exits, check your own run with
 `bash scripts/attest.sh check -- bash scripts/gates.sh`: require `fresh`, read
 `exit:` (0 passed, 1 failed or not recorded, 3 BLOCKED, the paragraph below)
 and the verdict line in the log it names, `All required gates passed ...` or
-`N required gate(s) failed.`, and record the resolved model under
-`## Model guidance`. For this command `last:` is the check-boundaries tip
-printed after the verdict, not the verdict.
-`stale`, `void` or `none` means it did not run that command on this tree: send
-it back, and say so in `## Notes`.
+`N required gate(s) failed.`. For this command `last:` is the check-boundaries
+tip printed after the verdict, not the verdict. `stale`, `void` or `none`
+means the tree moved while it ran, or it never ran: find what changed, run it
+again, and say so in `## Notes`.
 
-The brief, here and for the self-test at GATES → REVIEW: the worktree's
-absolute path and "run every command from there"; the one command, through
-`bash scripts/attest.sh --`; "run nothing else in this worktree while it runs";
-and "change nothing, unless the command is `bash scripts/gates.sh` and a
-required gate fails: then fix it under your GATES rules and run it again".
-While it is out, you run nothing in that worktree either.
+A required gate that failed (`exit: 1`, `N required gate(s) failed.`) goes to
+a **feature-developer** on the GATES row of `models.conf`. Its brief: the
+worktree's absolute path and "run every command from there"; the failing gate
+and the log path; "fix it under your GATES rules, then run
+`bash scripts/attest.sh -- bash scripts/gates.sh` again; run nothing else in
+this worktree while it runs". Check its record the same way, and record the
+model it resolved to under `## Model guidance`. While it is out, you run
+nothing in that worktree either. A failure that means a test is wrong is not
+fixed there: return the story to RED (see below).
 
-The run you dispatched may be waiting in the machine-wide queue behind another
-tree's full run (`run-queue: queued:` in its log). Before you tell the user a
-long run is "running" or "still in progress", run `bash scripts/run-status.sh`
-in that worktree and say what it says: when it is queued, say
-`queued behind <tree> since <time>`. `run-status.sh` only reads, so it is the
-one command allowed in that worktree while the run is out. Never stop a queued
-run to requeue it, and never start a second one beside it; a wait in the queue
-is not the stall the orphan advice at GATES → REVIEW is about. The brief adds the same clause: a
+Your run, or the one a failure dispatch makes, may be waiting in the
+machine-wide queue behind another tree's full run (`run-queue: queued:` in
+its log). Before you tell the user a long run is "running" or "still in
+progress", run `bash scripts/run-status.sh` in that worktree and say what it
+says: when it is queued, say `queued behind <tree> since <time>`.
+`run-status.sh` only reads, so it is the one command allowed in that worktree
+while the run is out. Never stop a queued run to requeue it, and never start a
+second one beside it; a wait in the queue is not the stall the orphan advice
+at GATES → REVIEW is about. A failure dispatch's brief adds the same clause: a
 queued run is waiting, `bash scripts/run-status.sh` says behind what, and it is
 never stopped to be requeued.
 
 `gates.sh` writes its own summary into the story's `## Gate results`, whoever
-runs it; never paste or edit one. A failure the dispatch could not fix goes
-back to the **feature-developer**, unless the failure
+runs it; never paste or edit one. A gate the failure dispatch could not fix
+goes back to the **feature-developer**, unless the failure
 means a test is wrong — in which case return the story to RED (see below). A
 `WARN` on an optional gate is read, not skipped; a known permanent failure gets
 a `waiver` line with its reason.
@@ -301,13 +303,20 @@ without it is the point.
 
 Then, **in this order**:
 
-1. Review the story's diff and its callers with the `diff-review` skill.
+1. Start step 2's self-test before the review is dispatched: ask
+   `bash scripts/selftest-needed.sh`, and on `run` start the run as step 2
+   says, so the review runs beside it. On `skip` there is nothing to start.
+   Then review the story's diff and its callers with the `diff-review` skill.
    Dispatch a **fresh** `lead-po` on the DIFF-REVIEW row of `models.conf`,
    with the model that `bash scripts/plan.sh models $1` prints for that row -
    read it there, so a story planned before the row existed still gets it,
    unless the story's `## Model guidance` records a departure for that row,
    which outranks the policy file. It changes no file and
-   returns its report. Paste that report into a `## Diff review` section of
+   returns its report. Its brief says a self-test may be running in this
+   worktree, so the reviewer writes nothing in the worktree, not even a
+   scratch file (an untracked file outside `docs/` and the ignored paths
+   moves the work hash and voids that run's record), and starts no
+   `gates.sh` or `selftest.sh` run beyond one named suite. Paste that report into a `## Diff review` section of
    the story, directly above `## Gate results`, and record the model the
    dispatch resolved to. Every finding carries a `Route` label, `GATES`,
    `RED` or `AMEND`, and the orchestrator follows the label; it does not
@@ -325,9 +334,8 @@ Then, **in this order**:
    review of the fix. A `RED` finding, a test added or changed, is a return
    to RED, with a `## Regressions` entry. An `AMEND` finding, an acceptance
    criterion in question, is an `## Amendments` question for the user. Go on
-   only once the report's last line is `Verdict: Ship.`.
-   It comes before the self-test because a fix changes the tree, and a fix
-   found after the self-test wastes that run.
+   only once the report's last line is `Verdict: Ship.`. A fix the review
+   routes while the self-test runs stops that run first; step 2 says how.
 2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the
    story's changes, committed or not, include a path `classify.sh` calls
    `harness` - the files the harness suites read - and `skip` (exit 1)
@@ -349,16 +357,16 @@ Then, **in this order**:
    floors audit runs first. CI runs every suite, and one the story never
    touched can still fail on its change: a
    line number another suite pins, a floor, a value an upstream suite
-   asserts. Dispatch it to a `feature-developer` on the GATES row, with the
-   GREEN → GATES brief: it runs
+   asserts. Run
    `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`
-   detached (the Bash tool's `run_in_background` with its longest timeout,
-   or `nohup` from a shell), so that a tool timeout cannot kill it, and
-   alone: nothing else runs in this worktree until it exits, not
-   `gates.sh`, not a second self-test, nothing of yours. It returns the
-   verdict, and you check it with
+   yourself, detached: the Bash tool's `run_in_background` with its longest
+   timeout, so that a tool timeout cannot kill it. Until it exits, nothing
+   that runs tests or writes runs in this worktree: not `gates.sh`, not a
+   second self-test, not a fix. The diff review of step 1 may run beside it,
+   and `bash scripts/run-status.sh` only reads. The session is told when the
+   run exits; do not poll for it. Then check it with
    `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`,
-   requiring `fresh`. Give it the expectation: CI's whole job takes about 2-4
+   requiring `fresh` and `exit: 0`. What to expect: CI's whole job takes about 2-4
    minutes. On the Windows host this harness is developed on, the full
    self-test took 336 s at `SELFTEST_JOBS=4` against 1,135 s serial
    (HARNESS-036), 2,894-17,015 s serial while other test runs shared the
@@ -379,8 +387,17 @@ Then, **in this order**:
    takes GATES' own routes: the feature-developer, or RED if a test is
    wrong. A fix changes the tree, so `bash scripts/gates.sh` runs again and
    these steps start over.
+   If step 1's review routes a fix while this run is going, the run is
+   testing a tree that is about to change: stop the run (the session's own
+   tool for stopping a background command), ask `bash scripts/run-status.sh`
+   until it answers `idle` for this tree, and only then follow the route;
+   the gates run again and these steps start over. A run still `queued` is
+   stopped the same way: it is being abandoned, not requeued, and GREEN →
+   GATES forbids only stopping a queued run to requeue it. Go on to step 3 only
+   with both `Verdict: Ship.` from step 1 and a `fresh` record with
+   `exit: 0` from this run.
    The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`, is still the
-   option, dispatched, attested and checked the same way in place of the
+   option, run, attested and checked the same way in place of the
    `--changed` run, in exactly three cases. (a) The `--changed` header says
    `every suite`: the run already is the full one, and there is nothing to
    decide. (b) The story changed a script that other scripts invoke, and

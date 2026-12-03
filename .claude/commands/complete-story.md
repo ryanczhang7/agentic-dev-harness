@@ -2,7 +2,7 @@
 description: Drive one story from its current phase all the way to a merged-ready PR
 model: opus
 argument-hint: <story-id>
-allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
+allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
 ---
 
 Story: $1
@@ -38,7 +38,8 @@ approval between phases is exactly when they get quietly reordered:
   run, and the test command unless a configured gate already runs it word for
   word. When a dispatch
   returns, `bash scripts/attest.sh check -- <the same words>` says whether that
-  run was made on the tree as it is now. You run only `check`; run the command
+  run was made on the tree as it is now. For a dispatch's runs you run only
+  `check`, except the two runs GATES makes yours (below); run the command
   itself, directly, only when the answer is not `fresh`, and say in the story
   which it was; `fresh` says it ran
   here, not that it passed, so read `exit:`, `last:` and the log it names.
@@ -47,20 +48,23 @@ approval between phases is exactly when they get quietly reordered:
   its model read from `bash scripts/plan.sh models $1`, and goes on only on
   `Verdict: Ship.`; each finding carries a `Route` label that you follow and
   check with `bash scripts/classify.sh`, never choose, as step 1 of
-  advance-story's GATES → REVIEW says; a fix it asks for changes the tree, so
-  it comes before the self-test. `bash scripts/selftest-needed.sh` decides whether
+  advance-story's GATES → REVIEW says. `bash scripts/selftest-needed.sh` decides whether
   `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, the suites the
   diff can break, runs at all - only when the diff touches a `harness`
   path; on `skip` its line goes into `## Notes` and the full self-test
   still runs in CI, on the PR or, where the step is `selftest.sh --ci`, on
-  its schedule - and when it runs, it runs detached and alone, while the story
-  is still at GATES. The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`,
-  takes its place only in the three cases advance-story's step 2 names.
-  The full gates and the self-test each run in a `feature-developer`
-  dispatch on the GATES row that returns a verdict you check with
+  its schedule. When it runs, it is started before the review is dispatched
+  and runs detached beside the review, while the story is still at GATES;
+  a fix the review routes stops it first, and the fix waits until
+  `bash scripts/run-status.sh` shows no run of this tree. The full run,
+  `SELFTEST_JOBS=4 bash scripts/selftest.sh`, takes its place only in the
+  three cases advance-story's step 2 names. You run the full gates and the
+  self-test yourself, each through `bash scripts/attest.sh --` with the Bash
+  tool's `run_in_background`, and check each with
   `bash scripts/attest.sh check` - for the self-test,
   `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`;
-  `bash scripts/check-boundaries.sh` stays your own run. Then it sets the phase before
+  a failing gate or suite goes to a `feature-developer` on the GATES row.
+  `bash scripts/check-boundaries.sh` is your own run too. Then it sets the phase before
   committing, runs `bash scripts/check-boundaries.sh`, and pushes and opens
   the PR. A suite the story never touched can fail on its change, and CI runs
   them all. `check-boundaries.sh` reads the phase out of the *committed*
