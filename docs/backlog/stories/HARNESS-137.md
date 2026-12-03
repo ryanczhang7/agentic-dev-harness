@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1395,9 +1395,9 @@ Route labels checked by the orchestrator: `.claude/tests/gates.test.sh`, `.claud
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-03T04:51:10Z
-    commit: 58e792f (working tree had uncommitted changes)
-    tree:   c43565953f75f5b2095a0144cfd7a5825464e075
+    run:    2026-12-03T08:16:54Z
+    commit: 758f140
+    tree:   c344b3b7cf909ab27fed3bc2f5148ca0e071daf5
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
