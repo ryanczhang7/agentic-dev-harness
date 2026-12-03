@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -638,6 +638,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override reported. Planned by `/plan-story` as a single story.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 
 ## Out of scope
 
@@ -989,6 +990,45 @@ with-the-line values against the shipped `gates.sh`.
 of `gates.sh` (or reads the audit of the real manifest) that C-2/C-4 add,
 and that code does not exist yet. RED did not run them and claims none.
 
+### GREEN: negative controls confirmed
+
+GREEN by the `feature-developer` dispatch, 2026-12-02, resolved Opus 5.5
+(`claude-opus-5-5`), no override. Each value below was measured against the
+shipped `scripts/gates.sh` outside the suite, in a scratch copy of the
+story's fixture (the same `c137.sh`, the same manifest lines, the scripts
+copied from this worktree, `HARNESS_RUN_QUEUE=off`), and the suite run
+(`gates: 1202 passed, 0 failed`) asserted the same values. No divergence from
+the handoff's "Expected (GREEN)" column.
+
+| Control | Expected (GREEN) | Measured in GREEN |
+|---|---|---|
+| AC-1 counter, no line | `args:\|args:--coverage` | `args:\|args:--coverage` |
+| AC-1 counter, with the line | `args:--coverage` | `args:--coverage` |
+| AC-1 `ran`, no line / with line | 2 / 1 | 2 / 1 (NRS line once) |
+| AC-2 counter (a) fail, (b) noev, (c) low, (d) waiver, unit-fail | `args:--coverage\|args:` | `args:--coverage\|args:` in all five |
+| AC-2 `not run separately` count | 0 | 0 in all five; (d) `KNOWN coverage` 1 |
+| AC-3 counter, five cases | `args:` | `args:` in all five (`--gate unit`, `--skip coverage`, `--fast`+slow, ondemand, `--required`), `not run separately` 0 |
+| AC-4 counter `--separately` | `args:\|args:--coverage` | `args:\|args:--coverage`, `(2 ran` |
+| AC-5 audit, 14 refusals + 9 operators + 2 real refusals + ghost | `1 1 1` | the C-4 line, 1 FAIL, exit 1 in all 26 (the chain fixture also prints coverage's own valid `repeated-by: cov2` detail, as the handoff predicted) |
+| AC-5 valid controls (own, quotes, four real pairs) | exit 0 + detail once | exit 0, 0 FAIL, detail 1 in all six |
+| AC-6 `repeated-by` lines, no line / with line | 0 / 1 | 0 / 1 |
+| AC-7 control: `PASS unit` lines in the record | 0 | 0 (measured by the suite's assertion only; not re-driven outside it, since it needs the story fixture and `check-boundaries.sh`) |
+
+**C-8, the sigpipe pins.** Both texts are unchanged; both line numbers moved,
+as C-8 planned: `BOOTSTRAPPED="$(grep` is now `scripts/gates.sh:103` (was
+93; the header grew by ten lines), and `why="could not launch: $(` is now
+`scripts/gates.sh:949` (was 801). GREEN did not pad the script. The
+`sigpipe` suite fails only its freshness assertion, 90 passed, 1 failed:
+
+    FAIL C-5 freshness: all twelve status-discarded lines are still where this suite says they are
+         expected: 12 lines, none stale
+         actual:   12 lines,
+           scripts/gates.sh:93 no longer holds [BOOTSTRAPPED="$(grep] - it holds: # harness stays in coreutils.
+           scripts/gates.sh:801 no longer holds [why="could not launch: $(] - it holds:       floor_broken="floor cannot be measured: $id is declared no-count ($nocountwhy)"
+
+`bash scripts/check-sigpipe.sh` over the tree: 0 findings. The planned return
+to RED changes `sigpipe.test.sh:583-584` to 103 and 949 and nothing else.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1029,10 +1069,21 @@ and that code does not exist yet. RED did not run them and claims none.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-03T02:16:22Z
+    commit: fee21c1 (working tree had uncommitted changes)
+    tree:   0f0dfeb02ebbe43e5f0061ce569ec9b18c63ae7f
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1108,3 +1159,4 @@ and that code does not exist yet. RED did not run them and claims none.
   1. Adding a `repeated-by` line needs no `## Suppressions` approval; `check-boundaries.sh` is not changed (PO decision 3 stands).
   2. Each adopting project's follow-up adds a weekly scheduled `bash scripts/gates.sh --separately` on CI, so the uninstrumented run is still sampled.
   3. manga-translator's separate `unit` CI job is decided in that project's adoption follow-up (drop it, or run it only when the `coverage` job fails); the user did not pick between the two.
+- **GREEN verified (orchestrator, 2026-12-02).** Checked with `attest.sh check`, not re-run: `bash scripts/selftest.sh gates` `ok`, `exit: 0` (1202/0); `floors`, `grep-count`, `shipped-docs` and `attest` `ok`, `exit: 0`; the closing `bash scripts/gates.sh` `ok`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known)`, stamp `TREE=` equal to `## Gate results`' `tree:` (`0f0dfeb0`). No test file changed (`git diff --cached -- .claude/tests/` empty). `selftest.sh sigpipe` is `exit: 1` (90/1) on its freshness pin only, the failure C-8 plans: the pinned lines are now `scripts/gates.sh:103` and `:949`. Next: the planned return to RED for that pin.
