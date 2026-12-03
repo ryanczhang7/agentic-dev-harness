@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -555,6 +555,27 @@ branch does not exist yet. **Owner: GATES.** The expression is the
 feature-developer's to write against the line it added; the command is
 `bash scripts/selftest.sh gates`.
 
+**Result (GATES, 2026-12-03):** run by the orchestrator. Mutation: line 913
+of `scripts/gates.sh`, `if table_get rbseen "$GATE_PASSED" "$RB_P"; then` →
+`if false; then`. Exactly AC-1's group went red (8 assertions, every one of
+them AC-1, its C-3 note and its AC-7 record); no AC-2 or AC-3 assertion
+failed. Restore verified by `mutate.sh`; `mutate.sh --check` clean.
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by 913s/if table_get rbseen "\$GATE_PASSED" "\$RB_P"; then/if false; then/) ===
+=== mutate: running bash scripts/selftest.sh gates ===
+    FAIL AC-1: with the line C was invoked exactly once, with --coverage
+    FAIL AC-1: directly after it, exactly unit's not-run-separately PASS line
+    FAIL AC-1: that line appears once
+    FAIL AC-1: and unit has no summary line with a duration
+    FAIL AC-1: the last line counts one gate fewer as ran than the control
+    FAIL AC-1: unit.log is the one line saying it was not run separately
+    FAIL C-3: at unit's turn its header is followed directly by the note
+    FAIL AC-7: ## Gate results holds AC-1's not-run-separately PASS line for unit
+gates: 1194 passed, 8 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261203T034049Z.469.bak) ===
+```
+
 **DV-2. Earning what passes on arrival: S still runs when P did not pass or
 did not run.** In RED the `repeated-by` kind is unknown and dropped, so S
 always runs, and the assertions of AC-2 and AC-3 that say "S's own command
@@ -562,6 +583,27 @@ ran" pass before any code exists. With C-2's condition on P forced true, so
 that S is reported as not run separately whatever P did, AC-2's second
 counter entry and AC-3's `--gate unit` case must go red. One mutation earns
 both groups, against `bash scripts/selftest.sh gates`. **Owner: GATES.**
+
+**Result (GATES, 2026-12-03):** run by the orchestrator. Mutation: line 913,
+`if table_get rbseen "$GATE_PASSED" "$RB_P"; then` →
+`if table_get rbseen "$GATE_PASSED" "$RB_P" || true; then`. 39 assertions went
+red, every one in AC-2 (cases a-d and "unit failing too") or AC-3, including
+AC-2's second counter entry and AC-3's `--gate unit` case; no AC-1 assertion
+failed. Restore verified; `mutate.sh --check` clean. Excerpt (first and last
+lines of the 39):
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by 913s/if table_get rbseen "\$GATE_PASSED" "\$RB_P"; then/if table_get rbseen "$GATE_PASSED" "$RB_P" || true; then/) ===
+=== mutate: running bash scripts/selftest.sh gates ===
+    FAIL AC-2 (a, a non-zero exit): unit's own command runs after coverage's
+    FAIL AC-2 (a): stdout says coverage did not pass, so unit runs separately, once
+    ...
+    FAIL AC-3 (--gate unit): unit's own command ran, and coverage's did not
+    FAIL AC-3 (--gate unit): unit's PASS line as today, with a duration; exit 0
+    ...
+gates: 1163 passed, 39 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261203T042630Z.38217.bak) ===
+```
 
 **DV-3. A real line, not a fixture: this repository's manifest.** C-4 is a
 rule over `project.conf`, and every fixture for it is written by whoever
@@ -576,6 +618,23 @@ the audit must exit 1 and print
 after the restore, `bash scripts/gates.sh --audit` exits 0 again. RED cannot
 run this: today the line is dropped as an unknown kind and the audit passes.
 **Owner: GATES.**
+
+**Result (GATES, 2026-12-03):** run by the orchestrator, exactly the command
+above. The audit exited 1 with the pinned line; after the restore it exited 0.
+
+```
+=== mutate: .claude/harness/project.conf (1 line(s) changed by $a repeated-by | unit | coverage) ===
+  366 + repeated-by | unit | coverage
+=== mutate: running bash scripts/gates.sh --audit ===
+FAIL unit         repeated-by coverage, but one of the two has no command
+1 manifest problem(s).
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_harness_project.conf.20261203T034047Z.416.bak) ===
+dv3 rc=1
+
+$ bash scripts/gates.sh --audit
+Manifest audit passed.
+after rc=0
+```
 
 ## Amendments
 
@@ -1104,9 +1163,9 @@ sigpipe: 91 passed, 0 failed
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-03T02:16:22Z
-    commit: fee21c1 (working tree had uncommitted changes)
-    tree:   0f0dfeb02ebbe43e5f0061ce569ec9b18c63ae7f
+    run:    2026-12-03T04:51:10Z
+    commit: 58e792f (working tree had uncommitted changes)
+    tree:   c43565953f75f5b2095a0144cfd7a5825464e075
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1194,3 +1253,12 @@ sigpipe: 91 passed, 0 failed
   3. manga-translator's separate `unit` CI job is decided in that project's adoption follow-up (drop it, or run it only when the `coverage` job fails); the user did not pick between the two.
 - **GREEN verified (orchestrator, 2026-12-02).** Checked with `attest.sh check`, not re-run: `bash scripts/selftest.sh gates` `ok`, `exit: 0` (1202/0); `floors`, `grep-count`, `shipped-docs` and `attest` `ok`, `exit: 0`; the closing `bash scripts/gates.sh` `ok`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known)`, stamp `TREE=` equal to `## Gate results`' `tree:` (`0f0dfeb0`). No test file changed (`git diff --cached -- .claude/tests/` empty). `selftest.sh sigpipe` is `exit: 1` (90/1) on its freshness pin only, the failure C-8 plans: the pinned lines are now `scripts/gates.sh:103` and `:949`. Next: the planned return to RED for that pin.
 - **GREEN after R-1 (orchestrator, 2026-12-03): a verified no-op.** R-1 changed two numbers in `sigpipe.test.sh` only (`git diff --quiet` over `scripts/`, `.claude/hooks/`, `.claude/skills/`, `.claude/harness/`). `bash scripts/selftest.sh sigpipe` through `attest.sh`: `ok`, `exit: 0`, 91/0. GREEN's `gates` record stands (only a test outside `gates.test.sh` changed); GATES checks the full gates record per its step 4 and re-runs it if not `fresh`.
+
+**GATES (2026-12-03, orchestrator).** DV-1, DV-2 and DV-3 run through
+`mutate.sh` and pasted above, each as its block predicted, each restore
+verified, `mutate.sh --check` clean. VERSION 153 → 154. The full gates were
+run by the orchestrator directly through `attest.sh` rather than dispatched,
+because in this repository they are vacuous (0 ran, 7 unconfigured, 3 s):
+`attest.sh check` answers `fresh`, `exit: 0`, and the stamp's `TREE=` equals
+`## Gate results` `tree:` (c43565953f75f5b2095a0144cfd7a5825464e075),
+`result: pass`.
