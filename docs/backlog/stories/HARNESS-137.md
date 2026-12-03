@@ -4,8 +4,8 @@ title: A gate whose tests another gate already ran is not run again when that ga
 slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -702,6 +702,7 @@ name, below the table.
 - DIFF-REVIEW (round 1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Verdict Ship, one Should fix routed RED.
 - RED (R-2), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 - DIFF-REVIEW (round 2), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Verdict Ship, no findings.
+- GATES (self-test), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 
 ## Out of scope
 
@@ -1527,3 +1528,11 @@ because in this repository they are vacuous (0 ran, 7 unconfigured, 3 s):
 tests only; `git diff HEAD~1 -- scripts/ .claude/harness/project.conf` is empty,
 and `attest.sh check -- bash scripts/selftest.sh gates` answers `fresh`, exit 0,
 `gates: 1223 passed, 0 failed` on this tree.
+
+**Self-test (2026-12-03).** `selftest-needed.sh` answered `run` (9 harness
+paths). `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` was run through
+`attest.sh` by a `feature-developer` dispatch: 25 of 38 suites selected
+(`selftest` not selected, fixture-only), all passed, `gates: 1223 passed, 0
+failed`, `assertion floors: all 25 suite(s) met their declared floor (5607
+assertions executed, 5606 declared)`, 2332 s, no queue wait. The orchestrator's
+`attest.sh check` answers `fresh`, exit 0.
