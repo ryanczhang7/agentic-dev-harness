@@ -699,6 +699,7 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - ADJUDICATE (R-1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported.
+- DIFF-REVIEW (round 1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Verdict Ship, one Should fix routed RED.
 
 ## Out of scope
 
@@ -1158,6 +1159,40 @@ sigpipe: 90 passed, 1 failed
 sigpipe: 91 passed, 0 failed
 1 harness suite(s) passed.
 ```
+
+## Diff review
+
+### Round 1 (2026-12-03)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. No file was changed; the worktree was clean at 65ea8ad.
+
+What this change does: a `repeated-by | S | P` line in `project.conf` tells `gates.sh` that gate P's command is gate S's command with more arguments. In a run holding both, S's turn moves to directly after P's; if P ran and passed, S is reported `PASS ... (not run separately: ...)` with P's count and its command is not run; otherwise S runs its own command as before. `--separately` turns that off, and `--audit` and a run refuse a line the manifest cannot support.
+
+What was checked, with no finding:
+
+- **The whole diff of `scripts/gates.sh` against Contract C-1 to C-8:** the parse, `rb_judge` (the ten reasons, in order), the hold-back of S's line, the not-run branch, the `did not pass` note, `--list`, `--audit`, `--separately` and the `--help` range (`2,69p` ends on the header's last line).
+- **Seventeen manifests through a scratch copy of the fixture** (queue off, nothing recorded), all as the Contract says: a gate between S and P; S declared below P; two gates repeated by one P, passing and failing; a CRLF manifest; indented lines; no spaces round the bars; P blocked (exit 127), P optional and failing, P refused by the manifest itself (S then runs its own command); P `no-count`; a duplicated P line; S optional with a waiver; `--fast`, `--skip unit`, `--required`; `--separately` with an invalid line; a ghost first id in a run.
+- **A held gate cannot vanish silently:** a held line never released trips the existing "declared in project.conf but never accounted for" check.
+- **Readers of what changed:** `check-boundaries.sh:560` matches the new `PASS` line; nothing else in `scripts/`, `.claude/hooks/`, the commands or the agents parses a summary line's duration or the gate logs. `run-lock.sh` treats `gates.sh --separately` as a full run (queues, stamps `FULL=yes`). The only other list of manifest kinds is `selftest.sh`'s, for `floors.conf`, a different file.
+- **The prose** in `project.conf`, `SKILL.md`, `configuring.md` and the `gates.sh` header matches the code.
+- **Pins and floors:** `gates.sh:103` and `:949` hold the two pinned shapes; `gates` is 1202 in both floor copies.
+- **Quick checks:** `bash -n scripts/gates.sh` clean, `check-sigpipe.sh` exits 0, `gates.sh --audit` passes on the real manifest.
+- **Records:** `attest.sh check -- bash scripts/gates.sh` is `fresh`, exit 0. The `selftest.sh gates` record is exit 0 but `stale` by tree; `scripts/` and `gates.test.sh` have no diff since the commit it ran on (79e3723).
+
+**Should fix:**
+
+1. **The hold-back is only ever tested with `unit` directly above `coverage` and one pair** (`scripts/gates.sh:577-611`, `.claude/tests/gates.test.sh` HARNESS-137 block)
+   - **What this is:** the code that holds S's manifest line back, takes it after P's, and decides which gates to hold at all.
+   - **Problem:** every run fixture is `unit`, then `coverage`, one valid line. Four Contract behaviours have no test that fails when they break: a gate between S and P (the `hold_rest` branch never executes with content); S declared below P "keeps its place" (C-2); one P repeating two gates (C-1); an invalid line still refused under `--separately` (C-4). Concrete case: drop the `case "$before_p "` guard at line 586, and a manifest with `coverage` above `unit` fails with `unit (declared in project.conf but never accounted for)` while the suite stays 1202/0.
+   - **Fix:** in `.claude/tests/gates.test.sh`, four run cases in the HARNESS-137 block, each pinning the invocation counter and the summary order: `unit`, `lint`, `coverage`; `coverage`, then `unit`; `unit` and `u2` both repeated by `coverage`; `--separately` with `repeated-by | unit | nope`. Raise the `gates` floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` by the count added. Earn them with one `mutate.sh` mutation of line 586 or of the `hold_rest` line.
+   - **If we skip it:** all four behave correctly today (the reviewer ran each). A later edit to the hold-back could break any manifest not exactly the fixture's shape, seen first in a consumer's gate run, as a loud FAIL rather than a false pass.
+   - **Route:** RED
+
+Not checked: no suite and no full gate run (barred for this dispatch), so "the suite stays green" rests on reading every manifest the tests build, not on a run. `check-grep-count.sh` had not finished when the report was written. The nested-quote expansion at `gates.sh:585` was exercised on this machine's bash only, not bash 3.2. No consumer manifest was read.
+
+Verdict: Ship.
+
+Route labels checked by the orchestrator: `.claude/tests/gates.test.sh`, `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` classify `harness`; the label can be followed.
 
 ## Gate results
 
