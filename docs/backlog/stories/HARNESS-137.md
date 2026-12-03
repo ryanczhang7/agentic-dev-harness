@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1193,3 +1193,4 @@ sigpipe: 91 passed, 0 failed
   2. Each adopting project's follow-up adds a weekly scheduled `bash scripts/gates.sh --separately` on CI, so the uninstrumented run is still sampled.
   3. manga-translator's separate `unit` CI job is decided in that project's adoption follow-up (drop it, or run it only when the `coverage` job fails); the user did not pick between the two.
 - **GREEN verified (orchestrator, 2026-12-02).** Checked with `attest.sh check`, not re-run: `bash scripts/selftest.sh gates` `ok`, `exit: 0` (1202/0); `floors`, `grep-count`, `shipped-docs` and `attest` `ok`, `exit: 0`; the closing `bash scripts/gates.sh` `ok`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known)`, stamp `TREE=` equal to `## Gate results`' `tree:` (`0f0dfeb0`). No test file changed (`git diff --cached -- .claude/tests/` empty). `selftest.sh sigpipe` is `exit: 1` (90/1) on its freshness pin only, the failure C-8 plans: the pinned lines are now `scripts/gates.sh:103` and `:949`. Next: the planned return to RED for that pin.
+- **GREEN after R-1 (orchestrator, 2026-12-03): a verified no-op.** R-1 changed two numbers in `sigpipe.test.sh` only (`git diff --quiet` over `scripts/`, `.claude/hooks/`, `.claude/skills/`, `.claude/harness/`). `bash scripts/selftest.sh sigpipe` through `attest.sh`: `ok`, `exit: 0`, 91/0. GREEN's `gates` record stands (only a test outside `gates.test.sh` changed); GATES checks the full gates record per its step 4 and re-runs it if not `fresh`.
