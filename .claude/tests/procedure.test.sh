@@ -50,6 +50,14 @@
 # compliant `--changed` clause (full option, conditions and header included)
 # and write_complete to the bare `--changed` span, so each keeps its verdict.
 #
+# HARNESS-135 adds two entries both commands' allowed-tools must carry, each a
+# whole command the orchestrator now runs itself through attest.sh:
+# `Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)` and
+# `Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)`
+# (Contract C-4, C-6 S-6), one `allowed-tools lacks` line per missing entry, as
+# HARNESS-095's are. GOOD_TOOLS and NEW_TOOLS carry both, so every earlier case
+# keeps its verdict. Who runs the runs is dispatch.test.sh's to pin.
+#
 # Matching is pure bash (mapfile, case, [ = ]): no grep or awk fork per needle.
 # HARNESS-023 measured 109 s against 10.6 s for the same output on Windows.
 
@@ -86,6 +94,11 @@ FULL_WHEN=('`every suite`' 'cannot name the suite' 'had not selected')
 STEP_BACK='`bash scripts/phase.sh set $1 GATES`'
 TOOL_FULL='Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*)'
 TOOL_CHANGED='Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*)'
+# HARNESS-135 (Contract C-4, C-6 S-6: settled, read out). The two attested runs
+# the orchestrator now makes itself, each a whole entry naming one command; the
+# second covers the `--changed` run and the full run.
+TOOL_RUN_GATES='Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)'
+TOOL_RUN_SELFTEST='Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)'
 STEP_PHASE='`bash scripts/phase.sh set $1 REVIEW`'
 STEP_BOUNDARIES='`bash scripts/check-boundaries.sh`'
 # HARNESS-075 appends `skip`: the step says a `skip` is pasted into `## Notes`.
@@ -271,6 +284,10 @@ check_tools() {
   has_entry "$TOOL_NEEDED" || printf '%s: allowed-tools lacks `%s`\n' "$f" "$TOOL_NEEDED"
   # HARNESS-095 (AC-3): the full-run pattern stays, the `--changed` one joins.
   for t in "$TOOL_FULL" "$TOOL_CHANGED"; do
+    has_entry "$t" || printf '%s: allowed-tools lacks `%s`\n' "$f" "$t"
+  done
+  # HARNESS-135 (AC-3, C-6 S-6): the two attested runs, one line per entry.
+  for t in "$TOOL_RUN_GATES" "$TOOL_RUN_SELFTEST"; do
     has_entry "$t" || printf '%s: allowed-tools lacks `%s`\n' "$f" "$t"
   done
   return 0
@@ -467,11 +484,13 @@ procedure_problems() {
 # is nobody's contract; GREEN writes the real files (Contract C-6).
 
 # HARNESS-095 adds the full-run pattern (which the real files already carry)
-# and the `--changed` pattern, as the last two entries.
-GOOD_TOOLS='allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(bash scripts/ci-local.sh:*), Bash(git:*), Read, Task, Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*)'
+# and the `--changed` pattern; HARNESS-135 then the two attested runs (C-4),
+# as the last two entries.
+GOOD_TOOLS='allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(bash scripts/ci-local.sh:*), Bash(git:*), Read, Task, Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)'
 # NEW_TOOLS   The two HARNESS-095 entries, appended to the hand-written
 # allowed-tools lines of the earlier cases so each keeps its exact verdict.
-NEW_TOOLS=", $TOOL_FULL, $TOOL_CHANGED"
+# HARNESS-135 appends its two (C-4) to both, for the same reason.
+NEW_TOOLS=", $TOOL_FULL, $TOOL_CHANGED, $TOOL_RUN_GATES, $TOOL_RUN_SELFTEST"
 
 # The review step (HARNESS-068), step 1. Its routing words sit on its
 # continuation lines, so the compliant fixture proves continuation lines count
@@ -656,7 +675,7 @@ assert_eq "both commands that reach REVIEW exist in this repository" "" "$missin
 assert_eq "the diff-review skill exists in this repository (HARNESS-068 AC-4)" \
   "" "$([ -f "$REPO_ROOT/$SKILL" ] || printf '%s' "$SKILL")"
 
-assert_eq "procedure_problems over the real tree prints nothing: both commands permit selftest.sh and ci-local.sh, the diff-review step comes before the full self-test, which comes before the phase change, complete-story names the review before the self-test, and the diff-review skill carries its rules; and (HARNESS-075 AC-4) both commands permit selftest-needed.sh, step 2 names it before the self-test and says \`skip\`, and complete-story's bullet names it before the self-test; and (HARNESS-095) step 2 and the bullet name the \`--changed\` run, step 2 names the full run with its three conditions, the backticked \`every suite\` (R-1) and its route back \`bash scripts/phase.sh set \$1 GATES\` (AM-1) and the header line, and both commands permit the \`--changed\` pattern beside the full-run one" \
+assert_eq "procedure_problems over the real tree prints nothing: both commands permit selftest.sh and ci-local.sh, the diff-review step comes before the full self-test, which comes before the phase change, complete-story names the review before the self-test, and the diff-review skill carries its rules; and (HARNESS-075 AC-4) both commands permit selftest-needed.sh, step 2 names it before the self-test and says \`skip\`, and complete-story's bullet names it before the self-test; and (HARNESS-095) step 2 and the bullet name the \`--changed\` run, step 2 names the full run with its three conditions, the backticked \`every suite\` (R-1) and its route back \`bash scripts/phase.sh set \$1 GATES\` (AM-1) and the header line, and both commands permit the \`--changed\` pattern beside the full-run one; and (HARNESS-135 AC-3) both commands permit \`Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)\` and \`Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)\`" \
   "" "$(procedure_problems "$REPO_ROOT")"
 
 # ---------------------------------------------------------------------------
@@ -1679,6 +1698,80 @@ assert_eq "the HARNESS-094 text (full run only, no \`--changed\` entry) gives fo
 $CH_NO_STEP
 $CH_LACKS_C
 $CH_NO_BULLET" "$(procedure_problems "$d")"
+
+# ---------------------------------------------------------------------------
+# HARNESS-135 AC-3 (Contract C-4, C-6 S-6): the orchestrator runs the full
+# gates and the self-test itself, so both commands pre-approve exactly those
+# two attested runs, each a whole entry naming one command. Neither is the
+# prefix entry `Bash(bash scripts/attest.sh:*)` that HARNESS-084 A-1 removed;
+# attest.test.sh still refuses that one beside them (check_attest_tool). The
+# expected lines are the Contract's text written out literally.
+RUN_LACKS_GA='.claude/commands/advance-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)`'
+RUN_LACKS_SA='.claude/commands/advance-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)`'
+RUN_LACKS_GC='.claude/commands/complete-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)`'
+RUN_LACKS_SC='.claude/commands/complete-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)`'
+# The allowed-tools line both commands carry at release 154 (main at 196bacf),
+# VERBATIM: the "today" control. Never refreshed from the tree.
+R154_TOOLS_A='allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task'
+R154_TOOLS_C="$R154_TOOLS_A"
+
+describe "HARNESS-135 AC-3: both commands' allowed-tools carry the two attested runs, each a whole entry"
+
+fresh_case run-tools-gates-advance
+write_advance "$d" "${GOOD_TOOLS//", $TOOL_RUN_GATES"/}" "$GOOD_STEPS"
+assert_eq "control: advance-story without the attested full-gates entry gives exactly one line naming it" \
+  "$RUN_LACKS_GA" "$(procedure_problems "$d")"
+
+fresh_case run-tools-selftest-advance
+write_advance "$d" "${GOOD_TOOLS//", $TOOL_RUN_SELFTEST"/}" "$GOOD_STEPS"
+assert_eq "control: advance-story without the attested self-test entry gives exactly one line naming it" \
+  "$RUN_LACKS_SA" "$(procedure_problems "$d")"
+
+fresh_case run-tools-gates-complete
+write_complete "$d" "${GOOD_TOOLS//", $TOOL_RUN_GATES"/}" "$GOOD_BULLET"
+assert_eq "control: complete-story without the attested full-gates entry gives exactly one line naming it" \
+  "$RUN_LACKS_GC" "$(procedure_problems "$d")"
+
+fresh_case run-tools-selftest-complete
+write_complete "$d" "${GOOD_TOOLS//", $TOOL_RUN_SELFTEST"/}" "$GOOD_BULLET"
+assert_eq "control: complete-story without the attested self-test entry gives exactly one line naming it" \
+  "$RUN_LACKS_SC" "$(procedure_problems "$d")"
+
+fresh_case run-tools-prefix-instead
+t="${GOOD_TOOLS//", $TOOL_RUN_GATES"/}"; t="${t//", $TOOL_RUN_SELFTEST"/}"
+write_advance "$d" "$t, Bash(bash scripts/attest.sh:*)" "$GOOD_STEPS"
+assert_eq "the prefix entry \`Bash(bash scripts/attest.sh:*)\` in their place is neither of them: the two lines, full gates first" \
+  "$RUN_LACKS_GA
+$RUN_LACKS_SA" "$(procedure_problems "$d")"
+
+fresh_case run-tools-changed-only
+write_complete "$d" "${GOOD_TOOLS//"$TOOL_RUN_SELFTEST"/Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*)}" "$GOOD_BULLET"
+assert_eq "an entry narrowed to the \`--changed\` run is not the C-4 entry, which covers the full run too: one line" \
+  "$RUN_LACKS_SC" "$(procedure_problems "$d")"
+
+fresh_case run-tools-no-star
+write_advance "$d" "${GOOD_TOOLS//"$TOOL_RUN_GATES"/Bash(bash scripts/attest.sh -- bash scripts/gates.sh)}" "$GOOD_STEPS"
+assert_eq "the full-gates entry spelled without \`:*\` does not count" \
+  "$RUN_LACKS_GA" "$(procedure_problems "$d")"
+
+fresh_case run-tools-in-body
+write_complete "$d" "${GOOD_TOOLS//", $TOOL_RUN_GATES"/}" "$GOOD_BULLET" "It may also run $TOOL_RUN_GATES."
+assert_eq "the full-gates entry only in the body, not the allowed-tools line, does not count" \
+  "$RUN_LACKS_GC" "$(procedure_problems "$d")"
+
+fresh_case run-tools-spaced
+write_advance "$d" "${GOOD_TOOLS//", $TOOL_RUN_GATES"/ ,   $TOOL_RUN_GATES  }" "$GOOD_STEPS"
+assert_eq "entries are trimmed: extra spaces around the comma still permit, silent" \
+  "" "$(procedure_problems "$d")"
+
+fresh_case run-tools-r154
+write_advance "$d" "${R154_TOOLS_A}" "$GOOD_STEPS"
+write_complete "$d" "${R154_TOOLS_C}" "$GOOD_BULLET"
+assert_eq "both allowed-tools lines as they are at release 154 give the four lines, the full-gates entry first in each file" \
+  "$RUN_LACKS_GA
+$RUN_LACKS_SA
+$RUN_LACKS_GC
+$RUN_LACKS_SC" "$(procedure_problems "$d")"
 
 
 # ===========================================================================

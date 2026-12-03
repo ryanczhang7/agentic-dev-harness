@@ -4,8 +4,8 @@ title: The orchestrator runs the full gates and the self-test itself, and review
 slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -416,6 +416,7 @@ In `dispatch.test.sh` unless said otherwise:
 | | the region holds `exit status` or `last line` | `GREEN → GATES still dispatches the full gate run` |
 | | a block names `feature-developer` and does not hold `fail` | `GREEN → GATES dispatches a feature-developer for something other than a failure` |
 | | no `` bash scripts/attest.sh check -- bash scripts/gates.sh` `` in or after that block | `GREEN → GATES does not check its own run` |
+| | *(added in RED)* no `` bash scripts/attest.sh check -- bash scripts/gates.sh` `` before the run: in an earlier block, or earlier in the run's own block | `GREEN → GATES runs the full gate run before it checks GREEN's record` |
 | **S-2** advance-story, the first step holding the `--changed` span | lacks the attested run span, `run_in_background`, `detached` or the check span, or holds `GATES row` | `the self-test step does not run the self-test itself` |
 | | lacks `bash scripts/run-status.sh` or `stop the run` | `the self-test step does not say when a running self-test is stopped` |
 | | lacks `Verdict: Ship.` or `` `exit: 0` `` | `the self-test step does not require both the verdict and the record` |
@@ -428,6 +429,19 @@ In `dispatch.test.sh` unless said otherwise:
 | | a paragraph of `## Orchestrating` holds `are not yours to wait on` | `still says the long runs are not yours to wait on` |
 | | `## More than one worktree` holds `` Dispatch `bash scripts/gates.sh` there `` | `still dispatches the joint gate run` |
 | **S-6** both commands' `allowed-tools`, in `procedure.test.sh` | an entry of C-4 is missing | ``allowed-tools lacks `<entry>` ``, one line per entry, as HARNESS-095's are |
+
+*RED amendment to S-1 (2026-12-03, test-developer).* The fifth S-1 row was
+added. AC-1 says "the order HARNESS-134 fixed is kept: ..., then the record
+check, then the run", and no row and no kept pin could fail on that last
+step: `attest.test.sh` `green_close_problems` orders the deferred
+verifications, `mutate.sh --check` and the record check against the first
+`feature-developer`, never against the run, which since this story names no
+`feature-developer`. A region with the run as step 4 and the record check as
+step 5 satisfies all four rows as written (the run's block is found, no
+`exit status`, the failure block says `failed`, a check follows the run). The row is checked
+last, so the release-154 region and DV-1 still print exactly the lines the
+criteria and DV-1 name. The criterion is unchanged; this is the one row it
+was missing. Case `gg-run-before-check` in `dispatch.test.sh`.
 
 Needles that need care, because the word alone cannot fail:
 
@@ -599,6 +613,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - PLANNED (second pass, after HARNESS-134 and 137 merged), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported.
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 
 ## Out of scope
 
@@ -637,6 +652,46 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Every criterion is structural (C-6: mechanical, no metric invented, nothing
+settled-by-number). One level only: a pure-bash guard over the prose, run
+over REPO_ROOT, where it must be silent, and over fixtures compliant by
+construction with one thing regressed, where it must print exactly the one
+line C-6 pins. Unlike a source RED, the guards live in the test files, so
+every fixture assertion and control below EXECUTES in RED; only the
+real-tree assertions are red, because the prose is not rewritten yet. The
+"today" controls are the release-154 sites copied verbatim into the suites
+(`R154_*` in `dispatch.test.sh`, `R154_TOOLS_A` in `procedure.test.sh`), not
+read from the tree, so they stay controls after GREEN.
+
+**`dispatch.test.sh`** (guard `dispatch_problems`, one function per site,
+`s1_problem` .. `s5_problem`; 277 executed):
+
+| AC | Site | Assertions |
+|---|---|---|
+| all | real tree | `dispatch_problems "$REPO_ROOT"` prints nothing (RED: five lines, one per site) |
+| AC-1 | S-1, GREEN → GATES cut to the `**GATES → REVIEW.**` line, in blocks | controls: release-154 region (one line `does not run the full gate run itself`); run itself with no `run_in_background` (same); the run+`run_in_background` block is a `feature-developer` dispatch that says `failed` (same). Rows: bare `gates.sh`; `--fast` run; `run_in_background` in another block; no heading; run only after `**GATES → REVIEW.**`; a bold paragraph inside the region does not end it (silent); `exit status`; `last line`, wrapped, in a later paragraph; `feature-developer` without `fail` in a paragraph, a numbered step, a list item; no check in or after the run block; check inside the run block (silent); `--fast` check; check only outside the region; run before the record check (the row RED added to C-6); check earlier in the run's own block (silent) |
+| AC-2, AC-6 | S-2, the first step holding the `--changed` span | controls: release-154 step 2 (one line `does not run the self-test itself`); run itself, no `run_in_background` (same); AC-6: a step satisfying AC-2 with no stop rule (one line `does not say when a running self-test is stopped`). Rows: each of the run span, `detached`, the check span removed; `GATES row` present; check without `SELFTEST_JOBS=4`; targeted check; the words in another step; no step; no `bash scripts/run-status.sh`; `stop the run` replaced by waiting; no `Verdict: Ship.`; no `` `exit: 0` ``; bare `exit: 0` |
+| AC-5 | S-3, the step numbered 1 | control: release-154 step 1 (one line `does not start the self-test before the review`). Rows: no `step 2`; no `before the review is dispatched`; `It comes before the self-test because`, also wrapped; no `writes nothing in the worktree`; no `one named suite`; the words in step 2 instead; no step numbered 1 |
+| AC-4, AC-5 | S-4, complete-story's bullet | control: release-154 bullet (one line). Rows: each of `run_in_background`, `bash scripts/attest.sh --`, the `--changed` check removed; `returns a verdict`; the words only in the next bullet; no bullet; no `before the review is dispatched`; `so it comes before the self-test` |
+| AC-4 | S-5, lead-po | control: release-154 long-run paragraph, ladder sentence and Two-PRs paragraph (one line). Rows: each of the bare `--changed` span, `run_in_background`, the check span removed; needles split across paragraphs; paragraph only in a later section; `are not yours to wait on` in another paragraph, wrapped, and only in another section (silent); `Dispatch `bash scripts/gates.sh` there` wrapped, and only in another section (silent); kept L_RUNG/L_CHECK cases |
+| kept | HARNESS-085 AC-3, AC-5, missing files | unchanged; old-tree fixtures (pre-085, HARNESS-094) re-expected with the new reasons; the release-154 tree prints the five lines S-1..S-5 in order |
+
+**`procedure.test.sh`** (`check_tools`, S-6; 193 executed): real tree
+silent (RED: four `allowed-tools lacks` lines); AC-3 controls, each command
+lacking each C-4 entry gives one line naming it (4 cases); the prefix entry in
+their place gives both lines; an entry narrowed to `--changed`; no `:*`; the
+entry only in the body; spaced entries (silent); the release-154 tools line,
+verbatim, in both commands gives the four lines in order.
+
+**`attest.test.sh`** (`check_attest_tool`, unchanged; +4): C-4's two entries
+beside the check entry print nothing, in each command; the prefix entry
+beside all three still prints `permits attest.sh to run any command`, in
+each command. AC-3's "still carries the check, still no prefix" over the
+real tree is the existing `attest_problems over REPO_ROOT prints nothing`,
+which passes on arrival and is earned by DV-2 at GATES.
+
+**`floors`**: the three floors raised, both copies (C-8).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -656,6 +711,244 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+RED by `test-developer`, 2026-12-03. Model: `opus` per the agent definition
+and `## Model guidance`, no override in the brief (the dispatch resolved to
+Opus 5.5, `claude-opus-5-5`; the orchestrator records it under
+`## Model guidance`). Nothing committed.
+
+**Commands** (from the worktree, one suite at a time):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh dispatch
+    bash scripts/attest.sh -- bash scripts/selftest.sh procedure
+    bash scripts/attest.sh -- bash scripts/selftest.sh attest
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+All on tree `594548ba6757965008e6747c0c083a6265ea1094` (Windows host, local):
+
+| Suite | Record `last:` | exit | Result | Log |
+|---|---|---|---|---|
+| dispatch | `1 of 1 harness suite(s) FAILED.` | 1 | 276 passed, 1 failed (277 executed) | `.claude/state/attest-logs/20261203T164208Z.40670.log` |
+| procedure | `1 of 1 harness suite(s) FAILED.` | 1 | 192 passed, 1 failed (193 executed) | `.claude/state/attest-logs/20261203T164242Z.42102.log` |
+| attest | `1 harness suite(s) passed.` | 0 | 226 passed, 0 failed | `.claude/state/attest-logs/20261203T163729Z.31058.log` |
+| floors | `1 harness suite(s) passed.` | 0 | 9 passed | `.claude/state/attest-logs/20261203T164302Z.42786.log` |
+| gates --fast | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | 0 | every gate unconfigured in this repo | `.claude/state/attest-logs/20261203T164326Z.1399.log` |
+
+**The red, verbatim** (dispatch log, then procedure log):
+
+```
+    FAIL dispatch_problems over the real tree prints nothing: GREEN → GATES runs `bash scripts/attest.sh -- bash scripts/gates.sh` itself with `run_in_background`, after the record check, checks its own run, and names a feature-developer only for a failure; [...]
+         expected: 
+         actual:   .claude/commands/advance-story.md: GREEN → GATES does not run the full gate run itself
+         .claude/commands/advance-story.md: the self-test step does not run the self-test itself
+         .claude/commands/advance-story.md: GATES → REVIEW step 1 does not start the self-test before the review
+         .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say you run the long runs yourself
+         .claude/agents/lead-po.md: does not run the long runs itself
+dispatch: 276 passed, 1 failed
+FAIL dispatch  did 276 units of work, below the floor of 277 in .claude/tests/floors.conf
+```
+
+```
+    FAIL procedure_problems over the real tree prints nothing: [...]
+         expected: 
+         actual:   .claude/commands/advance-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)`
+         .claude/commands/advance-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)`
+         .claude/commands/complete-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)`
+         .claude/commands/complete-story.md: allowed-tools lacks `Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)`
+procedure: 192 passed, 1 failed
+FAIL procedure  did 192 units of work, below the floor of 193 in .claude/tests/floors.conf
+```
+
+**Why this is the right red.** In each suite exactly one assertion fails, the
+real-tree guard, and it prints one line per site, the first C-6 reason for
+that site. That output is byte for byte what the `r154` fixture case
+(release-154 text of all five sites) expects, so the real tree is reported for
+the reason the criteria name and nothing else. Every fixture case and control
+ran and passed: the guards live in the test files, so unlike a source RED
+nothing here fails at import. The `below the floor` line is the floor
+raised to the green count (C-8). attest is green in RED, as planned: its
+guard does not change, and the AC-3 "still" half is earned below.
+
+**One line per assertion, by AC** (full table in `## Test plan`):
+
+- AC-1, `dispatch.test.sh` "AC-1: the GREEN → GATES region": 3 controls
+  (release 154; no `run_in_background`; run block is a `feature-developer`
+  dispatch) plus 18 row and near-miss cases, all S-1.
+- AC-2, AC-6, "AC-2: the self-test step": 2 AC-2 controls, AC-6's
+  no-stop-rule control, 13 cases on S-2. Kept: HARNESS-095's four
+  full-spelling cases, re-expected.
+- AC-5, "HARNESS-135 AC-5: step 1": control plus 8 cases on S-3. Bullet
+  half: the S-4 cases `bullet-no-before`, `bullet-so-it-comes`.
+- AC-4, "AC-4: complete-story's bullet and lead-po": S-4 control and 8
+  cases; S-5 control and 10 cases; 6 kept L_RUNG and L_CHECK cases.
+- AC-3, `procedure.test.sh` "HARNESS-135 AC-3": 4 one-line controls, the
+  prefix-instead, narrowed, no-`:*`, in-body, spaced and release-154 cases.
+  `attest.test.sh`: 4 cases (C-4 entries silent; prefix beside them refused),
+  both commands.
+- Whole-tree cases: pre-HARNESS-085 tree (7 lines), HARNESS-094 tree
+  (5 lines), release-154 tree (5 lines, S-1..S-5).
+
+**Files touched:** `.claude/tests/dispatch.test.sh` (HARNESS-085/095
+block rewritten, lines 1-949 of the old file; HARNESS-101 on unchanged),
+`.claude/tests/procedure.test.sh`, `.claude/tests/attest.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, and this story
+(`## Contract` C-6 amended, `## Test plan`, this section). Not the three
+prose sites, not VERSION (GREEN's, C-9).
+
+**What GREEN's prose must satisfy (the "export shape" of a prose story).**
+Every needle is matched as a fixed string against the block, step, bullet or
+paragraph flattened to one line, so wrapping is free; the code spans carry
+their closing backtick.
+
+- *advance-story, GREEN → GATES*, from `**GREEN → GATES.**` to the line
+  beginning `**GATES → REVIEW.**`, split into blocks (blank line, or a line
+  starting `- ` or `N. `, indented or not):
+  - one block holds `` bash scripts/attest.sh -- bash scripts/gates.sh` ``
+    and `run_in_background` and not `feature-developer`;
+  - nowhere in the region `exit status` or `last line`, the stamp and
+    BLOCKED paragraphs included;
+  - every block naming `feature-developer` holds lowercase `fail`
+    (`failed`, `failure`); `Failed` alone does not count;
+  - `` bash scripts/attest.sh check -- bash scripts/gates.sh` `` in or after
+    the run's block, and also before the run (step 4 does that already);
+  - kept: `attest.test.sh` `green_close_problems` wants
+    `## Deferred verifications` < `` `bash scripts/mutate.sh --check` `` <
+    the check span < the region's first `feature-developer`, and
+    `` not `fresh` with `exit: 0` ``; `run-queue.test.sh` wants
+    `bash scripts/run-status.sh`, `Never stop a queued run to requeue it`
+    and `queued behind` in this region.
+- *GATES → REVIEW step 1*, the step numbered 1 (its continuation lines must
+  stay indented and unbroken by a blank line): `step 2`,
+  `before the review is dispatched`, `writes nothing in the worktree`,
+  `one named suite`; not `It comes before the self-test because`. Kept: no
+  `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` `` span and no
+  `GATES row` in it; `lead-po`, `DIFF-REVIEW row`,
+  `bash scripts/plan.sh models`, `Route`, `bash scripts/classify.sh`,
+  the `` `diff-review` `` skill, `## Diff review`, `Must fix`,
+  `bash scripts/gates.sh`, `Verdict: Ship.`.
+- *Step 2*, the first step holding the `--changed` span: the attested run
+  span, `run_in_background`, `detached`, the check span; no `GATES row`;
+  `bash scripts/run-status.sh` and `stop the run`; `Verdict: Ship.` and
+  `` `exit: 0` `` (with backticks). Kept: the byte-exact first line, every
+  `procedure.test.sh` and `selftest-needed.test.sh` word C-5 lists.
+- *complete-story's bullet* (from `- **GATES → REVIEW` to the next `- ` line
+  or blank line, so no blank line inside it): `run_in_background`,
+  `bash scripts/attest.sh --`, the `--changed` check span,
+  `before the review is dispatched`; not `returns a verdict`, not
+  `so it comes before the self-test`. Kept: `` `diff-review` `` and
+  `` `bash scripts/selftest-needed.sh` `` before the first `--changed` span,
+  so say "started before the review is dispatched" after naming the review;
+  `lead-po`, `DIFF-REVIEW row`, not `fresh feature-developer`.
+- *lead-po*: one blank-line paragraph of `## Orchestrating` holding the
+  `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` `` span (opening
+  backtick too), `run_in_background` and the `--changed` check span; no
+  paragraph there with `are not yours to wait on`; `## More than one
+  worktree` without `` Dispatch `bash scripts/gates.sh` there ``. Kept
+  (`close_story_problem`): a block with
+  `` bash scripts/attest.sh -- bash scripts/gates.sh` `` and `GREEN`, and a
+  block with the gates check span and `` not `fresh` ``.
+- *allowed-tools*, both commands: whole entries
+  `Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)` and
+  `Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)`;
+  keep `Bash(bash scripts/attest.sh check:*)`; never `Bash(bash scripts/attest.sh:*)`.
+
+Not constrained: wording, order and placement beyond the above; how the
+failure dispatch's brief is worded; complete-story's other bullet (C-3,
+"except the two runs GATES makes yours") and lead-po's ladder exception, which
+C-3 says no suite pins.
+
+**Passed on arrival, and what earns each.**
+
+| Assertion | Earned by |
+|---|---|
+| attest: `attest_problems over REPO_ROOT prints nothing` (AC-3 "still check, still no prefix") | DV-2 at GATES, on the real line with C-4's entries on it |
+| attest: prefix beside all three is reported, each command (2) | DV-2 at GATES (the same claim on the real line) |
+| attest: C-4's two entries beside the check entry are silent, each command (2) | the mutation below, run now |
+| dispatch/procedure kept pins (AC-3 boundaries, AC-5 `## Run and report`, rung, check, HARNESS-101 on) | unchanged assertions earned by their own stories; the real-tree assertion that holds them is red |
+
+The mutation makes `check_attest_tool` refuse C-4's gates entry as if it were
+the prefix. Both new "silent" cases go red with the line naming the file,
+which is what they exist to catch (the three older A-1 cases go red too,
+since the prefix is no longer what the guard looks for):
+
+```
+=== mutate: .claude/tests/attest.test.sh (1 line(s) changed by s|^TOOL_ANY=.Bash(bash scripts/attest.sh:\*).|TOOL_ANY="Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)"|) ===
+  836 - TOOL_ANY='Bash(bash scripts/attest.sh:*)'           # refused (A-1): runs any words
+  836 + TOOL_ANY="Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*)"           # refused (A-1): runs any words
+=== mutate: running bash scripts/selftest.sh attest ===
+    FAIL advance-story: the old prefix entry back beside the check entry (A-1)
+    FAIL advance-story: the pre-A-1 entry alone is wrong both ways, one line each
+    FAIL complete-story: the old prefix entry back beside the check entry (A-1)
+    FAIL HARNESS-135 AC-3 advance-story: C-4's two attested-run entries beside the check entry are not the prefix: silent
+         expected: 
+         actual:   .claude/commands/advance-story.md: permits attest.sh to run any command
+    FAIL HARNESS-135 AC-3 complete-story: C-4's two attested-run entries beside the check entry are not the prefix: silent
+         expected: 
+         actual:   .claude/commands/complete-story.md: permits attest.sh to run any command
+attest: 221 passed, 5 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-135/.claude/state/mutations/.claude_tests_attest.test.sh.20261203T164329Z.1550.bak) ===
+```
+
+`bash scripts/mutate.sh --check` afterwards: `no stranded mutation`.
+
+**Controls.** No metric, so no thresholds: each control is a fixture whose
+expected value is an exact line, and every one EXECUTED in RED and passed
+(the counts above). These are measured, not claims:
+
+| Control | Expected | Measured in RED |
+|---|---|---|
+| AC-1 release-154 region / no `run_in_background` / dispatched run block | one line each, `GREEN → GATES does not run the full gate run itself` | pass, pass, pass |
+| AC-2 release-154 step 2 / no `run_in_background` | one line each, `the self-test step does not run the self-test itself` | pass, pass |
+| AC-3 each command lacking each entry | one `allowed-tools lacks` line naming it | 4 pass |
+| AC-3 prefix beside the C-4 entries | `permits attest.sh to run any command` | 2 pass |
+| AC-4 release-154 bullet / lead-po | one line each | pass, pass |
+| AC-5 release-154 step 1 | one line, `GATES → REVIEW step 1 does not start the self-test before the review` | pass |
+| AC-6 step 2 with AC-2 met and no stop rule | one line, `does not say when a running self-test is stopped` | pass |
+
+What is not yet observed: that GREEN's real prose is silent under them, and
+DV-1's two-line claim on the real file. Both are GREEN's and GATES'.
+
+**Callers (C-5), re-checked against this tree.** `grep -l` of
+`.claude/tests/` for the three file names gives attest, boundaries, dispatch,
+gate-reminder, lib, phase, plan, policy, procedure, refresh, reporting,
+run-queue, security-audit, selftest-needed, shipped-docs, story. C-5's list
+holds. The ones not in it touch no rewritten sentence: `boundaries.test.sh`
+reads advance-story's PLANNED → RED branch anchor; `gate-reminder`, `lib`,
+`refresh`, `security-audit`, `shipped-docs` write their own fixture copies;
+`plan.test.sh` names the file only in a comment. Superseded and rewritten,
+all in `dispatch.test.sh`: `GG_NEEDLES`/`L_GG`, `SELFTEST_NEEDLES`/`L_SELFTEST`
+(`alone` and `verdict` dropped), `BULLET_NEEDLES`/`L_BULLET`,
+`LONG_NEEDLES`/`L_LONG`/`L_LONG_CHANGED`, the old fixtures and the two
+old-tree describes, as C-5 says. `L_NOCHANGED`, `L_RUNG`, `L_CHECK`, AC-3 and
+AC-5 are kept unchanged. The describes keep their HARNESS-085 names, each
+with a comment naming this story.
+
+**Floors (C-8), both copies:** dispatch 248 to 277, procedure 183 to 193,
+attest 222 to 226, with a dated paragraph in `floors.conf`. Net counts, not
+call sites. dispatch's removed assertions (the per-needle loops and the
+`L_LONG_CHANGED` cases) are named there; the floor still goes up. All
+assertions are unconditional, so these are also the green counts.
+
+**Contract amended in place:** C-6 S-1 gains a fifth row,
+`GREEN → GATES runs the full gate run before it checks GREEN's record`.
+AC-1 states the order and nothing could fail on "the record check, then the
+run". The reason is under the table. No criterion changed.
+
+**Deferred verifications: declined.** DV-1 to DV-4 are owned by GATES and I
+cannot run them. DV-1 and DV-2 mutate the real prose that GREEN has not
+written yet. DV-3 and DV-4 observe the runtime. None was performed.
+
+**For GREEN.**
+- `fail` is case-sensitive. A failure block written "Failed gates go to a
+  `feature-developer`" fires S-1's third row. Use "fails" or "failure".
+- `exit status` and `last line` must be gone from the WHOLE region to the
+  `**GATES → REVIEW.**` line, the BLOCKED paragraph included. Today they
+  appear only in the dispatch paragraph C-1 removes.
+- Keep `run_in_background` out of step 1, as C-2 says. S-3 does not need it,
+  and DV-1 counts on step 1 not firing.
+- Run dispatch, procedure, attest, run-queue and selftest-needed after the
+  edit. The last two hold kept pins on the same paragraphs.
 
 ## Regressions
 
@@ -810,3 +1103,12 @@ name, below the table.
   `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. They do
   not run side by side.
 
+
+**RED verified (2026-12-03, orchestrator).** `attest.sh check` answers
+`fresh` for all five runs, so none was re-run: `selftest.sh dispatch` exit 1
+(276/1: the one real-tree assertion, its five site lines S-1 to S-5),
+`selftest.sh procedure` exit 1 (192/1: the four `allowed-tools lacks` lines),
+`selftest.sh attest` exit 0 (226/0, as planned), `selftest.sh floors` exit 0,
+`gates.sh --fast` exit 0. Each failing suite also reports itself below its new
+floor, the floor being the green count. Read from the logs the records name;
+the failures are the ones the criteria name. `mutate.sh --check` clean.

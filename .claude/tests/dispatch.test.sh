@@ -1,29 +1,42 @@
 #!/usr/bin/env bash
-# Dispatch guard: the two long runs of a story go to a feature-developer
-# dispatch that returns a verdict, and the seconds-long check stays the
-# orchestrator's own (HARNESS-085).
+# Dispatch guard: who runs the two long runs of a story, and who checks them
+# (HARNESS-085, inverted by HARNESS-135 - see below).
 #
-# The orchestrator ran on `fable` (on `opus` since HARNESS-101) and, before this story, ran the full
-# `bash scripts/gates.sh` at GREEN -> GATES and `SELFTEST_JOBS=4 bash
-# scripts/selftest.sh` at GATES -> REVIEW itself, waiting out a run that can
-# take hours and then re-sending its whole context uncached. The user decided
-# these two run in a feature-developer dispatch on the GATES row, which returns
-# the attest record's fields, and that the orchestrator checks the verdict with
-# `bash scripts/attest.sh check` (HARNESS-084) instead of running the command.
+# HARNESS-085: the orchestrator ran on `fable` (on `opus` since HARNESS-101)
+# and ran the full `bash scripts/gates.sh` at GREEN -> GATES and
+# `SELFTEST_JOBS=4 bash scripts/selftest.sh` at GATES -> REVIEW itself. The user
+# decided then that these two run in a feature-developer dispatch on the GATES
+# row, which returns the attest record's fields, and that the orchestrator
+# checks the verdict with `bash scripts/attest.sh check` (HARNESS-084).
 # `bash scripts/check-boundaries.sh` takes seconds and stays inline (AC-3).
+#
+# HARNESS-135 (audit runtime-cut-2026-11-25, CY-6 and CY-7, decided) inverts
+# the first half: the orchestrator runs the full gates at GREEN -> GATES and
+# the `--changed` self-test at GATES -> REVIEW ITSELF, through
+# `bash scripts/attest.sh --` with the Bash tool's `run_in_background`, checks
+# its own record with `attest.sh check`, and a feature-developer is only the
+# route a failure takes. The self-test of step 2 is started before step 1's
+# diff review is dispatched, and stopped when the review routes a fix. The
+# HARNESS-085 and HARNESS-095 needles that pinned the dispatch are superseded
+# by the story's Contract C-6, sites S-1 to S-5 (S-6, the allowed-tools
+# entries, is procedure.test.sh's); the describes keep their HARNESS-085 names
+# with a note naming this story, as HARNESS-098 did for HARNESS-096. One line
+# per site at most, `<path>: <reason>`, the first reason that applies, so
+# "reported with exactly one line" is a fact about the guard. The release-154
+# texts are copied VERBATIM below (R154_*): they are the "today" controls, and
+# what the real tree says while the story is in RED.
 #
 # The sites are prose, so nothing executes them; this is the shape `tdd-cycle`
 # calls "code no machine you have can execute: grep for the shape". It pins
 # that the instruction is present where the orchestrator and the subagent read
-# it - not that either follows it (story, "Every criterion can only be checked
-# structurally").
+# it - not that either follows it.
 #
 # `dispatch_problems <root>` is run over REPO_ROOT, where it must print
 # nothing, and over fixtures built compliant by construction with one thing
-# regressed, where it must print exactly the one line the Contract pins (C-5,
-# as amended in RED). The fixtures are what make the real-tree assertion mean
-# anything: a guard that never fires is satisfied by the real tree whatever the
-# tree says. DV-1 is the same probe against a REAL line, owned by GATES.
+# regressed, where it must print exactly the one line the Contract pins. The
+# fixtures are what make the real-tree assertion mean anything: a guard that
+# never fires is satisfied by the real tree whatever the tree says. HARNESS-135
+# DV-1 is the same probe against a REAL line, owned by GATES.
 #
 # Matching is pure bash (mapfile, case, [ = ]): no grep or awk fork per needle.
 # HARNESS-023 measured 109 s against 10.6 s for the same output on Windows.
@@ -31,83 +44,85 @@
 # The GATES -> REVIEW step parser (load, blank, trim, gates_steps, first_step,
 # gates_bullet) is COPIED from procedure.test.sh rather than sourced. The two
 # suites run under separate floors, and sourcing one suite from another would
-# run its assertions twice and tie this floor to that file's count (story C-5).
-# They must agree on what "a step" is; if procedure.test.sh's parser changes,
-# change this copy in the same commit.
+# run its assertions twice and tie this floor to that file's count. They must
+# agree on what "a step" is; if procedure.test.sh's parser changes, change this
+# copy in the same commit. `blocks_of` is copied from attest.test.sh
+# (HARNESS-134) for the same reason, and must agree with it on what "a block"
+# is: text that ends at a blank line or where a list item starts.
 #
-# HARNESS-095 moves the long run from the full self-test to HARNESS-094's
-# `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`: the self-test step, the
-# complete-story bullet and lead-po's long-run paragraph name the `--changed`
-# run and its `attest.sh check`, and a step or paragraph still naming only the
-# full run gets its own line saying it does not name the `--changed` command.
+# HARNESS-095 moved the long run from the full self-test to HARNESS-094's
+# `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`; a self-test step still
+# naming only the full run gets its own line saying it does not name the
+# `--changed` command (kept by HARNESS-135, C-5).
 
 . "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 
 WORK="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
-# --- the sites and needles (Contract C-2, C-5: settled, read out) ------------
+# --- the sites and needles (HARNESS-135 Contract C-6: settled, read out) -----
 ADVANCE=".claude/commands/advance-story.md"
 COMPLETE=".claude/commands/complete-story.md"
 LEADPO=".claude/agents/lead-po.md"
 FEATDEV=".claude/agents/feature-developer.md"
 
-# procedure.test.sh's needles, read out (C-2: untouched, same steps).
-# HARNESS-095 moves STEP_SELFTEST to the `--changed` span, as procedure.test.sh
-# does, and keeps the full-run span as STEP_FULL: a step that names only
-# STEP_FULL is the HARNESS-094 text, reported as not naming `--changed`.
+# procedure.test.sh's needles, read out. Both spans carry both backticks: the
+# full-run spelling is a prefix of the `--changed` one.
 STEP_SELFTEST='`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`'
 STEP_FULL='`SELFTEST_JOBS=4 bash scripts/selftest.sh`'
 STEP_BOUNDARIES='`bash scripts/check-boundaries.sh`'
 PARA_START='**GATES → REVIEW.**'
 BULLET_START='- **GATES → REVIEW'
-
-# AC-1 / C-5 row 1, as amended in RED: the region carries every C-2 needle
-# AC-1 names, not only the three the first cut of C-5 listed. The three
-# command needles (here and in SELFTEST_NEEDLES) end with the closing backtick
-# of their code span, as procedure.test.sh's STEP_SELFTEST does: without it
-# `bash scripts/attest.sh check -- bash scripts/gates.sh --fast` and a targeted
-# `... selftest.sh dispatch` would satisfy them, and `attest.sh check` is keyed
-# by the exact words, so those are different records (C-5 amendment, RED).
 GG_START='**GREEN → GATES.**'
-GG_NEEDLES=(
-  'feature-developer'
-  'GATES row'
-  'bash scripts/attest.sh -- bash scripts/gates.sh`'
-  'bash scripts/attest.sh check -- bash scripts/gates.sh`'
-  'exit status'
-  'last line'
-  'duration'
-  'log'
-)
-# AC-2 / C-5 row 2. HARNESS-095 (AC-1): the dispatch runs, and the check
-# names, the `--changed` command; both spans end at their closing backtick,
-# so the full-run spelling - a prefix of each - does not satisfy them.
+
+# The command needles end at the closing backtick of their code span, so
+# `... gates.sh --fast` and a targeted `... selftest.sh --changed dispatch` do
+# not satisfy them: `attest.sh check` is keyed by the exact words, and those
+# are different records (HARNESS-085 C-5 as amended in RED, kept).
+GG_RUN='bash scripts/attest.sh -- bash scripts/gates.sh`'
+GG_CHECK='bash scripts/attest.sh check -- bash scripts/gates.sh`'
 RUN_CHANGED='bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`'
 CHECK_CHANGED='bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`'
-SELFTEST_NEEDLES=(
-  'feature-developer'
-  'detached'
-  'alone'
-  'verdict'
-  "$RUN_CHANGED"
-  "$CHECK_CHANGED"
-)
-# AC-3 / C-5 row 3, and the commit-step order row added in RED.
+BG='run_in_background'
 DISPATCHED='feature-developer'
-COMMIT_RE='^[0-9]+\. Commit'
-# AC-4 / C-5 rows 4 and 5 (the attest-check clause added in RED). HARNESS-095
-# (AC-3): the bullet also says `GATES row` and names the `--changed` check.
-BULLET_NEEDLES=('feature-developer' 'verdict' 'GATES row' "$CHECK_CHANGED")
+
+# S-1, advance-story's GREEN -> GATES region, cut to the `**GATES → REVIEW.**`
+# line. The run's block is the first block holding GG_RUN and BG and not
+# DISPATCHED: release 154's dispatch paragraph holds `feature-developer` and
+# `failed`, so "does not dispatch" is judged by the block the run is in, never
+# by the word's absence from the region. GG_GONE is the run-only dispatch's
+# report. FAIL is matched as written: `failed` and `failure` hold it.
+GG_GONE=('exit status' 'last line')
+FAIL='fail'
+# S-2, the first GATES -> REVIEW step holding STEP_SELFTEST. Release 154's step
+# already holds all four S2_RUN needles (the dispatch ran it that way); what
+# tells it from the new step is S2_RUN_NOT.
+S2_RUN=("$RUN_CHANGED" "$BG" 'detached' "$CHECK_CHANGED")
+S2_RUN_NOT='GATES row'
+S2_STOP=('bash scripts/run-status.sh' 'stop the run')
+S2_BOTH=('Verdict: Ship.' '`exit: 0`')
+# S-3, the GATES -> REVIEW step numbered 1.
+S3_START=('step 2' 'before the review is dispatched')
+S3_STILL='It comes before the self-test because'
+S3_BRIEF=('writes nothing in the worktree' 'one named suite')
+# S-4, complete-story's GATES -> REVIEW bullet. `bash scripts/attest.sh --` is
+# not a substring of `bash scripts/attest.sh check --`, so the check span does
+# not satisfy the run needle.
+S4_RUN=("$BG" 'bash scripts/attest.sh --' "$CHECK_CHANGED")
+S4_RUN_NOT='returns a verdict'
+S4_START='before the review is dispatched'
+S4_START_NOT='so it comes before the self-test'
+# S-5, lead-po. STEP_SELFTEST with its opening backtick: the check span
+# contains it without one.
 ORCH_HEAD='## Orchestrating'
-# HARNESS-095 (AC-3): the long-run paragraph names the `--changed` span (both
-# backticks: the check span contains it without the opening one), goes to a
-# feature-developer on the GATES row, and names the `--changed` check.
-LONG_RUN="$STEP_SELFTEST"
-LONG_NEEDLES=("$LONG_RUN" 'feature-developer' 'GATES row' "$CHECK_CHANGED")
+WT_HEAD='## More than one worktree'
+S5_RUN=("$STEP_SELFTEST" "$BG" "$CHECK_CHANGED")
+S5_WAIT='are not yours to wait on'
+S5_JOINT='Dispatch `bash scripts/gates.sh` there'
+# Kept (HARNESS-085 AC-3, AC-4, AC-5).
+COMMIT_RE='^[0-9]+\. Commit'
 OLD_RUNG='every rung is something you run, not'
 ATTEST_CHECK='bash scripts/attest.sh check'
-# AC-5 / C-5 row 6 (`GATES rules` added in RED).
 RUN_HEAD='## Run and report'
 RUN_NEEDLES=(
   'bash scripts/attest.sh --'
@@ -120,21 +135,35 @@ RUN_NEEDLES=(
   'GATES rules'
 )
 
-# The lines, as C-5 (amended) pins them: `<relative-path>: <reason>`.
-L_GG="$ADVANCE: GREEN → GATES does not dispatch the full gate run"
-L_SELFTEST="$ADVANCE: the self-test step does not dispatch the run"
+# The lines, as C-6 pins them: `<relative-path>: <reason>`.
+L_S1_RUN="$ADVANCE: GREEN → GATES does not run the full gate run itself"
+L_S1_DISPATCH="$ADVANCE: GREEN → GATES still dispatches the full gate run"
+L_S1_FD="$ADVANCE: GREEN → GATES dispatches a feature-developer for something other than a failure"
+L_S1_CHECK="$ADVANCE: GREEN → GATES does not check its own run"
+# C-6 S-1 fifth row, added in RED (Contract amended in place): AC-1's order
+# "the record check, then the run" had no row of its own.
+L_S1_ORDER="$ADVANCE: GREEN → GATES runs the full gate run before it checks GREEN's record"
+L_S2_RUN="$ADVANCE: the self-test step does not run the self-test itself"
+L_S2_STOP="$ADVANCE: the self-test step does not say when a running self-test is stopped"
+L_S2_BOTH="$ADVANCE: the self-test step does not require both the verdict and the record"
+L_S3_START="$ADVANCE: GATES → REVIEW step 1 does not start the self-test before the review"
+L_S3_STILL="$ADVANCE: GATES → REVIEW step 1 still says the review comes before the self-test"
+L_S3_BRIEF="$ADVANCE: GATES → REVIEW step 1 does not tell the reviewer a self-test may be running"
+L_S4_RUN="$COMPLETE: its GATES → REVIEW bullet does not say you run the long runs yourself"
+L_S4_START="$COMPLETE: its GATES → REVIEW bullet does not start the self-test before the review"
+L_S5_RUN="$LEADPO: does not run the long runs itself"
+L_S5_WAIT="$LEADPO: still says the long runs are not yours to wait on"
+L_S5_JOINT="$LEADPO: still dispatches the joint gate run"
+# Kept.
 L_BOUND="$ADVANCE: the check-boundaries step dispatches a run that takes seconds"
 L_COMMIT="$ADVANCE: the check-boundaries step does not come after the commit step"
-L_BULLET="$COMPLETE: its GATES → REVIEW bullet does not name the dispatch"
-L_LONG="$LEADPO: does not dispatch long runs"
 L_RUNG="$LEADPO: still runs every rung itself"
 L_CHECK="$LEADPO: does not name \`bash scripts/attest.sh check\`"
 L_NOHEAD="$FEATDEV: has no ## Run and report section"
 l_runsay() { printf '%s: ## Run and report does not say `%s`' "$FEATDEV" "$1"; }
-# HARNESS-095 (AC-4): a step, or a long-run paragraph, that names the full run
-# and no `--changed` command at all is the HARNESS-094 text.
+# HARNESS-095 (AC-4), kept: a self-test step naming the full run and no
+# `--changed` command at all is the HARNESS-094 text.
 L_NOCHANGED="$ADVANCE: the self-test step does not name \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`"
-L_LONG_CHANGED="$LEADPO: its long-run paragraph does not name \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`"
 
 # --- pure-bash region helpers -------------------------------------------------
 # load, blank, trim, gates_steps, first_step and gates_bullet are copied from
@@ -239,22 +268,41 @@ all_in() {
   return 0
 }
 
-# gg_region   G := advance-story's GREEN -> GATES region: from the first line
-# beginning `**GREEN → GATES.**` to just before the next PARAGRAPH that begins
-# `**` - a line beginning `**` whose previous line is blank - or EOF. A line
-# beginning `**` in the middle of a paragraph (`**value** mutation`, which the
-# real region has) does not end it. HAS_GG := 1 when the region exists.
+# gg_region   GL := advance-story's GREEN -> GATES region, as lines: from the
+# first line beginning `**GREEN → GATES.**` to just before the next line
+# beginning `**GATES → REVIEW.**`, or EOF (HARNESS-135 AC-1: "to the
+# `**GATES → REVIEW.**` line"). A bold paragraph in between - `**The stamp
+# covers ...**`, `**A required gate reported `BLOCKED` ...**` - does not end it.
+# HAS_GG := 1 when the region exists.
 gg_region() {
-  local l on=0 prev_blank=0
-  G=""; HAS_GG=0
+  local l on=0
+  GL=(); HAS_GG=0
   for l in "${LN[@]}"; do
     if [ "$on" = 0 ]; then
-      [ "${l:0:${#GG_START}}" = "$GG_START" ] && { on=1; HAS_GG=1; G="$l"; }
+      [ "${l:0:${#GG_START}}" = "$GG_START" ] && { on=1; HAS_GG=1; GL=("$l"); }
       continue
     fi
-    [ "$prev_blank" = 1 ] && [ "${l:0:2}" = "**" ] && break
-    G="$G"$'\n'"$l"
-    if blank "$l"; then prev_blank=1; else prev_blank=0; fi
+    [ "${l:0:${#PARA_START}}" = "$PARA_START" ] && break
+    GL+=("$l")
+  done
+  return 0
+}
+
+# blocks_of <line>...   (attest.test.sh, HARNESS-134) BL := the lines' blocks,
+# each flattened: a block ends at a blank line and before a line that starts a
+# list item (`- `, `N. `, indented or not). A numbered step with its
+# continuation lines is one block; so is a paragraph.
+blocks_of() {
+  local l cur="" re='^[[:space:]]*([0-9]+\. |- )'
+  BL=()
+  for l in "$@" ""; do
+    if blank "$l" || [[ $l =~ $re ]]; then
+      [ -n "$cur" ] && BL+=("$cur")
+      cur=""
+      blank "$l" && continue
+    fi
+    trim "$l"
+    cur="${cur:+$cur }$T"
   done
   return 0
 }
@@ -294,34 +342,143 @@ paragraphs() {
   return 0
 }
 
-# --- the guard ----------------------------------------------------------------
+# --- the guard, one function per site (HARNESS-135 C-6) -------------------------
+# Each prints at most one line, the first reason in C-6's order that applies.
+
+# s1_problem   S-1, over the loaded advance-story.
+s1_problem() {
+  local i b w kr=-1 ok=0 pre=""
+  gg_region
+  if [ "$HAS_GG" = 0 ]; then printf '%s\n' "$L_S1_RUN"; return 0; fi
+  blocks_of "${GL[@]}"
+  for i in "${!BL[@]}"; do
+    b="${BL[$i]}"
+    case "$b" in *"$GG_RUN"*) ;; *) continue ;; esac
+    case "$b" in *"$BG"*) ;; *) continue ;; esac
+    case "$b" in *"$DISPATCHED"*) continue ;; esac
+    kr=$i; break
+  done
+  if [ "$kr" = -1 ]; then printf '%s\n' "$L_S1_RUN"; return 0; fi
+  for b in "${BL[@]}"; do
+    for w in "${GG_GONE[@]}"; do
+      case "$b" in *"$w"*) printf '%s\n' "$L_S1_DISPATCH"; return 0 ;; esac
+    done
+  done
+  for b in "${BL[@]}"; do
+    case "$b" in
+      *"$DISPATCHED"*) case "$b" in *"$FAIL"*) ;; *) printf '%s\n' "$L_S1_FD"; return 0 ;; esac ;;
+    esac
+  done
+  for ((i = kr; i < ${#BL[@]}; i++)); do
+    case "${BL[$i]}" in *"$GG_CHECK"*) ok=1; break ;; esac
+  done
+  if [ "$ok" = 0 ]; then printf '%s\n' "$L_S1_CHECK"; return 0; fi
+  # The amended fifth row: the record check comes before the run - in an
+  # earlier block, or earlier in the run's own block.
+  for ((i = 0; i < kr; i++)); do pre="$pre ${BL[$i]}"; done
+  pre="$pre ${BL[$kr]%%"$GG_RUN"*}"
+  case "$pre" in *"$GG_CHECK"*) ;; *) printf '%s\n' "$L_S1_ORDER" ;; esac
+  return 0
+}
+
+# s2_problem   S-2, over the steps gates_steps read.
+s2_problem() {
+  local w
+  first_step "$STEP_SELFTEST"
+  if [ "$K" = "-1" ]; then
+    # HARNESS-095, kept: a step naming the full run instead is the HARNESS-094
+    # text, and says so; no self-test step at all is S-2's first line.
+    first_step "$STEP_FULL"
+    if [ "$K" != "-1" ]; then printf '%s\n' "$L_NOCHANGED"; else printf '%s\n' "$L_S2_RUN"; fi
+    return 0
+  fi
+  flat "${ST[$K]}"
+  for w in "${S2_RUN[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_RUN"; return 0 ;; esac
+  done
+  case "$F" in *"$S2_RUN_NOT"*) printf '%s\n' "$L_S2_RUN"; return 0 ;; esac
+  for w in "${S2_STOP[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_STOP"; return 0 ;; esac
+  done
+  for w in "${S2_BOTH[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_BOTH"; return 0 ;; esac
+  done
+  return 0
+}
+
+# s3_problem   S-3, over the step NUMBERED 1 (not the first step listed).
+s3_problem() {
+  local k k1=-1 w
+  for k in "${!SN[@]}"; do [ "${SN[$k]}" = 1 ] && { k1=$k; break; }; done
+  if [ "$k1" = -1 ]; then printf '%s\n' "$L_S3_START"; return 0; fi
+  flat "${ST[$k1]}"
+  for w in "${S3_START[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S3_START"; return 0 ;; esac
+  done
+  case "$F" in *"$S3_STILL"*) printf '%s\n' "$L_S3_STILL"; return 0 ;; esac
+  for w in "${S3_BRIEF[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S3_BRIEF"; return 0 ;; esac
+  done
+  return 0
+}
+
+# s4_problem   S-4, over the loaded complete-story.
+s4_problem() {
+  local w
+  gates_bullet
+  if [ "$HAS_BULLET" = 0 ]; then printf '%s\n' "$L_S4_RUN"; return 0; fi
+  flat "$R"
+  for w in "${S4_RUN[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S4_RUN"; return 0 ;; esac
+  done
+  case "$F" in *"$S4_RUN_NOT"*) printf '%s\n' "$L_S4_RUN"; return 0 ;; esac
+  case "$F" in *"$S4_START"*) ;; *) printf '%s\n' "$L_S4_START"; return 0 ;; esac
+  case "$F" in *"$S4_START_NOT"*) printf '%s\n' "$L_S4_START" ;; esac
+  return 0
+}
+
+# s5_problem   S-5, then the kept rung and check lines, over the loaded lead-po.
+s5_problem() {
+  local p long=0 wait=0 rung=0 check=0 joint=0
+  section "$ORCH_HEAD"
+  paragraphs "$SEC"
+  for p in "${PG[@]}"; do
+    all_in "$p" "${S5_RUN[@]}" && long=1
+    case "$p" in *"$S5_WAIT"*) wait=1 ;; esac
+    case "$p" in *"$OLD_RUNG"*) rung=1 ;; esac
+    case "$p" in *"$ATTEST_CHECK"*) check=1 ;; esac
+  done
+  section "$WT_HEAD"
+  if [ "$HAS_SEC" = 1 ]; then
+    flat "$SEC"
+    case "$F" in *"$S5_JOINT"*) joint=1 ;; esac
+  fi
+  if [ "$long" = 0 ]; then printf '%s\n' "$L_S5_RUN"
+  elif [ "$wait" = 1 ]; then printf '%s\n' "$L_S5_WAIT"
+  elif [ "$joint" = 1 ]; then printf '%s\n' "$L_S5_JOINT"
+  fi
+  [ "$rung" = 0 ] || printf '%s\n' "$L_RUNG"
+  [ "$check" = 1 ] || printf '%s\n' "$L_CHECK"
+  return 0
+}
 
 # dispatch_problems <root>   One line `<relative-path>: <reason>` per
-# violation (Contract C-5 as amended, byte for byte); silent when compliant.
-# Always returns 0: the output is the verdict.
+# violation; silent when compliant. Always returns 0: the output is the
+# verdict. Order: advance-story S-1, S-2, S-3, the check-boundaries step;
+# complete-story S-4; lead-po S-5, rung, check; feature-developer.
 dispatch_problems() {
-  local root="$1" ks kb kc k p long=0 full=0 rung=0 check=0 w
-  # advance-story: GREEN -> GATES, the self-test step, the boundaries step.
+  local root="$1" kb kc k w
   if [ ! -f "$root/$ADVANCE" ]; then
     printf '%s: file is missing\n' "$ADVANCE"
   else
     load "$root/$ADVANCE"
-    gg_region
-    if [ "$HAS_GG" = 0 ] || ! all_in "$G" "${GG_NEEDLES[@]}"; then
-      printf '%s\n' "$L_GG"
-    fi
+    s1_problem
     gates_steps
-    first_step "$STEP_SELFTEST"; ks=$K
-    if [ "$ks" = "-1" ]; then
-      # HARNESS-095: a step naming the full run instead is the HARNESS-094
-      # text, and says so; no self-test step at all is the old line.
-      first_step "$STEP_FULL"
-      if [ "$K" != "-1" ]; then printf '%s\n' "$L_NOCHANGED"; else printf '%s\n' "$L_SELFTEST"; fi
-    elif ! all_in "${ST[$ks]}" "${SELFTEST_NEEDLES[@]}"; then
-      printf '%s\n' "$L_SELFTEST"
-    fi
-    # The boundaries step: judged only when it exists. Its absence, and its
-    # order against the phase step, are procedure.test.sh's to report.
+    s2_problem
+    s3_problem
+    # The boundaries step (HARNESS-085 AC-3, kept): judged only when it
+    # exists. Its absence, and its order against the phase step, are
+    # procedure.test.sh's to report.
     first_step "$STEP_BOUNDARIES"; kb=$K
     if [ "$kb" != "-1" ]; then
       flat "${ST[$kb]}"
@@ -335,41 +492,19 @@ dispatch_problems() {
       fi
     fi
   fi
-  # complete-story: the GATES -> REVIEW bullet.
   if [ ! -f "$root/$COMPLETE" ]; then
     printf '%s: file is missing\n' "$COMPLETE"
   else
     load "$root/$COMPLETE"
-    gates_bullet
-    if [ "$HAS_BULLET" = 0 ] || ! all_in "$R" "${BULLET_NEEDLES[@]}"; then
-      printf '%s\n' "$L_BULLET"
-    fi
+    s4_problem
   fi
-  # lead-po: ## Orchestrating.
   if [ ! -f "$root/$LEADPO" ]; then
     printf '%s: file is missing\n' "$LEADPO"
   else
     load "$root/$LEADPO"
-    section "$ORCH_HEAD"
-    paragraphs "$SEC"
-    for p in "${PG[@]}"; do
-      all_in "$p" "${LONG_NEEDLES[@]}" && long=1
-      # HARNESS-095: the HARNESS-094 paragraph - the full run, dispatched, and
-      # no `--changed` anywhere in it.
-      case "$p" in
-        *"$STEP_FULL"*)
-          case "$p" in *--changed*) ;; *"$DISPATCHED"*) full=1 ;; esac ;;
-      esac
-      case "$p" in *"$OLD_RUNG"*) rung=1 ;; esac
-      case "$p" in *"$ATTEST_CHECK"*) check=1 ;; esac
-    done
-    if [ "$long" = 0 ]; then
-      if [ "$full" = 1 ]; then printf '%s\n' "$L_LONG_CHANGED"; else printf '%s\n' "$L_LONG"; fi
-    fi
-    [ "$rung" = 0 ] || printf '%s\n' "$L_RUNG"
-    [ "$check" = 1 ] || printf '%s\n' "$L_CHECK"
+    s5_problem
   fi
-  # feature-developer: ## Run and report.
+  # feature-developer: ## Run and report (HARNESS-085 AC-5, kept).
   if [ ! -f "$root/$FEATDEV" ]; then
     printf '%s: file is missing\n' "$FEATDEV"
   else
@@ -387,16 +522,316 @@ dispatch_problems() {
   return 0
 }
 
-# --- a compliant fixture, by construction -------------------------------------
-# Never copied from the real tree, which in RED is not compliant. The wording
-# is nobody's contract; GREEN writes the real files (C-2..C-4). Every needle
-# appears exactly once in the piece that must carry it, so replacing it in that
-# piece removes it.
+# --- the release-154 texts, VERBATIM (HARNESS-135 C-5: the "today" controls) ---
+# Copied byte for byte from main at 196bacf (release 154), which is what the
+# real tree says while this story is in RED. Each is the site an AC names:
+# advance-story.md 188-259 (GREEN → GATES through the `gates.sh` summary
+# paragraph; the stamp and BLOCKED paragraphs after it carry no needle),
+# 304-330 (GATES → REVIEW step 1), 331-399 (step 2); complete-story.md 45-69
+# (the GATES → REVIEW bullet); lead-po.md 166-181 (the long-run paragraph),
+# 183-184 (the ladder sentence) and the **Two PRs at REVIEW.** paragraph of
+# `## More than one worktree`. Never refreshed from the tree: a control that
+# follows the tree stops being a control.
+R154_GG="$(cat <<'R154'
+**GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
+only when that record no longer describes the tree. In this order:
 
-# The GREEN -> GATES region. The `**value**` line sits MID-paragraph, before
-# every needle, so a region that ended at any `**` line would lose them all and
-# the compliant fixture would not be silent.
-GG_GOOD="$(cat <<'EOF'
+1. Set the phase.
+2. Run every entry in `## Deferred verifications` that names GATES as its
+   owner, and paste what happened into the block: what was mutated, which
+   assertion went red, and that the file was restored. Use `scripts/mutate.sh`,
+   which is allowed in every phase and verifies its own restore, and run each
+   entry against the one suite that holds its assertion, not the full suite.
+   How many entries a story carries is the budget in `rules.md`, "Mutation
+   work per story": by default one "defect put back" mutation for the story's
+   central claim, plus what the law owes for tests written against existing
+   code; a format or codec story may add one wrong **value** mutation.
+   Anything beyond that — earning every assertion that passed on arrival — is
+   `/audit-mutations`' work, not this phase's. If an entry can no longer run,
+   write `WAIVED` and the reason; leaving it silent is what
+   `check-boundaries.sh` refuses. An entry that fails (the mutation was not
+   caught) means a test is wrong: return to RED, as below.
+3. `bash scripts/mutate.sh --check`. Not clean: stop, as `gates.sh` would
+   have; a mutation that could not be restored is not a tree to judge.
+4. `bash scripts/attest.sh check -- bash scripts/gates.sh`. `fresh` with
+   `exit: 0`, `All required gates passed` in the log it names, and the
+   story's `## Gate results` showing `result: pass` with the `tree:` of the
+   stamp's `TREE=`: the full run GREEN made judged the code GATES holds, and
+   it stands. The record is keyed to the tree, not the story, so without that
+   `## Gate results` it is another run's. Do not run it
+   again and do not dispatch; write one line in `## Notes`,
+   `- GATES (<date>): GREEN's full gate run stands, tree <hash>; not run again.`
+5. Otherwise (`stale`, `void`, `none`, a non-zero `exit:`, or no passing
+   `## Gate results` on that tree) dispatch the
+   full run as below. The dispatch happens only when the answer is
+   not `fresh` with `exit: 0`, or the story has no passing
+   `## Gate results` on that tree.
+
+The dispatch: a **feature-developer** on the GATES row of `models.conf` to run
+the full gates, with the brief below. It runs
+`bash scripts/attest.sh -- bash scripts/gates.sh` and returns its verdict: the
+exit status, last line, duration and log path (the record's `exit:`, `last:`,
+`duration:` and `log:`), and the model it resolved to. Check it with
+`bash scripts/attest.sh check -- bash scripts/gates.sh`: require `fresh`, read
+`exit:` (0 passed, 1 failed or not recorded, 3 BLOCKED, the paragraph below)
+and the verdict line in the log it names, `All required gates passed ...` or
+`N required gate(s) failed.`, and record the resolved model under
+`## Model guidance`. For this command `last:` is the check-boundaries tip
+printed after the verdict, not the verdict.
+`stale`, `void` or `none` means it did not run that command on this tree: send
+it back, and say so in `## Notes`.
+
+The brief, here and for the self-test at GATES → REVIEW: the worktree's
+absolute path and "run every command from there"; the one command, through
+`bash scripts/attest.sh --`; "run nothing else in this worktree while it runs";
+and "change nothing, unless the command is `bash scripts/gates.sh` and a
+required gate fails: then fix it under your GATES rules and run it again".
+While it is out, you run nothing in that worktree either.
+
+The run you dispatched may be waiting in the machine-wide queue behind another
+tree's full run (`run-queue: queued:` in its log). Before you tell the user a
+long run is "running" or "still in progress", run `bash scripts/run-status.sh`
+in that worktree and say what it says: when it is queued, say
+`queued behind <tree> since <time>`. `run-status.sh` only reads, so it is the
+one command allowed in that worktree while the run is out. Never stop a queued
+run to requeue it, and never start a second one beside it; a wait in the queue
+is not the stall the orphan advice at GATES → REVIEW is about. The brief adds the same clause: a
+queued run is waiting, `bash scripts/run-status.sh` says behind what, and it is
+never stopped to be requeued.
+
+`gates.sh` writes its own summary into the story's `## Gate results`, whoever
+runs it; never paste or edit one. A failure the dispatch could not fix goes
+back to the **feature-developer**, unless the failure
+means a test is wrong — in which case return the story to RED (see below). A
+`WARN` on an optional gate is read, not skipped; a known permanent failure gets
+a `waiver` line with its reason.
+R154
+)"
+R154_S1="$(cat <<'R154'
+1. Review the story's diff and its callers with the `diff-review` skill.
+   Dispatch a **fresh** `lead-po` on the DIFF-REVIEW row of `models.conf`,
+   with the model that `bash scripts/plan.sh models $1` prints for that row -
+   read it there, so a story planned before the row existed still gets it,
+   unless the story's `## Model guidance` records a departure for that row,
+   which outranks the policy file. It changes no file and
+   returns its report. Paste that report into a `## Diff review` section of
+   the story, directly above `## Gate results`, and record the model the
+   dispatch resolved to. Every finding carries a `Route` label, `GATES`,
+   `RED` or `AMEND`, and the orchestrator follows the label; it does not
+   choose the route. Before acting on one, run `bash scripts/classify.sh` on
+   each path the finding's Fix names and read each category against the
+   phase table in `rules.md`: a `GATES` label whose fix names a `test` path,
+   a `RED` label whose fix names only `source` or `config` paths, or an
+   `AMEND` label with no `AC-<n>`, cannot be followed, and goes back to a
+   fresh dispatch on the DIFF-REVIEW row, with the classification pasted, to
+   be relabelled - never relabelled by you. Where the paths classify as
+   `harness` the lock permits both phases and the check passes; the label
+   decides. A `GATES` finding (a Must fix in the code) is made in GATES by a
+   feature-developer dispatch; the tree has changed, so
+   `bash scripts/gates.sh` runs again and these steps start over, with a
+   review of the fix. A `RED` finding, a test added or changed, is a return
+   to RED, with a `## Regressions` entry. An `AMEND` finding, an acceptance
+   criterion in question, is an `## Amendments` question for the user. Go on
+   only once the report's last line is `Verdict: Ship.`.
+   It comes before the self-test because a fix changes the tree, and a fix
+   found after the self-test wastes that run.
+R154
+)"
+R154_S2="$(cat <<'R154'
+2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the
+   story's changes, committed or not, include a path `classify.sh` calls
+   `harness` - the files the harness suites read - and `skip` (exit 1)
+   otherwise. When it cannot compute the diff (for example no base to compare
+   against, no merge base, git failing, or its own library or `paths.conf`
+   not loading) it says why and answers `run`. On `skip`,
+   paste its line into `## Notes` as
+   `- Self-test skipped at GATES → REVIEW (<date>): selftest-needed: skip — ...`
+   and go on to step 3. A skipped run is deferred to CI, not lost: the full
+   self-test still runs there, on the PR, or on the workflow's schedule
+   where the step is `selftest.sh --ci`, which skips the upstream suites
+   on the same answer. On `run`,
+   `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` — the suites this
+   story's diff can break, once, while the story is still at GATES.
+   `selftest-needed.sh --suites` chooses them: a suite that mentions a
+   changed path and does not declare it `fixture-only`, a changed suite
+   itself, the five tree-scanning suites for the paths they scan, and every
+   suite when a path cannot be placed or the library or a fixture conf changed; the full run's
+   floors audit runs first. CI runs every suite, and one the story never
+   touched can still fail on its change: a
+   line number another suite pins, a floor, a value an upstream suite
+   asserts. Dispatch it to a `feature-developer` on the GATES row, with the
+   GREEN → GATES brief: it runs
+   `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`
+   detached (the Bash tool's `run_in_background` with its longest timeout,
+   or `nohup` from a shell), so that a tool timeout cannot kill it, and
+   alone: nothing else runs in this worktree until it exits, not
+   `gates.sh`, not a second self-test, nothing of yours. It returns the
+   verdict, and you check it with
+   `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`,
+   requiring `fresh`. Give it the expectation: CI's whole job takes about 2-4
+   minutes. On the Windows host this harness is developed on, the full
+   self-test took 336 s at `SELFTEST_JOBS=4` against 1,135 s serial
+   (HARNESS-036), 2,894-17,015 s serial while other test runs shared the
+   host (HARNESS-050..068), and 3,845-11,419 s in HARNESS-086..088.
+   HARNESS-094 measured `--changed` once: it selected
+   21 of 34 suites and took 6,444 s, where the full run had taken 12,502 s
+   just before it on the same loaded host. That is one observation, not a
+   ratio to plan by. A slow run is slower, not wrong, most often because
+   other test runs share the host: keep the value, do not swap in named
+   suites. If a run
+   goes far past the last duration a story recorded, look for an orphaned
+   self-test or gate run before blaming the host; one run stalled past an
+   hour beside an orphan and passed alone. Judge it by the record's `exit:`
+   and its `last:` line, `N harness suite(s) passed.`, and paste both, with
+   the `duration:` and the header line the run prints first,
+   `selftest: --changed — ...` (either `every suite: <reason>` or
+   `<k> of <n> suite(s) selected: <names>`), into `## Notes`. A failure
+   takes GATES' own routes: the feature-developer, or RED if a test is
+   wrong. A fix changes the tree, so `bash scripts/gates.sh` runs again and
+   these steps start over.
+   The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`, is still the
+   option, dispatched, attested and checked the same way in place of the
+   `--changed` run, in exactly three cases. (a) The `--changed` header says
+   `every suite`: the run already is the full one, and there is nothing to
+   decide. (b) The story changed a script that other scripts invoke, and
+   you cannot name the suite that exercises the caller: `--suites` places a
+   path by the suites that mention it, not by who calls it, which is
+   HARNESS-094's declared limit. (c) CI's self-test failed on the PR in a
+   suite the local `--changed` run had not selected. That failure is seen
+   at REVIEW, so go back to this step with
+   `bash scripts/phase.sh set $1 GATES`, fix, run `bash scripts/gates.sh`,
+   and start these steps over from the review of the fix, with the full
+   run in place of `--changed` at this step, before pushing again; leaving
+   REVIEW follows the ordering rule below. Record in `## Notes` which
+   suite the selection missed. The orphan and host-load advice above
+   applies to it unchanged. CI runs every suite on the PR either way; in
+   this repository its `gates` check is not required on `main`, so the
+   merge is where the user reads CI's full run.
+R154
+)"
+R154_BULLET="$(cat <<'R154'
+- **GATES → REVIEW opens with a review of the diff and its callers**, by the
+  `diff-review` skill on a fresh `lead-po` dispatch on the DIFF-REVIEW row,
+  its model read from `bash scripts/plan.sh models $1`, and goes on only on
+  `Verdict: Ship.`; each finding carries a `Route` label that you follow and
+  check with `bash scripts/classify.sh`, never choose, as step 1 of
+  advance-story's GATES → REVIEW says; a fix it asks for changes the tree, so
+  it comes before the self-test. `bash scripts/selftest-needed.sh` decides whether
+  `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, the suites the
+  diff can break, runs at all - only when the diff touches a `harness`
+  path; on `skip` its line goes into `## Notes` and the full self-test
+  still runs in CI, on the PR or, where the step is `selftest.sh --ci`, on
+  its schedule - and when it runs, it runs detached and alone, while the story
+  is still at GATES. The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`,
+  takes its place only in the three cases advance-story's step 2 names.
+  The full gates and the self-test each run in a `feature-developer`
+  dispatch on the GATES row that returns a verdict you check with
+  `bash scripts/attest.sh check` - for the self-test,
+  `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`;
+  `bash scripts/check-boundaries.sh` stays your own run. Then it sets the phase before
+  committing, runs `bash scripts/check-boundaries.sh`, and pushes and opens
+  the PR. A suite the story never touched can fail on its change, and CI runs
+  them all. `check-boundaries.sh` reads the phase out of the *committed*
+  frontmatter, so a commit made while the story still says `phase: GATES` is
+  one CI rejects — intermittently, depending on when that job runs, which is
+  worse than always.
+R154
+)"
+R154_LONG="$(cat <<'R154'
+The two long runs, the full `bash scripts/gates.sh` and
+`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` (or the full
+`SELFTEST_JOBS=4 bash scripts/selftest.sh`, in the three cases
+`/advance-story` names), are not yours to wait on: a wait of
+hours outlasts the prompt cache, and the turn after it re-reads your whole
+context uncached. Each goes to a `feature-developer` on the GATES row, with the
+brief `/advance-story` gives, and comes back as a verdict you check with
+`bash scripts/attest.sh check` - for the self-test,
+`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
+`bash scripts/check-boundaries.sh` takes
+seconds and stays your own run. The full gate run is GREEN's closing run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`, made by the GREEN dispatch;
+at GATES it goes to the GATES row only when
+`bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh` with
+`exit: 0` or the story's `## Gate results` shows no passing run on that tree -
+a record that is fresh and passing already judged the code GATES holds.
+R154
+)"
+R154_RUNG="$(cat <<'R154'
+Verification is a ladder, and every rung is something you run, or have run
+under `scripts/attest.sh` and check - never something you are told:
+R154
+)"
+R154_TWOPRS="$(cat <<'R154'
+**Two PRs at REVIEW.** Report a merge order and the reason for it. Use a
+dependency or backlog order when one exists. If neither exists, say so, and
+put first the PR that has the smaller effect on the other branch. Say plainly
+that the second PR's gates ran against a tree without the first. Never say or
+imply that the two were verified together, because no gate here has seen them
+together. **The position this harness takes: the second PR waits for the
+first to merge.** After the user merges the first, merge the updated `main`
+into the second branch in its worktree - a merge, not a rebase, because the
+branch is already published and a rebase would need a force-push. Dispatch
+`bash scripts/gates.sh` there, as above, commit its record with the story still at
+REVIEW, push, and only then report the second PR ready. That merged tree is the
+tree `main` will have after the second merge, so this one gate run is the joint
+verification, and it costs one run per extra PR. Nothing forces it until you
+merge: the stamp is checked at the PR head, so a second PR left behind `main`
+stays green. Once `main` brings the first PR's code in, the old stamp no
+longer matches the tree and `check-boundaries.sh` refuses it, so the re-run is
+not optional. If the merge
+conflicts, or the gates fail, the pair was jointly wrong even though its
+declarations were clear. Treat that as a gate failure in the second story, and
+say that is what it was. The user merges both PRs. You never merge.
+R154
+)"
+
+# --- a compliant fixture, by construction (HARNESS-135) -----------------------
+# Never copied from the real tree, which in RED is not compliant. The wording
+# is nobody's contract; GREEN writes the real files (C-1..C-4). Every needle
+# appears exactly once in the piece that must carry it, so replacing it in that
+# piece removes it - except GG_CHECK, which step 4 (the record check) and the
+# paragraph after the run both carry, as the real region will.
+
+# The GREEN -> GATES region in four pieces, so a case can swap one.
+GG_HEAD="$(cat <<'EOF'
+**GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
+only when that record no longer describes the tree. In this order:
+
+1. Set the phase.
+2. Run every entry in `## Deferred verifications` that GATES owns, through
+   `scripts/mutate.sh`; by default one
+   **value** mutation at most.
+3. `bash scripts/mutate.sh --check`.
+4. `bash scripts/attest.sh check -- bash scripts/gates.sh`. `fresh` with
+   `exit: 0` and a passing `## Gate results` on that tree: it stands.
+EOF
+)"
+GG_S5="$(cat <<'EOF'
+5. Otherwise, when the answer is not `fresh` with `exit: 0`, run
+   `bash scripts/attest.sh -- bash scripts/gates.sh` yourself with the Bash
+   tool's `run_in_background`. The session is told when it exits.
+EOF
+)"
+GG_CHECKP="$(cat <<'EOF'
+Then check your own run with `bash scripts/attest.sh check -- bash scripts/gates.sh`:
+require `fresh`, and read `exit:` and the verdict line in the log.
+EOF
+)"
+GG_FAILP="$(cat <<'EOF'
+A required gate that failed goes to a `feature-developer` on the GATES row,
+with the log path and the failing gate; it fixes it and runs the gates again.
+EOF
+)"
+# gg <step-5> <check-paragraph> <failure-paragraph>   A region, pieces given.
+gg() { printf '%s\n%s\n\n%s\n\n%s' "$GG_HEAD" "$1" "$2" "$3"; }
+GG_GOOD="$(gg "$GG_S5" "$GG_CHECKP" "$GG_FAILP")"
+# The paragraphs write_advance puts after the region and before the
+# `**GATES → REVIEW.**` line. They begin `**`, and are inside the region.
+GG_AFTER='**The stamp covers tracked and staged files only.** Stage new files.'
+
+# HARNESS-085's compliant region (the dispatch) and the region before it (the
+# orchestrator ran `bash scripts/gates.sh` bare). Old-tree fixtures only.
+GG_085="$(cat <<'EOF'
 **GREEN → GATES.** Set the phase, then run the deferred verifications
 that GATES owns, through `scripts/mutate.sh`; by default one
 **value** mutation at most.
@@ -407,8 +842,6 @@ the exit status, the last line, the duration and the log path. Check it with
 `bash scripts/attest.sh check -- bash scripts/gates.sh` and require `fresh`.
 EOF
 )"
-# Today's region (advance-story.md:159): the orchestrator runs it. It names the
-# feature-developer only as the route a failure takes.
 GG_TODAY="$(cat <<'EOF'
 **GREEN → GATES.** Set the phase, then run the deferred verifications
 that GATES owns, through `scripts/mutate.sh`; by default one
@@ -420,16 +853,39 @@ On failure, dispatch the **feature-developer** to fix it, unless the failure
 means a test is wrong.
 EOF
 )"
-GG_AFTER='**The stamp covers tracked and staged files only.** Stage new files.'
 
-# HARNESS-101 (C-3): step 1 in the new words - a lead-po dispatch on the
-# DIFF-REVIEW row. dispatch_problems does not read step 1; row_problems below
-# does, from its own fixtures.
-S1='1. Review the change with the `diff-review` skill: a fresh `lead-po` dispatch on the DIFF-REVIEW row.'
-# HARNESS-095: step 2 names the `--changed` run as a bare span, dispatches it
-# through `attest.sh --` and checks it with `attest.sh check --`, each span
-# once, so removing one removes only it.
-S2_GOOD="$(cat <<'EOF'
+# Step 1, in this story's words: it starts step 2's run first, then the
+# HARNESS-101 dispatch, then the reviewer's two new clauses (one of them
+# wrapped across a line break). It names step 2 by number, never by the
+# self-test's span. S1_OLD is HARNESS-101's step, for the old-tree fixtures.
+S1="$(cat <<'EOF'
+1. Start step 2's run before the review is dispatched, when it answers `run`.
+   Review the change with the `diff-review` skill: a fresh `lead-po` dispatch
+   on the DIFF-REVIEW row. A self-test may be running, so it writes nothing in
+   the worktree and starts no run beyond one named suite.
+EOF
+)"
+S1_OLD='1. Review the change with the `diff-review` skill: a fresh `lead-po` dispatch on the DIFF-REVIEW row.'
+
+# Step 2, in this story's words. The stop rule is one sentence, so a case can
+# take it out whole (S2_STOPRULE).
+S2_STOPRULE="If step 1's review routes a fix while it runs, stop the run, ask
+   \`bash scripts/run-status.sh\` until it shows no run of this tree, then
+   dispatch the fix."
+S2_GOOD="$(cat <<EOF
+2. \`bash scripts/selftest-needed.sh\`; on skip, paste its line into \`## Notes\`.
+   On run, \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`: run
+   \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`
+   yourself with the Bash tool's \`run_in_background\`, detached, on Windows
+   beside other test runs. When it exits, check it with
+   \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`.
+   $S2_STOPRULE Go on to step 3 only with \`Verdict: Ship.\` and a fresh
+   record with \`exit: 0\`; a failure goes to a \`feature-developer\`.
+EOF
+)"
+# HARNESS-085's compliant step (the dispatch), its HARNESS-094 spelling, and
+# the step before HARNESS-085. Old-tree fixtures and HARNESS-095's cases.
+S2_085="$(cat <<'EOF'
 2. `bash scripts/selftest-needed.sh`; on skip, paste its line into `## Notes`.
    On run, `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`: dispatch a
    `feature-developer` to run
@@ -439,13 +895,7 @@ S2_GOOD="$(cat <<'EOF'
    `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
 EOF
 )"
-# HARNESS-095 (AC-4): the HARNESS-085-compliant step as it reads at HARNESS-094,
-# the full-run spelling throughout. Reported as not naming `--changed`.
-S2_FULL="${S2_GOOD//selftest.sh --changed/selftest.sh}"
-# Today's step 2 before HARNESS-085: the orchestrator runs it; feature-developer
-# is the failure route, and `alone` is in the history, but there is no verdict
-# or check. HARNESS-095 moved its run to the `--changed` span so that it stays
-# the "does not dispatch" control rather than becoming a "does not name" one.
+S2_FULL="${S2_085//selftest.sh --changed/selftest.sh}"
 S2_TODAY="$(cat <<'EOF'
 2. `bash scripts/selftest-needed.sh`; on skip, paste its line into `## Notes`.
    On run, `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`. Run it detached on
@@ -469,25 +919,28 @@ write_advance() {
   } > "$1/$ADVANCE"
 }
 
-# steps <s2> <s5> [<s4>]   The six steps, with step 2, step 5 and step 4 given.
-steps() { printf '%s\n%s\n%s\n%s\n%s\n%s' "$S1" "$1" "$S3" "${3:-$S4}" "$2" "$S6"; }
+# steps <s2> <s5> [<s4>] [<s1>]   The six steps, with steps 2 and 5 given, and
+# step 4 and step 1 when they differ from the compliant ones.
+steps() { printf '%s\n%s\n%s\n%s\n%s\n%s' "${4:-$S1}" "$1" "$S3" "${3:-$S4}" "$2" "$S6"; }
 
 BULLET_GOOD="$(cat <<'EOF'
-- **GATES → REVIEW opens with a `diff-review`**, then the full gates and the
-  `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` self-test each run in a
-  feature-developer dispatch on the GATES row that returns a verdict, checked
-  with `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
+- **GATES → REVIEW opens with a `diff-review`** on a `lead-po` dispatch on the
+  DIFF-REVIEW row; `bash scripts/selftest-needed.sh` decides whether
+  `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` runs, and it is started
+  before the review is dispatched, the review running beside it and a fix
+  stopping it. You run the full gates and the self-test yourself, through
+  `bash scripts/attest.sh --` with `run_in_background`, and check the self-test
+  with `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`;
+  a failing gate or suite goes to a `feature-developer` on the GATES row.
 EOF
 )"
-# HARNESS-095: the bullet as it reads at HARNESS-094 - the dispatch and its
-# verdict, a bare `attest.sh check`, no GATES row and no `--changed` check.
+# HARNESS-095: the bullet at HARNESS-094; and the bullet before HARNESS-085.
 BULLET_094="$(cat <<'EOF'
 - **GATES → REVIEW opens with a `diff-review`**, then the full gates and the
   self-test each run in a feature-developer dispatch that returns a verdict,
   checked with `bash scripts/attest.sh check`.
 EOF
 )"
-# Today's bullet: feature-developer names the review, `Verdict` is capital.
 BULLET_TODAY="$(cat <<'EOF'
 - **GATES → REVIEW opens with a review**, on a fresh feature-developer
   dispatch, and goes on only on `Verdict: Ship.`; then the full
@@ -505,7 +958,7 @@ write_complete() {
   } > "$1/$COMPLETE"
 }
 
-# The three ## Orchestrating paragraphs that carry the needles.
+# The ## Orchestrating paragraphs that carry the needles.
 RUNG_GOOD="$(cat <<'EOF'
 Verification is a ladder, and every rung is something you run or have run
 under `scripts/attest.sh` and check:
@@ -517,17 +970,17 @@ you are told:
 EOF
 )"
 CHECK_GOOD='- `bash scripts/attest.sh check -- <the same words>` says whether it ran here.'
-# HARNESS-095: the long-run paragraph names the `--changed` run, the full run
-# as the option, the GATES row and the `--changed` check.
+# HARNESS-135: the long-run paragraph, yours to start; "are yours to start and
+# not to sit on" is a near-miss for `are not yours to wait on`.
 LONG_GOOD="$(cat <<'EOF'
-The long runs, `bash scripts/gates.sh` and `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`
-(or the full `SELFTEST_JOBS=4 bash scripts/selftest.sh` when /advance-story says so),
-go to a `feature-developer` on the GATES row and come back as a verdict you
-check with `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`;
-`bash scripts/check-boundaries.sh` stays yours.
+The two long runs, the full `bash scripts/gates.sh` and
+`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, are yours to start and
+not to sit on: each runs through `bash scripts/attest.sh --` with the Bash
+tool's `run_in_background`, and you check it with
+`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
 EOF
 )"
-# HARNESS-095: the paragraph as it reads at HARNESS-094 (lead-po.md:41).
+# HARNESS-095: the paragraph at HARNESS-094 (lead-po.md:41).
 LONG_094="$(cat <<'EOF'
 The two long runs, the full `bash scripts/gates.sh` and
 `SELFTEST_JOBS=4 bash scripts/selftest.sh`, are not yours to wait on. Each goes
@@ -535,13 +988,15 @@ to a `feature-developer` on the GATES row and comes back as a verdict you check
 with `bash scripts/attest.sh check`.
 EOF
 )"
+# `## More than one worktree`, compliant: "Run", a near-miss for "Dispatch".
+WT_GOOD='One lock per tree. Merge `main` in, then run `bash scripts/gates.sh` there, as above.'
 
-# write_leadpo <dir> <rung> <check> <long> [<after-section>]
+# write_leadpo <dir> <rung> <check> <long> [<after-section>] [<worktree-body>]
 write_leadpo() {
   {
     printf -- '---\nname: lead-po\n---\n\n## Decomposing\n\nCut stories small.\n\n'
     printf '%s\n\nDispatch each specialist.\n\n%s\n\n%s\n\n%s\n\n' "$ORCH_HEAD" "$2" "$3" "$4"
-    printf '## More than one worktree\n\nOne lock per tree.\n'
+    printf '%s\n\n%s\n' "$WT_HEAD" "${6:-$WT_GOOD}"
     [ -n "${5:-}" ] && printf '\n%s\n' "$5"
   } > "$1/$LEADPO"
 }
@@ -583,8 +1038,13 @@ fresh_case() {
   compliant_fixture "$d"
 }
 
+# gg_case <name> <region>   A compliant fixture with <region> as GREEN -> GATES.
+gg_case() { fresh_case "$1"; write_advance "$d" "$2" "$(steps "$S2_GOOD" "$S5_GOOD")"; }
+# st_case <name> <step-2> [<step-1>]   A compliant fixture with those steps.
+st_case() { fresh_case "$1"; write_advance "$d" "$GG_GOOD" "$(steps "$2" "$S5_GOOD" "$S4" "${3:-$S1}")"; }
+
 # ---------------------------------------------------------------------------
-describe "the real tree (AC-1 to AC-5)"
+describe "the real tree (HARNESS-085 AC-1 to AC-5, as HARNESS-135 inverts AC-1, AC-2, AC-4)"
 
 missing=""
 for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
@@ -592,7 +1052,7 @@ for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
 done
 assert_eq "the four files this suite reads exist in this repository" "" "$missing"
 
-assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES and the self-test step dispatch a feature-developer and check its verdict with attest.sh check, check-boundaries stays the orchestrator's and comes after the commit, complete-story's bullet names the dispatch and its verdict, lead-po's ## Orchestrating dispatches the long runs and no longer says every rung is run by you, and feature-developer.md has ## Run and report; and (HARNESS-095) the self-test step, the bullet and lead-po's long-run paragraph name \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` and its \`attest.sh check\` on the GATES row" \
+assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree; step 2 runs and checks the \`--changed\` self-test itself, detached, says when a running self-test is stopped and requires both \`Verdict: Ship.\` and \`exit: 0\`; complete-story's bullet and lead-po's ## Orchestrating say the same; lead-po no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
   "" "$(dispatch_problems "$REPO_ROOT")"
 
 # ---------------------------------------------------------------------------
@@ -617,84 +1077,219 @@ done
 assert_eq "a CRLF checkout reads the same as an LF one: silent" "" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
-describe "AC-1: the GREEN → GATES region dispatches the full gate run"
+# HARNESS-135 supersedes this describe's HARNESS-085 needles (C-5): the region
+# now RUNS the full gate run, in the background, and checks it (C-6 S-1).
+describe "AC-1: the GREEN → GATES region (HARNESS-135 AC-1: the orchestrator runs the full gate run itself)"
 
-fresh_case gg-today
-write_advance "$d" "$GG_TODAY" "$(steps "$S2_GOOD" "$S5_GOOD")"
-assert_eq "control: the region as it reads today (\`Then run \`bash scripts/gates.sh\`.\`, no dispatch) gives exactly one line" \
-  "$L_GG" "$(dispatch_problems "$d")"
+gg_case gg-r154 "$R154_GG"
+assert_eq "control: the region as it is at release 154 (the run is dispatched) gives exactly one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
 
-for w in "${GG_NEEDLES[@]}"; do
-  fresh_case "gg-without-$w"
-  write_advance "$d" "${GG_GOOD//"$w"/elsewhere}" "$(steps "$S2_GOOD" "$S5_GOOD")"
-  assert_eq "the region without \`$w\` gives exactly the one GREEN → GATES line" \
-    "$L_GG" "$(dispatch_problems "$d")"
-done
+gg_case gg-no-background "${GG_GOOD//run_in_background/foreground}"
+assert_eq "control: a region that runs it itself with no \`run_in_background\` gives exactly one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
 
-fresh_case gg-check-in-review
-gg="${GG_GOOD//bash scripts\/attest.sh check -- bash scripts\/gates.sh/the record}"
-write_advance "$d" "$gg" "$(steps "$S2_GOOD" "$S5_GOOD")"
-printf '\n%s\n' 'Also check `bash scripts/attest.sh check -- bash scripts/gates.sh`.' >> "$d/$ADVANCE"
-assert_eq "the check named only outside the region (after REVIEW → DONE) gives the one line" \
-  "$L_GG" "$(dispatch_problems "$d")"
+gg_case gg-run-dispatched "$(gg '5. Otherwise dispatch a `feature-developer` to run
+   `bash scripts/attest.sh -- bash scripts/gates.sh` with the Bash tool'"'"'s
+   `run_in_background`; if a gate failed it fixes it.' "$GG_CHECKP" "$GG_FAILP")"
+assert_eq "control: a region whose block holding the run and \`run_in_background\` is a feature-developer dispatch (one that even says \`failed\`) gives exactly one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
 
-fresh_case gg-ends-at-bold-paragraph
-gg="${GG_GOOD/$'\n''**value**'/$'\n\n''**value**'}"
-write_advance "$d" "$gg" "$(steps "$S2_GOOD" "$S5_GOOD")"
-assert_eq "a paragraph that BEGINS \`**\` ends the region, so the dispatch after it is not in it: one line" \
-  "$L_GG" "$(dispatch_problems "$d")"
+gg_case gg-no-run "${GG_GOOD//"$GG_RUN"/bash scripts\/gates.sh\`}"
+assert_eq "the bare \`bash scripts/gates.sh\`, not through attest.sh, is not the run: one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
 
-fresh_case gg-no-region
-write_advance "$d" "${GG_GOOD//'**GREEN → GATES.**'/'**GREEN -> GATES.**'}" "$(steps "$S2_GOOD" "$S5_GOOD")"
+gg_case gg-run-fast "${GG_GOOD//"$GG_RUN"/bash scripts\/attest.sh -- bash scripts\/gates.sh --fast\`}"
+assert_eq "running \`bash scripts/attest.sh -- bash scripts/gates.sh --fast\` is not running the full gate run: one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
+
+gg_case gg-background-elsewhere "$(gg "${GG_S5//"$BG"/terminal}" "$GG_CHECKP Use \`run_in_background\` for it." "$GG_FAILP")"
+assert_eq "\`run_in_background\` in a DIFFERENT block from the run does not make it a background run: one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
+
+gg_case gg-no-region "${GG_GOOD//'**GREEN → GATES.**'/'**GREEN -> GATES.**'}"
 assert_eq "no \`**GREEN → GATES.**\` line at all (an ascii arrow) gives the one line" \
-  "$L_GG" "$(dispatch_problems "$d")"
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
 
-fresh_case gg-check-fast
-write_advance "$d" "${GG_GOOD//check -- bash scripts\/gates.sh\`/check -- bash scripts\/gates.sh --fast\`}" "$(steps "$S2_GOOD" "$S5_GOOD")"
-assert_eq "a check of \`bash scripts/gates.sh --fast\` is not a check of the full run (a different record): one line" \
-  "$L_GG" "$(dispatch_problems "$d")"
+fresh_case gg-run-after-region
+write_advance "$d" "$(gg '5. Otherwise run the full gates.' "$GG_CHECKP" "$GG_FAILP")" "$(steps "$S2_GOOD" "$S5_GOOD")"
+printf '\n%s\n' "$GG_S5" >> "$d/$ADVANCE"
+assert_eq "the run named only after the \`**GATES → REVIEW.**\` line is outside the region: one line" \
+  "$L_S1_RUN" "$(dispatch_problems "$d")"
 
-fresh_case gg-run-fast
-write_advance "$d" "${GG_GOOD//attest.sh -- bash scripts\/gates.sh\`/attest.sh -- bash scripts\/gates.sh --fast\`}" "$(steps "$S2_GOOD" "$S5_GOOD")"
-assert_eq "dispatching \`bash scripts/gates.sh --fast\` is not dispatching the full run: one line" \
-  "$L_GG" "$(dispatch_problems "$d")"
+fresh_case gg-spans-bold-paragraphs
+write_advance "$d" "$(printf '%s\n%s\n\n**A required gate reported `BLOCKED` is a third thing.** Read the log.\n\n%s\n\n%s' "$GG_HEAD" "$GG_S5" "$GG_CHECKP" "$GG_FAILP")" "$(steps "$S2_GOOD" "$S5_GOOD")"
+assert_eq "a paragraph beginning \`**\` inside the region does not end it: the check after it still counts, silent" \
+  "" "$(dispatch_problems "$d")"
+
+gg_case gg-exit-status "$(gg "$GG_S5" "$GG_CHECKP It returns the exit status." "$GG_FAILP")"
+assert_eq "the region still holding \`exit status\` (the run-only dispatch's report) gives exactly one line" \
+  "$L_S1_DISPATCH" "$(dispatch_problems "$d")"
+
+gg_case gg-last-line "$(gg "$GG_S5" "$GG_CHECKP Paste the last line." "$GG_FAILP")"
+assert_eq "the region still holding \`last line\` gives exactly one line" \
+  "$L_S1_DISPATCH" "$(dispatch_problems "$d")"
+
+fresh_case gg-last-line-in-stamp
+write_advance "$d" "$GG_GOOD" "$(steps "$S2_GOOD" "$S5_GOOD")"
+c="$(cat "$d/$ADVANCE")"; printf '%s\n' "${c//"$GG_AFTER"/**The stamp covers tracked files.** Read its last
+line.}" > "$d/$ADVANCE"
+assert_eq "\`last line\` wrapped across a line break in a LATER paragraph of the region still counts: one line" \
+  "$L_S1_DISPATCH" "$(dispatch_problems "$d")"
+
+gg_case gg-fd-not-failure "$(gg "$GG_S5" "$GG_CHECKP" "${GG_FAILP//fail/break}")"
+assert_eq "a block that names a feature-developer and not \`fail\` gives exactly one line" \
+  "$L_S1_FD" "$(dispatch_problems "$d")"
+
+gg_case gg-fd-in-step "${GG_GOOD//Set the phase./Set the phase; a \`feature-developer\` may help.}"
+assert_eq "a numbered step naming a feature-developer for something else is its own block: one line" \
+  "$L_S1_FD" "$(dispatch_problems "$d")"
+
+gg_case gg-fd-list-item "$(gg "$GG_S5" "$GG_CHECKP" 'When a required gate failed:
+- a `feature-developer` on the GATES row takes the log.')"
+assert_eq "a list item ends the block before it, so a list item naming a feature-developer without \`fail\` gives one line" \
+  "$L_S1_FD" "$(dispatch_problems "$d")"
+
+gg_case gg-no-check-after "$(gg "$GG_S5" 'Then read the log.' "$GG_FAILP")"
+assert_eq "the record check only in step 4, not in or after the run's block, gives exactly one line" \
+  "$L_S1_CHECK" "$(dispatch_problems "$d")"
+
+gg_case gg-check-in-run-block "$(gg "$GG_S5 Then check it with \`bash scripts/attest.sh check -- bash scripts/gates.sh\`." 'Then read the log.' "$GG_FAILP")"
+assert_eq "the check in the run's own block counts (\"in that block or after it\"): silent" \
+  "" "$(dispatch_problems "$d")"
+
+gg_case gg-check-fast "$(gg "$GG_S5" "${GG_CHECKP//gates.sh\`/gates.sh --fast\`}" "$GG_FAILP")"
+assert_eq "a check of \`bash scripts/gates.sh --fast\` after the run is not a check of the full run: one line" \
+  "$L_S1_CHECK" "$(dispatch_problems "$d")"
+
+fresh_case gg-check-outside
+write_advance "$d" "$(gg "$GG_S5" 'Then read the log.' "$GG_FAILP")" "$(steps "$S2_GOOD" "$S5_GOOD")"
+printf '\n%s\n' 'Also check `bash scripts/attest.sh check -- bash scripts/gates.sh`.' >> "$d/$ADVANCE"
+assert_eq "the check after the run named only outside the region (after REVIEW → DONE) gives one line" \
+  "$L_S1_CHECK" "$(dispatch_problems "$d")"
+
+gg_case gg-run-before-check "$(printf '%s\n%s\n%s\n\n%s\n\n%s' "${GG_HEAD%%$'\n'4. *}" \
+  "4. Run \`bash scripts/attest.sh -- bash scripts/gates.sh\` with \`run_in_background\`." \
+  '5. Then `bash scripts/attest.sh check -- bash scripts/gates.sh`; `fresh` with `exit: 0` stands.' \
+  'Read the verdict line.' "$GG_FAILP")"
+assert_eq "(C-6 S-1, amended in RED) the run before the record check - steps 4 and 5 swapped - gives exactly one line" \
+  "$L_S1_ORDER" "$(dispatch_problems "$d")"
+
+gg_case gg-check-then-run-one-block "$(printf '%s\n%s\n\n%s' "${GG_HEAD%%$'\n'4. *}" \
+  "4. \`bash scripts/attest.sh check -- bash scripts/gates.sh\`; unless it is \`fresh\` with \`exit: 0\`, run \`bash scripts/attest.sh -- bash scripts/gates.sh\` with \`run_in_background\`." \
+  "$GG_FAILP")"
+assert_eq "the check earlier in the run's own block is before the run: silent" \
+  "" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
-describe "AC-2: the self-test step dispatches the run and checks its verdict"
+# HARNESS-135 supersedes this describe's HARNESS-085 needles (C-5): step 2
+# RUNS the `--changed` self-test itself (C-6 S-2) and carries AC-6's stop rule.
+describe "AC-2: the self-test step (HARNESS-135 AC-2, AC-6: the orchestrator runs it, and stops it for a fix)"
 
-fresh_case st-today
-write_advance "$d" "$GG_GOOD" "$(steps "$S2_TODAY" "$S5_GOOD")"
-assert_eq "control: the step as it reads today (the orchestrator runs it) gives exactly one line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+st_case st-r154 "$R154_S2"
+assert_eq "control: step 2 as it is at release 154 (dispatched on the GATES row) gives exactly one line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
 
-for w in "${SELFTEST_NEEDLES[@]}"; do
-  fresh_case "st-without-$w"
-  write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$w"/elsewhere}" "$S5_GOOD")"
-  assert_eq "the self-test step without \`$w\` gives exactly the one self-test line" \
-    "$L_SELFTEST" "$(dispatch_problems "$d")"
+st_case st-no-background "${S2_GOOD//"$BG"/foreground}"
+assert_eq "control: a step that runs it itself with no \`run_in_background\` gives exactly one line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
+
+i=0
+for w in "$RUN_CHANGED" detached "$CHECK_CHANGED"; do
+  i=$((i + 1)); st_case "st-without-$i" "${S2_GOOD//"$w"/elsewhere}"
+  assert_eq "the self-test step without \`$w\` gives exactly one line" \
+    "$L_S2_RUN" "$(dispatch_problems "$d")"
 done
 
-fresh_case st-check-without-jobs
-write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//check -- SELFTEST_JOBS=4 bash/check -- bash}" "$S5_GOOD")"
-assert_eq "a check of \`bash scripts/selftest.sh\` without \`SELFTEST_JOBS=4\` is a different record (check is keyed by the exact words): one line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+st_case st-gates-row "${S2_GOOD//a failure goes to a/a failure goes to the GATES row, a}"
+assert_eq "the step still naming \`GATES row\`, everything else in place, gives exactly one line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
 
-fresh_case st-check-targeted
-write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//--changed\`./--changed dispatch\`.}" "$S5_GOOD")"
+st_case st-check-without-jobs "${S2_GOOD//check -- SELFTEST_JOBS=4 bash/check -- bash}"
+assert_eq "a check of \`bash scripts/selftest.sh\` without \`SELFTEST_JOBS=4\` is a different record (check is keyed by the exact words): one line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
+
+st_case st-check-targeted "${S2_GOOD//--changed\`./--changed dispatch\`.}"
 assert_eq "a check of a targeted \`... selftest.sh --changed dispatch\` is not a check of the \`--changed\` run: one line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
 
 fresh_case st-words-in-next-step
 s2="2. \`bash scripts/selftest-needed.sh\`; on run, $STEP_SELFTEST on Windows beside other test runs; skip into \`## Notes\`."
-s3="3. \`bash scripts/phase.sh set \$1 REVIEW\` once a \`feature-developer\` ran it detached and alone and its verdict passed \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` and \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`."
+s3="3. \`bash scripts/phase.sh set \$1 REVIEW\` once you ran \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` with \`run_in_background\`, detached, checked \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`, would stop the run and ask \`bash scripts/run-status.sh\`, and have \`Verdict: Ship.\` and \`exit: 0\`."
 write_advance "$d" "$GG_GOOD" "$(printf '%s\n%s\n%s\n%s\n%s\n%s' "$S1" "$s2" "$s3" "$S4" "$S5_GOOD" "$S6")"
-assert_eq "the dispatch words in a DIFFERENT step do not satisfy the self-test step: one line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+assert_eq "the run words in a DIFFERENT step do not satisfy the self-test step: one line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
 
-fresh_case st-no-step
-write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$STEP_SELFTEST"/the self-test}" "$S5_GOOD")"
-assert_eq "no step holding \`SELFTEST_JOBS=4 bash scripts/selftest.sh\` gives the one self-test line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+st_case st-no-step "${S2_GOOD//"$STEP_SELFTEST"/the self-test}"
+assert_eq "no step holding the \`--changed\` span (and none the full run) gives the one self-test line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
+
+st_case st-no-stop-rule "${S2_GOOD//"$S2_STOPRULE"/}"
+assert_eq "control (AC-6): a step that satisfies AC-2 and has no stop rule gives exactly one line" \
+  "$L_S2_STOP" "$(dispatch_problems "$d")"
+
+st_case st-no-run-status "${S2_GOOD//bash scripts\/run-status.sh/the queue}"
+assert_eq "the stop rule without \`bash scripts/run-status.sh\` gives exactly one line" \
+  "$L_S2_STOP" "$(dispatch_problems "$d")"
+
+st_case st-no-stop "${S2_GOOD//stop the run/wait for the run}"
+assert_eq "the stop rule without \`stop the run\` (it waits instead) gives exactly one line" \
+  "$L_S2_STOP" "$(dispatch_problems "$d")"
+
+st_case st-no-verdict "${S2_GOOD//Verdict: Ship./the review passed}"
+assert_eq "a step that goes on without \`Verdict: Ship.\` gives exactly one line" \
+  "$L_S2_BOTH" "$(dispatch_problems "$d")"
+
+st_case st-no-exit0 "${S2_GOOD//\`exit: 0\`/a good exit}"
+assert_eq "a step that goes on without \`exit: 0\` gives exactly one line" \
+  "$L_S2_BOTH" "$(dispatch_problems "$d")"
+
+st_case st-bare-exit0 "${S2_GOOD//\`exit: 0\`/exit: 0}"
+assert_eq "\`exit: 0\` without its backticks is not the record's field: one line" \
+  "$L_S2_BOTH" "$(dispatch_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-135 AC-5: step 1 starts the self-test before the review is dispatched"
+
+st_case s1-r154 "$S2_GOOD" "$R154_S1"
+assert_eq "control: step 1 as it is at release 154 gives exactly one line" \
+  "$L_S3_START" "$(dispatch_problems "$d")"
+
+st_case s1-no-step2 "$S2_GOOD" "${S1//step 2/the self-test}"
+assert_eq "step 1 not naming \`step 2\` gives exactly one line" \
+  "$L_S3_START" "$(dispatch_problems "$d")"
+
+st_case s1-no-before "$S2_GOOD" "${S1//before the review is dispatched/after the review}"
+assert_eq "step 1 not saying \`before the review is dispatched\` gives exactly one line" \
+  "$L_S3_START" "$(dispatch_problems "$d")"
+
+st_case s1-still "$S2_GOOD" "$S1
+   It comes before the self-test because a fix changes the tree."
+assert_eq "step 1 still saying \`It comes before the self-test because\` gives exactly one line" \
+  "$L_S3_STILL" "$(dispatch_problems "$d")"
+
+st_case s1-still-wrapped "$S2_GOOD" "$S1
+   It comes before the
+   self-test because a fix changes the tree."
+assert_eq "that sentence wrapped across a line break is the same sentence: one line" \
+  "$L_S3_STILL" "$(dispatch_problems "$d")"
+
+st_case s1-no-writes-nothing "$S2_GOOD" "${S1//writes nothing in/edits nothing in}"
+assert_eq "a brief without \`writes nothing in the worktree\` (here wrapped, then removed) gives exactly one line" \
+  "$L_S3_BRIEF" "$(dispatch_problems "$d")"
+
+st_case s1-no-one-suite "$S2_GOOD" "${S1//one named suite/one suite}"
+assert_eq "a brief without \`one named suite\` gives exactly one line" \
+  "$L_S3_BRIEF" "$(dispatch_problems "$d")"
+
+st_case s1-words-in-step2 "$S2_GOOD
+   Start step 2's run before the review is dispatched." "$S1_OLD"
+assert_eq "the words in step 2 rather than in step 1 do not count: one line" \
+  "$L_S3_START" "$(dispatch_problems "$d")"
+
+st_case s1-none "$S2_GOOD" "${S1/1. /0. }"
+assert_eq "no step NUMBERED 1 (the review renumbered 0) gives exactly one line" \
+  "$L_S3_START" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
 describe "AC-3: check-boundaries stays the orchestrator's own run, after the commit"
@@ -731,35 +1326,115 @@ assert_eq "no check-boundaries step is procedure.test.sh's to report: this suite
   "" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
-describe "AC-4: complete-story's bullet and lead-po's ## Orchestrating"
+# HARNESS-135 supersedes this describe's HARNESS-085 and HARNESS-095 needles
+# (C-5): the bullet and the paragraph say you run the long runs yourself
+# (C-6 S-4, S-5). L_RUNG and L_CHECK are kept as they were.
+describe "AC-4: complete-story's bullet and lead-po (HARNESS-135 AC-4, AC-5: you run the long runs yourself)"
 
-fresh_case bullet-today
-write_complete "$d" "$BULLET_TODAY"
-assert_eq "control: the bullet as it reads today (feature-developer for the review, only a capital \`Verdict\`) gives exactly one line" \
-  "$L_BULLET" "$(dispatch_problems "$d")"
+fresh_case bullet-r154
+write_complete "$d" "$R154_BULLET"
+assert_eq "control: complete-story's bullet as it is at release 154 gives exactly one line" \
+  "$L_S4_RUN" "$(dispatch_problems "$d")"
 
-for w in "${BULLET_NEEDLES[@]}"; do
-  fresh_case "bullet-without-$w"
+i=0
+for w in "$BG" 'bash scripts/attest.sh --' "$CHECK_CHANGED"; do
+  i=$((i + 1)); fresh_case "bullet-without-$i"
   write_complete "$d" "${BULLET_GOOD//"$w"/elsewhere}"
   assert_eq "the bullet without \`$w\` gives exactly one line" \
-    "$L_BULLET" "$(dispatch_problems "$d")"
+    "$L_S4_RUN" "$(dispatch_problems "$d")"
 done
 
+fresh_case bullet-verdict
+write_complete "$d" "${BULLET_GOOD//a failing gate/the dispatch returns a verdict; a failing gate}"
+assert_eq "the bullet still holding \`returns a verdict\` gives exactly one line" \
+  "$L_S4_RUN" "$(dispatch_problems "$d")"
+
 fresh_case bullet-next
-write_complete "$d" "${BULLET_GOOD//verdict/result}
-- The dispatch returns a verdict."
-assert_eq "\`verdict\` only in the NEXT bullet is not in this one: one line" \
-  "$L_BULLET" "$(dispatch_problems "$d")"
+write_complete "$d" "${BULLET_GOOD//"$BG"/the background}
+- You run them with \`run_in_background\`."
+assert_eq "\`run_in_background\` only in the NEXT bullet is not in this one: one line" \
+  "$L_S4_RUN" "$(dispatch_problems "$d")"
 
 fresh_case bullet-none
-write_complete "$d" '- **REVIEW → DONE** merges; a feature-developer returns a verdict.'
+write_complete "$d" '- **REVIEW → DONE** merges; you ran them with `run_in_background`.'
 assert_eq "no \`- **GATES → REVIEW\` bullet gives the one line" \
-  "$L_BULLET" "$(dispatch_problems "$d")"
+  "$L_S4_RUN" "$(dispatch_problems "$d")"
+
+fresh_case bullet-no-before
+write_complete "$d" "${BULLET_GOOD//before the review is dispatched/after the review}"
+assert_eq "the bullet not saying the self-test is started \`before the review is dispatched\` gives exactly one line" \
+  "$L_S4_START" "$(dispatch_problems "$d")"
+
+fresh_case bullet-so-it-comes
+write_complete "$d" "${BULLET_GOOD//stopping it./stopping it; a fix changes the tree, so it comes before the self-test.}"
+assert_eq "the bullet still holding \`so it comes before the self-test\` gives exactly one line" \
+  "$L_S4_START" "$(dispatch_problems "$d")"
+
+fresh_case lead-r154
+write_leadpo "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
+assert_eq "control: lead-po as it is at release 154 (long-run paragraph, ladder, Two PRs) gives exactly one line" \
+  "$L_S5_RUN" "$(dispatch_problems "$d")"
+
+i=0
+for w in "$STEP_SELFTEST" "$BG" "$CHECK_CHANGED"; do
+  i=$((i + 1)); fresh_case "lead-without-$i"
+  write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$w"/elsewhere}"
+  assert_eq "the long-run paragraph without \`$w\` gives exactly one line" \
+    "$L_S5_RUN" "$(dispatch_problems "$d")"
+done
+
+fresh_case lead-split-paragraphs
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'The long run is `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
+
+You start it with `run_in_background` and check `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.'
+assert_eq "the needles in DIFFERENT paragraphs of the section give exactly one line" \
+  "$L_S5_RUN" "$(dispatch_problems "$d")"
+
+fresh_case lead-other-section
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'Run the long runs as the steps say.' \
+  "## Later
+
+$LONG_GOOD"
+assert_eq "the long-run paragraph only in a LATER section gives exactly one line" \
+  "$L_S5_RUN" "$(dispatch_problems "$d")"
+
+fresh_case lead-wait
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD
+
+The two long runs are not yours to wait on."
+assert_eq "another paragraph of ## Orchestrating still saying \`are not yours to wait on\` gives exactly one line" \
+  "$L_S5_WAIT" "$(dispatch_problems "$d")"
+
+fresh_case lead-wait-wrapped
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//are yours to start and/are not yours to
+wait on, and}"
+assert_eq "\`are not yours to wait on\` wrapped across a line break in the long-run paragraph itself still counts: one line" \
+  "$L_S5_WAIT" "$(dispatch_problems "$d")"
+
+fresh_case lead-wait-other-section
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '## History
+
+They were once not yours: they are not yours to wait on, said HARNESS-085.'
+assert_eq "\`are not yours to wait on\` only in another section is not in ## Orchestrating: silent" \
+  "" "$(dispatch_problems "$d")"
+
+fresh_case lead-joint
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '' 'Merge `main` in. Dispatch
+`bash scripts/gates.sh` there, as above, and commit its record.'
+assert_eq "\`## More than one worktree\` still saying \`Dispatch \`bash scripts/gates.sh\` there\` (wrapped) gives exactly one line" \
+  "$L_S5_JOINT" "$(dispatch_problems "$d")"
+
+fresh_case lead-joint-elsewhere
+write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '## History
+
+Dispatch `bash scripts/gates.sh` there, it once said.'
+assert_eq "that sentence only in a section after \`## More than one worktree\` is not in it: silent" \
+  "" "$(dispatch_problems "$d")"
 
 fresh_case lead-today
 write_leadpo "$d" "$RUNG_TODAY" "$CHECK_GOOD" 'Run the long runs yourself.'
-assert_eq "lead-po as it reads today (the old rung sentence, no dispatch paragraph) gives the two lead-po lines, dispatch first" \
-  "$L_LONG
+assert_eq "lead-po before HARNESS-085 (the old rung sentence, no long-run paragraph) gives the long-run line, then the rung line" \
+  "$L_S5_RUN
 $L_RUNG" "$(dispatch_problems "$d")"
 
 fresh_case lead-rung
@@ -773,33 +1448,10 @@ not something you are told:' "$CHECK_GOOD" "$LONG_GOOD"
 assert_eq "the old rung sentence reflowed after \`run,\` is the same sentence: one line" \
   "$L_RUNG" "$(dispatch_problems "$d")"
 
-fresh_case lead-no-fd
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$DISPATCHED"/subagent}"
-assert_eq "the long-run paragraph without \`feature-developer\` gives exactly one line" \
-  "$L_LONG" "$(dispatch_problems "$d")"
-
-fresh_case lead-no-selftest
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$LONG_RUN"/the self-test}"
-assert_eq "the long-run paragraph without the bare \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` span (its check still says \`--changed\`) gives exactly the dispatch line" \
-  "$L_LONG" "$(dispatch_problems "$d")"
-
-fresh_case lead-split-paragraphs
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'The long run is `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
-
-It goes to a `feature-developer` on the GATES row, checked with `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.'
-assert_eq "the two needles in DIFFERENT paragraphs of the section give exactly one line" \
-  "$L_LONG" "$(dispatch_problems "$d")"
-
-fresh_case lead-other-section
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'Run the long runs as the steps say.' \
-  "$LONG_GOOD"
-assert_eq "the long-run paragraph only in a LATER section gives exactly one line" \
-  "$L_LONG" "$(dispatch_problems "$d")"
-
 fresh_case lead-no-check
 write_leadpo "$d" "$RUNG_GOOD" '- Read the record it left.' "${LONG_GOOD//"$CHECK_CHANGED"/the record\`}"
-assert_eq "## Orchestrating without \`bash scripts/attest.sh check\` anywhere gives the check line; since HARNESS-095 the long-run paragraph must carry the \`--changed\` check, so removing it there gives the long-run line first" \
-  "$L_LONG
+assert_eq "## Orchestrating without \`bash scripts/attest.sh check\` anywhere gives the check line; the long-run paragraph must carry the \`--changed\` check, so removing it there gives the long-run line first" \
+  "$L_S5_RUN
 $L_CHECK" "$(dispatch_problems "$d")"
 
 fresh_case lead-no-check-elsewhere
@@ -809,8 +1461,8 @@ assert_eq "the \`--changed\` check in the long-run paragraph is itself a \`bash 
 
 fresh_case lead-no-section
 c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"$ORCH_HEAD"/## Orchestration}" > "$d/$LEADPO"
-assert_eq "no line exactly \`## Orchestrating\` gives the dispatch and check lines, and no rung line" \
-  "$L_LONG
+assert_eq "no line exactly \`## Orchestrating\` gives the long-run and check lines, and no rung line" \
+  "$L_S5_RUN
 $L_CHECK" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
@@ -859,93 +1511,92 @@ for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
 done
 
 fresh_case today
-write_advance "$d" "$GG_TODAY" "$(steps "$S2_TODAY" "$S5_GOOD")"
+write_advance "$d" "$GG_TODAY" "$(steps "$S2_TODAY" "$S5_GOOD" "$S4" "$S1_OLD")"
 write_complete "$d" "$BULLET_TODAY"
 write_leadpo "$d" "$RUNG_TODAY" "$CHECK_GOOD" 'Run the long runs yourself.'
 write_featdev "$d" '## Running' 'Run what you are told.'
-assert_eq "a tree WITHOUT HARNESS-085's edits prints six lines: advance-story's two, complete-story's, lead-po's two, feature-developer's" \
-  "$L_GG
-$L_SELFTEST
-$L_BULLET
-$L_LONG
+assert_eq "a tree WITHOUT HARNESS-085's edits prints seven lines (HARNESS-135's reasons): advance-story's S-1, S-2 and S-3, complete-story's, lead-po's two, feature-developer's" \
+  "$L_S1_RUN
+$L_S2_RUN
+$L_S3_START
+$L_S4_RUN
+$L_S5_RUN
 $L_RUNG
 $L_NOHEAD" "$(dispatch_problems "$d")"
 
+fresh_case r154
+write_advance "$d" "$R154_GG" "$(steps "$R154_S2" "$S5_GOOD" "$S4" "$R154_S1")"
+write_complete "$d" "$R154_BULLET"
+write_leadpo "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
+assert_eq "HARNESS-135: the release-154 text of all five sites prints five lines, one per site, in order: S-1, S-2, S-3, S-4, S-5" \
+  "$L_S1_RUN
+$L_S2_RUN
+$L_S3_START
+$L_S4_RUN
+$L_S5_RUN" "$(dispatch_problems "$d")"
+
 # ---------------------------------------------------------------------------
 # HARNESS-095: the long run is `SELFTEST_JOBS=4 bash scripts/selftest.sh
-# --changed`. Expected lines are written out literally where they are new.
+# --changed`. HARNESS-135 keeps L_NOCHANGED and gives the other cases its own
+# reasons (C-5); the HARNESS-094 fixtures stay.
 describe "HARNESS-095 AC-4: the self-test step names the \`--changed\` run, and the full-run spelling does not"
 
-fresh_case st-full-094
-write_advance "$d" "$GG_GOOD" "$(steps "$S2_FULL" "$S5_GOOD")"
+st_case st-full-094 "$S2_FULL"
 assert_eq "control: the HARNESS-085-compliant step with the full-run spelling throughout (\`--changed\` absent) gives exactly one line naming the file and the \`--changed\` command" \
   '.claude/commands/advance-story.md: the self-test step does not name `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`' \
   "$(dispatch_problems "$d")"
 
-fresh_case st-bare-full
-write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$STEP_SELFTEST"/$STEP_FULL}" "$S5_GOOD")"
+st_case st-bare-full "${S2_GOOD//"$STEP_SELFTEST"/$STEP_FULL}"
 assert_eq "only the bare run regressed to the full-run spelling (the attest spans still \`--changed\`) is a step with no \`--changed\` run named: one \"does not name\" line" \
   "$L_NOCHANGED" "$(dispatch_problems "$d")"
 
-fresh_case st-run-full
-write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$RUN_CHANGED"/bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}" "$S5_GOOD")"
-assert_eq "dispatching \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh\` (the full run) is not dispatching the \`--changed\` run: one line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+st_case st-run-full "${S2_GOOD//"$RUN_CHANGED"/bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}"
+assert_eq "running \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh\` (the full run) is not running the \`--changed\` run: one line" \
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
 
-fresh_case st-check-full
-write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$CHECK_CHANGED"/bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}" "$S5_GOOD")"
+st_case st-check-full "${S2_GOOD//"$CHECK_CHANGED"/bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}"
 assert_eq "checking \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\` is checking a different record from the \`--changed\` run: one line" \
-  "$L_SELFTEST" "$(dispatch_problems "$d")"
+  "$L_S2_RUN" "$(dispatch_problems "$d")"
 
 describe "HARNESS-095 AC-3: complete-story's bullet and lead-po's long-run paragraph name the \`--changed\` run and its check"
 
 fresh_case bullet-094
 write_complete "$d" "$BULLET_094"
-assert_eq "control: the bullet as it reads at HARNESS-094 (a bare \`attest.sh check\`, no GATES row) gives exactly one line" \
-  "$L_BULLET" "$(dispatch_problems "$d")"
+assert_eq "control: the bullet as it reads at HARNESS-094 gives exactly one line" \
+  "$L_S4_RUN" "$(dispatch_problems "$d")"
 
 fresh_case bullet-check-full
 write_complete "$d" "${BULLET_GOOD//"$CHECK_CHANGED"/bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}"
 assert_eq "a bullet checking the full run rather than the \`--changed\` run gives exactly one line" \
-  "$L_BULLET" "$(dispatch_problems "$d")"
+  "$L_S4_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-094
 write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_094"
-assert_eq "control: the long-run paragraph as it reads at HARNESS-094 (the full run, dispatched, no \`--changed\`) gives exactly one line naming the file and the \`--changed\` command" \
-  '.claude/agents/lead-po.md: its long-run paragraph does not name `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`' \
-  "$(dispatch_problems "$d")"
+assert_eq "control: the long-run paragraph as it reads at HARNESS-094 (the full run, dispatched, no \`--changed\`) gives exactly one line" \
+  "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-regressed
 write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//selftest.sh --changed/selftest.sh}"
-assert_eq "control: the compliant paragraph with every \`--changed\` deleted (DV-1's mutation) gives exactly the \"does not name\" line" \
-  "$L_LONG_CHANGED" "$(dispatch_problems "$d")"
+assert_eq "the compliant paragraph with every \`--changed\` deleted gives exactly one line" \
+  "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-check-full
 write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$CHECK_CHANGED"/bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}"
-assert_eq "a long-run paragraph that names the \`--changed\` run but checks the full run gives exactly the dispatch line" \
-  "$L_LONG" "$(dispatch_problems "$d")"
-
-fresh_case lead-no-gates-row
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//GATES row/GATES phase}"
-assert_eq "a long-run paragraph without \`GATES row\` gives exactly the dispatch line" \
-  "$L_LONG" "$(dispatch_problems "$d")"
-
-fresh_case lead-full-undispatched
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_094//"$DISPATCHED"/subagent}"
-assert_eq "the HARNESS-094 paragraph without \`feature-developer\` is not dispatching at all: the dispatch line, not the \"does not name\" one" \
-  "$L_LONG" "$(dispatch_problems "$d")"
+assert_eq "a long-run paragraph that names the \`--changed\` run but checks the full run gives exactly one line" \
+  "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 describe "HARNESS-095 AC-4: the lines the tree at HARNESS-094 prints, in order"
 
 fresh_case today-094
-write_advance "$d" "$GG_GOOD" "$(steps "$S2_FULL" "$S5_GOOD")"
+write_advance "$d" "$GG_085" "$(steps "$S2_FULL" "$S5_GOOD" "$S4" "$S1_OLD")"
 write_complete "$d" "$BULLET_094"
 write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_094"
-assert_eq "the HARNESS-094 text in all three files gives three lines: advance-story's \"does not name\", complete-story's bullet, lead-po's \"does not name\"" \
-  "$L_NOCHANGED
-$L_BULLET
-$L_LONG_CHANGED" "$(dispatch_problems "$d")"
-
+assert_eq "the HARNESS-094 text gives five lines (HARNESS-135's reasons): S-1, advance-story's \"does not name\", S-3, S-4, S-5" \
+  "$L_S1_RUN
+$L_NOCHANGED
+$L_S3_START
+$L_S4_RUN
+$L_S5_RUN" "$(dispatch_problems "$d")"
 
 # ===========================================================================
 # HARNESS-101: who is dispatched on which row (AC-3, AC-4, AC-6) and the
