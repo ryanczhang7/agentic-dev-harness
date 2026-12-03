@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -639,6 +639,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override reported. Planned by `/plan-story` as a single story.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+- ADJUDICATE (R-1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported.
 
 ## Out of scope
 
@@ -1066,6 +1067,38 @@ to RED changes `sigpipe.test.sh:583-584` to 103 and 949 and nothing else.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (the sigpipe pins on gates.sh moved, as C-8 planned)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-03, upheld on an independent reading of `scripts/gates.sh` at 79e3723 against fee21c1 and main: the needles `BOOTSTRAPPED="$(grep` and `why="could not launch: $(` are absent at lines 93 and 801 (now a comment and a `floor_broken=` assignment) and each occurs exactly once in the file, at 103 and 949; both statements are byte-identical to RED and main (neither is an added or removed line in `git diff fee21c1 HEAD`), still assignments from a command substitution ending `| head -1`; the other ten C-5 pins are fresh and no other numeric pin in `sigpipe.test.sh` reads `gates.sh`; remedy as C-8 planned, 93 to 103 and 801 to 949 at `sigpipe.test.sh:583-584` and nothing else.
+
+Which test: `.claude/tests/sigpipe.test.sh` lines 583-584, the C-5 table of status-discarded lines. GREEN grew `gates.sh`'s `--help` header (+10) and restructured the gate loop, so the two lines it pins by number moved, as Contract C-8 planned. Only the two numbers changed; no needle, assertion or expected value. Made by the orchestrator, as the two-number edit C-8 names.
+
+**Watched red** (GREEN's tree, `bash scripts/selftest.sh sigpipe`):
+
+```
+    FAIL C-5 freshness: all twelve status-discarded lines are still where this suite says they are
+         expected: 12 lines, none stale
+         actual:   12 lines,
+           scripts/gates.sh:93 no longer holds [BOOTSTRAPPED="$(grep] - it holds: # harness stays in coreutils.
+           scripts/gates.sh:801 no longer holds [why="could not launch: $(] - it holds:       floor_broken="floor cannot be measured: $id is declared no-count ($nocountwhy)"
+sigpipe: 90 passed, 1 failed
+```
+
+**The change, and green** (both C-5 assertions, freshness and "the guard reports none of them", pass; no FAIL under C-5):
+
+```
+-scripts/gates.sh:93:BOOTSTRAPPED="$(grep
+-scripts/gates.sh:801:why="could not launch: $(
++scripts/gates.sh:103:BOOTSTRAPPED="$(grep
++scripts/gates.sh:949:why="could not launch: $(
+
+  C-5: the twelve status-discarded lines in this tree are excluded by the rule, not by markers
+
+  C-3: the heredoc rule, applied to this suite itself
+sigpipe: 91 passed, 0 failed
+1 harness suite(s) passed.
+```
 
 ## Gate results
 
