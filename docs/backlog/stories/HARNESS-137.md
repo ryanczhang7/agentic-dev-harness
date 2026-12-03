@@ -4,8 +4,8 @@ title: A gate whose tests another gate already ran is not run again when that ga
 slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -229,6 +229,16 @@ RED may amend any block below, in place, with a reason; GREEN builds what the
 amended block says. Line numbers are `scripts/gates.sh` on `main` at
 `a9d9ea4` (release 147, 1315 lines).
 
+*Amended by RED, 2026-12-02, re-measured on `3768732` (release 153, after
+HARNESS-134 merged; `gates.sh` 1322 lines):* every `gates.sh` line number
+cited below still holds except `--fast skipped:`, now line 1255 (was 1246).
+`check-boundaries.sh` moved: its `PASS` reader is line 560 (was 473),
+`project_conf_loosenings` line 1024 (was 937). The sigpipe pins
+`gates.sh:93` and `gates.sh:801` still hold the shapes they name, so C-8's
+planned return to RED is unchanged. `gates.test.sh:3997` (the `Nine more
+kinds` needle) and `:1559-1562` still hold. Every other amendment below is
+marked *Amended by RED* where it stands.
+
 **Writes:** `scripts/gates.sh`, `.claude/harness/project.conf`, `.claude/skills/quality-gates/SKILL.md`, `.claude/skills/quality-gates/reference/configuring.md`, `.claude/tests/gates.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 Below, **S** is the repeated gate (`unit`) and **P** the gate that repeats it
@@ -273,6 +283,12 @@ and S runs after it: nothing saved, nothing lost.
 
       === gate: unit (required) ===
       not run separately: coverage repeats this command and passed
+
+  *Amended by RED, 2026-12-02:* "S's usual header" is the `=== gate: ... ===`
+  line alone. The usual header is followed by the gate's command on its own
+  line; here the note takes that place, directly after the `===` line,
+  because the command is not run. The test pins the line after
+  `=== gate: unit (required) ===` to be the note.
 
 - `.claude/state/gate-logs/unit.log` is replaced by that one line, so the log
   of an older run is not read as this run's. No `unit.failed.log` is written
@@ -343,6 +359,16 @@ A valid line is shown by `--audit` under S's `ok` line, in the shape of the
 `floor:` detail (line 756): five spaces, `%-12s` of nothing, then
 `repeated-by: <P>`.
 
+*Amended by RED, 2026-12-02, to the byte:* the line is
+`printf '     %-12s repeated-by: %s\n' "" "$P"`, that is eighteen spaces then
+`repeated-by: coverage` (the `floor:` detail's shape, including its one
+space after the `%-12s`). The test also requires it after S's `ok` line and
+before the next gate's `ok` line. A valid line reaches `ok` only if nothing
+else about S fails the audit; the controls are fixtures where nothing does.
+The audit's `FAIL` line for a refused line is
+`printf 'FAIL %-12s %s\n' "$S" "<reason>"`, and the refusal is the only
+`FAIL` line in each fixture: no case may also trip another audit check.
+
 **C-5. `--separately`.** A new option beside `--fast` in the option loop
 (lines 99-112). It turns C-2 off and nothing else: every gate runs its own
 command at its own place. It composes with every other option, does not make
@@ -357,6 +383,13 @@ where `--fast skipped:` is printed (line 1246):
 (line 637), in the same column layout:
 
     repeated-by: coverage (not run separately when coverage runs and passes)
+
+*Amended by RED, 2026-12-02, to the byte:* "the same column layout" is
+`printf '%-12s %-9s %-6s repeated-by: %s (not run separately when %s runs and passes)\n' "" "" "" "$P" "$P"`,
+thirty spaces before `repeated-by:`, as the `slow:` and `keep-when:` lines
+have. The test pins the whole line, and that it is the only line of
+`--list` output containing `repeated-by`, between S's row and the next
+gate's row.
 
 **C-7. The prose.**
 
@@ -376,6 +409,26 @@ where `--fast skipped:` is printed (line 1246):
   threshold; both failing points at the tests; a test that passes only with
   instrumentation on is not seen by a green run; `--separately` and
   `--gate <id>` are how to look.
+
+*Amended by RED, 2026-12-02: the needles AC-8 reads, exactly.*
+
+- (a) a line of `project.conf` that **begins**
+  `# Format:  repeated-by | <gate id> | <gate id that repeats it>` (two
+  spaces after `Format:`, as the other `# Format:` lines), and
+  `bash scripts/gates.sh --audit` on the real repository exits 0.
+- (b) in `configuring.md`, the whole line
+  `    repeated-by  | <gate id> | <gate id that repeats it>` (four spaces,
+  the kind padded to the table's twelve columns plus one space) and the
+  whole line ``Ten more kinds, each explained in the skill and in `project.conf`'s own``
+  (today's sentence with `Nine` replaced, its line break where it is).
+- (c) in `SKILL.md`, ONE paragraph (blank-line delimited; lines are joined
+  with single spaces before matching, so a phrase may wrap) containing all
+  of: `` `repeated-by` ``, `` `coverage` failing and `unit` passing ``,
+  `both failing`, `passes only with instrumentation on`, `` `--separately` ``
+  and `` `--gate <id>` `` (each code span with its backticks).
+- (d) `--help` output has a line matching
+  `^#   bash scripts/gates\.sh --separately +[^ ]` (the header's usage-line
+  shape) and contains `` `repeated-by` `` with its backticks.
 
 **C-8. Readers, pins, and the planned return to RED.** Checked against the
 tree at PLANNED; RED re-checks and says so in the handoff.
@@ -449,6 +502,14 @@ and the eight before them; manga-translator 45747918660, 45675617112,
 **C-11. Floors.** `gates` 1002 and `sigpipe` 91, in `.claude/tests/floors.conf`
 and in the copy in `.claude/tests/floors.test.sh` (line 152). RED reads the
 executed counts; GREEN raises both copies in the same commit.
+
+*Amended by RED, 2026-12-02:* the `gates` floor was already 1051 on this
+tree (HARNESS-134 raised it), not 1002. RED raised both copies itself, as
+HARNESS-134's RED did and as the orchestrator directed: `gates` 1051 -> 1202,
+every new assertion unconditional, so the count is the same in RED and
+GREEN. `sigpipe` stays 91: RED does not touch `sigpipe.test.sh` (C-8's
+planned return changes two numbers in it, not its count). GREEN does not
+move a floor.
 
 **C-12. Test-only dependencies.** None. Bash, awk and coreutils, as the
 suite is.
@@ -576,6 +637,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-29; no override reported. Planned by `/plan-story` as a single story.
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
 
 ## Out of scope
 
@@ -631,6 +693,33 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One level: `gates.sh` driven end to end in a throwaway fixture repository
+(`make_project_fixture`, the real scripts copied in), as `gates.test.sh`
+already does for `ondemand` and `--skip`. Everything is in one block at the
+end of `.claude/tests/gates.test.sh`, headed `HARNESS-137`, before
+`summary "gates"`, plus one superseded needle (HARNESS-069 AC-11, `Nine` ->
+`Ten more kinds`, C-8). 151 new assertions, all unconditional.
+
+The fixture is the story's. `C` is `bash .claude/state/c137.sh`: it appends
+`args:<its arguments>` to `.claude/state/c137.count` and prints
+`Tests 12 passed`; a mode file (`c137.cov` for an invocation carrying
+`--coverage`, `c137.unit` otherwise) makes it exit 1 (`fail`), print no
+evidence (`noev`) or print `Tests 3 passed` (`low`). `unit` is `C`,
+`coverage` is `C --coverage`, both in `.`, evidence
+`Tests +[1-9][0-9]* passed`, floor 10. Whether a command ran is the counter
+file, read as its lines joined by `|`, never the summary.
+
+| AC | What is pinned | How |
+|---|---|---|
+| AC-1 | counter `args:--coverage` (control without the line: `args:\|args:--coverage`); coverage's `PASS ... (<n>s, observed 12, floor 10)` then directly the exact not-run-separately line; no unit line with a duration; `(1 ran, ...)` vs the control's `(2 ran, ...)`; `unit.log` one line, the note (an older log left by the control is replaced); exit 0; C-3: the note directly after `=== gate: unit (required) ===`, no `unit.failed.log`, no `did not pass` line; the stamp `FULL=yes` | whole lines, the line-after helper |
+| AC-2 | for (a) exit 1, (b) no evidence, (c) below floor: counter `args:--coverage\|args:`; `coverage did not pass, so unit runs separately` once, between coverage's and unit's headers; `FAIL         coverage`; unit's PASS with a duration; exit 1; control: no `not run separately`. (d) coverage optional + waiver: same counter, the note, `KNOWN        coverage (`, unit PASS, exit 0. Unit failing too: both FAIL lines, exit 1 | as above |
+| AC-3 | `--gate unit`, `--skip coverage`, `--fast` + `slow` on coverage, coverage optional + `ondemand`, `--required` with coverage optional: counter `args:`, unit's PASS with a duration, exit 0, neither `not run separately` nor the did-not-pass line. `--gate coverage`: counter `args:--coverage`, exit 0, no word `unit` in the output | |
+| AC-4 | `--separately`: counter `args:\|args:--coverage`; both PASS lines with durations; the `--separately:` line once; stamp `FULL=yes`; `(2 ran, ...)`; exit 0; no `not run separately`. With no `repeated-by` line: both commands, exit 0, no `--separately:` line | |
+| AC-5 | 14 refusal cases, each: `--audit` prints `FAIL unit         <C-4 reason>`, the only `FAIL`, exit 1; a run prints `FAIL         unit (<reason>)`, exit 1, and the counter shows unit's command not run and coverage's run as today. Plus each of the nine C-4 #8 operators under `--audit`; a quoted-arguments control (passes); the `ghost` line; the fixture's own line (exit 0, the detail line, between unit's and coverage's `ok` lines); the four real pairs (exit 0 + detail line); the two real must-refuse pairs | whole lines, exact reasons |
+| AC-6 | `--list`: the exact line (C-6 as amended), the only `repeated-by` line, between unit's and coverage's rows; control: no `repeated-by` text without the line | |
+| AC-7 | story `required_gates: [unit]`, unit optional, the line: the full run in GATES records, `## Gate results` holds `    PASS         unit (not run separately: ...)`; at REVIEW, committed, `check-boundaries.sh` (called `GITHUB_HEAD_REF= PR_HEAD_SHA=`) prints `ok    story-required gate 'unit' passed in the recorded run`. Control: coverage and unit both failing, the record has no `PASS unit`, the whole `FAIL  story T-1: frontmatter requires gate 'unit', but the recorded run has no PASS for it. ...` line | |
+| AC-8 | one assertion per part (a)-(d), needles per C-7 as amended, so each part as it stands today is exactly one failing line | |
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -650,6 +739,255 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+RED by the `test-developer` dispatch, 2026-12-02, resolved Opus 5.5
+(`claude-opus-5-5`), no override reported. Tree: `3768732` (release 153,
+after HARNESS-134 merged) plus this phase's test edits.
+
+**Command for GREEN.** `bash scripts/selftest.sh gates` (the suite holding
+every new assertion); then `bash scripts/selftest.sh floors`. GREEN should
+expect `gates: 1202 passed, 0 failed` and must not move a floor. Then
+C-8's planned return to RED for the two `sigpipe.test.sh` pins.
+
+**Files touched in RED.**
+
+- `.claude/tests/gates.test.sh`: the `HARNESS-137` block before
+  `summary "gates"` (151 assertions), and HARNESS-069 AC-11's needle
+  superseded in place, `Nine` -> `Ten more kinds`, with a comment (C-8).
+- `.claude/tests/floors.conf`: `gates` 1051 -> 1202, with a dated note.
+- `.claude/tests/floors.test.sh`: the copy, `gates 1202`.
+- this story: `## Contract` amendments (each marked *Amended by RED,
+  2026-12-02*: the intro line-number re-measure, C-3, C-4's audit lines,
+  C-6, C-7's AC-8 needles, C-11), `## Test plan`, this handoff.
+- Not touched: `sigpipe.test.sh` (C-8: its two pins change only on the
+  planned return to RED, after GREEN reports the new line numbers).
+
+**The verbatim failure** (`.claude/state/attest-logs/20261203T005201Z.1767.log`,
+the run before the floor edit; the re-run on the final tree is recorded
+below and fails identically in its assertions). The only red outside the
+new block is the superseded needle:
+
+    FAIL AC-11: and the count above the table says ten
+             expected: 1
+             actual:   0
+
+Representative reds from the new block, each red because the feature is
+absent (the line is dropped as an unknown kind; `--separately` is an
+unknown option, exit 2), not because of a fixture error:
+
+    FAIL AC-1: with the line C was invoked exactly once, with --coverage
+         expected: args:--coverage
+         actual:   args:|args:--coverage
+    FAIL AC-1: directly after it, exactly unit's not-run-separately PASS line
+         expected: PASS         unit (not run separately: coverage repeats it and passed, observed 12, floor 10)
+         actual:
+    FAIL AC-1: unit.log is the one line saying it was not run separately
+         expected: 1|not run separately: coverage repeats this command and passed
+         actual:   1|Tests 12 passed
+    FAIL C-3: at unit's turn its header is followed directly by the note
+         expected: not run separately: coverage repeats this command and passed
+         actual:   bash .claude/state/c137.sh
+    FAIL AC-2 (a, a non-zero exit): unit's own command runs after coverage's
+         expected: args:--coverage|args:
+         actual:   args:|args:--coverage
+    FAIL AC-2 (a): after coverage's header and before unit's
+         expected: yes
+         actual:   no (coverage did not pass, so unit runs separately at 0)
+    FAIL AC-4: with no repeated-by line --separately is a plain full run: both commands, exit 0
+         expected: args:|args:--coverage 0
+         actual:    2
+    FAIL AC-5 (the repeating gate is not declared): --audit prints the whole FAIL line, it is the only FAIL, exit 1
+         expected: 1 1 1
+         actual:   0 0 0
+    FAIL AC-5 control (fantasy-world-builder's real pair): the audit passes with the detail line
+         expected: 0 1
+         actual:   0 0
+    FAIL AC-6: and it sits under unit, before coverage's row
+         expected: yes
+         actual:   no (                              repeated-by: coverage (not run separately when coverage runs and passes) at 0)
+    FAIL AC-7: ## Gate results holds AC-1's not-run-separately PASS line for unit
+         expected: 1
+         actual:   0
+    FAIL AC-8 (d): --help prints a usage line for --separately and names repeated-by
+         expected: 1 yes
+         actual:   0 no
+
+    gates: 1107 passed, 95 failed
+    assertion floors: all 1 suite(s) met their declared floor (1107 assertions executed, 1051 declared).
+    1 of 1 harness suite(s) FAILED.
+
+The AC-1 control, every AC-7 fixture precondition (the run records, exit 0;
+`phase.sh set T-1 REVIEW` exits 0) and AC-1's coverage `PASS` line all ran
+green in RED, which is what shows the fixture itself works.
+
+**Attest records.**
+
+    bash scripts/selftest.sh gates    exit 1  last: 1 of 1 harness suite(s) FAILED.   log: .claude/state/attest-logs/20261203T005201Z.1767.log  (before the floor edit; superseded)
+    bash scripts/selftest.sh floors   exit 0  last: 1 harness suite(s) passed.         log: .claude/state/attest-logs/20261203T010342Z.2042.log
+    bash scripts/selftest.sh gates    exit 1  last: 1 of 1 harness suite(s) FAILED.   log: .claude/state/attest-logs/20261203T010357Z.302.log   (final tree 1e0b6cae)
+        gates: 1107 passed, 95 failed
+        FAIL gates  did 1107 units of work, below the floor of 1202 in .claude/tests/floors.conf
+    bash scripts/gates.sh --fast      exit 0  last: All required gates passed (0 ran, 5 unconfigured, 0 known).   log: .claude/state/attest-logs/20261203T011601Z.133.log
+
+`gates.sh --fast` is green and empty by construction: every gate in this
+repository's `project.conf` is unconfigured (Context: the artifact is
+judged by the `gates` and `sigpipe` suites), so the shape check here is the
+suite run above: its only reds are the story's assertions and the
+superseded needle, none a timeout or a fixture error. `check-sigpipe.sh`
+and `check-grep-count.sh` report 0 findings over the edited suite. Timings
+are local (Windows host): the full `gates` suite took 682-712 s; the
+HARNESS-137 block alone about 130 s.
+
+**Assertions, one line each, by AC** (labels are the assertion names):
+
+- AC-1 (17): control: two invocations unit first; unit's line has a
+  duration; `(2 ran, ...)` + exit 0; stamp `FULL=yes`; the older unit.log is
+  not the note. With the line: one invocation `args:--coverage`; coverage's
+  PASS line; the exact NRS line directly after it; NRS once; no unit line
+  with a duration; `(1 ran, ...)`; unit.log one line, the note; exit 0;
+  C-3 note directly after `=== gate: unit (required) ===`; no
+  `unit.failed.log`; no did-not-pass line; stamp `FULL=yes` (AC-4's "as
+  the same run without the flag does").
+- AC-2 (31): for (a) fail, (b) noev, (c) low, 7 each: counter
+  `args:--coverage|args:`; the did-not-pass line once; its order between
+  the two headers; `FAIL         coverage `; unit PASS with duration; exit 1;
+  no `not run separately`. (d) optional + waiver, 6: counter; note; `KNOWN`;
+  unit PASS; exit 0; no `not run separately`. Unit failing too, 4: counter;
+  both FAIL lines; exit 1; no `not run separately`.
+- AC-3 (18): five cases x3 (counter `args:`; unit PASS with duration + exit
+  0; neither `not run separately` nor the did-not-pass line) and
+  `--gate coverage` x3 (counter `args:--coverage`; PASS + exit 0; no word
+  `unit` in the output).
+- AC-4 (8): `--separately`: counter `args:|args:--coverage`; both durations;
+  the `--separately:` line once; `FULL=yes`; `(2 ran, ...)` + exit 0; no
+  `not run separately`. Without any line: both commands + exit 0; no
+  `--separately:` line.
+- AC-5 (62): 14 cases x3 (audit FAIL line + only FAIL + exit 1; run FAIL
+  line + exit 1; counter); 9 operators under `--audit`; quoted arguments
+  pass; `ghost`; own line exit 0, detail line, its position; four real
+  pairs; two real must-refuse pairs.
+- AC-6 (4): the exact line + exit 0; the only `repeated-by` line; its
+  position; control without the line.
+- AC-7 (7): precondition records + exit 0; Gate results line;
+  precondition REVIEW; check-boundaries ok line; control precondition
+  records + exit 1; no `PASS unit` in the record; the FAIL line.
+- AC-8 (4): (a), (b), (c), (d), one assertion each.
+
+**What the tests pin (the shape, as fact).** No module is imported: the
+suite drives `scripts/gates.sh` and `scripts/check-boundaries.sh` as
+processes. Every string below is matched as a whole line unless noted.
+
+- Summary, P passed: `PASS         coverage (<n>s, observed 12, floor 10)`
+  immediately followed by
+  `PASS         unit (not run separately: coverage repeats it and passed, observed 12, floor 10)`.
+- At S's turn: `=== gate: unit (required) ===` immediately followed by
+  `not run separately: coverage repeats this command and passed` (C-3 as
+  amended: no command line). `gate-logs/unit.log` is exactly that one line.
+  No `unit.failed.log`.
+- `ran` excludes S: `All required gates passed (1 ran, 0 unconfigured, 0 known).`
+- P not passing: the line `coverage did not pass, so unit runs separately`,
+  after `=== gate: coverage (required) ===` and before
+  `=== gate: unit (required) ===` (with coverage optional the header is
+  `(optional)`, and only the note's presence is pinned). S's turn comes after
+  P's: the counter reads P's invocation first.
+- `--separately`: accepted, exit 0, the line
+  `--separately: every gate ran its own command` once when the manifest has
+  a valid line, no line starting `--separately:` when it has none; stamp
+  `FULL=yes`.
+- `--audit` refusal: `printf 'FAIL %-12s %s\n' unit "<reason>"` with C-4's
+  reasons verbatim (`(coverage and cov2)` in manifest order for #1;
+  `(. and src)` for #6), the only `FAIL` line, exit 1. Run refusal:
+  `FAIL         unit (<reason>)`, exit 1, S's command not run, P run.
+  `ghost`: `printf 'FAIL %-12s %s\n' ghost 'a `repeated-by` line names no configured gate'`.
+- `--audit` valid: exit 0 and `printf '     %-12s repeated-by: %s\n' "" coverage`
+  after `ok   unit         evidence: ...` and before `ok   coverage ...`.
+- `--list`: `printf '%-12s %-9s %-6s repeated-by: %s (not run separately when %s runs and passes)\n' "" "" "" coverage coverage`,
+  the only line containing `repeated-by`, between unit's row and coverage's.
+- AC-8 needles: Contract C-7, "Amended by RED".
+
+**Not constrained** (implementer's choice): how the turn is deferred; where
+S's turn falls when P does not run (AC-3 pins only the counter and S's
+verdict); the order of the `repeated-by:` detail among S's other `--audit`
+details; where in the loop the C-4 check sits relative to the existing
+manifest checks, so long as each fixture produces only the one FAIL; the
+summary order in AC-2 (only the run order is pinned); the content of the
+`project.conf` comment block beyond its first line, the configuring.md
+paragraph, and the gates.sh header paragraph beyond `` `repeated-by` ``.
+
+**Consequences for GREEN worth knowing.**
+
+- The chain case (AC-5, `repeated-by | unit | coverage` +
+  `repeated-by | coverage | cov2`, cov2 = `C --coverage --more`) leaves
+  coverage's own line valid, so under C-2 coverage is itself not run
+  separately when cov2 passes. The test only pins that unit is refused and
+  its command not run; it does not pin the counter there.
+- The two-lines case declares `cov2` after `coverage`; both run in a
+  GREEN run (`args:--coverage|args:--coverage --more`), since neither is the
+  S of a valid line.
+- "One of the two has no command" uses an OPTIONAL `coverage` with an empty
+  command, so the audit's only FAIL is unit's (a required empty gate would
+  add `no command`). Coverage is `UNCONFIGURED` in the run; the counter is
+  empty.
+- "Different directories" runs coverage in `src` as
+  `bash ../.claude/state/c137.sh --coverage`; the reason reads
+  `(. and src)`, S first.
+- The real-pair manifests: commands are Context's table verbatim. Evidence
+  and floors are the same on both gates of a pair, as Context says they
+  are; the regexes and the floor 1000 for fantasy-world-builder and
+  manga-translator are representative (the story does not quote them),
+  clean_calendar's floor 2 and trump-crime-family's absent floor are C-10's
+  and C-4's. coverage-core's tail after `--cov=` is elided in the story; the
+  fixture uses `uv run pytest -q tests/core --cov=src/mangatl --cov-report=term-missing`,
+  refused on its head. rust-coverage is `cargo llvm-cov --workspace`.
+- C-8 row "doctor.sh, task.sh skip another kind": confirmed in RED by
+  running both in a scratch fixture with and without the line:
+  `doctor.sh` output identical (DOCTOR-SAME), `task.sh dev` output
+  identical (TASK-SAME). Not added as assertions.
+- C-8 line numbers re-measured: see the Contract intro amendment. Nothing
+  else in C-8 changed.
+
+**Passed on arrival** (the feature absent, so these say what today already
+does). All are DV-2's (or DV-1's) to earn in GATES; RED did not earn them:
+
+- AC-3: all 18 (unit runs its own command when coverage does not run; and
+  `--gate coverage` alone).
+- AC-2: the four "not run separately is nowhere" controls, the `FAIL
+  coverage`, unit-PASS and exit assertions in (a)-(c), and in (d) KNOWN,
+  unit PASS, exit 0; in the unit-failing case both FAIL lines and exit 1.
+- AC-1: the five control assertions; coverage's PASS line; no
+  `unit.failed.log`; no did-not-pass line; `FULL=yes`.
+- AC-4: "no `--separately:` line" without a repeated-by line (today the
+  option is refused, exit 2, so this one is vacuous in RED).
+- AC-5: none of the 62 passes on arrival (exit-0 + detail-line pairs are
+  combined into one assertion so the controls are red too).
+- AC-6: the no-line control.
+- AC-7: the four fixture preconditions, `check-boundaries.sh`'s ok line (in
+  RED unit runs and records an ordinary PASS), the control's "no PASS unit"
+  and its FAIL line.
+
+**Counted and negative controls: expected values.** No import failure here:
+every assertion executed in RED, controls included, against today's
+`gates.sh`. The values below were MEASURED in RED; GREEN confirms the
+with-the-line values against the shipped `gates.sh`.
+
+| Control | Expected (GREEN) | Measured in RED |
+|---|---|---|
+| AC-1 counter, no line | `args:\|args:--coverage` (2 invocations) | `args:\|args:--coverage` |
+| AC-1 counter, with the line | `args:--coverage` (1) | `args:\|args:--coverage` (red) |
+| AC-1 `ran`, no line / with line | `(2 ran, ...)` / `(1 ran, ...)` | 2 / 2 (red) |
+| AC-2 counter (a)-(d), unit-fail | `args:--coverage\|args:` | `args:\|args:--coverage` (red: order) |
+| AC-2 `not run separately` count | 0 | 0 |
+| AC-3 counter, five cases | `args:` | `args:` |
+| AC-4 counter `--separately` | `args:\|args:--coverage` | empty, exit 2 (red) |
+| AC-5 audit, 14 refusals + 9 operators + 2 real refusals + ghost | `1 1 1` (line, only FAIL, exit 1) | `0 0 0` |
+| AC-5 valid controls (own, quotes, four real pairs) | exit 0 + detail line once | exit 0, detail 0 (red) |
+| AC-6 `repeated-by` lines, no line | 0 | 0 |
+| AC-7 control: `PASS unit` lines in the record | 0 | 0 |
+
+**Deferred verifications, declined.** DV-1, DV-2 and DV-3 are all
+**Owner: GATES**, and RED cannot run any of them: each mutates the branch
+of `gates.sh` (or reads the audit of the real manifest) that C-2/C-4 add,
+and that code does not exist yet. RED did not run them and claims none.
 
 ## Regressions
 
