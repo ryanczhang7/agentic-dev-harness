@@ -55,8 +55,9 @@ approval between phases is exactly when they get quietly reordered:
   still runs in CI, on the PR or, where the step is `selftest.sh --ci`, on
   its schedule. When it runs, it is started before the review is dispatched
   and runs detached beside the review, while the story is still at GATES;
-  a fix the review routes stops it first, and the fix waits until
-  `bash scripts/run-status.sh` shows no run of this tree. The full run,
+  a fix the review routes leaves it running and is dispatched at once, and
+  the runs that check it, `bash scripts/gates.sh` and then a new self-test,
+  start when the old self-test exits. The full run,
   `SELFTEST_JOBS=4 bash scripts/selftest.sh`, takes its place only in the
   three cases advance-story's step 2 names. You run the full gates and the
   self-test yourself, each through `bash scripts/attest.sh --` with the Bash

@@ -335,7 +335,7 @@ Then, **in this order**:
    to RED, with a `## Regressions` entry. An `AMEND` finding, an acceptance
    criterion in question, is an `## Amendments` question for the user. Go on
    only once the report's last line is `Verdict: Ship.`. A fix the review
-   routes while the self-test runs stops that run first; step 2 says how.
+   routes while the self-test runs leaves that run running; step 2 says how.
 2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the
    story's changes, committed or not, include a path `classify.sh` calls
    `harness` - the files the harness suites read - and `skip` (exit 1)
@@ -360,9 +360,9 @@ Then, **in this order**:
    asserts. Run
    `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`
    yourself, detached: the Bash tool's `run_in_background` with its longest
-   timeout, so that a tool timeout cannot kill it. Until it exits, nothing
-   that runs tests or writes runs in this worktree: not `gates.sh`, not a
-   second self-test, not a fix. The diff review of step 1 may run beside it,
+   timeout, so that a tool timeout cannot kill it. Until it exits, no other
+   `gates.sh` or `selftest.sh` run starts in this worktree: not `gates.sh`,
+   not a second self-test. The diff review of step 1 may run beside it,
    and `bash scripts/run-status.sh` only reads. The session is told when the
    run exits; do not poll for it. Then check it with
    `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`,
@@ -387,13 +387,20 @@ Then, **in this order**:
    takes GATES' own routes: the feature-developer, or RED if a test is
    wrong. A fix changes the tree, so `bash scripts/gates.sh` runs again and
    these steps start over.
-   If step 1's review routes a fix while this run is going, the run is
-   testing a tree that is about to change: stop the run (the session's own
-   tool for stopping a background command), ask `bash scripts/run-status.sh`
-   until it answers `idle` for this tree, and only then follow the route;
-   the gates run again and these steps start over. A run still `queued` is
-   stopped the same way: it is being abandoned, not requeued, and GREEN →
-   GATES forbids only stopping a queued run to requeue it. Go on to step 3 only
+   If step 1's review routes a fix while this run is going, the running
+   self-test is not stopped: on this host stopping a background run does
+   not end it. The fix is dispatched at once, and the running run's record
+   is not read: the tree moves under it, so
+   `bash scripts/attest.sh check` answers `void` or `stale` for it, never
+   `fresh`. The fix dispatch's brief says it starts no `gates.sh` or
+   `selftest.sh` run while the old run holds the lock, and returns after
+   its edits. No `gates.sh` or `selftest.sh` run that checks the fix starts
+   while the old self-test runs - not the fix dispatch's own, not
+   `bash scripts/gates.sh`, not the new self-test: each is
+   refused, not queued, by this worktree's run lock until the old run
+   exits. Start `bash scripts/gates.sh` when the session is told the old
+   run exited, with no retry loop and no polling, and these steps start
+   over with a new self-test. Go on to step 3 only
    with both `Verdict: Ship.` from step 1 and a `fresh` record with
    `exit: 0` from this run.
    The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`, is still the
