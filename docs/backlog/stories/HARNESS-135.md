@@ -5,7 +5,7 @@ slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -600,6 +600,22 @@ dispatch: 276 passed, 1 failed
 === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T173708Z.114.bak) ===
 ```
 
+**Re-run after R-1 (GATES, 2026-12-03):** the same command on the GREEN
+tree (9f593dd), by the orchestrator. Still exactly the two predicted lines
+and nothing else, now against the 309-unit suite; restore verified,
+`mutate.sh --check` clean.
+
+```
+=== mutate: .claude/commands/advance-story.md (2 line(s) changed by s/run_in_background/run_in_the_foreground/g) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+    FAIL dispatch_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/advance-story.md: GREEN → GATES does not run the full gate run itself
+         .claude/commands/advance-story.md: the self-test step does not run the self-test itself
+dispatch: 308 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T203127Z.2013.bak) ===
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
 **DV-2. The prefix entry is still refused beside the new ones, on the real
 file.** AC-3's "still" half passes on arrival and on every run after. With
 `, Bash(bash scripts/attest.sh:*)` appended to the real `allowed-tools`
@@ -623,6 +639,20 @@ predicted line; restore verified, `mutate.sh --check` clean.
          actual:   .claude/commands/advance-story.md: permits attest.sh to run any command
 attest: 225 passed, 1 failed
 === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T173815Z.1759.bak) ===
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+**Re-run after R-1 (GATES, 2026-12-03):** the same command on the GREEN
+tree (9f593dd), by the orchestrator. Same refusal; restore verified,
+`mutate.sh --check` clean.
+
+```
+=== mutate: .claude/commands/advance-story.md (1 line(s) changed by s|^allowed-tools: .*|&, Bash(bash scripts/attest.sh:*)|) ===
+=== mutate: running bash scripts/selftest.sh attest ===
+    FAIL attest_problems over REPO_ROOT prints nothing
+         actual:   .claude/commands/advance-story.md: permits attest.sh to run any command
+attest: 225 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T203339Z.1063.bak) ===
 mutate: no stranded mutation; nothing of a previous run is in the tree.
 ```
 
@@ -1374,9 +1404,9 @@ is the evidence.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-03T17:25:26Z
-    commit: 3d0a82e (working tree had uncommitted changes)
-    tree:   4e2b3fed1ff8694848db3624a4292865237a46b8
+    run:    2026-12-03T20:38:06Z
+    commit: 9f593dd
+    tree:   6d88099739561d1983186bf205bc54accbd5952a
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
