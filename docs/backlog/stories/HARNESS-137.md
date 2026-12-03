@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1494,3 +1494,8 @@ because in this repository they are vacuous (0 ran, 7 unconfigured, 3 s):
 `attest.sh check` answers `fresh`, `exit: 0`, and the stamp's `TREE=` equals
 `## Gate results` `tree:` (c43565953f75f5b2095a0144cfd7a5825464e075),
 `result: pass`.
+
+**GREEN after R-2 (2026-12-03, orchestrator): a no-op, verified.** R-2 added
+tests only; `git diff HEAD~1 -- scripts/ .claude/harness/project.conf` is empty,
+and `attest.sh check -- bash scripts/selftest.sh gates` answers `fresh`, exit 0,
+`gates: 1223 passed, 0 failed` on this tree.
