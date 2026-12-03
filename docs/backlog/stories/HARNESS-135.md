@@ -5,7 +5,7 @@ slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -188,12 +188,19 @@ starts. A span written with its backticks ends at the closing backtick.
   step 1 as it is at release 154 is reported with exactly one line.
 - **AC-6** — Given the same steps, when step 2 is read, then it says the
   story goes on to step 3 only with both `Verdict: Ship.` and a `fresh`
-  record with `exit: 0`; and that when the review routes a fix, the running
-  self-test is stopped, `bash scripts/run-status.sh` is asked until it shows
-  no run of this tree, and only then is the fix dispatched, after which
-  `bash scripts/gates.sh` runs again and the steps start over. *Control:* a
-  step 2 that satisfies AC-2 and has no stop rule is reported with exactly
-  one line.
+  record with `exit: 0`; and that when the review routes a fix while the
+  self-test runs, the running self-test `is not stopped`, the fix is
+  dispatched at once, the running run's record is `not read`
+  (`bash scripts/attest.sh check` answers `void` or `stale` for a run whose
+  tree moved during or after it), after which `bash scripts/gates.sh` runs
+  again and the steps start over with a new self-test, which waits in the
+  machine queue behind the old one while that is still running. Step 2 no
+  longer holds `stop the run`; step 1 no longer holds `stops that run first`;
+  and complete-story's GATES → REVIEW bullet no longer holds `stops it first`
+  and says the fix does not wait for the running self-test. *Controls, one
+  line each:* a step 2 that satisfies AC-2 and says nothing of a fix routed
+  while the self-test runs; a step 2 that satisfies AC-2 and still holds the
+  release-155 stop rule (`stop the run`). (Amended, AM-1.)
 
 Every criterion is structural: the sites are prose, nothing executes them,
 and the suites pin that the instruction is where the orchestrator reads it.
@@ -518,6 +525,21 @@ dispatches. **Owner: GATES.**
 
     bash scripts/mutate.sh .claude/commands/advance-story.md 's/run_in_background/run_in_the_foreground/g' -- bash scripts/selftest.sh dispatch
 
+**Result (GATES, 2026-12-03):** run by the orchestrator, exactly the command
+above. The guard printed exactly the two predicted lines and nothing else;
+restore verified, `mutate.sh --check` clean.
+
+```
+=== mutate: .claude/commands/advance-story.md (2 line(s) changed by s/run_in_background/run_in_the_foreground/g) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+    FAIL dispatch_problems over the real tree prints nothing: ...
+         expected: 
+         actual:   .claude/commands/advance-story.md: GREEN → GATES does not run the full gate run itself
+         .claude/commands/advance-story.md: the self-test step does not run the self-test itself
+dispatch: 276 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T173708Z.114.bak) ===
+```
+
 **DV-2. The prefix entry is still refused beside the new ones, on the real
 file.** AC-3's "still" half passes on arrival and on every run after. With
 `, Bash(bash scripts/attest.sh:*)` appended to the real `allowed-tools`
@@ -528,6 +550,21 @@ RED could run this against today's file, but the claim is about the line
 with C-4's entries on it, which GREEN writes. **Owner: GATES.**
 
     bash scripts/mutate.sh .claude/commands/advance-story.md 's|^allowed-tools: .*|&, Bash(bash scripts/attest.sh:*)|' -- bash scripts/selftest.sh attest
+
+**Result (GATES, 2026-12-03):** run by the orchestrator, exactly the command
+above. The prefix entry beside C-4's two entries is refused with the
+predicted line; restore verified, `mutate.sh --check` clean.
+
+```
+=== mutate: .claude/commands/advance-story.md (1 line(s) changed by s|^allowed-tools: .*|&, Bash(bash scripts/attest.sh:*)|) ===
+=== mutate: running bash scripts/selftest.sh attest ===
+    FAIL attest_problems over REPO_ROOT prints nothing
+         expected: 
+         actual:   .claude/commands/advance-story.md: permits attest.sh to run any command
+attest: 225 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T173815Z.1759.bak) ===
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
 
 **DV-3. The mechanism, once: a background attested run announces its own
 exit.** This story is the first to follow its own procedure. At GATES →
@@ -551,6 +588,41 @@ do not paper over it. RED cannot run this: it writes tests only. Nothing
 this story builds is needed for it, so the orchestrator may make this
 observation before the story leaves PLANNED and paste it here; a result in
 hand then lets AC-6 change without an Amendment. **Owner: GATES.**
+
+**Result (GATES, 2026-12-03): the stop did not stop the run. Finding, put
+to the user.** The orchestrator started
+`SELFTEST_JOBS=4 bash scripts/attest.sh -- bash scripts/selftest.sh --changed`
+with the Bash tool's `run_in_background`, waited until `run-status.sh`
+answered `running`, then stopped that background task with the session's
+task-stop tool, which reported success at about 17:42:50Z. On this host (Git
+Bash on Windows) the attest wrapper, `selftest.sh` and every suite process
+went on running and the machine queue stayed held:
+
+```
+$ bash scripts/run-status.sh          # 17:42:4xZ, before the stop
+run-status: running: pid 7597, started 2026-12-03T17:42:16Z: scripts/selftest.sh --changed
+
+  (task stop reported: Successfully stopped task)
+
+$ bash scripts/run-status.sh          # 17:45:04Z, two minutes after it
+run-status: running: pid 7597, started 2026-12-03T17:42:16Z: scripts/selftest.sh --changed
+run-status: machine queue: held by pid 7597, started 2026-12-03T17:42:44Z, in <this worktree>: scripts/selftest.sh --changed
+
+$ ps -ef | grep -E 'selftest|test\.sh|attest'
+   ryanc    7532    7516  11:42:11 bash scripts/attest.sh -- bash scripts/selftest.sh --changed
+   ryanc    7597    7532  11:42:14 bash scripts/selftest.sh --changed
+   ryanc    8160    7597  11:42:45 bash .claude/tests/boundaries.test.sh
+   ryanc    8165    7597  11:42:45 bash .claude/tests/dispatch.test.sh
+   ryanc    8172    7597  11:42:46 bash .claude/tests/run-queue.test.sh
+   ryanc    8178    7597  11:42:47 bash .claude/tests/procedure.test.sh
+   (and their children)
+```
+
+So AC-6's stop rule, as written, names a mechanism that does not work here:
+"stop the run, ask `run-status.sh` until `idle`" would wait for the whole run
+to finish on its own. Per this block, AC-6 goes to `## Amendments` for the
+user's decision. The run was left to finish rather than killed by other
+means.
 
 ## Amendments
 
@@ -578,6 +650,28 @@ hand then lets AC-6 change without an Amendment. **Owner: GATES.**
      entry. A change
      the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
      requested by the user, <date>`. -->
+
+
+- **AM-1 (AC-6).** It said that when the review routes a fix while the
+  self-test runs, "the running self-test is stopped, `bash scripts/run-status.sh`
+  is asked until it shows no run of this tree, and only then is the fix
+  dispatched", with the control "a step 2 that satisfies AC-2 and has no stop
+  rule". It now says the running self-test is not stopped, the fix is
+  dispatched at once, the running run's record is not read, and after the fix
+  `bash scripts/gates.sh` runs again and the steps start over with a new
+  self-test, which waits in the machine queue behind the old one; step 1 and
+  complete-story's bullet no longer say the fix stops the run; the controls
+  are a step 2 silent about a fix routed mid-run and a step 2 still holding
+  `stop the run`. Approved by the user, 2026-12-03 ("Let it run out"). Why:
+  DV-4 measured the stop on this host (Git Bash on Windows) and it does not
+  stop the run - the session's task-stop reported success and `attest.sh`,
+  `selftest.sh`, every suite process and the machine queue lock were alive two
+  and three minutes later - so the rule as written waits out the whole run
+  while claiming to have stopped it. The replacement needs no stop:
+  `attest.sh` records a run whose tree moved while it ran as `void` and
+  `check` answers `stale` for one whose tree moved after, so the abandoned
+  run's record cannot check `fresh` for the fixed tree.
+- **Adjudicated AM-1:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, upheld. On a scratch script of its own (parent bash, three `bash -c` children, three `sleep 300`, started with `run_in_background`) the parent was terminated; 12 s later all six descendants were alive and the session had already reported the background task ended (exit 143); the survivors were then killed by recorded pid. The dispatch had no task-stop tool, so the stop itself was not repeated and rests on DV-4's pasted output. `scripts/attest.sh` read: lines 186-191 record `void: tree changed during the run`, lines 133-142 make `check` answer that or `stale`, never `fresh`, when the work hash moved; a fix touching only `docs` paths does not move the hash.
 
 ## Suppressions
 
@@ -615,6 +709,7 @@ name, below the table.
 - PLANNED (second pass, after HARNESS-134 and 137 merged), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
+- ADJUDICATE (AM-1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Upheld.
 
 ## Out of scope
 
