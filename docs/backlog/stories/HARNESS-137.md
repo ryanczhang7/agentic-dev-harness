@@ -4,8 +4,8 @@ title: A gate whose tests another gate already ran is not run again when that ga
 slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1536,3 +1536,7 @@ paths). `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` was run through
 failed`, `assertion floors: all 25 suite(s) met their declared floor (5607
 assertions executed, 5606 declared)`, 2332 s, no queue wait. The orchestrator's
 `attest.sh check` answers `fresh`, exit 0.
+
+**Merged (2026-12-03).** PR 225 merged as 727f357. CI on dbf4709:
+boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47073833243 (success),
+gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47073833229 (success).
