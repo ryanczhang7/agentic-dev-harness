@@ -173,13 +173,19 @@ brief `/advance-story` gives, and comes back as a verdict you check with
 `bash scripts/attest.sh check` - for the self-test,
 `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
 `bash scripts/check-boundaries.sh` takes
-seconds and stays your own run.
+seconds and stays your own run. The full gate run is GREEN's closing run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`, made by the GREEN dispatch;
+at GATES it goes to the GATES row only when
+`bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh` with
+`exit: 0` or the story's `## Gate results` shows no passing run on that tree -
+a record that is fresh and passing already judged the code GATES holds.
 
 Verification is a ladder, and every rung is something you run, or have run
 under `scripts/attest.sh` and check - never something you are told:
 
 - **A report of success is a claim.** Read the files the subagent says it
-  wrote. Its tests and `--fast` ran through `bash scripts/attest.sh --`, and
+  wrote. Its tests and its gate run - `--fast` in RED, the full run in
+  GREEN - ran through `bash scripts/attest.sh --`, and
   `bash scripts/attest.sh check -- <the same words>` is how you check that
   claim without paying for the run twice: `fresh` means it ran on the tree as it
   is now, and you read its `exit:`, `last:` and log; `stale`, `void` or `none`

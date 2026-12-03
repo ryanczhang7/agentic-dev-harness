@@ -161,7 +161,7 @@ bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? 
 bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
 SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
 bash scripts/gates.sh            # all gates
-bash scripts/gates.sh --fast     # every gate not marked `slow` — for RED and GREEN
+bash scripts/gates.sh --fast     # every gate not marked `slow` — for RED; GREEN closes with the full run
 bash scripts/gates.sh --gate unit
 bash scripts/attest.sh -- CMD        # run CMD, record it against the tree; `check -- CMD` instead of a re-run
 bash scripts/run-status.sh       # is this tree's run running or queued, and behind what?
@@ -214,10 +214,10 @@ so it cannot cover the diff no hook and no agent saw, and branch protection
 cannot require it. Use it to know a PR will pass before opening one, never as
 evidence that the PR's own checks did.
 
-`--fast` exists because RED and GREEN otherwise only ever run the test command,
-while the gates judge those tests with a slower one — the same suite under
-coverage instrumentation. A suite can pass RED, pass GREEN, pass every local
-gate and still fail a required gate on CI hardware. A gate is in `--fast` unless
+`--fast` exists because RED otherwise only ever runs the test command, while
+the gates judge those tests with a slower one — the same suite under coverage
+instrumentation. GREEN closes with the full run, which GATES does not repeat
+while its record is fresh. A gate is in `--fast` unless
 a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
 recorded: it is not a full run.
 

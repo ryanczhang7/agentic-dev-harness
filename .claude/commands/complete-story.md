@@ -21,14 +21,22 @@ with `bash scripts/story.sh section $1 <name>`.
 Two steps in that procedure are ordered for a reason, and running without
 approval between phases is exactly when they get quietly reordered:
 
-- **RED and GREEN each end with `bash scripts/gates.sh --fast`.** Not for a
-  pass — in RED the test gates should be red — but to see whether the tests are
-  admissible to the gates that will judge them. The coverage gate runs the same
-  tests instrumented, which is slower than the test command and slower again on
-  CI. A suite can pass RED, pass GREEN, pass every local gate, and still fail a
-  required gate in CI on a timeout nobody measured.
-- **The subagent runs them; you check the record.** RED and GREEN run the test
-  command and `--fast` through `bash scripts/attest.sh --`. When a dispatch
+- **RED ends with `bash scripts/gates.sh --fast`; GREEN ends with the full
+  run, `bash scripts/attest.sh -- bash scripts/gates.sh`.** In RED not for a
+  pass — the test gates should be red — but to see whether the tests are
+  admissible to the gates that will judge them. In GREEN the full run is that
+  question and the verdict at once. The coverage gate runs the same tests
+  instrumented, which is slower than the test command and slower again on CI.
+  A suite can pass RED, pass GREEN, pass every local gate, and still fail a
+  required gate in CI on a timeout nobody measured. GATES runs the full gates
+  again only when `bash scripts/attest.sh check -- bash scripts/gates.sh` is
+  not `fresh` with `exit: 0` or the story's `## Gate results` shows no
+  passing run on that tree, after the deferred verifications and
+  `bash scripts/mutate.sh --check`.
+- **The subagent runs them; you check the record.** RED runs the test command
+  and `--fast` through `bash scripts/attest.sh --`; GREEN runs the full gate
+  run, and the test command unless a configured gate already runs it word for
+  word. When a dispatch
   returns, `bash scripts/attest.sh check -- <the same words>` says whether that
   run was made on the tree as it is now. You run only `check`; run the command
   itself, directly, only when the answer is not `fresh`, and say in the story

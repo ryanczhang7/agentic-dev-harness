@@ -231,7 +231,7 @@ task     | dev      | -        | . | uv run uvicorn app:api --reload
 
 ```bash
 bash scripts/gates.sh              # all of them
-bash scripts/gates.sh --fast       # all but the ones marked `slow` (RED, GREEN)
+bash scripts/gates.sh --fast       # all but the ones marked `slow` (closes RED; quick looks in GREEN)
 bash scripts/gates.sh --gate unit  # one
 bash scripts/gates.sh --audit      # check the manifest, run nothing
 bash scripts/check-boundaries.sh   # the other half of CI: the commit, not the code
