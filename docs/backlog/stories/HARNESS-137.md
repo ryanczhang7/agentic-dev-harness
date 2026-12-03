@@ -5,7 +5,7 @@ slug: a-gate-whose-tests-another-gate-already
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-137-a-gate-whose-tests-another-gate-already
 depends_on: []      # none. It shares scripts/gates.sh, gates.test.sh, floors.conf and VERSION with HARNESS-134, a collision that touches: declares; run it after HARNESS-134 (Context, "Ordering")
 touches: [scripts/gates.sh, .claude/harness/project.conf, .claude/skills/quality-gates/SKILL.md, .claude/skills/quality-gates/reference/configuring.md, .claude/tests/gates.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1159,6 +1159,203 @@ sigpipe: 90 passed, 1 failed
 sigpipe: 91 passed, 0 failed
 1 harness suite(s) passed.
 ```
+
+### R-2 (the hold-back was only tested in one manifest shape)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-03, diff review round 1, finding 1
+
+Which tests: none was wrong. The gap was cases that did not exist. Every run
+fixture in the HARNESS-137 block of `.claude/tests/gates.test.sh` was `unit`
+directly above `coverage` with one valid `repeated-by | unit | coverage`
+line. So four Contract behaviours of the hold-back (`scripts/gates.sh`
+577-611) and of C-4 had no test that failed when they broke. The diff review
+found this, and its concrete case was: drop the `case "$before_p "` guard and
+`coverage` declared above `unit` fails with
+`unit (declared in project.conf but never accounted for)`, while the suite
+stays 1202/0.
+
+What was added: one new describe, `HARNESS-137 C-1, C-2, C-4  the hold-back
+in other manifest shapes (R-2)`, placed before AC-7. It reuses the block's
+fixture (`c137.sh`, the `k137` invocation counter, `h137_conf`, `after137`,
+`order137`) and adds one helper, `sum137`, which gives the ids of the summary
+lines in order. It holds 21 assertions, all unconditional:
+
+- **(a) `unit`, `lint`, `coverage`** (C-2: a gate declared between S and P,
+  so the `hold_rest` branch runs with content). 5 assertions: the counter is
+  exactly `args:--lint|args:--coverage`; the headers come in the order lint,
+  coverage, unit; the summary ids are exactly `lint coverage unit`; the line
+  directly after coverage's PASS line is unit's not-run-separately PASS line,
+  whole; and `2 ran`, no `never accounted for`, exit 0.
+- **(b) `coverage` declared above `unit`** (C-2: "when S is declared below P
+  it keeps its place"). 5 assertions: the counter is `args:--coverage`; the
+  summary ids are `coverage unit`; unit's not-run-separately line comes
+  directly after coverage's PASS line; the line after unit's header is the
+  note; and `1 ran`, no `never accounted for`, exit 0.
+- **(c) `unit` and `u2` both repeated by `coverage`** (C-1: "one P may repeat
+  several gates"; coverage's command is `c137.sh --u2 --coverage`, so it
+  extends both). 7 assertions. Passing: the counter is `args:--u2 --coverage`;
+  the summary ids are `coverage unit u2`; both not-run-separately lines appear
+  whole, once each; the note follows u2's header; and `1 ran`, no
+  `never accounted for`, exit 0. With coverage failing: the counter is
+  `args:--u2 --coverage|args:|args:--u2`, there is one did-not-pass note for
+  each of unit and u2, the summary ids are `coverage unit u2`, and the exit is 1.
+- **(d) `--separately` with `repeated-by | unit | nope`** (C-4: "judged
+  whenever S's gate line is reached, `--separately` included"). 4 assertions:
+  the counter is `args:--coverage`, so unit's command is not run; the summary
+  holds `FAIL         unit (repeated-by names no configured gate: nope)`
+  whole and the exit is 1; the summary ids are `unit coverage`, in manifest
+  order; and there is neither a `--separately:` line (no valid line) nor any
+  `not run separately` text.
+
+The needles are whole lines (`count_line`, `after137` against an exact
+string), anchored regexes, or an exact counter or id list. The `gates` floor
+went from 1202 to 1223 in both `.claude/tests/floors.conf` and
+`.claude/tests/floors.test.sh`, with a dated comment in `floors.conf`.
+
+**What earns them.** These assertions run against an implementation that
+already exists, so they passed on arrival. I made four mutations, one per
+case, each through `scripts/mutate.sh` against
+`bash scripts/selftest.sh gates`. Each turned only its own case red, and the
+restore was verified each time. Local paths have been removed from the output
+below.
+
+Mutation 1, the `case "$before_p "` guard (line 586), which defers every
+valid S, even one declared below P. Case (b) goes red:
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by s/case "$before_p " in/case " $rid " in/) ===
+  586 -     case "$before_p " in *" $rid "*) DEFER="$DEFER$rid$TAB$RB_P$NL" ;; esac
+  586 +     case " $rid " in *" $rid "*) DEFER="$DEFER$rid$TAB$RB_P$NL" ;; esac
+
+  HARNESS-137 C-1, C-2, C-4  the hold-back in other manifest shapes (R-2)
+    FAIL R-2 (b): directly after coverage's PASS line, exactly unit's not-run-separately PASS line
+         expected: PASS         unit (not run separately: coverage repeats it and passed, observed 12, floor 10)
+         actual:   FAIL         unit (declared in project.conf but never accounted for)
+    FAIL R-2 (b): at unit's turn its header is followed directly by the note
+         expected: not run separately: coverage repeats this command and passed
+         actual:   
+    FAIL R-2 (b): one gate ran, nothing is unaccounted for, exit 0
+         expected: 1 0 0
+         actual:   0 2 1
+
+gates: 1220 passed, 3 failed
+FAIL gates  did 1220 units of work, below the floor of 1223 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261203T054242Z.42773.bak) ===
+  586:     case "$before_p " in *" $rid "*) DEFER="$DEFER$rid$TAB$RB_P$NL" ;; esac
+```
+
+Mutation 2, the `hold_rest` branch (line 607), so a held line is dropped at
+any turn that is not its P's. Case (a) goes red:
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by s/; else hold_rest="$hold_rest$hid$TAB$hline$NL"; fi/; fi/) ===
+  607 -           if [ "$dp" = "$id" ]; then turn+=("$hline"); else hold_rest="$hold_rest$hid$TAB$hline$NL"; fi
+  607 +           if [ "$dp" = "$id" ]; then turn+=("$hline"); fi
+
+  HARNESS-137 C-1, C-2, C-4  the hold-back in other manifest shapes (R-2)
+    FAIL R-2 (a): the headers run lint, coverage, then unit
+         expected: yes
+         actual:   no (=== gate: unit (required) === at 0)
+    FAIL R-2 (a): directly after coverage's PASS line, exactly unit's not-run-separately PASS line
+         expected: PASS         unit (not run separately: coverage repeats it and passed, observed 12, floor 10)
+         actual:   FAIL         unit (declared in project.conf but never accounted for)
+    FAIL R-2 (a): two gates ran, nothing is unaccounted for, exit 0
+         expected: 1 0 0
+         actual:   0 2 1
+
+gates: 1220 passed, 3 failed
+FAIL gates  did 1220 units of work, below the floor of 1223 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261203T060920Z.72572.bak) ===
+  607:           if [ "$dp" = "$id" ]; then turn+=("$hline"); else hold_rest="$hold_rest$hid$TAB$hline$NL"; fi
+```
+
+Mutation 3, only the first held line released at P's turn (line 607). Case
+(c) goes red:
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by s/then turn+=("$hline");/then turn+=("$hline"); break;/) ===
+  607 -           if [ "$dp" = "$id" ]; then turn+=("$hline"); else hold_rest="$hold_rest$hid$TAB$hline$NL"; fi
+  607 +           if [ "$dp" = "$id" ]; then turn+=("$hline"); break; else hold_rest="$hold_rest$hid$TAB$hline$NL"; fi
+
+  HARNESS-137 C-1, C-2, C-4  the hold-back in other manifest shapes (R-2)
+    FAIL R-2 (c): unit's and u2's not-run-separately PASS lines, whole, once each
+         expected: 1 1
+         actual:   1 0
+    FAIL R-2 (c): at u2's turn its header is followed directly by the note
+         expected: not run separately: coverage repeats this command and passed
+         actual:   
+    FAIL R-2 (c): one gate ran, nothing is unaccounted for, exit 0
+         expected: 1 0 0
+         actual:   0 2 1
+    FAIL R-2 (c, coverage failing): coverage's command, then unit's, then u2's
+         expected: args:--u2 --coverage|args:|args:--u2
+         actual:   args:--u2 --coverage|args:
+    FAIL R-2 (c, coverage failing): one did-not-pass note for each, the summary coverage, unit, u2; exit 1
+         expected: 1 1 coverage unit u2 1
+         actual:   1 0 coverage unit u2 1
+
+gates: 1218 passed, 5 failed
+FAIL gates  did 1218 units of work, below the floor of 1223 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261203T064627Z.102353.bak) ===
+  607:           if [ "$dp" = "$id" ]; then turn+=("$hline"); else hold_rest="$hold_rest$hid$TAB$hline$NL"; fi
+```
+
+Mutation 4, the refusal skipped under `--separately` (line 857). Case (d)
+goes red:
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by s/^  if \[ -n "$RB_WHY" \]; then$/  if [ -n "$RB_WHY" ] \&\& [ "$SEPARATELY" = 0 ]; then/) ===
+  857 -   if [ -n "$RB_WHY" ]; then
+  857 +   if [ -n "$RB_WHY" ] && [ "$SEPARATELY" = 0 ]; then
+
+  HARNESS-137 C-1, C-2, C-4  the hold-back in other manifest shapes (R-2)
+    FAIL R-2 (d, --separately, an invalid line): unit's command is not run; coverage's is
+         expected: args:--coverage
+         actual:   args:|args:--coverage
+    FAIL R-2 (d): the summary holds FAIL unit (repeated-by names no configured gate: nope), whole line; exit 1
+         expected: 1 1
+         actual:   0 0
+
+gates: 1221 passed, 2 failed
+FAIL gates  did 1221 units of work, below the floor of 1223 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/scripts_gates.sh.20261203T072728Z.138822.bak) ===
+  857:   if [ -n "$RB_WHY" ]; then
+```
+
+`bash scripts/mutate.sh --check` afterwards:
+`mutate: no stranded mutation; nothing of a previous run is in the tree.`
+
+**Green on the unmutated tree**
+(`bash scripts/attest.sh -- bash scripts/selftest.sh gates`, Windows host,
+local):
+
+```
+  HARNESS-137 C-1, C-2, C-4  the hold-back in other manifest shapes (R-2)
+
+  HARNESS-137 AC-7  the record of a not-run-separately PASS satisfies a story's required_gates
+
+  HARNESS-137 AC-8  the line is documented where a reader looks for it
+
+gates: 1223 passed, 0 failed
+
+assertion floors: all 1 suite(s) met their declared floor (1223 assertions executed, 1223 declared).
+1 harness suite(s) passed.
+```
+
+The stderr line `gates.test.sh: line 4599: .../c137.count: No such file or
+directory` printed during AC-5 is not new. It comes from the existing `'*'`
+branch of `fail137` reading a counter file that no invocation created. It
+appears in every run, mutated or not, and asserts nothing.
+
+GREEN expected a no-op: no source change.
 
 ## Diff review
 

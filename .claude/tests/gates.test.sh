@@ -4905,6 +4905,86 @@ base137
 out="$(g137 --list)"
 assert_eq "AC-6 control: without the line --list prints no repeated-by text at all" 0 "$(count_re 'repeated-by' "$out")"
 
+describe "HARNESS-137 C-1, C-2, C-4  the hold-back in other manifest shapes (R-2)"
+
+# R-2 (diff review round 1, finding 1): every run above is `unit` directly
+# above `coverage` with one valid line. These four shapes are the rest of the
+# Contract: a gate declared between S and P (C-2, the held line survives a
+# turn that is not P's), S declared below P (C-2, "keeps its place"), one P
+# repeating two gates (C-1), and an invalid line under --separately (C-4,
+# "judged whenever S's gate line is reached, --separately included").
+# sum137 <text>   the ids of the summary lines, in order, space-joined.
+sum137() { awk '/^(PASS|FAIL|KNOWN|WARN|BLOCKED|UNCONFIGURED) +[^ ]/ { printf "%s%s", (n++ ? " " : ""), $2 }' <<< "$1"; }
+H137_NEVER='never accounted for'
+
+# (a) unit, lint, coverage: lint's turn comes between, and unit's line is
+# still held through it and taken after coverage's.
+LN137='gate     | lint     | required | . | bash .claude/state/c137.sh --lint'
+ELN137='evidence | lint     | Tests +[1-9][0-9]* passed'
+r137; h137_conf "$U137" "$LN137" "$P137" "$EU137" "$ELN137" "$EP137" "$FU137" "$FP137" "$L137"
+out="$(g137)"; rc=$?
+assert_eq "R-2 (a, a gate between): lint's command, then coverage's; unit's is not run" \
+  "args:--lint|args:--coverage" "$(k137)"
+assert_eq "R-2 (a): the headers run lint, coverage, then unit" yes \
+  "$(order137 "$out" '=== gate: lint (required) ===' '=== gate: coverage (required) ===' '=== gate: unit (required) ===')"
+assert_eq "R-2 (a): the summary lines are lint, coverage, unit, in that order and no others" "lint coverage unit" \
+  "$(sum137 "$out")"
+assert_eq "R-2 (a): directly after coverage's PASS line, exactly unit's not-run-separately PASS line" "$H137_NRS" \
+  "$(after137 "$H137_PP" "$out")"
+assert_eq "R-2 (a): two gates ran, nothing is unaccounted for, exit 0" "1 0 0" \
+  "$(count_line "$H137_PASS2" "$out") $(count_re "$H137_NEVER" "$out") $rc"
+
+# (b) coverage declared above unit: unit keeps its place, after coverage's.
+r137; h137_conf "$P137" "$U137" "$EU137" "$EP137" "$FU137" "$FP137" "$L137"
+out="$(g137)"; rc=$?
+assert_eq "R-2 (b, unit declared below coverage): coverage's command alone ran" "args:--coverage" "$(k137)"
+assert_eq "R-2 (b): the summary lines are coverage, then unit, and no others" "coverage unit" "$(sum137 "$out")"
+assert_eq "R-2 (b): directly after coverage's PASS line, exactly unit's not-run-separately PASS line" "$H137_NRS" \
+  "$(after137 "$H137_PP" "$out")"
+assert_eq "R-2 (b): at unit's turn its header is followed directly by the note" "$H137_NOTE" \
+  "$(after137 '^=== gate: unit \(required\) ===$' "$out")"
+assert_eq "R-2 (b): one gate ran, nothing is unaccounted for, exit 0" "1 0 0" \
+  "$(count_line "$H137_PASS1" "$out") $(count_re "$H137_NEVER" "$out") $rc"
+
+# (c) unit and u2 both repeated by coverage: both held, both taken after
+# coverage's turn, in manifest order.
+U2_137='gate     | u2       | required | . | bash .claude/state/c137.sh --u2'
+PU2_137='gate     | coverage | required | . | bash .claude/state/c137.sh --u2 --coverage'
+EU2_137='evidence | u2       | Tests +[1-9][0-9]* passed'
+FU2_137='floor    | u2       | 10'
+H137_NRS2='PASS         u2 (not run separately: coverage repeats it and passed, observed 12, floor 10)'
+c137conf() { h137_conf "$U137" "$U2_137" "$PU2_137" "$EU137" "$EU2_137" "$EP137" "$FU137" "$FU2_137" "$FP137" \
+  "$L137" 'repeated-by | u2 | coverage'; }
+r137; c137conf
+out="$(g137)"; rc=$?
+assert_eq "R-2 (c, one gate repeating two): coverage's command alone ran" "args:--u2 --coverage" "$(k137)"
+assert_eq "R-2 (c): the summary lines are coverage, unit, u2, in that order and no others" "coverage unit u2" \
+  "$(sum137 "$out")"
+assert_eq "R-2 (c): unit's and u2's not-run-separately PASS lines, whole, once each" "1 1" \
+  "$(count_line "$H137_NRS" "$out") $(count_line "$H137_NRS2" "$out")"
+assert_eq "R-2 (c): at u2's turn its header is followed directly by the note" "$H137_NOTE" \
+  "$(after137 '^=== gate: u2 \(required\) ===$' "$out")"
+assert_eq "R-2 (c): one gate ran, nothing is unaccounted for, exit 0" "1 0 0" \
+  "$(count_line "$H137_PASS1" "$out") $(count_re "$H137_NEVER" "$out") $rc"
+r137; c137conf; printf 'fail\n' > "$S137/c137.cov"
+out="$(g137)"; rc=$?
+assert_eq "R-2 (c, coverage failing): coverage's command, then unit's, then u2's" \
+  "args:--u2 --coverage|args:|args:--u2" "$(k137)"
+assert_eq "R-2 (c, coverage failing): one did-not-pass note for each, the summary coverage, unit, u2; exit 1" \
+  "1 1 coverage unit u2 1" \
+  "$(count_line "$H137_DNP" "$out") $(count_line 'coverage did not pass, so u2 runs separately' "$out") $(sum137 "$out") $rc"
+
+# (d) --separately does not exempt an invalid line from being refused.
+r137; base137 'repeated-by | unit | nope'
+out="$(g137 --separately)"; rc=$?
+assert_eq "R-2 (d, --separately, an invalid line): unit's command is not run; coverage's is" "args:--coverage" "$(k137)"
+assert_eq "R-2 (d): the summary holds FAIL unit (repeated-by names no configured gate: nope), whole line; exit 1" "1 1" \
+  "$(count_line 'FAIL         unit (repeated-by names no configured gate: nope)' "$out") $rc"
+assert_eq "R-2 (d): the summary lines are unit, then coverage, in manifest order" "unit coverage" "$(sum137 "$out")"
+assert_eq "R-2 (d): no valid line, so no --separately: line, and no not-run-separately text" "0 0" \
+  "$(count_re '^--separately:' "$out") $(count_re 'not run separately' "$out")"
+r137
+
 describe "HARNESS-137 AC-7  the record of a not-run-separately PASS satisfies a story's required_gates"
 
 T137="$F137/docs/backlog/stories/T-1.md"
