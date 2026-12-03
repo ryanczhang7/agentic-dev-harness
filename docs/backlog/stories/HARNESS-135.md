@@ -5,7 +5,7 @@ slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -190,17 +190,25 @@ starts. A span written with its backticks ends at the closing backtick.
   story goes on to step 3 only with both `Verdict: Ship.` and a `fresh`
   record with `exit: 0`; and that when the review routes a fix while the
   self-test runs, the running self-test `is not stopped`, the fix is
-  dispatched at once, the running run's record is `not read`
+  `dispatched at once`, the running run's record is `not read`
   (`bash scripts/attest.sh check` answers `void` or `stale` for a run whose
-  tree moved during or after it), after which `bash scripts/gates.sh` runs
-  again and the steps start over with a new self-test, which waits in the
-  machine queue behind the old one while that is still running. Step 2 no
-  longer holds `stop the run`; step 1 no longer holds `stops that run first`;
-  and complete-story's GATES → REVIEW bullet no longer holds `stops it first`
-  and says the fix does not wait for the running self-test. *Controls, one
-  line each:* a step 2 that satisfies AC-2 and says nothing of a fix routed
-  while the self-test runs; a step 2 that satisfies AC-2 and still holds the
-  release-155 stop rule (`stop the run`). (Amended, AM-1.)
+  tree moved during or after it), and no `gates.sh` or `selftest.sh` run
+  that checks the fix - not the fix dispatch's own, not
+  `bash scripts/gates.sh`, not the new self-test - starts while the old
+  self-test runs: each is `refused, not queued` by `this worktree's run lock`
+  until the old run exits. The orchestrator starts `bash scripts/gates.sh`
+  `when the session is told the old run exited`, with `no retry loop` and no
+  polling, and the steps start over with a new self-test. Step 2 no longer
+  holds `stop the run`, `not a fix` or `waits in the machine queue`; step 1
+  no longer holds `stops that run first`; and complete-story's GATES →
+  REVIEW bullet no longer holds `stops it first` and says the fix is
+  `dispatched at once` and that the runs that check it
+  `start when the old self-test exits`. *Controls, one line each:* a step 2
+  that satisfies AC-2 and says nothing of a fix routed while the self-test
+  runs; a step 2 that satisfies AC-2 and still holds the release-155 stop
+  rule (`stop the run`); a step 2 that says the new self-test
+  `waits in the machine queue`; a step 2 that still holds `not a fix`.
+  (Amended, AM-1, AM-2.)
 
 Every criterion is structural: the sites are prose, nothing executes them,
 and the suites pin that the instruction is where the orchestrator reads it.
@@ -280,7 +288,11 @@ path the work hash leaves out (`work_gated_stdin`, `.claude/hooks/lib.sh`),
 so the orchestrator's own paste does not void the run. The closing sentence
 "It comes before the self-test because a fix changes the tree, and a fix
 found after the self-test wastes that run." is replaced by a pointer to
-step 2's stop rule.
+step 2's fix rule. *(Amended in RED on return R-1, AM-1 and AM-2: it was "a
+pointer to step 2's stop rule", and release 155 wrote "A fix the review
+routes while the self-test runs stops that run first; step 2 says how." The
+pointer stays; the words `stops that run first` go - say, for instance, that
+step 2 says what happens to a running self-test when a fix is routed.)*
 
 *Step 2.* Its first line stays byte for byte,
 `` 2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the ``
@@ -296,15 +308,34 @@ the GATES row, with the GREEN → GATES brief" and "It returns the verdict"
 go. The expectation paragraph (durations, host load, orphans), the
 `## Notes` paste, and the three full-run cases (a), (b), (c) are unchanged,
 with "dispatched, attested and checked the same way" reading "run, attested
-and checked the same way". The stop rule: if step 1's review routes a fix
-while this run is going, stop the run (the session's own tool for stopping a
-background command), ask `bash scripts/run-status.sh` until it answers
-`idle` for this tree, then follow the route; the gates run again and these
-steps start over. A run that is still `queued` is stopped the same way: it
-is being abandoned, not requeued, which is what GREEN → GATES' "never stop a
-queued run" is about. Go on to step 3 only with `Verdict: Ship.` and a fresh
-record with `exit: 0`. A self-test failure takes GATES' own routes, the
-feature-developer or RED, as today.
+and checked the same way". ~~The stop rule~~ *(superseded in RED on return
+R-1 by AM-1 and AM-2; release 155 wrote it as "stop the run (the session's
+own tool for stopping a background command), ask `bash scripts/run-status.sh`
+until it answers `idle` for this tree, and only then follow the route", and
+DV-4 measured that the stop does not stop the run on this host.)* The fix
+rule, which replaces it: if step 1's review routes a fix while this run is
+going, the running self-test `is not stopped`; the fix is `dispatched at
+once`, and the running run's record is `not read` - `bash scripts/attest.sh
+check` answers `` `void` `` or `` `stale` `` for a run whose tree moved during
+or after it. No `gates.sh` or `selftest.sh` run that checks the fix - the fix
+dispatch's own, `bash scripts/gates.sh`, the new self-test - starts while the
+old self-test runs: each is `refused, not queued` by `this worktree's run
+lock` until the old run exits (`scripts/run-lock.sh` refuses a live holder
+with exit 2 and never waits; the machine queue is joined only after the lock
+is taken). The orchestrator starts `bash scripts/gates.sh` `when the session
+is told the old run exited`, with `no retry loop` and no polling, and these
+steps start over with a new self-test. The fix dispatch's brief tells it to
+start no `gates.sh` or `selftest.sh` run while the old run holds the lock and
+to return after its edits; a subagent is never told the old run exited, so
+the check of its fix is the orchestrator's gates run. (Contract only, for
+GREEN; not an AC needle.) The sentence "Until it exits, nothing that runs
+tests or writes runs in this worktree: not `gates.sh`, not a second
+self-test, not a fix." loses `not a fix`, which contradicts the fix being
+dispatched at once. Step 2 then holds none of `stop the run`, `not a fix` or
+`waits in the machine queue`: each is matched as written, so "do not stop
+the running self-test" and "is not a fix" hold them too. Go on to step 3
+only with `Verdict: Ship.` and a fresh record with `exit: 0`. A self-test
+failure takes GATES' own routes, the feature-developer or RED, as today.
 
 **C-3. `complete-story.md` and `lead-po.md`.**
 
@@ -316,7 +347,12 @@ feature-developer or RED, as today.
   `feature-developer` on the GATES row. The bullet says the self-test is
   started before the review is dispatched and the review runs beside it;
   "a fix it asks for changes the tree, so it comes before the self-test"
-  becomes the stop rule in a clause; and it keeps `diff-review` and
+  becomes the fix rule in a clause *(amended in RED on return R-1, AM-1 and
+  AM-2: it was "the stop rule", which release 155 wrote as "a fix the review
+  routes stops it first, and the fix waits until `bash scripts/run-status.sh`
+  shows no run of this tree"; now the clause says the fix is `dispatched at
+  once` and the runs that check it `start when the old self-test exits`, and
+  does not hold `stops it first`)*; and it keeps `diff-review` and
   `bash scripts/selftest-needed.sh` named before the self-test command, and
   `lead-po` and `DIFF-REVIEW row` (`procedure.test.sh`, `dispatch.test.sh`
   `CB_GR_NEEDLES`). The line begins `- **GATES → REVIEW` as now.
@@ -425,13 +461,19 @@ In `dispatch.test.sh` unless said otherwise:
 | | no `` bash scripts/attest.sh check -- bash scripts/gates.sh` `` in or after that block | `GREEN → GATES does not check its own run` |
 | | *(added in RED)* no `` bash scripts/attest.sh check -- bash scripts/gates.sh` `` before the run: in an earlier block, or earlier in the run's own block | `GREEN → GATES runs the full gate run before it checks GREEN's record` |
 | **S-2** advance-story, the first step holding the `--changed` span | lacks the attested run span, `run_in_background`, `detached` or the check span, or holds `GATES row` | `the self-test step does not run the self-test itself` |
-| | lacks `bash scripts/run-status.sh` or `stop the run` | `the self-test step does not say when a running self-test is stopped` |
+| | ~~lacks `bash scripts/run-status.sh` or `stop the run`~~ *(superseded on return R-1, AM-1 and AM-2, by the four rows below)* | ~~`the self-test step does not say when a running self-test is stopped`~~ |
+| | *(R-1)* holds `stop the run` | `the self-test step still stops a running self-test for a fix` |
+| | *(R-1)* holds `not a fix` | `the self-test step still says no fix runs beside a running self-test` |
+| | *(R-1)* holds `waits in the machine queue` | `the self-test step says a second run in this worktree waits in the machine queue` |
+| | *(R-1)* lacks `is not stopped`, `dispatched at once`, `not read`, `` `void` ``, `` `stale` ``, `refused, not queued`, `this worktree's run lock`, `when the session is told the old run exited` or `no retry loop` | `the self-test step does not say a running self-test is left to finish` |
 | | lacks `Verdict: Ship.` or `` `exit: 0` `` | `the self-test step does not require both the verdict and the record` |
 | **S-3** advance-story, the step numbered 1 | lacks `step 2` or `before the review is dispatched` | `GATES → REVIEW step 1 does not start the self-test before the review` |
 | | holds `It comes before the self-test because` | `GATES → REVIEW step 1 still says the review comes before the self-test` |
 | | lacks `writes nothing in the worktree` or `one named suite` | `GATES → REVIEW step 1 does not tell the reviewer a self-test may be running` |
+| | *(R-1)* holds `stops that run first` | `GATES → REVIEW step 1 still says a fix stops the running self-test` |
 | **S-4** complete-story, the GATES → REVIEW bullet | lacks `run_in_background`, `bash scripts/attest.sh --` or the `--changed` check span, or holds `returns a verdict` | `its GATES → REVIEW bullet does not say you run the long runs yourself` |
 | | lacks `before the review is dispatched`, or holds `so it comes before the self-test` | `its GATES → REVIEW bullet does not start the self-test before the review` |
+| | *(R-1)* holds `stops it first`, or lacks `dispatched at once` or `start when the old self-test exits` | `its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits` |
 | **S-5** lead-po | no paragraph of `## Orchestrating` holds the `--changed` span, `run_in_background` and the `--changed` check span | `does not run the long runs itself` |
 | | a paragraph of `## Orchestrating` holds `are not yours to wait on` | `still says the long runs are not yours to wait on` |
 | | `## More than one worktree` holds `` Dispatch `bash scripts/gates.sh` there `` | `still dispatches the joint gate run` |
@@ -449,6 +491,24 @@ step 5 satisfies all four rows as written (the run's block is found, no
 last, so the release-154 region and DV-1 still print exactly the lines the
 criteria and DV-1 name. The criterion is unchanged; this is the one row it
 was missing. Case `gg-run-before-check` in `dispatch.test.sh`.
+
+*RED amendment on return R-1 (2026-12-03, test-developer), naming AM-1 and
+AM-2.* AC-6 was amended twice after GREEN: AM-1 (DV-4: the session's stop
+does not stop a background self-test on this host) replaced the stop rule
+with "leave it running", and AM-2 (the worktree run lock refuses a second
+run rather than queueing it) corrected AM-1's "waits in the machine queue".
+So S-2's second row, which required the stop rule, is superseded by four
+rows: three refusals, in the order `stop the run`, `not a fix`,
+`waits in the machine queue`, each its own line so a control names its own
+defect, then the amended criterion's nine spans, all required. The refusals
+come first because the release-155 text both holds the stop rule and lacks
+the new words, and "still stops" is the truer description of it. S-3 gains
+a last row for `stops that run first`, and S-4 one for `stops it first` and
+its two required spans; each comes last, so the release-154 controls and
+DV-1 still print the lines they printed. `do not poll` and "The session is
+told when the run exits" are deliberately not needles: step 2 already holds
+both for the original run, so they cannot fail (AM-2 adjudication). Every
+other row's output is unchanged.
 
 Needles that need care, because the word alone cannot fail:
 
@@ -672,6 +732,32 @@ means.
   `check` answers `stale` for one whose tree moved after, so the abandoned
   run's record cannot check `fresh` for the fixed tree.
 - **Adjudicated AM-1:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, upheld. On a scratch script of its own (parent bash, three `bash -c` children, three `sleep 300`, started with `run_in_background`) the parent was terminated; 12 s later all six descendants were alive and the session had already reported the background task ended (exit 143); the survivors were then killed by recorded pid. The dispatch had no task-stop tool, so the stop itself was not repeated and rests on DV-4's pasted output. `scripts/attest.sh` read: lines 186-191 record `void: tree changed during the run`, lines 133-142 make `check` answer that or `stale`, never `fresh`, when the work hash moved; a fix touching only `docs` paths does not move the hash.
+- **AM-2 (AC-6).** After AM-1 it said that once the fix is dispatched
+  "`bash scripts/gates.sh` runs again and the steps start over with a new
+  self-test, which waits in the machine queue behind the old one while that
+  is still running", and that complete-story's bullet "says the fix does not
+  wait for the running self-test". It now says no `gates.sh` or `selftest.sh`
+  run that checks the fix - the fix dispatch's own, `bash scripts/gates.sh`,
+  the new self-test - starts while the old self-test runs: each is refused,
+  not queued, by this worktree's run lock until the old run exits, and the
+  orchestrator starts `bash scripts/gates.sh` when the session is told the
+  old run exited, with no retry loop and no polling, after which the steps
+  start over with a new self-test. Step 2 also no longer holds `not a fix`
+  or `waits in the machine queue`; complete-story's bullet says the fix is
+  dispatched at once and the runs that check it start when the old self-test
+  exits; two controls are added, a step 2 that says the new self-test waits
+  in the machine queue and a step 2 that still holds `not a fix`. AM-1's
+  other parts stand: the run is not stopped, the fix is dispatched at once,
+  the old record is not read, `stop the run`, `stops that run first` and
+  `stops it first` are gone. Approved by the user, 2026-12-03 ("Keep
+  overlap, reword"). Why: the machine queue is joined only by a run that has
+  already taken its own worktree's run lock, and that lock refuses rather
+  than waits, so a second run in the worktree of the old self-test exits 2
+  and never queues; the RED test-developer met it as `gates.sh --fast` and
+  `selftest.sh dispatch` refused beside DV-4's run. Release 155's step 2
+  also says "not a fix" may run beside the self-test, which contradicts the
+  fix being dispatched at once.
+- **Adjudicated AM-2:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, upheld. With DV-4's `scripts/selftest.sh --changed` holding this worktree's lock, four commands of its own were each refused with exit 2 and `run-lock: refusing to start ...: another harness run holds this worktree's lock.`, none printing a queued line: `bash scripts/selftest.sh floors`, `bash scripts/gates.sh --gate unit`, `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` and `bash scripts/gates.sh`; `run-status.sh` named the same run before and after. `scripts/run-lock.sh` read: lines 180-189 refuse on a live holder, and lines 169, 174 and 199 join the machine queue only after the lock is taken; `scripts/gates.sh` line 310 and `scripts/selftest.sh` line 629 exit 2 on the refusal. That the session is told when a `run_in_background` command exits is the Bash tool's documented behaviour, not re-measured here.
 
 ## Suppressions
 
@@ -710,6 +796,9 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported.
 - ADJUDICATE (AM-1), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Upheld.
+- RED (R-1, partial), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported. Stopped on the run-lock finding (AM-2).
+- ADJUDICATE (AM-2), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Upheld.
+- RED (R-1, finished), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-03; no override reported. Same dispatch resumed after AM-2; red run, five mutations, floors and `--fast` recorded.
 
 ## Out of scope
 
@@ -760,13 +849,18 @@ real-tree assertions are red, because the prose is not rewritten yet. The
 read from the tree, so they stay controls after GREEN.
 
 **`dispatch.test.sh`** (guard `dispatch_problems`, one function per site,
-`s1_problem` .. `s5_problem`; 277 executed):
+`s1_problem` .. `s5_problem`; 277 executed at the first RED, 309 after
+return R-1):
 
 | AC | Site | Assertions |
 |---|---|---|
 | all | real tree | `dispatch_problems "$REPO_ROOT"` prints nothing (RED: five lines, one per site) |
 | AC-1 | S-1, GREEN → GATES cut to the `**GATES → REVIEW.**` line, in blocks | controls: release-154 region (one line `does not run the full gate run itself`); run itself with no `run_in_background` (same); the run+`run_in_background` block is a `feature-developer` dispatch that says `failed` (same). Rows: bare `gates.sh`; `--fast` run; `run_in_background` in another block; no heading; run only after `**GATES → REVIEW.**`; a bold paragraph inside the region does not end it (silent); `exit status`; `last line`, wrapped, in a later paragraph; `feature-developer` without `fail` in a paragraph, a numbered step, a list item; no check in or after the run block; check inside the run block (silent); `--fast` check; check only outside the region; run before the record check (the row RED added to C-6); check earlier in the run's own block (silent) |
-| AC-2, AC-6 | S-2, the first step holding the `--changed` span | controls: release-154 step 2 (one line `does not run the self-test itself`); run itself, no `run_in_background` (same); AC-6: a step satisfying AC-2 with no stop rule (one line `does not say when a running self-test is stopped`). Rows: each of the run span, `detached`, the check span removed; `GATES row` present; check without `SELFTEST_JOBS=4`; targeted check; the words in another step; no step; no `bash scripts/run-status.sh`; `stop the run` replaced by waiting; no `Verdict: Ship.`; no `` `exit: 0` ``; bare `exit: 0` |
+| AC-2 | S-2, the first step holding the `--changed` span | controls: release-154 step 2 (one line `does not run the self-test itself`); run itself, no `run_in_background` (same). Rows: each of the run span, `detached`, the check span removed; `GATES row` present; check without `SELFTEST_JOBS=4`; targeted check; the words in another step; no step; no `Verdict: Ship.`; no `` `exit: 0` ``; bare `exit: 0` |
+| AC-6 (as amended by AM-1, AM-2; rewritten on return R-1) | S-2, the fix rule | controls, one line each: a step satisfying AC-2 silent about a mid-run fix (`does not say a running self-test is left to finish`); release 155's stop paragraph, verbatim, in place of the fix rule (`still stops a running self-test for a fix`); release 155's "not a fix" sentence, verbatim, beside the fix rule (`still says no fix runs beside a running self-test`); AM-1's "waits in the machine queue" beside it (`says a second run in this worktree waits in the machine queue`). Rows: `stop the run` beside the fix rule, wrapped, and as "stop the running"; `not a fix` wrapped; `waits in the machine queue` wrapped; all three refused spans at once give only the stop line; both refused spans in step 3 instead (silent); each of the nine required spans removed (9 cases); "is stopped", "queued, not refused", "a retry loop", bare `void` (negations and near-misses); the fix rule in step 1 instead of step 2 |
+| AC-6 | S-3, step 1 | control: step 1 plus release 155's closing sentence, verbatim (`step 1 still says a fix stops the running self-test`); wrapped; the span in step 2 instead (silent) |
+| AC-6 | S-4, complete-story's bullet | control: release 155's clause, verbatim, in place of the amended one (`does not say a fix is dispatched at once and checked when the old self-test exits`); `stops it first` beside the amended clause, and wrapped; each of `dispatched at once` and `start when the old self-test exits` removed; AM-1's wording "does not wait for the running self-test" |
+| AC-6 | whole tree | release 155's stop rule at its three sites in an otherwise compliant tree prints exactly the S-2, S-3, S-4 stop lines, in that order (what the real tree prints in R-1's RED, kept as a fixture) |
 | AC-5 | S-3, the step numbered 1 | control: release-154 step 1 (one line `does not start the self-test before the review`). Rows: no `step 2`; no `before the review is dispatched`; `It comes before the self-test because`, also wrapped; no `writes nothing in the worktree`; no `one named suite`; the words in step 2 instead; no step numbered 1 |
 | AC-4, AC-5 | S-4, complete-story's bullet | control: release-154 bullet (one line). Rows: each of `run_in_background`, `bash scripts/attest.sh --`, the `--changed` check removed; `returns a verdict`; the words only in the next bullet; no bullet; no `before the review is dispatched`; `so it comes before the self-test` |
 | AC-4 | S-5, lead-po | control: release-154 long-run paragraph, ladder sentence and Two-PRs paragraph (one line). Rows: each of the bare `--changed` span, `run_in_background`, the check span removed; needles split across paragraphs; paragraph only in a later section; `are not yours to wait on` in another paragraph, wrapped, and only in another section (silent); `Dispatch `bash scripts/gates.sh` there` wrapped, and only in another section (silent); kept L_RUNG/L_CHECK cases |
@@ -1046,6 +1140,55 @@ written yet. DV-3 and DV-4 observe the runtime. None was performed.
 - Run dispatch, procedure, attest, run-queue and selftest-needed after the
   edit. The last two hold kept pins on the same paragraphs.
 
+### Addendum, return R-1 (AC-6 amended by AM-1 and AM-2), 2026-12-03
+
+Only `dispatch.test.sh` changed (and the dispatch floor, 277 -> 309, both
+copies). Command: `bash scripts/selftest.sh dispatch`. Red now: `dispatch:
+308 passed, 1 failed`, the real-tree guard, with exactly these three lines
+(verbatim output in `## Regressions`, R-1):
+
+    .claude/commands/advance-story.md: the self-test step still stops a running self-test for a fix
+    .claude/commands/advance-story.md: GATES → REVIEW step 1 still says a fix stops the running self-test
+    .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits
+
+GREEN rewrites three passages of release 155 and nothing else (Contract
+C-2 step 1, C-2 step 2's fix rule, C-3's bullet clause, all amended in place):
+
+- **advance-story, GATES → REVIEW step 1.** Remove the closing span
+  `A fix the review routes while the self-test runs stops that run first; step 2 says how.`
+  Keep a pointer to step 2 if you like, but no `stops that run first`.
+- **advance-story, step 2.** Remove the stop paragraph, from
+  `If step 1's review routes a fix while this run is going` to
+  `GATES forbids only stopping a queued run to requeue it.`, and remove
+  `not a fix` from "Until it exits, nothing that runs tests or writes runs in
+  this worktree: not `gates.sh`, not a second self-test, not a fix." Add the
+  fix rule, holding each of these spans as written (wrapping is fine, the
+  guard flattens; keep `refused, not queued` on one line for readability):
+  `is not stopped`, `dispatched at once`, `not read`, `` `void` ``,
+  `` `stale` `` (with backticks), `refused, not queued`,
+  `this worktree's run lock`, `when the session is told the old run exited`,
+  `no retry loop`. Step 2 must hold NONE of `stop the run`, `not a fix`,
+  `waits in the machine queue`, and they are matched as written:
+  "do not stop the running self-test" holds `stop the run`, and "is not a
+  fix" holds `not a fix`. Say "is not stopped" instead. Also in the Contract,
+  but not pinned: the fix dispatch's brief says it starts no `gates.sh` or
+  `selftest.sh` run while the old run holds the lock, and returns after its
+  edits.
+- **complete-story, the GATES → REVIEW bullet.** Remove
+  `a fix the review routes stops it first, and the fix waits until`
+  `` `bash scripts/run-status.sh` shows no run of this tree. `` and say instead
+  that a fix is `dispatched at once` and the runs that check it
+  `start when the old self-test exits`. No `stops it first`.
+
+The order the guard reports in: S-2 refuses `stop the run`, then `not a fix`,
+then `waits in the machine queue`, then requires the nine spans; S-3 and
+S-4's new rows come last in their sites, so the release-154 controls and
+DV-1 are unchanged. A reason to keep in mind while writing: the reviewer's
+brief in step 1 still lets it run `one named suite` (AC-5). With a self-test
+holding this worktree's run lock, that run is refused too. AC-5 did not
+change and the guard still requires the span, so leave it. It is in the
+report to the orchestrator as a question, not a defect to fix in GREEN.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1083,6 +1226,148 @@ written yet. DV-3 and DV-4 observe the runtime. None was performed.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (AC-6 amended by AM-1: the self-test is left to finish)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-03, the AM-1 and AM-2 adjudications (DV-4's finding, upheld on a scratch process tree; the worktree run lock, upheld on four refused runs)
+
+**Which tests, and what was wrong.** `dispatch.test.sh`, site S-2's second
+row and its three cases (`st-no-stop-rule`, `st-no-run-status`,
+`st-no-stop`). They required step 2 to hold `bash scripts/run-status.sh` and
+`stop the run`, the stop rule of the original AC-6. Nothing was wrong with
+them against that criterion; the criterion changed. DV-4 measured at GATES
+that stopping a background self-test does not stop it on this host, so AM-1
+replaced the rule with "leave it running". In R-1's first RED pass the
+test-developer then found that AM-1's "the new self-test waits in the
+machine queue behind the old one" is false: `scripts/run-lock.sh` refuses a
+second run in the same worktree (exit 2) and never waits, so `gates.sh
+--fast` and `selftest.sh dispatch` were refused beside DV-4's run. AM-2
+corrected the wording.
+
+**How found.** DV-4 (GATES), then a refused run during this return.
+
+**What they assert now.** S-2 refuses, each with its own line and in this
+order, `stop the run`, `not a fix` and `waits in the machine queue`, then
+requires `is not stopped`, `dispatched at once`, `not read`, `` `void` ``,
+`` `stale` ``, `refused, not queued`, `this worktree's run lock`,
+`when the session is told the old run exited` and `no retry loop`. S-3 gains
+a last row refusing `stops that run first`. S-4 gains a last row refusing
+`stops it first` and requiring `dispatched at once` and
+`start when the old self-test exits`. Release 155's three stop passages are
+copied verbatim (`R155_*`) as controls. Removed 3, added 35, so the dispatch
+floor goes 277 -> 309 (`floors.conf`, dated, and `floors.test.sh`). Every
+other row's output is unchanged; the release-154 controls still print what
+they printed.
+
+**Red, for the right reason** (`bash scripts/attest.sh -- bash
+scripts/selftest.sh dispatch`, record `fresh`, `exit: 1`, `last: 1 of 1
+harness suite(s) FAILED.`, log
+`.claude/state/attest-logs/20261203T192146Z.166115.log`). The one red is the
+real-tree guard, and only the three release-155 stop passages fire; every
+fixture case and control passes:
+
+```
+    FAIL dispatch_problems over the real tree prints nothing: GREEN → GATES runs `bash scripts/attest.sh -- bash scripts/gates.sh` itself with ...
+         expected: 
+         actual:   .claude/commands/advance-story.md: the self-test step still stops a running self-test for a fix
+         .claude/commands/advance-story.md: GATES → REVIEW step 1 still says a fix stops the running self-test
+         .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits
+dispatch: 308 passed, 1 failed
+FAIL dispatch  did 308 units of work, below the floor of 309 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+```
+
+**What earns the assertions that pass on arrival.** The fixture cases and
+controls run green on their first execution, so each group was mutated
+once through `scripts/mutate.sh` and watched go red; every restore verified.
+Absolute paths are stripped to the repository root.
+
+M-1, `not a fix` against a REAL line. With release 155's `stop the run`
+taken out of the real step 2, the guard's next refusal fires on the real
+"not a fix":
+
+```
+=== mutate: .claude/commands/advance-story.md (1 line(s) changed by s/stop the run (the session/halt the run (the session/) ===
+=== mutate: running bash scripts/selftest.sh dispatch ===
+    FAIL dispatch_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/advance-story.md: the self-test step still says no fix runs beside a running self-test
+         .claude/commands/advance-story.md: GATES → REVIEW step 1 still says a fix stops the running self-test
+         .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits
+dispatch: 308 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_advance-story.md.20261203T192300Z.167806.bak) ===
+```
+
+M-2, the `waits in the machine queue` refusal (its control and wrapped case):
+
+```
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/^S2_QUEUE='waits in the machine queue'/S2_QUEUE='waits in the queue'/) ===
+    FAIL control (AC-6 as amended by AM-2): a step that satisfies AC-2 and says the new self-test `waits in the machine queue` (AM-1's wording) gives exactly one line
+         expected: .claude/commands/advance-story.md: the self-test step says a second run in this worktree waits in the machine queue
+         actual:   
+    FAIL `waits in the machine queue` wrapped across a line break is the same span: one line
+         expected: .claude/commands/advance-story.md: the self-test step says a second run in this worktree waits in the machine queue
+         actual:   
+dispatch: 306 passed, 3 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_dispatch.test.sh.20261203T192400Z.169537.bak) ===
+```
+
+M-3, S-4's `stops it first` refusal:
+
+```
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/^S4_FIX_NOT='stops it first'/S4_FIX_NOT='stops it at once'/) ===
+    FAIL `stops it first` beside the amended clause is still refused: one line
+         expected: .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits
+         actual:   
+    FAIL `stops it first` wrapped across a line break is the same span: one line
+         expected: .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits
+         actual:   
+dispatch: 306 passed, 3 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_dispatch.test.sh.20261203T192458Z.171774.bak) ===
+```
+
+M-4, S-3's `stops that run first` refusal (its control, the wrapped case and
+the release-155 tree, plus the real-tree line it removes):
+
+```
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/^S3_STOPS='stops that run first'/S3_STOPS='stops the run first'/) ===
+         actual:   .claude/commands/advance-story.md: the self-test step still stops a running self-test for a fix
+         .claude/commands/complete-story.md: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits
+    FAIL control (AM-1): step 1 still holding release 155's `stops that run first` gives exactly one line
+         expected: .claude/commands/advance-story.md: GATES → REVIEW step 1 still says a fix stops the running self-test
+         actual:   
+    FAIL `stops that run first` wrapped across a line break is the same span: one line
+    FAIL HARNESS-135 AM-1: the release-155 stop rule at step 2, step 1 and complete-story's bullet prints three lines, in order: S-2, S-3, S-4
+dispatch: 305 passed, 4 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_dispatch.test.sh.20261203T192629Z.173821.bak) ===
+```
+
+M-5, a required span of S-2's fix rule (`no retry loop` dropped from the
+list; its near-miss case goes silent):
+
+```
+=== mutate: .claude/tests/dispatch.test.sh (1 line(s) changed by s/ 'no retry loop')$/)/) ===
+    FAIL "a retry loop" in place of `no retry loop` gives exactly one line
+         expected: .claude/commands/advance-story.md: the self-test step does not say a running self-test is left to finish
+         actual:   
+dispatch: 306 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_tests_dispatch.test.sh.20261203T192717Z.175724.bak) ===
+```
+
+`bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation;
+nothing of a previous run is in the tree.` The `stop the run` refusal is
+earned by the real-tree red above, where it is the line that fires.
+
+**Floors:** `bash scripts/attest.sh -- bash scripts/selftest.sh floors`,
+`fresh`, `exit: 0`, `last: 1 harness suite(s) passed.`, log
+`.claude/state/attest-logs/20261203T192812Z.178004.log`. **Fast gates:**
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`, `fresh`,
+`exit: 0`, `last: All required gates passed (0 ran, 5 unconfigured, 0
+known).`, log `.claude/state/attest-logs/20261203T192832Z.178697.log`. This
+repository's gates are unconfigured, so that run judges nothing; the suite
+is the evidence.
+
+**GREEN owes:** step 1, step 2 and complete-story's bullet rewritten per AM-1
+(and AM-2), as the Handoff addendum spells out. Source otherwise untouched.
 
 ## Gate results
 

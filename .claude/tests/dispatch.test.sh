@@ -16,7 +16,14 @@
 # `bash scripts/attest.sh --` with the Bash tool's `run_in_background`, checks
 # its own record with `attest.sh check`, and a feature-developer is only the
 # route a failure takes. The self-test of step 2 is started before step 1's
-# diff review is dispatched, and stopped when the review routes a fix. The
+# diff review is dispatched. Release 155 stopped it when the review routed a
+# fix; DV-4 measured that the stop does not stop the run on this host, and
+# AM-1 amended AC-6 (R-1): the running self-test is left to finish, the fix
+# is dispatched at once, its record is not read. AM-2 corrected AM-1's "the
+# new self-test waits in the machine queue": this worktree's run lock refuses
+# a second run rather than queueing it, so every run that checks the fix
+# starts when the session is told the old run exited, and the steps start
+# over with a new self-test. The
 # HARNESS-085 and HARNESS-095 needles that pinned the dispatch are superseded
 # by the story's Contract C-6, sites S-1 to S-5 (S-6, the allowed-tools
 # entries, is procedure.test.sh's); the describes keep their HARNESS-085 names
@@ -99,12 +106,30 @@ FAIL='fail'
 # tells it from the new step is S2_RUN_NOT.
 S2_RUN=("$RUN_CHANGED" "$BG" 'detached' "$CHECK_CHANGED")
 S2_RUN_NOT='GATES row'
-S2_STOP=('bash scripts/run-status.sh' 'stop the run')
+# AC-6 as amended by AM-1 and AM-2 (R-1): a fix routed while the self-test
+# runs leaves it running, and every run that checks the fix is refused by this
+# worktree's run lock until the old run exits. Three spans are refused, in
+# this order, each with its own line: S2_STOPS, the release-155 stop rule;
+# S2_NOTFIX, release 155's "not a fix" (no fix beside the run); S2_QUEUE,
+# AM-1's wrong claim that a second run in this worktree queues. Then S2_FIX,
+# the words of the amended criterion, every one required. Spans are matched
+# as written: "stop the running ..." holds `stop the run`, and "is not a fix"
+# holds `not a fix` - the criterion says the step no longer holds the span.
+# `do not poll` and "The session is told when the run exits" are NOT needles:
+# step 2 already says both of the original run, so they could not fail (AM-2).
+S2_STOPS='stop the run'
+S2_NOTFIX='not a fix'
+S2_QUEUE='waits in the machine queue'
+S2_FIX=('is not stopped' 'dispatched at once' 'not read' '`void`' '`stale`'
+  'refused, not queued' "this worktree's run lock"
+  'when the session is told the old run exited' 'no retry loop')
 S2_BOTH=('Verdict: Ship.' '`exit: 0`')
 # S-3, the GATES -> REVIEW step numbered 1.
 S3_START=('step 2' 'before the review is dispatched')
 S3_STILL='It comes before the self-test because'
 S3_BRIEF=('writes nothing in the worktree' 'one named suite')
+# AM-1 (R-1): release 155's step 1 closed on "... stops that run first".
+S3_STOPS='stops that run first'
 # S-4, complete-story's GATES -> REVIEW bullet. `bash scripts/attest.sh --` is
 # not a substring of `bash scripts/attest.sh check --`, so the check span does
 # not satisfy the run needle.
@@ -112,6 +137,11 @@ S4_RUN=("$BG" 'bash scripts/attest.sh --' "$CHECK_CHANGED")
 S4_RUN_NOT='returns a verdict'
 S4_START='before the review is dispatched'
 S4_START_NOT='so it comes before the self-test'
+# AM-1, AM-2 (R-1): release 155's bullet said "a fix the review routes stops
+# it first"; the amended bullet says the fix is dispatched at once and the
+# runs that check it start when the old self-test exits.
+S4_FIX=('dispatched at once' 'start when the old self-test exits')
+S4_FIX_NOT='stops it first'
 # S-5, lead-po. STEP_SELFTEST with its opening backtick: the check span
 # contains it without one.
 ORCH_HEAD='## Orchestrating'
@@ -144,13 +174,19 @@ L_S1_CHECK="$ADVANCE: GREEN → GATES does not check its own run"
 # "the record check, then the run" had no row of its own.
 L_S1_ORDER="$ADVANCE: GREEN → GATES runs the full gate run before it checks GREEN's record"
 L_S2_RUN="$ADVANCE: the self-test step does not run the self-test itself"
-L_S2_STOP="$ADVANCE: the self-test step does not say when a running self-test is stopped"
+# AM-1 (R-1) replaces "does not say when a running self-test is stopped".
+L_S2_STOPS="$ADVANCE: the self-test step still stops a running self-test for a fix"
+L_S2_NOTFIX="$ADVANCE: the self-test step still says no fix runs beside a running self-test"
+L_S2_QUEUE="$ADVANCE: the self-test step says a second run in this worktree waits in the machine queue"
+L_S2_FIX="$ADVANCE: the self-test step does not say a running self-test is left to finish"
 L_S2_BOTH="$ADVANCE: the self-test step does not require both the verdict and the record"
 L_S3_START="$ADVANCE: GATES → REVIEW step 1 does not start the self-test before the review"
 L_S3_STILL="$ADVANCE: GATES → REVIEW step 1 still says the review comes before the self-test"
 L_S3_BRIEF="$ADVANCE: GATES → REVIEW step 1 does not tell the reviewer a self-test may be running"
+L_S3_STOPS="$ADVANCE: GATES → REVIEW step 1 still says a fix stops the running self-test"
 L_S4_RUN="$COMPLETE: its GATES → REVIEW bullet does not say you run the long runs yourself"
 L_S4_START="$COMPLETE: its GATES → REVIEW bullet does not start the self-test before the review"
+L_S4_FIX="$COMPLETE: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits"
 L_S5_RUN="$LEADPO: does not run the long runs itself"
 L_S5_WAIT="$LEADPO: still says the long runs are not yours to wait on"
 L_S5_JOINT="$LEADPO: still dispatches the joint gate run"
@@ -397,8 +433,11 @@ s2_problem() {
     case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_RUN"; return 0 ;; esac
   done
   case "$F" in *"$S2_RUN_NOT"*) printf '%s\n' "$L_S2_RUN"; return 0 ;; esac
-  for w in "${S2_STOP[@]}"; do
-    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_STOP"; return 0 ;; esac
+  case "$F" in *"$S2_STOPS"*) printf '%s\n' "$L_S2_STOPS"; return 0 ;; esac
+  case "$F" in *"$S2_NOTFIX"*) printf '%s\n' "$L_S2_NOTFIX"; return 0 ;; esac
+  case "$F" in *"$S2_QUEUE"*) printf '%s\n' "$L_S2_QUEUE"; return 0 ;; esac
+  for w in "${S2_FIX[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_FIX"; return 0 ;; esac
   done
   for w in "${S2_BOTH[@]}"; do
     case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S2_BOTH"; return 0 ;; esac
@@ -419,6 +458,7 @@ s3_problem() {
   for w in "${S3_BRIEF[@]}"; do
     case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S3_BRIEF"; return 0 ;; esac
   done
+  case "$F" in *"$S3_STOPS"*) printf '%s\n' "$L_S3_STOPS" ;; esac
   return 0
 }
 
@@ -433,7 +473,11 @@ s4_problem() {
   done
   case "$F" in *"$S4_RUN_NOT"*) printf '%s\n' "$L_S4_RUN"; return 0 ;; esac
   case "$F" in *"$S4_START"*) ;; *) printf '%s\n' "$L_S4_START"; return 0 ;; esac
-  case "$F" in *"$S4_START_NOT"*) printf '%s\n' "$L_S4_START" ;; esac
+  case "$F" in *"$S4_START_NOT"*) printf '%s\n' "$L_S4_START"; return 0 ;; esac
+  case "$F" in *"$S4_FIX_NOT"*) printf '%s\n' "$L_S4_FIX"; return 0 ;; esac
+  for w in "${S4_FIX[@]}"; do
+    case "$F" in *"$w"*) ;; *) printf '%s\n' "$L_S4_FIX"; return 0 ;; esac
+  done
   return 0
 }
 
@@ -867,11 +911,35 @@ EOF
 )"
 S1_OLD='1. Review the change with the `diff-review` skill: a fresh `lead-po` dispatch on the DIFF-REVIEW row.'
 
-# Step 2, in this story's words. The stop rule is one sentence, so a case can
-# take it out whole (S2_STOPRULE).
-S2_STOPRULE="If step 1's review routes a fix while it runs, stop the run, ask
-   \`bash scripts/run-status.sh\` until it shows no run of this tree, then
-   dispatch the fix."
+# Step 2, in this story's words. The fix rule (AC-6 as amended by AM-1 and
+# AM-2) is one passage, so a case can take it out whole (S2_FIXRULE); each
+# S2_FIX needle appears in it exactly once and on one line, so a case can
+# replace it (`refused, not queued` has a comma, and is kept unwrapped).
+S2_FIXRULE="If step 1's review routes a fix while it runs, the running self-test
+   is not stopped: the fix is dispatched at once, and the running run's record
+   is not read (\`bash scripts/attest.sh check\` answers \`void\` or \`stale\`
+   for it). No gates or self-test run that checks the fix starts while the old
+   one runs: each is refused, not queued, by this worktree's run lock. Start
+   \`bash scripts/gates.sh\` when the session is told the old run exited, with
+   no retry loop, and these steps start over with a new self-test."
+# Release 155's stop rule (GREEN commit 1d823f0), VERBATIM: step 2's passage,
+# step 1's closing sentence and the clause of complete-story's bullet. They
+# are the AM-1 and AM-2 controls, and what the real tree says while R-1 is in
+# RED.
+R155_S2_STOP="$(cat <<'R155'
+   If step 1's review routes a fix while this run is going, the run is
+   testing a tree that is about to change: stop the run (the session's own
+   tool for stopping a background command), ask `bash scripts/run-status.sh`
+   until it answers `idle` for this tree, and only then follow the route;
+   the gates run again and these steps start over. A run still `queued` is
+   stopped the same way: it is being abandoned, not requeued, and GREEN →
+   GATES forbids only stopping a queued run to requeue it.
+R155
+)"
+R155_S1_STOP='   A fix the review
+   routes while the self-test runs stops that run first; step 2 says how.'
+R155_BULLET_STOP="  a fix the review routes stops it first, and the fix waits until
+  \`bash scripts/run-status.sh\` shows no run of this tree."
 S2_GOOD="$(cat <<EOF
 2. \`bash scripts/selftest-needed.sh\`; on skip, paste its line into \`## Notes\`.
    On run, \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`: run
@@ -879,7 +947,7 @@ S2_GOOD="$(cat <<EOF
    yourself with the Bash tool's \`run_in_background\`, detached, on Windows
    beside other test runs. When it exits, check it with
    \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`.
-   $S2_STOPRULE Go on to step 3 only with \`Verdict: Ship.\` and a fresh
+   $S2_FIXRULE Go on to step 3 only with \`Verdict: Ship.\` and a fresh
    record with \`exit: 0\`; a failure goes to a \`feature-developer\`.
 EOF
 )"
@@ -927,8 +995,9 @@ BULLET_GOOD="$(cat <<'EOF'
 - **GATES → REVIEW opens with a `diff-review`** on a `lead-po` dispatch on the
   DIFF-REVIEW row; `bash scripts/selftest-needed.sh` decides whether
   `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` runs, and it is started
-  before the review is dispatched, the review running beside it and a fix
-  stopping it. You run the full gates and the self-test yourself, through
+  before the review is dispatched, the review running beside it; a fix the
+  review routes is dispatched at once, and the runs that check it
+  start when the old self-test exits. You run the full gates and the self-test yourself, through
   `bash scripts/attest.sh --` with `run_in_background`, and check the self-test
   with `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`;
   a failing gate or suite goes to a `feature-developer` on the GATES row.
@@ -1052,7 +1121,7 @@ for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
 done
 assert_eq "the four files this suite reads exist in this repository" "" "$missing"
 
-assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree; step 2 runs and checks the \`--changed\` self-test itself, detached, says when a running self-test is stopped and requires both \`Verdict: Ship.\` and \`exit: 0\`; complete-story's bullet and lead-po's ## Orchestrating say the same; lead-po no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
+assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree; step 2 runs and checks the \`--changed\` self-test itself, detached, says a fix routed while it runs leaves it running (it \`is not stopped\`, the fix is \`dispatched at once\`, its record is \`not read\`, every run that checks the fix is \`refused, not queued\` by \`this worktree's run lock\`, and \`bash scripts/gates.sh\` starts \`when the session is told the old run exited\` with \`no retry loop\`) and no longer holds \`stop the run\`, \`not a fix\` or \`waits in the machine queue\`, and requires both \`Verdict: Ship.\` and \`exit: 0\`; step 1 no longer holds \`stops that run first\`; complete-story's bullet and lead-po's ## Orchestrating say the same, the bullet saying the fix is \`dispatched at once\` and the runs that check it \`start when the old self-test exits\`, and no longer holding \`stops it first\`; lead-po no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
   "" "$(dispatch_problems "$REPO_ROOT")"
 
 # ---------------------------------------------------------------------------
@@ -1183,8 +1252,9 @@ assert_eq "the check earlier in the run's own block is before the run: silent" \
 
 # ---------------------------------------------------------------------------
 # HARNESS-135 supersedes this describe's HARNESS-085 needles (C-5): step 2
-# RUNS the `--changed` self-test itself (C-6 S-2) and carries AC-6's stop rule.
-describe "AC-2: the self-test step (HARNESS-135 AC-2, AC-6: the orchestrator runs it, and stops it for a fix)"
+# RUNS the `--changed` self-test itself (C-6 S-2) and carries AC-6's fix rule
+# as AM-1 amended it (R-1): a fix routed mid-run leaves the run to finish.
+describe "AC-2: the self-test step (HARNESS-135 AC-2, AC-6 as amended by AM-1 and AM-2: the orchestrator runs it, and a fix leaves it running)"
 
 st_case st-r154 "$R154_S2"
 assert_eq "control: step 2 as it is at release 154 (dispatched on the GATES row) gives exactly one line" \
@@ -1215,7 +1285,7 @@ assert_eq "a check of a targeted \`... selftest.sh --changed dispatch\` is not a
 
 fresh_case st-words-in-next-step
 s2="2. \`bash scripts/selftest-needed.sh\`; on run, $STEP_SELFTEST on Windows beside other test runs; skip into \`## Notes\`."
-s3="3. \`bash scripts/phase.sh set \$1 REVIEW\` once you ran \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` with \`run_in_background\`, detached, checked \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`, would stop the run and ask \`bash scripts/run-status.sh\`, and have \`Verdict: Ship.\` and \`exit: 0\`."
+s3="3. \`bash scripts/phase.sh set \$1 REVIEW\` once you ran \`bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` with \`run_in_background\`, detached, checked \`bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\`, left a run a fix found running (it is not stopped, the fix dispatched at once, its record not read, \`void\` or \`stale\`, each check refused, not queued, by this worktree's run lock, gates started when the session is told the old run exited, no retry loop), and have \`Verdict: Ship.\` and \`exit: 0\`."
 write_advance "$d" "$GG_GOOD" "$(printf '%s\n%s\n%s\n%s\n%s\n%s' "$S1" "$s2" "$s3" "$S4" "$S5_GOOD" "$S6")"
 assert_eq "the run words in a DIFFERENT step do not satisfy the self-test step: one line" \
   "$L_S2_RUN" "$(dispatch_problems "$d")"
@@ -1224,17 +1294,98 @@ st_case st-no-step "${S2_GOOD//"$STEP_SELFTEST"/the self-test}"
 assert_eq "no step holding the \`--changed\` span (and none the full run) gives the one self-test line" \
   "$L_S2_RUN" "$(dispatch_problems "$d")"
 
-st_case st-no-stop-rule "${S2_GOOD//"$S2_STOPRULE"/}"
-assert_eq "control (AC-6): a step that satisfies AC-2 and has no stop rule gives exactly one line" \
-  "$L_S2_STOP" "$(dispatch_problems "$d")"
+# AM-1, AM-2 (R-1): the release-155 stop rule is inverted. A fix routed
+# mid-run leaves the self-test running; the step must say so, say every run
+# that checks the fix is refused by the worktree run lock until it exits, and
+# must not hold `stop the run`, `not a fix` or `waits in the machine queue`.
+st_case st-no-fix-rule "${S2_GOOD//"$S2_FIXRULE"/}"
+assert_eq "control (AC-6 as amended by AM-1): a step that satisfies AC-2 and says nothing of a fix routed while the self-test runs gives exactly one line" \
+  "$L_S2_FIX" "$(dispatch_problems "$d")"
 
-st_case st-no-run-status "${S2_GOOD//bash scripts\/run-status.sh/the queue}"
-assert_eq "the stop rule without \`bash scripts/run-status.sh\` gives exactly one line" \
-  "$L_S2_STOP" "$(dispatch_problems "$d")"
+st_case st-r155-stop "${S2_GOOD//"$S2_FIXRULE"/$R155_S2_STOP}"
+assert_eq "control (AC-6 as amended by AM-1): a step that satisfies AC-2 and still holds release 155's stop rule (\`stop the run\`) gives exactly one line, the stop line" \
+  "$L_S2_STOPS" "$(dispatch_problems "$d")"
 
-st_case st-no-stop "${S2_GOOD//stop the run/wait for the run}"
-assert_eq "the stop rule without \`stop the run\` (it waits instead) gives exactly one line" \
-  "$L_S2_STOP" "$(dispatch_problems "$d")"
+st_case st-stop-beside-fix "$S2_GOOD
+   Or stop the run first."
+assert_eq "\`stop the run\` beside the whole fix rule is still refused: one line" \
+  "$L_S2_STOPS" "$(dispatch_problems "$d")"
+
+st_case st-stop-wrapped "$S2_GOOD
+   Or stop the
+   run first."
+assert_eq "\`stop the run\` wrapped across a line break is the same span: one line" \
+  "$L_S2_STOPS" "$(dispatch_problems "$d")"
+
+st_case st-stop-running "$S2_GOOD
+   Never stop the running self-test."
+assert_eq "\`stop the run\` is matched as written, so \"stop the running self-test\" holds it too (AC-6: step 2 no longer holds the span): one line" \
+  "$L_S2_STOPS" "$(dispatch_problems "$d")"
+
+# AM-2 (R-1): release 155's "not a fix" and AM-1's "waits in the machine
+# queue" are refused, each with its own line.
+st_case st-r155-not-a-fix "$S2_GOOD
+   Until it exits, nothing that runs tests or writes runs in this worktree:
+   not \`gates.sh\`, not a second self-test, not a fix."
+assert_eq "control (AC-6 as amended by AM-2): a step that satisfies AC-2 and still holds release 155's \`not a fix\` gives exactly one line" \
+  "$L_S2_NOTFIX" "$(dispatch_problems "$d")"
+
+st_case st-not-a-fix-wrapped "$S2_GOOD
+   Nothing writes, not a
+   fix."
+assert_eq "\`not a fix\` wrapped across a line break is the same span: one line" \
+  "$L_S2_NOTFIX" "$(dispatch_problems "$d")"
+
+st_case st-am1-queue "$S2_GOOD
+   The new self-test waits in the machine queue behind the old one."
+assert_eq "control (AC-6 as amended by AM-2): a step that satisfies AC-2 and says the new self-test \`waits in the machine queue\` (AM-1's wording) gives exactly one line" \
+  "$L_S2_QUEUE" "$(dispatch_problems "$d")"
+
+st_case st-queue-wrapped "$S2_GOOD
+   The new self-test waits in the
+   machine queue."
+assert_eq "\`waits in the machine queue\` wrapped across a line break is the same span: one line" \
+  "$L_S2_QUEUE" "$(dispatch_problems "$d")"
+
+st_case st-stop-and-queue "${S2_GOOD//"$S2_FIXRULE"/$R155_S2_STOP
+   Not a fix; not a fix either. The next one waits in the machine queue.}"
+assert_eq "a step holding all three refused spans gives only the first, the stop line" \
+  "$L_S2_STOPS" "$(dispatch_problems "$d")"
+
+st_case st-queue-only-in-step3 "$S2_GOOD" "$S1"
+s3x="3. \`bash scripts/phase.sh set \$1 REVIEW\`; a run in another tree waits in the machine queue, not a fix."
+write_advance "$d" "$GG_GOOD" "$(printf '%s\n%s\n%s\n%s\n%s\n%s' "$S1" "$S2_GOOD" "$s3x" "$S4" "$S5_GOOD" "$S6")"
+assert_eq "\`waits in the machine queue\` and \`not a fix\` in step 3, not the self-test step, are not refused: silent" \
+  "" "$(dispatch_problems "$d")"
+
+i=0
+for w in "${S2_FIX[@]}"; do
+  i=$((i + 1)); st_case "st-fix-without-$i" "${S2_GOOD//"$w"/elsewhere}"
+  assert_eq "the fix rule without \`$w\` gives exactly one line" \
+    "$L_S2_FIX" "$(dispatch_problems "$d")"
+done
+
+st_case st-fix-is-stopped "${S2_GOOD//is not stopped/is stopped}"
+assert_eq "\"the running self-test is stopped\", the negation of \`is not stopped\`, does not satisfy it: one line" \
+  "$L_S2_FIX" "$(dispatch_problems "$d")"
+
+st_case st-fix-queued "${S2_GOOD//refused, not queued/queued, not refused}"
+assert_eq "\"queued, not refused\", the inverse of \`refused, not queued\`, does not satisfy it: one line" \
+  "$L_S2_FIX" "$(dispatch_problems "$d")"
+
+st_case st-fix-retry "${S2_GOOD//no retry loop/a retry loop}"
+assert_eq "\"a retry loop\" in place of \`no retry loop\` gives exactly one line" \
+  "$L_S2_FIX" "$(dispatch_problems "$d")"
+
+st_case st-fix-bare-void "${S2_GOOD//\`void\`/void}"
+assert_eq "\`void\` without its backticks is not attest.sh's answer: one line" \
+  "$L_S2_FIX" "$(dispatch_problems "$d")"
+
+fresh_case st-fix-in-step1
+write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$S2_FIXRULE"/}" "$S5_GOOD" "$S4" "$S1
+   $S2_FIXRULE")"
+assert_eq "the fix rule in step 1 rather than in the self-test step does not count: one line" \
+  "$L_S2_FIX" "$(dispatch_problems "$d")"
 
 st_case st-no-verdict "${S2_GOOD//Verdict: Ship./the review passed}"
 assert_eq "a step that goes on without \`Verdict: Ship.\` gives exactly one line" \
@@ -1290,6 +1441,24 @@ assert_eq "the words in step 2 rather than in step 1 do not count: one line" \
 st_case s1-none "$S2_GOOD" "${S1/1. /0. }"
 assert_eq "no step NUMBERED 1 (the review renumbered 0) gives exactly one line" \
   "$L_S3_START" "$(dispatch_problems "$d")"
+
+# AM-1 (R-1): release 155's step 1 closed on "A fix the review routes while
+# the self-test runs stops that run first"; the amended step 1 does not.
+st_case s1-r155-stop "$S2_GOOD" "$S1
+$R155_S1_STOP"
+assert_eq "control (AM-1): step 1 still holding release 155's \`stops that run first\` gives exactly one line" \
+  "$L_S3_STOPS" "$(dispatch_problems "$d")"
+
+st_case s1-stop-wrapped "$S2_GOOD" "$S1
+   A fix stops that
+   run first."
+assert_eq "\`stops that run first\` wrapped across a line break is the same span: one line" \
+  "$L_S3_STOPS" "$(dispatch_problems "$d")"
+
+st_case s1-stop-in-step2 "$S2_GOOD
+   A fix stops that run first." "$S1"
+assert_eq "\`stops that run first\` in step 2, not step 1, is not step 1's to report (and step 2 has no \`stop the run\`): silent" \
+  "" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
 describe "AC-3: check-boundaries stays the orchestrator's own run, after the commit"
@@ -1366,9 +1535,48 @@ assert_eq "the bullet not saying the self-test is started \`before the review is
   "$L_S4_START" "$(dispatch_problems "$d")"
 
 fresh_case bullet-so-it-comes
-write_complete "$d" "${BULLET_GOOD//stopping it./stopping it; a fix changes the tree, so it comes before the self-test.}"
+write_complete "$d" "${BULLET_GOOD//running beside it;/running beside it; a fix changes the tree, so it comes before the self-test;}"
 assert_eq "the bullet still holding \`so it comes before the self-test\` gives exactly one line" \
   "$L_S4_START" "$(dispatch_problems "$d")"
+
+# AM-1, AM-2 (R-1): the bullet says the fix is `dispatched at once` and the
+# runs that check it `start when the old self-test exits`, and no longer
+# holds release 155's `stops it first`.
+fresh_case bullet-r155-stop
+fix_clause="a fix the
+  review routes is dispatched at once, and the runs that check it
+  start when the old self-test exits."
+write_complete "$d" "${BULLET_GOOD//"$fix_clause"/
+$R155_BULLET_STOP}"
+assert_eq "control (AM-1): the bullet with release 155's clause (\`stops it first\`, the fix waits for run-status) in place of the amended one gives exactly one line" \
+  "$L_S4_FIX" "$(dispatch_problems "$d")"
+
+fresh_case bullet-stop-beside
+write_complete "$d" "$BULLET_GOOD
+  A fix stops it first."
+assert_eq "\`stops it first\` beside the amended clause is still refused: one line" \
+  "$L_S4_FIX" "$(dispatch_problems "$d")"
+
+fresh_case bullet-stop-wrapped
+write_complete "$d" "$BULLET_GOOD
+  A fix stops it
+  first."
+assert_eq "\`stops it first\` wrapped across a line break is the same span: one line" \
+  "$L_S4_FIX" "$(dispatch_problems "$d")"
+
+i=0
+for w in "${S4_FIX[@]}"; do
+  i=$((i + 1)); fresh_case "bullet-fix-without-$i"
+  write_complete "$d" "${BULLET_GOOD//"$w"/elsewhere}"
+  assert_eq "the bullet without \`$w\` gives exactly one line" \
+    "$L_S4_FIX" "$(dispatch_problems "$d")"
+done
+
+fresh_case bullet-am1-wording
+write_complete "$d" "${BULLET_GOOD//"$fix_clause"/a fix the
+  review routes does not wait for the running self-test.}"
+assert_eq "the bullet in AM-1's wording (\"does not wait for the running self-test\") gives exactly one line" \
+  "$L_S4_FIX" "$(dispatch_problems "$d")"
 
 fresh_case lead-r154
 write_leadpo "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
@@ -1534,6 +1742,19 @@ $L_S2_RUN
 $L_S3_START
 $L_S4_RUN
 $L_S5_RUN" "$(dispatch_problems "$d")"
+
+# AM-1 (R-1): release 155's stop rule, verbatim, at its three sites in an
+# otherwise compliant tree. This is what the real tree prints while R-1 is in
+# RED, kept as a fixture so it still means something once GREEN rewrites it.
+fresh_case r155
+write_advance "$d" "$GG_GOOD" "$(steps "${S2_GOOD//"$S2_FIXRULE"/$R155_S2_STOP}" "$S5_GOOD" "$S4" "$S1
+$R155_S1_STOP")"
+write_complete "$d" "${BULLET_GOOD//"$fix_clause"/
+$R155_BULLET_STOP}"
+assert_eq "HARNESS-135 AM-1: the release-155 stop rule at step 2, step 1 and complete-story's bullet prints three lines, in order: S-2, S-3, S-4" \
+  "$L_S2_STOPS
+$L_S3_STOPS
+$L_S4_FIX" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
 # HARNESS-095: the long run is `SELFTEST_JOBS=4 bash scripts/selftest.sh
