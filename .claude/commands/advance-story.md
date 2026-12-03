@@ -221,6 +221,9 @@ only when that record no longer describes the tree. In this order:
    `## Gate results` on that tree. Run nothing else in this worktree while
    it runs; `bash scripts/run-status.sh` only reads, and is the one
    exception. The session is told when the command exits: do not poll for it.
+   A run this session did not start (a start refused by the run lock, or a
+   session resumed with a run in flight) is handled as GATES → REVIEW
+   step 2 says.
 
 When it exits, check your own run with
 `bash scripts/attest.sh check -- bash scripts/gates.sh`: require `fresh`, read
@@ -315,8 +318,9 @@ Then, **in this order**:
    returns its report. Its brief says a self-test may be running in this
    worktree, so the reviewer writes nothing in the worktree, not even a
    scratch file (an untracked file outside `docs/` and the ignored paths
-   moves the work hash and voids that run's record), and starts no
-   `gates.sh` or `selftest.sh` run beyond one named suite. Paste that report into a `## Diff review` section of
+   moves the work hash and voids that run's record), starts no
+   `gates.sh` or `selftest.sh` run in it, and makes any experiment
+   in a copy outside the worktree. Paste that report into a `## Diff review` section of
    the story, directly above `## Gate results`, and record the model the
    dispatch resolved to. Every finding carries a `Route` label, `GATES`,
    `RED` or `AMEND`, and the orchestrator follows the label; it does not
@@ -390,17 +394,32 @@ Then, **in this order**:
    If step 1's review routes a fix while this run is going, the running
    self-test is not stopped: on this host stopping a background run does
    not end it. The fix is dispatched at once, and the running run's record
-   is not read: the tree moves under it, so
-   `bash scripts/attest.sh check` answers `void` or `stale` for it, never
-   `fresh`. The fix dispatch's brief says it starts no `gates.sh` or
-   `selftest.sh` run while the old run holds the lock, and returns after
-   its edits. No `gates.sh` or `selftest.sh` run that checks the fix starts
+   is not read for a verdict unless the fix moved no gated path: a fix that
+   moves one moves the tree under the run, so
+   `bash scripts/attest.sh check` answers `void` or `stale` for it. The
+   record is `fresh` only if the fix moved no gated path (a fix to `docs/`
+   alone), and then the record stands. The fix dispatch's brief says it
+   starts no `gates.sh` or `selftest.sh` run while the old run holds the
+   lock, and returns after its edits. No `gates.sh` or `selftest.sh` run that checks the fix starts
    while the old self-test runs - not the fix dispatch's own, not
    `bash scripts/gates.sh`, not the new self-test: each is
    refused, not queued, by this worktree's run lock until the old run
    exits. Start `bash scripts/gates.sh` when the session is told the old
    run exited, with no retry loop and no polling, and these steps start
-   over with a new self-test. Go on to step 3 only
+   over with a new self-test. A fix routed `RED` goes the same way in two
+   dispatches: the test-developer makes its edits and returns, with no
+   runs. When the session is told the old run exited, dispatch the
+   test-developer again for the runs the return owes - the attested red,
+   the earning mutation, and `bash scripts/gates.sh --fast` - and
+   `bash scripts/gates.sh` comes only after GREEN, as "these steps start
+   over" already means.
+   Being "told" covers only a run this session started. When a start is
+   refused by the run lock, or the session resumes with a run in flight,
+   ask `bash scripts/run-status.sh` once, tell the user
+   `running since <time>` with the time it prints, and stop there. When a
+   later ask answers `idle`, the run has exited, and its record is checked
+   as usual. One ask is not a loop, so "no retry loop" stands.
+   Go on to step 3 only
    with both `Verdict: Ship.` from step 1 and a `fresh` record with
    `exit: 0` from this run.
    The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`, is still the

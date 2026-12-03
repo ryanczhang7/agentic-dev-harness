@@ -169,7 +169,8 @@ The two long runs, the full `bash scripts/gates.sh` and
 `/advance-story` names), are yours to start and not to sit on. Run each
 through `bash scripts/attest.sh --` with the Bash tool's `run_in_background`;
 the session is told when it exits, and the wait costs the same whoever
-waits. Check it with `bash scripts/attest.sh check` - for the self-test,
+waits. Only a run this session started is told; for one it did not start,
+ask `bash scripts/run-status.sh` once and stop, as `/advance-story` says. Check it with `bash scripts/attest.sh check` - for the self-test,
 `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
 A failing gate or suite goes to a `feature-developer` on the GATES row, with
 the brief `/advance-story` gives. `bash scripts/check-boundaries.sh` takes
