@@ -825,6 +825,8 @@ has_entry() {
 FD=".claude/agents/feature-developer.md"
 TD=".claude/agents/test-developer.md"
 ADVANCE=".claude/commands/advance-story.md"
+# HARNESS-136: the procedure text is in .claude/harness/procedure.md; the guards
+# read it with the command file through procedure_view (_lib.sh).
 COMPLETE=".claude/commands/complete-story.md"
 LEADPO=".claude/agents/lead-po.md"
 FULL_RUN='`bash scripts/gates.sh`'
@@ -1040,7 +1042,7 @@ attest_problems() {
   # advance-story.md: the tool, then each region.
   if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"
   else
-    load "$root/$ADVANCE"; check_attest_tool "$ADVANCE"
+    load <(procedure_view "$root"); check_attest_tool "$ADVANCE"
     for name in "PLANNED → RED" "RED → GREEN"; do
       phase_region "**$name.**"
       if [ "$HAS_RG" = 0 ]; then printf '%s: has no `**%s.**` paragraph\n' "$ADVANCE" "$name"; continue; fi
@@ -1441,7 +1443,7 @@ green_close_problems() {
   # GREEN → GATES (AC-7).
   if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"
   else
-    load "$root/$ADVANCE"
+    load <(procedure_view "$root")
     region_lines "**PLANNED → RED.**"
     if [ "$HAS_RL" = 0 ]; then printf '%s: has no `**PLANNED → RED.**` paragraph\n' "$ADVANCE"
     else

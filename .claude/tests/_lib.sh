@@ -183,6 +183,23 @@ story() {
   } > "$1/docs/backlog/stories/$2.md"
 }
 
+# procedure_view <root>   The text of /advance-story as eleven suites read it
+# (HARNESS-136, AC-5): <root>'s .claude/commands/advance-story.md, and, when
+# <root>'s .claude/harness/procedure.md exists, one empty line and then that
+# file. The procedure moved out of the command file into the harness file;
+# the command keeps its frontmatter and a short body. A fixture that writes
+# one self-contained command file and no procedure file reads exactly as it
+# did before the move, and a tree that has both reads as one document, the
+# frontmatter first. Two `cat`s, no other fork; the caller has already
+# checked that the command file exists.
+procedure_view() { # <root>
+  cat "$1/.claude/commands/advance-story.md"
+  if [ -f "$1/.claude/harness/procedure.md" ]; then
+    printf '\n'
+    cat "$1/.claude/harness/procedure.md"
+  fi
+}
+
 # set_phase <fixture> <PHASE>   Activates a story in the fixture. An empty
 # phase clears it, which is how "no active story" is tested.
 set_phase() {

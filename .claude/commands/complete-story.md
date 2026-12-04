@@ -2,21 +2,28 @@
 description: Drive one story from its current phase all the way to a merged-ready PR
 model: opus
 argument-hint: <story-id>
-allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
+allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(bash scripts/procedure.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
 ---
 
 Story: $1
 
 Current harness state:
 !`bash scripts/phase.sh show`
+!`bash scripts/procedure.sh $1 --parts phase,returns,rules`
 
 Act as the **lead-po** orchestrator and run this story through every phase to
 REVIEW without stopping for approval between phases. Follow exactly the same
 per-phase procedure as `/advance-story` — the phases, the dispatches, the
-verification and the rules are identical. The only difference is that you keep
-going. That includes how the story is read: never the whole file, but its
-frontmatter and the sections each phase needs, per `/advance-story`'s table,
-with `bash scripts/story.sh section $1 <name>`.
+verification and the rules are identical. That procedure's block for the
+current phase is printed above, and on entering each later phase, after
+`bash scripts/phase.sh set`, you read its block with
+`bash scripts/procedure.sh $1 --parts phase`. The only difference is that you
+keep going. That includes how the story is read: never the whole file, but its
+frontmatter and the sections each phase needs, per the table
+`bash scripts/procedure.sh $1 --parts head` prints, with
+`bash scripts/story.sh section $1 <name>`. A block not shown above is
+`bash scripts/procedure.sh $1 --parts <PHASE>` (on a return to RED, the
+test-developer brief is in `PLANNED`).
 
 Two steps in that procedure are ordered for a reason, and running without
 approval between phases is exactly when they get quietly reordered:

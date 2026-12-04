@@ -8,7 +8,7 @@ status: todo
 phase: PLANNED
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
+touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -605,3 +605,25 @@ that rather than adjusting the criterion.
 `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override
 reported.
 
+
+### Carried in from HARNESS-136 (2026-12-04, user's decision)
+
+Two items HARNESS-136 left open; this story's PLANNED pass decides whether
+they stay here or split out, and writes criteria for what stays.
+
+1. **doctor checks for `.claude/harness/procedure.md`** (HARNESS-136 diff
+   review round 1, finding 3, its `scripts/doctor.sh` part). Adding the file
+   to doctor's harness-file loop makes every doctor and worktree fixture
+   exit 1, because `make_fixture` in `.claude/tests/_lib.sh` copies only
+   `paths.conf`, `phases.conf` and `models.conf`. So `make_fixture` copies
+   the procedure file too (RED), then doctor's loop names it (GREEN).
+   Without it, doctor reports a tree with no procedure file as healthy, and
+   the gap shows only at the first `/advance-story` (procedure.sh exits 1).
+2. **A test for the last marker out of order** (HARNESS-136 diff review
+   round 2, finding 4). No R-1 row in `.claude/tests/procedure.test.sh`
+   makes `Finish by reporting` the first marker out of order, and
+   `h136_move` cannot move the last part (its end is end of file). With
+   `scripts/procedure.sh`'s order loop shortened to `i < n`, finish above
+   rules prints `--parts rules` as 0 bytes with no reason line. Add that
+   reordered file; it passes on arrival, so earn it with the `i < n`
+   mutation through `scripts/mutate.sh`; floors move.

@@ -1852,7 +1852,10 @@ assert_eq "HARNESS-120 AC-6 (a): CLAUDE.md's Running things command block has on
 assert_eq "HARNESS-120 AC-6 (a): CLAUDE.md's Running things section names run-queue.lock" yes "$(has run-queue.lock < "$W/rt.sect")"
 assert_eq "HARNESS-120 AC-6 (a): CLAUDE.md's Running things section carries: $NEVER" yes "$(has "$NEVER" < "$W/rt.sect")"
 
-md_between "$REPO_ROOT/.claude/commands/advance-story.md" "**GREEN → GATES.**" "**GATES → REVIEW.**" > "$W/adv.gg"
+# HARNESS-136: the GREEN → GATES block is read through procedure_view (_lib.sh),
+# the command file and .claude/harness/procedure.md; tool_entries below reads the
+# frontmatter, which stays in the command file.
+md_between <(procedure_view "$REPO_ROOT") "**GREEN → GATES.**" "**GATES → REVIEW.**" > "$W/adv.gg"
 assert_eq "HARNESS-120 AC-6 (b): /advance-story's GREEN → GATES brief names bash scripts/run-status.sh" yes \
   "$(has "bash scripts/run-status.sh" < "$W/adv.gg")"
 assert_eq "HARNESS-120 AC-6 (b): /advance-story's GREEN → GATES brief carries: $NEVER" yes "$(has "$NEVER" < "$W/adv.gg")"

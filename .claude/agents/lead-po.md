@@ -154,8 +154,9 @@ which means the experiment may have been the stronger model against itself.
 Between phases, move the lock with `bash scripts/phase.sh set <id> <PHASE>` and
 update the story file. The per-phase procedure - what ends RED and GREEN, the
 order of the steps at GATES → REVIEW, what a return to RED means - lives in
-`/advance-story` and is not repeated here. Read it there every time; the
-orderings in it exist because each was got wrong once.
+`.claude/harness/procedure.md` and is not repeated here, and
+`bash scripts/procedure.sh <id>` prints the part for the story's phase. Read
+it every time; the orderings in it exist because each was got wrong once.
 
 When a story closes, and at the end of every run, the report of what comes next
 is the output of `bash scripts/plan.sh after <id>` (which `phase.sh set <id>
