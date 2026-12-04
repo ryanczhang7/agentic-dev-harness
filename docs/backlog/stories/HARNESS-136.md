@@ -4,8 +4,8 @@ title: Advance-story injects only the current phase's procedure
 slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1277,6 +1277,42 @@ Verdict: Ship.
 
 Route labels checked by the orchestrator: `scripts/procedure.sh`, `.claude/tests/procedure.test.sh`, `.claude/commands/complete-story.md`, `.claude/skills/tdd-cycle/SKILL.md` and `scripts/doctor.sh` classify `harness`, `README.md` `docs`; every label can be followed.
 
+### Round 2 (2026-12-04)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file in the worktree and started no run there; experiments ran in a scratch copy only. It ran beside the `--changed` self-test on b8034ed.
+
+Scope: `git diff dd4d35a HEAD` at head `b8034ed` (6795c82 RED R-1, cc19efd GREEN, b8034ed GATES), and the code it touches.
+
+Read: round 1's report, `Regressions` R-1, AC-3, C-1 with its amended reason table, C-10, the end of `Notes`; in full `scripts/procedure.sh`, the diffs of `procedure.test.sh`, `floors.conf`, `floors.test.sh`, `complete-story.md` (1-45), `README.md` and `tdd-cycle/SKILL.md`; `scripts/doctor.sh`'s harness-file loop, `make_fixture` in `.claude/tests/_lib.sh`, `HARNESS-138.md`'s frontmatter and context, and the real output of `--parts head` and `--parts returns`.
+
+**Round 1's findings:** 1 resolved (the check runs after the missing and repeated checks and compares all eight pairs; `emit` cuts on the same first lines; finish moved above rules gave ``the line beginning `Finish by reporting` is out of order``; the R-1 rows pin the wording, the whole-file output, C-2 order rather than file order, and the loop's lower bound, not its upper bound: finding 4). 2 resolved (`--parts head` prints the table; the test-developer brief is in the `PLANNED → RED` block; AC-6's line unchanged; no other suite pins the reworded sentence). 3: README and skill parts resolved (the cited rule is at `procedure.md:594`); the doctor deferral's reason holds, but its destination does not carry it (finding 5).
+
+**Should fix:**
+
+4. **Nothing fails if the order check stops one marker short** (`scripts/procedure.sh:125`, `.claude/tests/procedure.test.sh:2577-2582`)
+   - **What this is:** the loop comparing each marker's line with the previous one's, and the four reordered files that test it.
+   - **Problem:** no row makes `Finish by reporting` the first marker out of order, and `h136_move` cannot move the last part. With the loop changed to `i < n` in a scratch copy and finish above rules, `--parts rules` printed 0 bytes, exit 0, no reason line. (That the suite stays green on this mutant is read from the rows, not run.)
+   - **Fix:** in `.claude/tests/procedure.test.sh`, add a reordered file with finish above rules expecting ``the line beginning `Finish by reporting` is out of order``; `h136_move` must handle the last part; floors move; earned with the `i < n` mutation through `scripts/mutate.sh`.
+   - **If we skip it:** a later edit that shortens the loop, or adds a tenth marker without extending it, brings back round 1's defect for the last part with every suite green. The shipped code is correct today.
+   - **Route:** RED
+
+**Nice to have:**
+
+5. **The doctor part is deferred to a story that does not carry it** (`docs/backlog/stories/HARNESS-136.md` Notes, `docs/backlog/stories/HARNESS-138.md`)
+   - **What this is:** the note sending round 1 finding 3's `scripts/doctor.sh` part to HARNESS-138.
+   - **Problem:** HARNESS-138 mentions neither `doctor.sh` nor `procedure.md`, and its `touches:` lists neither `scripts/doctor.sh` nor `.claude/tests/_lib.sh`.
+   - **Fix:** record the item where it will be read (a line in HARNESS-138 with both paths in its `touches:`, or a story of its own), and say which in HARNESS-136; or say dropped, not deferred.
+   - **If we skip it:** doctor keeps reporting a tree with no `procedure.md` as healthy; the gap shows at the first `/advance-story`, where `procedure.sh` exits 1 naming the file.
+   - **Route:** GATES
+
+Nothing the fixes broke was found. Exit codes and other reasons untouched; the floor moved 432 to 483 in both files.
+
+Not checked: no suite run by the reviewer; the records were not re-checked with `attest.sh check`; the running self-test's result; finding 4's mutant run against the script, not the suite; the runtime's handling of the `!` lines (DV-3 waived).
+
+Verdict: Ship.
+
+Route labels checked by the orchestrator: `.claude/tests/procedure.test.sh` and `scripts/procedure.sh` classify `harness`, the story files `docs`; both labels can be followed.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1469,3 +1505,6 @@ Route labels checked by the orchestrator: `scripts/procedure.sh`, `.claude/tests
     `.claude/skills/tdd-cycle/SKILL.md` are not in `touches:`.
 
 - 2026-12-04 orchestrator: round 1 finding 3's `scripts/doctor.sh` part is deferred to HARNESS-138; it needs `_lib.sh`'s `make_fixture` to copy `procedure.md` (a test change) or doctor's frozen fixtures exit 1. README and the tdd-cycle skill parts are done.
+
+- 2026-12-04 orchestrator: round 2 Ship. On the user's decision, finding 4 (a test for the last marker out of order) and finding 5 (the doctor.sh part, now actually recorded) are written into HARNESS-138's Notes, with `scripts/doctor.sh`, `.claude/tests/_lib.sh` and `.claude/tests/procedure.test.sh` added to its `touches:`.
+- 2026-12-04 orchestrator: the `--changed` self-test on b8034ed ran 38 suites, 9596 assertions, all passed (attested `fresh`, `exit: 0`, 11564 s; selftest-needed answered `all` because `.claude/tests/_lib.sh` changed). Run alongside nothing else; the machine queue was free.
