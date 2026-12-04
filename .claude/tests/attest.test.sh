@@ -1290,6 +1290,24 @@ expect_one "complete-story: allowed-tools without the check entry" "$R" \
 R="$(regress cs-tool-any "$COMPLETE" '/^allowed-tools:/ { $0 = $0 ", Bash(bash scripts/attest.sh:*)" } { print }')"
 expect_one "complete-story: the old prefix entry back beside the check entry (A-1)" "$R" \
   ".claude/commands/complete-story.md: permits attest.sh to run any command"
+
+# HARNESS-135 AC-3 (Contract C-4, C-5 "Extended"): the orchestrator now runs the
+# full gates and the self-test itself, so both commands carry two whole entries
+# naming exactly those attested runs. Neither is the prefix entry A-1 removed:
+# beside the check entry they print nothing, and the prefix put back beside all
+# three is still refused. procedure.test.sh pins that the two are present; DV-2
+# is the same refusal probed on the REAL line, owned by GATES.
+RUN_TOOLS=', Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)'
+R="$(regress as-tool-runs "$ADVANCE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS\" } { print }")"
+expect_one "HARNESS-135 AC-3 advance-story: C-4's two attested-run entries beside the check entry are not the prefix: silent" "$R" ""
+R="$(regress cs-tool-runs "$COMPLETE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS\" } { print }")"
+expect_one "HARNESS-135 AC-3 complete-story: C-4's two attested-run entries beside the check entry are not the prefix: silent" "$R" ""
+R="$(regress as-tool-runs-any "$ADVANCE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS, Bash(bash scripts/attest.sh:*)\" } { print }")"
+expect_one "HARNESS-135 AC-3 control, advance-story: the prefix entry beside all three is still reported" "$R" \
+  ".claude/commands/advance-story.md: permits attest.sh to run any command"
+R="$(regress cs-tool-runs-any "$COMPLETE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS, Bash(bash scripts/attest.sh:*)\" } { print }")"
+expect_one "HARNESS-135 AC-3 control, complete-story: the prefix entry beside all three is still reported" "$R" \
+  ".claude/commands/complete-story.md: permits attest.sh to run any command"
 R="$(regress cs-check "$COMPLETE" '{ sub(/`bash scripts\/attest\.sh check`/, "`bash scripts/gates.sh --fast`"); print }')"
 expect_one "complete-story: the check named only by the frontmatter's allowed-tools entry is not a check" "$R" \
   ".claude/commands/complete-story.md: does not check the record"
