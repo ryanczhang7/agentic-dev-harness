@@ -4,8 +4,8 @@ title: Advance-story injects only the current phase's procedure
 slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1508,3 +1508,5 @@ Route labels checked by the orchestrator: `.claude/tests/procedure.test.sh` and 
 
 - 2026-12-04 orchestrator: round 2 Ship. On the user's decision, finding 4 (a test for the last marker out of order) and finding 5 (the doctor.sh part, now actually recorded) are written into HARNESS-138's Notes, with `scripts/doctor.sh`, `.claude/tests/_lib.sh` and `.claude/tests/procedure.test.sh` added to its `touches:`.
 - 2026-12-04 orchestrator: the `--changed` self-test on b8034ed ran 38 suites, 9596 assertions, all passed (attested `fresh`, `exit: 0`, 11564 s; selftest-needed answered `all` because `.claude/tests/_lib.sh` changed). Run alongside nothing else; the machine queue was free.
+
+- 2026-12-04 orchestrator: Merged as #227 (merge commit a3c21cb). PR checks: boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47416904208 , gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47416903811 , both pass.
