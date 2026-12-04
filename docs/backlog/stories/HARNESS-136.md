@@ -5,7 +5,7 @@ slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -625,6 +625,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - PLANNED (second pass, after HARNESS-134, 137 and 135 merged), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-04; no override reported.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; none.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; no override.
 
 ## Out of scope
 
@@ -1137,3 +1138,54 @@ None was run.
 - HARNESS-138 shares four files with this story and runs after it (C-10).
 
 - **2026-12-04, the user's answers to the second pass's questions.** One story, not split ("One story"). Each `/advance-story` prints the phase block plus the header, the two return-to-RED sections, the orchestrator rules and the closing paragraph ("As planned"). One file, `.claude/harness/procedure.md`, cut by its existing bold lines, and the shipped-docs check follows the text ("One file, keep check"). PO decisions 1 to 5 stand as written.
+
+- **GREEN, 2026-12-04 (feature-developer, `claude-opus-5-5`).** Written:
+  `scripts/procedure.sh` (new, mode 100755), `.claude/harness/procedure.md`
+  (new, 41,681 bytes: line 13 of `a655175`'s command file to the end plus
+  C-3's 411-byte block), the short `advance-story.md` (body 144 bytes),
+  `complete-story.md`, `lead-po.md` `## Orchestrating`,
+  `scripts/refresh-harness.sh` (both single-file lists and a comment above
+  the REPLACED loop), `CLAUDE.md`, `docs-shipped.conf` (comment),
+  `VERSION` 155 to 156. No file under `.claude/tests/`; `floors.conf` and
+  `floors.test.sh` left alone, every count matched RED's.
+  - **Deviation from C-5, `CLAUDE.md`.** C-5 asks for one new row in "Where
+    things live". A new row there moves every later line down by one, and
+    `selftest-needed.test.sh` line 1086 pins `CLAUDE.md` lines 160-162 by
+    absolute number (C-5 lists the relative pins at 872-888, not this one).
+    With the row added the suite gave 1,212 passed, 1 failed:
+
+        FAIL CLAUDE.md lines 160-162 are still the selftest-needed.sh, --suites and --changed lines, byte for byte
+             expected: bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+             ...
+             actual:   bash scripts/selftest.sh         # the harness's own tests (bash + git only)
+
+    So the procedure file joins the existing `.claude/agents/`,
+    `.claude/commands/`, `.claude/skills/` row instead, with no line added
+    above line 160. The command-block line below `story.sh section` is as
+    C-5 words it (it is below line 162, so it moves nothing pinned).
+  - **Measured on the shipped script, against RED's prototype.** Shares,
+    with id `HARNESS-136` (11 characters for each of the 20 `$1`s, so a few
+    bytes above the suite's `F-<PHASE>` counts): `--parts all` 41,861;
+    PLANNED 19,413 (46.4%), RED 12,166 (29.1%), GREEN 18,058 (43.1%),
+    GATES 21,527 (51.4%), REVIEW 13,741 (32.8%). RED's prototype: 46.4,
+    29.0, 43.2, 51.4, 32.8; same within rounding. Parts alone: head 2,308,
+    PLANNED 8,652, RED 1,405, GREEN 7,297, GATES 10,766, REVIEW 2,980,
+    returns 3,291, rules 4,821, finish 341 (head, PLANNED, GATES, REVIEW,
+    rules and finish carry `$1`s, hence the difference from C-8). The
+    procedure file is 41,681 bytes, as the handoff expected; the command
+    body is 144 bytes (a655175's: 41,336). Every AC-1 to AC-6 control in
+    the handoff's table ran and passed in `procedure: 432 passed, 0
+    failed` against the shipped script, so each control measured what RED
+    expected: the four a655175 lines (AC-4), the four AC-6 lines, the two
+    AC-5 "missing" lines, the five absent other-block first lines and five
+    non-`procedure:` first lines (AC-1). AC-7's control gave `short
+    absent` (`refresh: 225 passed, 0 failed`). AC-8's control ran green in
+    `selftest-needed`.
+  - **DV-2, run early as a check of the move (GATES still owns the
+    record):** the merge-base diff command in DV-2 printed nothing, exit 0.
+  - Not constrained by the tests, chosen here: `--parts` with no list, or a
+    list with an empty item, is a usage error; two marker problems report
+    the first marker in C-2's order, missing before twice for that marker;
+    `phase:` and `type:` are `frontmatter_value` with whitespace stripped,
+    as `check-boundaries.sh` reads `phase:`; a story with no `type:` is not
+    a fail-open case.
