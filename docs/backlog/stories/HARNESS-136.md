@@ -5,7 +5,7 @@ slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -683,6 +683,7 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; none.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; no override.
 - RED (R-1, second dispatch: the attested runs), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; no override.
+- GREEN (after diff review round 1), `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; no override.
 
 ## Out of scope
 
@@ -1427,3 +1428,44 @@ Route labels checked by the orchestrator: `scripts/procedure.sh`, `.claude/tests
 - 2026-12-04 GATES: DV-3 WAIVED (this session loaded the old command file); the next story's first `/advance-story` records whether the short command file injects the phase block, `$1` arrives, and the `!` line needs no prompt.
 
 - 2026-12-04 GATES → REVIEW: the `--changed` self-test started beside round 1 (14:05 UTC) was stopped at 16:30 UTC on the user's instruction, with 1 of 20 suites reported, after finding 1 sent the story back to RED; its record is not read. Only this worktree's processes were stopped.
+
+- 2026-12-04 GREEN after diff review round 1 (all three findings fixed, on the user's choice):
+  - **Finding 1 (R-1).** `scripts/procedure.sh`'s `bad` awk now records each
+    marker's first line and, after the missing/repeated checks, walks C-2's
+    order (MARKS) from the second marker: the first whose first line is not
+    after its predecessor's gives ``the line beginning `<marker>` is out of
+    order``, failing open like the other reasons. Header comment updated.
+    `procedure: 483 passed, 0 failed` (attested, exit 0).
+  - **Finding 2.** `complete-story.md` now says "per the table
+    `bash scripts/procedure.sh $1 --parts head` prints" and adds that a block
+    not shown is `bash scripts/procedure.sh $1 --parts <PHASE>` (on a return
+    to RED the test-developer brief is in `PLANNED`). The injected
+    `--parts phase,returns,rules` line, the `--parts phase` / `phase.sh set`
+    sentence and `bash scripts/story.sh section $1 <name>` are unchanged.
+  - **Finding 3, two of three parts.** `README.md`'s upstream-owned row gains
+    `procedure.md`; `tdd-cycle/SKILL.md`'s citation now names
+    `.claude/harness/procedure.md`. **`scripts/doctor.sh` is NOT changed:**
+    adding `procedure.md` to its harness-file loop makes doctor count it
+    MISSING in every `make_project_fixture` tree (`.claude/tests/_lib.sh`
+    copies only paths, phases and models conf), so it exits 1 where frozen
+    assertions require 0. Probed with `bash scripts/mutate.sh scripts/doctor.sh
+    's/models.conf project.conf; do/models.conf project.conf procedure.md; do/'
+    -- bash scripts/selftest.sh doctor` (restored; `mutate.sh --check` clean).
+    First of the failures, verbatim:
+
+        FAIL and a set without the guards exits 0
+        FAIL and a complete set exits 0
+        FAIL AC-5 control: a stdin-reading discovery line alone exits 0 in this fixture
+        FAIL AC-6 scalar `on: pull_request`: it is counted: one thing missing
+        FAIL AC-6 scalar `on: schedule`: and doctor exits 0
+
+    Doing that part needs `make_fixture` to copy `procedure.md` (a test file:
+    RED), or the orchestrator to drop it; it is a nice-to-have.
+  - Suites run, attested, each exit 0, 0 failed: procedure 483, story 97,
+    shipped-docs 27, attest 226, dispatch 312, policy 17, reporting 27,
+    phase 73, briefs 31, rules-trim 50 (the suites that read
+    `complete-story.md` or `tdd-cycle/SKILL.md`; `README.md` is read by no
+    suite from the real tree, `doctor.sh` is unchanged). `README.md` and
+    `.claude/skills/tdd-cycle/SKILL.md` are not in `touches:`.
+
+- 2026-12-04 orchestrator: round 1 finding 3's `scripts/doctor.sh` part is deferred to HARNESS-138; it needs `_lib.sh`'s `make_fixture` to copy `procedure.md` (a test change) or doctor's frozen fixtures exit 1. README and the tdd-cycle skill parts are done.

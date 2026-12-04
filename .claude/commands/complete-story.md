@@ -19,8 +19,11 @@ current phase is printed above, and on entering each later phase, after
 `bash scripts/phase.sh set`, you read its block with
 `bash scripts/procedure.sh $1 --parts phase`. The only difference is that you
 keep going. That includes how the story is read: never the whole file, but its
-frontmatter and the sections each phase needs, per `/advance-story`'s table,
-with `bash scripts/story.sh section $1 <name>`.
+frontmatter and the sections each phase needs, per the table
+`bash scripts/procedure.sh $1 --parts head` prints, with
+`bash scripts/story.sh section $1 <name>`. A block not shown above is
+`bash scripts/procedure.sh $1 --parts <PHASE>` (on a return to RED, the
+test-developer brief is in `PLANNED`).
 
 Two steps in that procedure are ordered for a reason, and running without
 approval between phases is exactly when they get quietly reordered:

@@ -16,7 +16,7 @@
 #
 # It FAILS OPEN: when anything is doubtful - no id, an id that is not one path
 # component, no story file, a bootstrap, chore or spike story, a phase with no
-# block, a marker missing or repeated - it prints
+# block, a marker missing, repeated or out of order - it prints
 # `procedure: printing every block: <reason>` and then the whole file. It
 # never prints fewer blocks than the whole when it cannot be sure which.
 #
@@ -112,15 +112,18 @@ case "$phase" in
   PLANNED|RED|GREEN|GATES|REVIEW) ;;
   *) open "$id" "$id is in phase ${phase:-(none)}, which has no block of its own" ;;
 esac
-# Each marker exactly once, in MARKS's order; the first problem is the reason.
+# Each marker exactly once, then each after the one before it in MARKS's
+# order (not file order); the first problem is the reason.
 bad="$(awk -v marks="$MARKS" '
   BEGIN { n = split(marks, M, "|") }
-  { for (i = 1; i <= n; i++) if (index($0, M[i]) == 1) C[i]++ }
+  { for (i = 1; i <= n; i++) if (index($0, M[i]) == 1) { C[i]++; if (!(i in S)) S[i] = NR } }
   END {
     for (i = 1; i <= n; i++) {
       if (!C[i]) { printf "the line beginning `%s` is missing", M[i]; exit }
       if (C[i] > 1) { printf "the line beginning `%s` appears %d times", M[i], C[i]; exit }
     }
+    for (i = 2; i <= n; i++)
+      if (S[i] <= S[i - 1]) { printf "the line beginning `%s` is out of order", M[i]; exit }
   }' "$FILE")"
 [ -z "$bad" ] || open "$id" "$bad"
 

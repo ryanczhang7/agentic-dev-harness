@@ -114,7 +114,7 @@ to be an exact inverse of a single-occurrence match. It was. That is the coin
 flip this script exists to remove.
 
 The same script is what the orchestrator uses to check a handoff's claim that the
-suite discriminates (`/advance-story`, "when the claim is *this suite
+suite discriminates (`.claude/harness/procedure.md`, "when the claim is *this suite
 discriminates*"), for the same reason: the restore has to be a fact.
 
 **A suite that fails at import.** In RED the module under test does not exist,
