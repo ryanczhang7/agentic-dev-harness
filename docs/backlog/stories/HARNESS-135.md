@@ -4,8 +4,8 @@ title: The orchestrator runs the full gates and the self-test itself, and review
 slug: the-orchestrator-runs-the-full-gates-and
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-135-the-orchestrator-runs-the-full-gates-and
 depends_on: [HARNESS-134]      # it rewrites the GREEN → GATES steps HARNESS-134 writes: 134 decides WHEN the full gates run again at GATES, this story decides WHO runs them then
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/dispatch.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1865,3 +1865,5 @@ the full `gates.sh` (GREEN's closing run, D-3). The stamp's `TREE=` equals
   Round 1's void run failed the same setup (`rm -f "$QL"; mkdir "$QL"`, then wait for B's cannot-use line) in HARNESS-121 AC-4 (c), and there `run-status` showed B holding the queue normally. Cause not established; it is consistent with B taking the queue lock between the `rm` and the `mkdir`. This story changes no script and not `run-queue.test.sh`. Run alone on the same tree it passes: `bash scripts/attest.sh -- bash scripts/selftest.sh run-queue`, record `fresh`, `exit: 0`, `run-queue: 934 passed, 0 failed`, log `.claude/state/attest-logs/20261204T001125Z.150952.log`.
 
 - **2026-12-04, PO decision: REVIEW without a passing local `--changed` record.** The user chose "Open the PR": the one red is the intermittent `run-queue` setup step above, which passes alone on this tree; CI's full self-test on the PR is the verdict. The race goes to HARNESS-138 with the other `run-queue` follow-ups.
+
+- **2026-12-04, merged.** PR 226 merged as 8d13354. CI on 8049b74: boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47236724859 (success), gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47236724871 (success, the full self-test included). The local `run-queue` red did not appear in CI.
