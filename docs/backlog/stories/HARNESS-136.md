@@ -5,7 +5,7 @@ slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -531,6 +531,17 @@ does not exist in RED. **Owner: GATES.**
 
     bash scripts/mutate.sh .claude/harness/procedure.md 's/^\*\*GATES → REVIEW\./**GATE → REVIEW./' -- bash scripts/selftest.sh procedure
 
+Result, GATES 2026-12-04, on 8a10771: the mutation changed line 298
+(`**GATES → REVIEW.**` to `**GATE → REVIEW.**`); the suite went red both
+ways, then the file was restored and verified byte for byte.
+
+    procedure: 400 passed, 32 failed
+    FAIL procedure_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/advance-story.md: has no `**GATES → REVIEW.**` paragraph
+    FAIL AC-1 a feature story at GATES: stdout is, byte for byte, the parts head,GATES,returns,rules,finish as this suite cuts them
+         actual:   differs: expected 10717 bytes, got 41867; first lines: procedure: printing every block: the line beginning `**GATES → REVIEW.**` is missing|...
+    === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_harness_procedure.md.20261204T135851Z.742.bak) ===
+
 **DV-2. The move lost nothing.** The body of the command file on the merge
 base, from the `Act as` line to the end, must equal
 `.claude/harness/procedure.md` with C-3's inserted block taken out. Paste
@@ -540,6 +551,12 @@ cannot hold this: the base branch's file is not in the tree under test.
 with a block inserted as C-3 says, and gave no difference:
 
     diff <(git show "$(git merge-base main HEAD)":.claude/commands/advance-story.md | awk 'f || index($0, "Act as the **lead-po** orchestrator") == 1 { f = 1; print }') <(awk 'index($0, "This text may show only") == 1 { skip = 1; held = 0; next } skip { if ($0 == "") skip = 0; next } held { print prev } { prev = $0; held = 1 } END { if (held) print prev }' .claude/harness/procedure.md)
+
+Result, GATES 2026-12-04, on 8a10771: the command printed nothing and
+exited 0.
+
+    $ diff <(git show "$(git merge-base main HEAD)":.claude/commands/advance-story.md | awk ...) <(awk ... .claude/harness/procedure.md)
+    dv2 exit=0
 
 **DV-3. The runtime does what C-4 assumes.** The first `/advance-story` of
 this story's own run after GREEN (the GREEN → GATES invocation) shows whether
@@ -553,6 +570,12 @@ and still injected everything, write `WAIVED` with that reason and a
 `## Notes` line saying the next story's first invocation records it. No
 suite can observe what the runtime injects. **Owner: GATES.**
 
+Result, GATES 2026-12-04: WAIVED. The GREEN → GATES step ran in a session
+that had loaded the old command file at its first `/advance-story` (before
+this story's GREEN), and the procedure text it carried was the old whole
+file, so this invocation observed nothing about the short one. The next
+story's first `/advance-story` invocation records it (`## Notes`).
+
 **DV-4. The shipped-docs rule sees the real procedure file.** With a
 `docs/` path no `docs-shipped.conf` row covers appended to the first line of
 the real `.claude/harness/procedure.md`, the shipped-docs suite's guard over
@@ -562,6 +585,15 @@ AC-5 passes on arrival because the rule lives in the suite. **Owner:
 GATES.**
 
     bash scripts/mutate.sh .claude/harness/procedure.md '1s|$| See docs/wiki/h136-not-shipped.md|' -- bash scripts/selftest.sh shipped-docs
+
+Result, GATES 2026-12-04, on 8a10771: the guard over the real tree named
+the procedure file and the path; the file was restored and verified.
+
+    1 + Act as the **lead-po** orchestrator and advance this story by **one phase only**, See docs/wiki/h136-not-shipped.md
+    FAIL shipped_docs_problems over the real tree prints nothing: every docs/ path a command, agent or skill names is shipped or declared written
+         actual:   .claude/harness/procedure.md: names docs/wiki/h136-not-shipped.md, which docs-shipped.conf neither ships nor declares written
+    shipped-docs: 26 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_harness_procedure.md.20261204T140301Z.4378.bak) ===
 
 ## Amendments
 
@@ -1055,10 +1087,21 @@ None was run.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-04T14:04:15Z
+    commit: 8a10771
+    tree:   af2ee80ae3e14e674ac70edccd7894413e5760c5
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1189,3 +1232,5 @@ None was run.
     `phase:` and `type:` are `frontmatter_value` with whitespace stripped,
     as `check-boundaries.sh` reads `phase:`; a story with no `type:` is not
     a fail-open case.
+
+- 2026-12-04 GATES: DV-3 WAIVED (this session loaded the old command file); the next story's first `/advance-story` records whether the short command file injects the phase block, `$1` arrives, and the `!` line needs no prompt.
