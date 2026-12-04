@@ -4,8 +4,8 @@ title: Advance-story injects only the current phase's procedure
 slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -224,6 +224,18 @@ Exit and output, checked in this order:
    and where the runtime does not substitute `$1` the shell expands it to
    nothing. That must print everything, not a usage error and an empty
    procedure.
+
+   *Amended in RED, 2026-12-04 (test-developer):* an argument list whose
+   first argument is `--parts` has no id, and is the `no story id was given`
+   case, not an unknown option. Reason: complete-story's line
+   `` !`bash scripts/procedure.sh $1 --parts phase,returns,rules` `` (C-4)
+   reaches the script as `procedure.sh --parts phase,returns,rules` when `$1`
+   expands to nothing, and the paragraph above requires that shape to print
+   everything too. `procedure.test.sh` pins it (AC-3, "--parts first").
+   `procedure.sh "" --parts <list>` (an empty first argument) is the same
+   case. Two marker problems at once are not pinned: the tests build files
+   with one problem each, so the order between the two marker rows is
+   GREEN's choice.
 5. Otherwise the requested parts, exit 0.
 
 The `bootstrap`, `chore` and `spike` row is new in the second pass. The
@@ -373,13 +385,22 @@ empty line, then the procedure. Reported lines keep naming
 | `dispatch.test.sh` | `ADVANCE` (71); `dispatch_problems` `load` (527); `row_problems` `load` (2077); `adj_problems` `load` (2812); real-tree calls 1151, 2380, 2387, 2997 | HARNESS-135's S-1 to S-3 over GREEN → GATES and GATES → REVIEW steps 1 and 2, the check-boundaries step; PLANNED → RED, step 1 and REVIEW → DONE row needles; the contract-claim bullet in `rules` |
 | `attest.test.sh` | `ADVANCE` (827); `attest_problems` `load` (1043); `green_close_problems` `load` (1444); real-tree calls 1195, 1747 | `allowed-tools`; PLANNED → RED, RED → GREEN and GREEN → GATES regions |
 | `story.test.sh` | `ADVANCE` (287); `story_problems` `load` (381); real-tree call 491 | the per-phase section table in `head`, reading by section, `allowed-tools` |
-| `policy.test.sh` | `SITES` (32), `ADVANCE` (40); the two `grep`s of the `SITES` loop (67, 69); `review_done_section` (104); real-tree call 163 | the mutation-budget deferral, no per-story count; REVIEW → DONE recommends `/audit-mutations` |
+| `policy.test.sh` | `SITES` (32), `ADVANCE` (40); the two `grep`s of the `SITES` loop (67, 69); the two `grep`s of the `mutation-tester` / `--gate mutation` loop (96, 98; added in RED, see below); `review_done_section` (104); real-tree call 163 | the mutation-budget deferral, no per-story count; no `mutation-tester` dispatch and no `--gate mutation`; REVIEW → DONE recommends `/audit-mutations` |
 | `reporting.test.sh` | the next-action table (60); the `load "$f"` of the command-directory loop (261), for `advance-story` only; real-tree call 411 | the last paragraph (`finish`) names `bash scripts/plan.sh $1` and `plan.sh after $1` and the reporting reference |
 | `run-queue.test.sh` | `md_between` (1855). `tool_entries` (1868) reads the frontmatter and stays on the command file | GREEN → GATES names `run-status.sh`, the never-stop sentence and "queued behind"; `allowed-tools` |
 | `selftest-needed.test.sh` | `AS_TEXT` (1465), used at 1472, 1482, the HARNESS-117 block (1640 on) and the HARNESS-126 block (1776-1806) | GATES → REVIEW step 2's declaration sentences, its first line exactly once, the scheduled full run |
 | `boundaries.test.sh` | `adv` (508), used to 517 | PLANNED → RED says to commit while still PLANNED |
 | `phase.test.sh` | the `grep` of the three-document loop (212-215), for `advance-story.md` only | the text names `bash scripts/plan.sh after` |
 | `shipped-docs.test.sh` | `scanned_files` (53-63), which globs `.claude/commands/*.md`; real-tree call 290 | every literal `docs/` path in the text has a `docs-shipped.conf` row. The text holds two today, `docs/` and `docs/wiki/`, both directory references the rule skips; the point is the next one |
+
+*Amended in RED, 2026-12-04 (test-developer):* the `policy.test.sh` row
+gains the second loop over `ADVANCE` and `COMPLETE` (lines 96-99 on
+`a655175`), which greps for `mutation-tester` and `--gate mutation`. C-3
+already names `mutation-tester` as a whole-text guard over the moved
+paragraph; a guard left on the command file alone would read a five-line
+body after GREEN and could not fail. Both loops now read advance-story
+through `site_text`, which is `procedure_view` for that one file. With that
+row there are seventeen read sites, not sixteen.
 
 `shipped-docs.test.sh` reads by glob, so the first pass's grep for the file
 name did not find it. It does not use `procedure_view`: its change is that
@@ -468,6 +489,13 @@ PLANNED, REVIEW and `returns` are unchanged.
 keep their counts, since AC-5 removes no assertion. RED reads the executed
 counts; GREEN raises `floors.conf` and the copy of each count in
 `floors.test.sh` (its `COUNTS` table, from line 141) in the same commit.
+
+*Amended in RED, 2026-12-04 (test-developer):* RED raises them, as every
+earlier story's RED has (HARNESS-135's three entries at the foot of
+`floors.conf`), because every new assertion is unconditional and the
+executed count is the same in RED and GREEN. The values are in
+`## Handoff: RED -> GREEN`. GREEN leaves both files alone unless a count it
+measures differs, and then says why.
 `selftest.test.sh` holds no copy since HARNESS-131 and is not written.
 `_lib.sh` changes, so `selftest.sh --changed` selects every suite for this
 story. `.claude/harness/VERSION` goes from 155 to the next free number.
@@ -596,6 +624,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-11-25; no override reported. Planned by `/plan-story` in a batch of four (HARNESS-133 to 136).
 - PLANNED (second pass, after HARNESS-134, 137 and 135 merged), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-04; no override reported.
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; none.
 
 ## Out of scope
 
@@ -626,6 +655,21 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+All harness suites, bash only, one fixture tree per case. Every new
+assertion runs unconditionally, so each suite's executed count is the same
+in RED and GREEN.
+
+| AC | Where | Level | What falsifies it |
+|---|---|---|---|
+| AC-1 | `procedure.test.sh`, "HARNESS-136 AC-1" | script, run in a fixture tree holding copies of the real `scripts/` and `.claude/hooks/` and a copy of the real `.claude/harness/procedure.md` | stdout compared with `cmp` against `head,<P>,returns,rules,finish` cut by the suite's own awk (`h136_cut`) over C-2's nine markers, every `$1` made the id; one story per phase; controls: the other four blocks' first lines absent, the first line not `procedure:`; a `fix` story gets its block |
+| AC-2 | same file, "HARNESS-136 AC-2" | script | `--parts phase` for each phase, `phase,returns,rules`, `GATES` for a RED story, `finish,head` (order given), `all`; `all` over a DONE story and over a file missing a marker (no reason line); usage: unknown part, unknown beside known, wrong case, `all` combined, unknown option, unknown part with no id and with no procedure file (exit 2, empty stdout, one `usage:` line) |
+| AC-3 | same file, "HARNESS-136 AC-3" | script, over a synthetic procedure file | every C-1 reason, each with no `--parts` and with `--parts phase,returns,rules`: empty id, `../x`, `a/b`, no story file, DONE, SCAFFOLD, no `phase:`, empty `phase:`, bootstrap (at SCAFFOLD, so the type wins), chore, spike; no argument; `--parts` first; each of the nine markers moved off column 0 and repeated; no procedure file (exit 1, empty stdout, one stderr line naming the path) with an id, without, and with `--parts all`; control: a feature story at GREEN |
+| AC-4 | same file, "HARNESS-136 AC-4" | file read, and script byte counts | `h136_cmd_problems` over the real command file (a655175's frontmatter, read out, plus the one entry; each `!` line once; no marker line; body at most 1,200 bytes); each phase's print at most 60% of `--parts all`; controls: 100% of itself, an empty print, a655175's command file (four lines), C-4's file (silent), and one regression per clause |
+| AC-5 | the eleven suites' read sites; `procedure.test.sh` "HARNESS-136 AC-5"; `shipped-docs.test.sh` | guard over fixtures | a compliant fixture moved apart into the short command file and a procedure file stays silent for `procedure_problems` and `route_problems`; a regression inside the moved text and a missing tool are still reported; controls: the short file alone reports the GATES → REVIEW paragraph (and step 1) missing; the procedure file is scanned for `docs/` paths and listed by `scanned_files` |
+| AC-6 | `procedure.test.sh`, "HARNESS-136 AC-6" | file read | `h136_ac6_problems` over the real tree: the tool entry, the `!` line once, a paragraph holding `` `bash scripts/procedure.sh $1 --parts phase` `` and `bash scripts/phase.sh set`, lead-po's `## Orchestrating` naming `bash scripts/procedure.sh`; control: the real files with `procedure.sh` made `nothing.sh` give exactly four lines |
+| AC-7 | `refresh.test.sh`, "HARNESS-136 AC-7" | script, two fixture upstream repositories | the project gains the file equal to upstream's, one `REPLACED` line; a never-shipped copy is `LOCAL`; previous-release and current copies are not; control: the script with the path removed (shipped by upstream too, so no hand-over) leaves the short command file and no procedure |
+| AC-8 | `selftest-needed.test.sh`, "HARNESS-136 AC-8" | script over `h115_real` | `--suites` for the one changed path prints the eleven names, the header, one `mentioned` reason line each, and `not selected (fixture-only): refresh`; control: the same suites with every whole mention made a longer path print `all`, mapped by no rule |
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -645,6 +689,330 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the RED `test-developer` dispatch, 2026-12-04 (resolved Opus 5.5,
+`claude-opus-5-5`, no override). Timings are a local Windows run; none is
+from CI.
+
+### Commands
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh procedure
+    bash scripts/attest.sh -- bash scripts/selftest.sh refresh
+
+Those two are red, and are the ones GREEN turns green. Each of these must
+stay green, with its count unchanged (AC-5):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh <suite>
+      attest boundaries dispatch phase policy reporting run-queue story
+      selftest-needed shipped-docs floors
+
+`_lib.sh` changes, so `selftest.sh --changed` selects every suite for this
+story. Run them one at a time; `boundaries` took 35 minutes and `run-queue`
+20 here, `selftest-needed` 9, `procedure` 1.5.
+
+### What GREEN writes, and what it does not
+
+GREEN writes (Contract C-1 to C-5, C-9's VERSION):
+
+- `scripts/procedure.sh`, new (C-1, as amended: an argument list whose first
+  argument is `--parts` has no id).
+- `.claude/harness/procedure.md`, new: line 13 of the command file on
+  `a655175` to the end, byte for byte, plus C-3's paragraph between
+  `section by line range.` and `Then, based on the story's current phase:`.
+- `.claude/commands/advance-story.md`: a655175's frontmatter with
+  `Bash(bash scripts/procedure.sh:*)` added once (anywhere in the list), and
+  C-4's five-line body.
+- `.claude/commands/complete-story.md`: the entry; the line
+  `` !`bash scripts/procedure.sh $1 --parts phase,returns,rules` `` once; one
+  paragraph holding both `` `bash scripts/procedure.sh $1 --parts phase` ``
+  (backticks included, wrapping allowed) and `bash scripts/phase.sh set`.
+- `.claude/agents/lead-po.md`: `## Orchestrating` names
+  `bash scripts/procedure.sh` (C-5's sentence).
+- `scripts/refresh-harness.sh`: the path in the LOCAL list (line 307 on) and
+  the REPLACED list (line 436 on); the summary text (C-5).
+- `CLAUDE.md` (C-5; no test reads the new line), `.claude/harness/docs-shipped.conf`
+  (the comment only; no row), `.claude/harness/VERSION`.
+
+GREEN does not write: any file under `.claude/tests/` (`_lib.sh`'s
+`procedure_view`, the eleven read sites, the new assertions, `floors.conf`
+and `floors.test.sh` are all done; C-9 amended).
+
+### The shape the tests already pin
+
+**`scripts/procedure.sh`** is run as `bash scripts/procedure.sh [args]` from
+the root of a fixture tree that holds only copies of the real `scripts/` and
+`.claude/hooks/`, `.claude/harness/procedure.md` (swapped per case, or
+absent), and `docs/backlog/stories/<id>.md`. No `paths.conf`, no
+`phases.conf`, no git repository. It must find its tree from its own path and
+need nothing else.
+
+- stdout is compared **byte for byte** (`cmp`) with the suite's own cut: each
+  printed line is the file's line unchanged (a CR kept if the file has one)
+  followed by `\n`, every `$1` made the id. A part is its marker line to the
+  line before the next marker in C-2's order; `finish` to the end.
+- `--parts all` with a valid id: the whole file with `$1` replaced. A
+  fail-open case: the reason line, then the whole file, `$1` replaced when the
+  id is valid (so `NOPE-1 has no story file` prints `NOPE-1` for `$1`), left as
+  `$1` when there is none or it is invalid.
+- Exit 2: stdout empty, stderr exactly one line, beginning `usage:`. Exit 1
+  (no procedure file): stdout empty, stderr exactly one line containing
+  `.claude/harness/procedure.md`. Stderr is not constrained on exit 0.
+- Fixture story frontmatter: `id`, `title`, `type`, `status`, `phase`,
+  `branch`; one case has no `phase:` line, one has `phase: ` empty; both are
+  `(none)`.
+
+Not constrained, so GREEN's choice: the usage text after `usage:`; the
+missing-file message's words beyond the path; stderr on fail-open; the
+order between two marker problems in one file; whether `--parts` with no
+list is a usage error; a story with no `type:`; how the script reads the
+frontmatter, as long as `phase:` and `type:` are read as
+`scripts/story.sh frontmatter` reads them.
+
+**`procedure_view <root>`** (`_lib.sh`, a test helper, written): `cat` of
+the command file, then, if the procedure file exists, `printf '\n'` and
+`cat` of it.
+
+### The red, from the attested logs
+
+`procedure`, tree `b4d9c29`, `last: 1 of 1 harness suite(s) FAILED.`, log
+`.claude/state/attest-logs/20261204T031655Z.15654.log`:
+
+    procedure: 230 passed, 202 failed
+    FAIL procedure  did 230 units of work, below the floor of 432 in .claude/tests/floors.conf
+
+    FAIL HARNESS-136: the real tree has .claude/harness/procedure.md
+         expected: yes
+         actual:   no
+    FAIL HARNESS-136: the real tree has scripts/procedure.sh
+    FAIL HARNESS-136 C-2: each of the nine marker lines begins exactly one line of the real procedure file
+         expected: 111111111
+         actual:   000000000
+    FAIL AC-1 a feature story at PLANNED: exits 0
+         expected: 0
+         actual:   127
+    FAIL AC-1 a feature story at PLANNED: stdout is, byte for byte, the parts head,PLANNED,returns,rules,finish as this suite cuts them
+         expected: same
+         actual:   the expected text is empty (no procedure file to cut)
+    FAIL AC-3 [no --parts] an empty id: the first line is the reason, exactly
+         expected: procedure: printing every block: no story id was given
+         actual:
+    FAIL AC-3 [no --parts] an empty id: then the whole file, byte for byte
+         expected: same
+         actual:   differs: expected 842 bytes, got 0; first lines:
+    FAIL AC-3 no procedure file [F-GREEN]: exits 1
+         expected: 1
+         actual:   127
+    FAIL AC-4 h136_cmd_problems over the real advance-story.md prints nothing: ...
+         actual:   .claude/commands/advance-story.md: its frontmatter is not the one on a655175 with `Bash(bash scripts/procedure.sh:*)` added
+         .claude/commands/advance-story.md: its body does not carry `!`bash scripts/procedure.sh $1`` exactly once
+         .claude/commands/advance-story.md: carries a marker line of the procedure
+         .claude/commands/advance-story.md: its body is over 1,200 bytes
+    FAIL AC-4 the print for a story at GATES (0 bytes) is at most 60% of --parts all (0 bytes)
+    FAIL AC-6 h136_ac6_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/complete-story.md: allowed-tools lacks `Bash(bash scripts/procedure.sh:*)`
+         .claude/commands/complete-story.md: its body does not carry `!`bash scripts/procedure.sh $1 --parts phase,returns,rules`` exactly once
+         .claude/commands/complete-story.md: does not say to read each phase's block with `bash scripts/procedure.sh $1 --parts phase` on entering it, after `bash scripts/phase.sh set`
+         .claude/agents/lead-po.md: its `## Orchestrating` does not name `bash scripts/procedure.sh`
+
+Why it is the right red: 73 of the 202 are `exit 127`, the script not
+existing; the byte comparisons fail on no output (and the AC-1/AC-2 ones on
+an empty expectation, which `h136_same` refuses rather than passing two empty
+files as equal); AC-4 and AC-6 fail on exactly the clauses the old command
+files lack. No failure is a syntax error, a missing helper or a fixture
+fault: the same suite, run against a scratch prototype of the script and the
+moved files outside the repository, gave `procedure: 432 passed, 0 failed`.
+
+`refresh` (red output from the run at tree `841b5c0`; the run on the final
+tree is recorded below in the per-suite table):
+
+    FAIL AC-7: the project, which had none, now has the procedure file, equal to upstream's
+         expected: same
+         actual:   differs or absent
+    FAIL AC-7: and it is REPLACED as an upstream-owned single file, once
+         expected: 1
+         actual:   0
+    FAIL AC-7: a project procedure file upstream never shipped is named LOCAL, once
+         expected: 1
+         actual:   0
+    FAIL AC-7 precondition: the script names the procedure file, so taking it out changes the script
+         expected: yes
+         actual:   no
+    refresh: 221 passed, 4 failed
+
+### Watched red before the fix, for the assertions RED itself turned green
+
+Three groups go green in RED, because RED owns what satisfies them. Each was
+run red first, in that order:
+
+1. **AC-8** (`selftest-needed`). Written with the path built from two halves,
+   run before any suite named the file; tree `fedc01b`, `last: 1 of 1 harness
+   suite(s) FAILED.`, log `.claude/state/attest-logs/20261204T014828Z.1151.log`:
+
+       FAIL AC-8: ... [from root]: stdout is exactly the pinned list
+            expected: attest
+            boundaries
+            ...
+            story
+            actual:   all
+       FAIL AC-8: ... [from root]: stderr's first line is exactly the pinned header
+            expected: selftest-needed: suites — 11 of 38 selected from 1 harness path(s) changed against main (merge-base 15d1469)
+            actual:   selftest-needed: suites — all: .claude/harness/procedure.md is mapped by no rule; defaulting to every suite
+       selftest-needed: 1181 passed, 32 failed
+
+   Then the eleven mentions and refresh's `# fixture-only:` entry were added:
+   `selftest-needed: 1213 passed, 0 failed`, log
+   `.claude/state/attest-logs/20261204T031009Z.1722.log`. That first red is
+   also AC-8's control observed on the real suites: with no suite naming the
+   path the change prints `all`.
+2. **AC-5 in `procedure.test.sh`** (the moved-apart fixtures). Written while
+   `procedure_problems` and `route_problems` still loaded the command file;
+   tree `765fd78`, log `.claude/state/attest-logs/20261204T020008Z.1618.log`:
+
+       FAIL AC-5: the compliant fixture moved apart (short command file, procedure file) is still silent
+            expected:
+            actual:   .claude/commands/advance-story.md: has no `**GATES → REVIEW.**` paragraph
+       FAIL AC-5: the HARNESS-101 fixture moved apart is still silent for route_problems
+            expected:
+            actual:   .claude/commands/advance-story.md: GATES → REVIEW has no step 1
+
+   Then both loads became `load <(procedure_view "$root")`, and all four pass.
+3. **AC-5 in `shipped-docs.test.sh`**. Before `scanned_files` listed the
+   file; tree `841b5c0`, log
+   `.claude/state/attest-logs/20261204T020341Z.1666.log`:
+
+       FAIL HARNESS-136 AC-5: the procedure file is scanned when it exists, and a docs/ path it names that no row covers is reported, naming that file and that path
+            expected: .claude/harness/procedure.md: names docs/wiki/h136-not-shipped.md, which docs-shipped.conf neither ships nor declares written
+            actual:
+
+The ten other read-site moves are behaviour-preserving on today's tree (the
+view of a tree with no procedure file is the command file) and have no
+assertion of their own: per Deferred verifications, a suite whose site was
+not moved fails on the real tree as soon as GREEN empties the command file.
+RED checked that against the scratch prototype: with the moved files in
+place, `dispatch` 312/0, `attest` 224/2 (the two are the prototype copy's
+missing `.claude/state/README.md`, not this story), `story` 97/0, `policy`
+17/0, `reporting` 27/0, `phase` 73/0, `shipped-docs` 27/0, `refresh` 225/0;
+and for `boundaries`, `run-queue` and `selftest-needed`, their read
+expressions over the prototype's view found the anchor, the three GREEN →
+GATES needles, and step 2's first line exactly once.
+
+### Assertions that pass on arrival, and what earns each
+
+| Suite | Assertions | Why green now | Earned by |
+|---|---|---|---|
+| procedure | AC-1 controls: the other four blocks' first lines absent (5), the first line not `procedure:` (5) | the script prints nothing | prototype mutations: printing `all` for every phase made all five "absent" controls red; failing open for every phase made all five first-line controls red (outputs kept outside the repo; one run each, prototype restored and checked with `cmp`) |
+| procedure | AC-2 usage "prints nothing on stdout" (7); AC-3 no-procedure-file "prints nothing on stdout" (3) | no script, no stdout | the paired exit-status and stderr assertions are red now |
+| procedure | AC-4 controls (8): 100% of itself, an empty print, a655175's command file (four lines), C-4's file silent, one regression per clause | they exercise `h136_cmd_problems` and `h136_share_ok` on built inputs | each is itself the control for the real-tree assertion, which is red |
+| procedure | AC-5 controls (2): the short command file alone reports the GATES → REVIEW paragraph, and step 1, missing | true before and after the move | they are the criterion's named controls |
+| procedure | AC-6 control (1) and its two fixtures (2) | the real files on this tree are a655175's | the real-tree assertion is red with exactly the control's four lines |
+| refresh | AC-7 exit 0, the command file replaced, the two not-LOCAL controls, the path-removed control (exit 0; short file, no procedure) | the script's list does not name the path yet, so removing it changes nothing | the precondition beside it is red now and goes green with GREEN's edit; prototype run: 225/0 |
+| shipped-docs | a procedure file naming only a declared path is silent | control | its sibling assertions were watched red |
+| selftest-needed | AC-8 control (8) | the copies name no clean hit | the first AC-8 run, above, is the same observation over the unaltered suites |
+
+### Negative controls: expected and measured
+
+In RED the script does not exist, so the AC-1 to AC-4 controls ran against
+nothing. The "prototype" column is a scratch implementation RED wrote outside
+the repository to check the suite could be satisfied and that its controls
+fire; GREEN confirms each number against the shipped script and file.
+
+| Control | Threshold | Expected after GREEN | Measured in RED (repo) | Measured on the prototype |
+|---|---|---|---|---|
+| AC-4 share, PLANNED | at most 60% of `--parts all` | about 46% | 0 / 0, refused | 19,385 of 41,741 bytes, 46.4% |
+| AC-4 share, RED | 60% | about 29% | refused | 12,100, 29.0% |
+| AC-4 share, GREEN | 60% | about 43% | refused | 18,014, 43.2% |
+| AC-4 share, GATES | 60% | about 51% | refused | 21,471, 51.4% |
+| AC-4 share, REVIEW | 60% | about 33% | refused | 13,699, 32.8% |
+| AC-4 `--parts all` against itself | over 60% | 100%, `no` | `no` (0 bytes refused) | 100%, `no` |
+| AC-4 command body | at most 1,200 bytes | about 144 | 41,336 (a655175's body: 42,094 less the 758-byte frontmatter) | 144 |
+| AC-4 a655175's command file | four lines | four lines | four lines | four lines |
+| procedure file size | none | 41,681 bytes (41,270 + C-3's 411) | absent | 41,681 |
+| AC-1 other blocks' first lines | none present | none | none (vacuous: no output) | none; 5 of 5 red under "print all" |
+| AC-1 first line `procedure:` | absent | absent | absent (vacuous) | absent; 5 of 5 red under "always fail open" |
+| AC-5 short command file, no procedure file | exactly one line | `has no **GATES → REVIEW.** paragraph`; route: `has no step 1` | the same | the same |
+| AC-6 a655175's files | four lines | four | four | four |
+| AC-7 path removed from the script | short command file, no procedure | `short absent` | `short absent` | `short absent` |
+| AC-8 no suite names the path | `all`, mapped by no rule | `all` | `all` (the first run) | not run |
+
+The prototype's byte counts use story ids of five characters; the suite's
+ids are `F-<PHASE>`, so its counts differ by a few bytes per `$1`, well
+inside the line.
+
+### The attested runs on the final RED tree
+
+Every record below is on tree `b4d9c29` (the work hash after the last test
+change; story edits do not move it) and is `fresh` under
+`bash scripts/attest.sh check -- bash scripts/selftest.sh <suite>`. Logs
+are under `.claude/state/attest-logs/`.
+
+| Suite | exit | `last:` | Count | Log |
+|---|---|---|---|---|
+| procedure | 1 | `1 of 1 harness suite(s) FAILED.` | 230 passed, 202 failed | `20261204T031655Z.15654.log` |
+| refresh | 1 | `1 of 1 harness suite(s) FAILED.` | 221 passed, 4 failed | `20261204T032237Z.4712.log` |
+| selftest-needed | 0 | `1 harness suite(s) passed.` | 1,213, 0 | `20261204T031009Z.1722.log` |
+| shipped-docs | 0 | `1 harness suite(s) passed.` | 27, 0 | `20261204T032217Z.4009.log` |
+| attest | 0 | `1 harness suite(s) passed.` | 226, 0 | `20261204T032546Z.10661.log` |
+| boundaries | 0 | `1 harness suite(s) passed.` | 751, 0 | `20261204T033703Z.33368.log` |
+| dispatch | 0 | `1 harness suite(s) passed.` | 312, 0 | `20261204T032809Z.15894.log` |
+| phase | 0 | `1 harness suite(s) passed.` | 73, 0 | `20261204T032121Z.1956.log` |
+| policy | 0 | `1 harness suite(s) passed.` | 17, 0 | `20261204T032043Z.398.log` |
+| reporting | 0 | `1 harness suite(s) passed.` | 27, 0 | `20261204T032112Z.1649.log` |
+| run-queue | 0 | `1 harness suite(s) passed.` | 934, 0 | `20261204T032908Z.18005.log` |
+| story | 0 | `1 harness suite(s) passed.` | 97, 0 | `20261204T032205Z.3573.log` |
+| floors | 0 | `1 harness suite(s) passed.` | 9, 0 | `20261204T031802Z.18231.log` |
+
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`: exit 0,
+`last: All required gates passed (0 ran, 5 unconfigured, 0 known).`, log
+`20261204T031903Z.1030.log`. Every gate in this repository's `project.conf`
+is unconfigured, so the shape check here is the suites above;
+`bash scripts/check-sigpipe.sh` and `bash scripts/check-grep-count.sh` both
+report 0 findings over the 69 shell files.
+
+### Expected counts per suite after GREEN
+
+| Suite | Floor before | Floor now (RED) | RED run on the final tree | After GREEN |
+|---|---|---|---|---|
+| procedure | 193 | 432 | 230 passed, 202 failed | 432, 0 |
+| refresh | 215 | 225 | 221 passed, 4 failed | 225, 0 |
+| selftest-needed | 1,171 | 1,213 | 1,213, 0 | 1,213, 0 |
+| shipped-docs | 24 | 27 | 27, 0 | 27, 0 |
+| attest, boundaries, dispatch, phase, policy, reporting, run-queue, story | 226, 751, 312, 73, 17, 27, 934, 97 | unchanged | each at its floor, 0 failed | the same |
+| floors | 9 | 9 | 9, 0 | 9, 0 |
+
+### C-6's callers, checked against the tree
+
+`git grep -n 'advance-story' a655175 -- .claude/tests` and
+`git grep -n 'claude/commands' a655175 -- scripts .claude/hooks .github .claude/harness .claude/tests`
+were re-run in RED. Every suite they return is either one of C-6's eleven or
+one of its six non-readers, plus `gates.test.sh`, which C-6 does not list:
+it writes `.claude/commands/x.md` into its own fixture (lines 866-991) and
+reads no command file, so it does not change. No other glob reader of
+`.claude/commands/*.md` exists beyond `shipped-docs` and `reporting`'s
+command-directory loop. One read site C-6 missed is now moved and recorded in
+C-6 (amended): `policy.test.sh`'s `mutation-tester` / `--gate mutation`
+loop.
+
+### Deferred verifications
+
+DV-1, DV-2, DV-3 and DV-4 are GATES-owned and RED declines all four:
+`.claude/harness/procedure.md` does not exist in RED, so neither mutation
+(DV-1, DV-4) has a line to mutate, the DV-2 diff has no second file, and
+DV-3 observes a runtime injection that only GREEN's command file produces.
+None was run.
+
+### Discovered, for GREEN
+
+- `$1` is replaced in every printed line when the id is valid, `--parts all`
+  and fail-open output included (C-1 says so; the tests pin it).
+- The C-3 paragraph as worded holds none of `OLD_READ`, `COUNT_RE`,
+  `mutation-tester` or step 2's first line; the prototype passed every suite
+  that guards those.
+- `complete-story`'s paragraph that carries the span must also carry
+  `bash scripts/phase.sh set`, as C-4's wording does; the tests read the
+  paragraph with its lines joined, so it may wrap.
+- Do not add a `$REPO_ROOT/.claude/harness/procedure.md` read to any suite:
+  AC-8's list counts on `refresh` staying fixture-only, and on the eleven
+  naming the path as they do now.
 
 ## Regressions
 

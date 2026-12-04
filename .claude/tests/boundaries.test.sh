@@ -505,7 +505,9 @@ refused "AC-6: and falls back to comparing with the base itself, as before" \
 # AC-7: the procedure tells the orchestrator to commit at PLANNED, which is
 # what makes the PLANNED baseline reachable. One assertion over the real file,
 # pure bash. Line breaks fold to spaces so that a wrapped sentence still counts.
-adv="$(< "$REPO_ROOT/.claude/commands/advance-story.md")"
+# HARNESS-136: read through procedure_view (_lib.sh): the command file and, once
+# the text has moved, .claude/harness/procedure.md.
+adv="$(procedure_view "$REPO_ROOT")"
 adv_after="${adv#*"Create and switch to the story's branch"}"
 if [ "$adv_after" = "$adv" ]; then
   _bad "AC-7: advance-story.md says to commit the story while it is still PLANNED" \

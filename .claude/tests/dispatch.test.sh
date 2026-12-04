@@ -69,6 +69,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 # --- the sites and needles (HARNESS-135 Contract C-6: settled, read out) -----
 ADVANCE=".claude/commands/advance-story.md"
+# HARNESS-136: the procedure text is in .claude/harness/procedure.md; the guards
+# read it with the command file through procedure_view (_lib.sh).
 COMPLETE=".claude/commands/complete-story.md"
 LEADPO=".claude/agents/lead-po.md"
 FEATDEV=".claude/agents/feature-developer.md"
@@ -524,7 +526,7 @@ dispatch_problems() {
   if [ ! -f "$root/$ADVANCE" ]; then
     printf '%s: file is missing\n' "$ADVANCE"
   else
-    load "$root/$ADVANCE"
+    load <(procedure_view "$root")
     s1_problem
     gates_steps
     s2_problem
@@ -2074,7 +2076,7 @@ row_problems() {
   if [ ! -f "$root/$ADVANCE" ]; then
     printf '%s: file is missing\n' "$ADVANCE"
   else
-    load "$root/$ADVANCE"
+    load <(procedure_view "$root")
     pl_region
     if [ "$HAS_G" = 0 ]; then printf '%s\n' "$L_PL_NONE"
     else must_say "$ADVANCE" 'PLANNED → RED' "$G" "${PL_NEEDLES[@]}" "${PL_ADV_NEEDLES[@]}"
@@ -2809,7 +2811,7 @@ adj_claim() {
 adj_problems() {
   local root="$1"
   if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"
-  else load "$root/$ADVANCE"; adj_claim "$ADVANCE" "$L_ADV_CLAIM_NONE" "${ADV_CLAIM_NOT[@]}"
+  else load <(procedure_view "$root"); adj_claim "$ADVANCE" "$L_ADV_CLAIM_NONE" "${ADV_CLAIM_NOT[@]}"
   fi
   if [ ! -f "$root/$COMPLETE" ]; then printf '%s: file is missing\n' "$COMPLETE"
   else load "$root/$COMPLETE"; adj_claim "$COMPLETE" "$L_CB_CLAIM_NONE" "${CB_CLAIM_NOT[@]}"
