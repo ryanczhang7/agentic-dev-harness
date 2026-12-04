@@ -824,7 +824,7 @@ means.
   `attest.sh` records a run whose tree moved while it ran as `void` and
   `check` answers `stale` for one whose tree moved after, so the abandoned
   run's record cannot check `fresh` for the fixed tree.
-- **Adjudicated AM-1:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, upheld. On a scratch script of its own (parent bash, three `bash -c` children, three `sleep 300`, started with `run_in_background`) the parent was terminated; 12 s later all six descendants were alive and the session had already reported the background task ended (exit 143); the survivors were then killed by recorded pid. The dispatch had no task-stop tool, so the stop itself was not repeated and rests on DV-4's pasted output. `scripts/attest.sh` read: lines 186-191 record `void: tree changed during the run`, lines 133-142 make `check` answer that or `stale`, never `fresh`, when the work hash moved; a fix touching only `docs` paths does not move the hash.
+- **Adjudicated AM-1:** `fable` (resolved claude-fable-5-2), 2026-12-03, upheld. On a scratch script of its own (parent bash, three `bash -c` children, three `sleep 300`, started with `run_in_background`) the parent was terminated; 12 s later all six descendants were alive and the session had already reported the background task ended (exit 143); the survivors were then killed by recorded pid. The dispatch had no task-stop tool, so the stop itself was not repeated and rests on DV-4's pasted output. `scripts/attest.sh` read: lines 186-191 record `void: tree changed during the run`, lines 133-142 make `check` answer that or `stale`, never `fresh`, when the work hash moved; a fix touching only `docs` paths does not move the hash.
 - **AM-2 (AC-6).** After AM-1 it said that once the fix is dispatched
   "`bash scripts/gates.sh` runs again and the steps start over with a new
   self-test, which waits in the machine queue behind the old one while that
@@ -850,7 +850,7 @@ means.
   `selftest.sh dispatch` refused beside DV-4's run. Release 155's step 2
   also says "not a fix" may run beside the self-test, which contradicts the
   fix being dispatched at once.
-- **Adjudicated AM-2:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, upheld. With DV-4's `scripts/selftest.sh --changed` holding this worktree's lock, four commands of its own were each refused with exit 2 and `run-lock: refusing to start ...: another harness run holds this worktree's lock.`, none printing a queued line: `bash scripts/selftest.sh floors`, `bash scripts/gates.sh --gate unit`, `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` and `bash scripts/gates.sh`; `run-status.sh` named the same run before and after. `scripts/run-lock.sh` read: lines 180-189 refuse on a live holder, and lines 169, 174 and 199 join the machine queue only after the lock is taken; `scripts/gates.sh` line 310 and `scripts/selftest.sh` line 629 exit 2 on the refusal. That the session is told when a `run_in_background` command exits is the Bash tool's documented behaviour, not re-measured here.
+- **Adjudicated AM-2:** `fable` (resolved claude-fable-5-2), 2026-12-03, upheld. With DV-4's `scripts/selftest.sh --changed` holding this worktree's lock, four commands of its own were each refused with exit 2 and `run-lock: refusing to start ...: another harness run holds this worktree's lock.`, none printing a queued line: `bash scripts/selftest.sh floors`, `bash scripts/gates.sh --gate unit`, `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` and `bash scripts/gates.sh`; `run-status.sh` named the same run before and after. `scripts/run-lock.sh` read: lines 180-189 refuse on a live holder, and lines 169, 174 and 199 join the machine queue only after the lock is taken; `scripts/gates.sh` line 310 and `scripts/selftest.sh` line 629 exit 2 on the refusal. That the session is told when a `run_in_background` command exits is the Bash tool's documented behaviour, not re-measured here.
 - **AM-3 (AC-5).** It said the reviewer's brief says it `writes nothing in
   the worktree` and starts no `gates.sh` or `selftest.sh` run beyond
   `one named suite`. It now says the brief says it `writes nothing in the
@@ -861,7 +861,7 @@ means.
   self-test holds it, so the permission can never be used, and it
   contradicted step 2's "no other `gates.sh` or `selftest.sh` run starts in
   this worktree". Approved by the user, 2026-12-03 ("Amend AC-5").
-- **Adjudicated AM-3:** `fable` (resolved Fable 5.2, claude-fable-5-2), 2026-12-03, diff review round 1, finding 1
+- **Adjudicated AM-3:** `fable` (resolved claude-fable-5-2), 2026-12-03, diff review round 1, finding 1
 
 ## Suppressions
 
