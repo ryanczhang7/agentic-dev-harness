@@ -8,7 +8,7 @@ status: todo
 phase: PLANNED
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
+touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -61,9 +61,28 @@ are both reproduced by putting a shim on the waiter's `PATH` (the suite's
 existing `RQ_PATH`, HARNESS-112), and both land in the same block of the
 same suite. Contract C-1 says who writes which.
 
-**The gate that judges it.** Every gate is unconfigured in this repository.
-The artifact is the `run-queue` suite, under its floor in
-`.claude/tests/floors.conf`. CI runs it in the full self-test on the PR.
+**Two items carried in from HARNESS-136** (2026-12-04, the user's decision;
+`## Notes`, PO decisions 1 to 3). They share no code with the queue fix.
+
+- *doctor and the procedure file.* `/advance-story` now gets its text from
+  `.claude/harness/procedure.md` through `scripts/procedure.sh`, which exits
+  1 when the file is absent. `scripts/doctor.sh` checks four harness files
+  and this is not one of them, so a tree without it is reported healthy and
+  the gap shows at the first `/advance-story`. AC-5.
+- *The last marker out of order.* `scripts/procedure.sh` refuses a procedure
+  file whose markers are out of order, and no test puts the last marker,
+  `Finish by reporting`, out of order. With the order loop one short, such a
+  file prints `--parts rules` as nothing, with exit 0 and no reason line.
+  The shipped script is right; the test is missing. AC-6.
+
+**The gate that judges it.** Every gate in `bash scripts/gates.sh --list` is
+`<unconfigured>` in this repository, required and optional alike, so
+`required_gates` stays empty: there is no gate to add. The artifact is three
+suites of the self-test, each under its floor in `.claude/tests/floors.conf`:
+`run-queue` (AC-1 to AC-4), `doctor` (AC-5) and `procedure` (AC-6). Because
+`.claude/tests/_lib.sh` changes, `bash scripts/selftest-needed.sh --suites`
+answers `all`, so the local self-test before the PR is every suite, and CI
+runs every suite on the PR.
 
 ## Acceptance criteria
 
@@ -139,8 +158,49 @@ makes the two steps see different states by construction.
   *Control:* Deferred verifications DV-2: with `lock_to_dir waiter` made to
   take the `shell` path, both preconditions fail on every run.
 
-- **AC-1** — Given <state>, when <action>, then <observable outcome>.
-- **AC-2** — Given <state>, when <action>, then <observable outcome>.
+AC-5 and AC-6 are the two items carried in from HARNESS-136. "A project
+fixture" is a tree from `make_project_fixture` in `.claude/tests/_lib.sh`.
+Doctor's lines are compared whole, leading spaces included.
+
+- **AC-5 (doctor names a tree with no procedure file)** — Given a project
+  fixture, unmodified, on which `bash scripts/doctor.sh` exits 0, when
+  `.claude/harness/procedure.md` is moved away and doctor is run again, then
+  its output holds the line `  MISSING  .claude/harness/procedure.md`
+  exactly once, no line `  ok       .claude/harness/procedure.md`, and the
+  line `1 thing(s) missing.` exactly once; and doctor exits 1.
+  *Precondition:* the fixture's procedure file is Contract C-10's one line,
+  compared as a whole file.
+  *Today:* no line of doctor's output names the file, present or absent, and
+  doctor exits 0 either way.
+  *Control:* the same fixture before the file is moved, and again after it
+  is moved back: the line `  ok       .claude/harness/procedure.md` exactly
+  once, no `MISSING` line naming the file, exit 0. A doctor that reports the
+  file missing whatever is there fails here, and so does a fixture that does
+  not carry the file.
+  *Floor:* the `doctor` suite's executed count is the floor it had when RED
+  began plus this criterion's assertions, with the floor raised to it.
+
+- **AC-6 (the last marker out of order prints every block)** — Given a
+  procedure file in which every one of the nine markers begins exactly one
+  line and the `finish` part stands directly above the `rules` part
+  (Contract C-11's variant of the suite's synthetic file), when
+  `scripts/procedure.sh` is run for a feature story at GREEN with no
+  `--parts`, with `--parts phase`, with `--parts phase,returns,rules`, with
+  `--parts rules` and with `--parts finish`, then each run exits 0, its
+  first line is exactly
+  ``procedure: printing every block: the line beginning `Finish by reporting` is out of order``,
+  and the rest is the whole file, byte for byte, with every `$1` made the
+  story id.
+  *Precondition:* the suite's own reader, `h136_order`, reads the variant as
+  `out of order: Finish by reporting`.
+  *Today:* this passes: the shipped script checks every marker against the
+  one before it. No test would notice if it stopped checking the last.
+  *Control:* Deferred verifications DV-3: with the order loop one short,
+  `--parts rules` prints nothing and the other four runs print parts with no
+  reason line, so the first-line and byte assertions of all five runs fail.
+  *Floor:* the `procedure` suite's executed count is the floor it had when
+  RED began plus this criterion's assertions, with the floor raised to it.
+
 
 ## Contract
 
@@ -179,11 +239,14 @@ makes the two steps see different states by construction.
          caller of it still compiles and is absent from RED's typecheck. One
          such file went missing and took 25 tests with it, silently, at GREEN. -->
 
-**Writes:** `scripts/run-queue.sh`, `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `scripts/run-queue.sh`, `.claude/tests/run-queue.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`, `scripts/doctor.sh`, `.claude/tests/_lib.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/procedure.test.sh`
 
-RED may amend any block below, in place, with a reason. The acceptance
-criteria are not amendable this way. Line numbers are not given: HARNESS-132
-merges first and moves them. Functions and case labels are named instead.
+RED may amend any block below, in place, with a reason, and GREEN builds
+what the amended block says. The acceptance criteria are not amendable this
+way. Line numbers are not given for `scripts/run-queue.sh` and its suite:
+functions and case labels are named instead. C-1 to C-9 were written on
+2026-12-01 for the queue fix; C-10 to C-13 on 2026-12-04 for the two items
+carried in, and C-1, C-6, C-7 and C-9 were brought up to date then.
 
 **C-1. Who writes which, and in what order.** Every path above classifies
 as `harness`, so the lock permits each in every phase; the split is by
@@ -196,20 +259,34 @@ role.
    control, AC-3 and AC-4 pass on arrival: they pin the suite's own helper,
    which RED writes. AC-3's control is the watched failure of the old
    setup; DV-2 earns the rest.
+   Also RED, in this order: the fixture's procedure file in `make_fixture`
+   (`.claude/tests/_lib.sh`, C-10), written first because every doctor run
+   in a fixture depends on it once GREEN lands; AC-5's cases in
+   `.claude/tests/doctor.test.sh` (C-10), **watched to fail** as AC-5's
+   *Today* line says; AC-6's variant and cases in
+   `.claude/tests/procedure.test.sh` (C-11), which pass on arrival and are
+   earned by DV-3, run by RED; the `doctor` and `procedure` floors (C-6).
 2. GREEN, `feature-developer`: `run_queue_link` and the comments that
-   describe it (C-2). Nothing else in `scripts/run-queue.sh`.
-3. GATES: `VERSION` (the next release number), DV-1.
+   describe it (C-2), and nothing else in `scripts/run-queue.sh`; and the
+   one line of `scripts/doctor.sh` C-10 names. `scripts/procedure.sh` is not
+   written: AC-6 is a missing test over a script that is right.
+3. GATES: `VERSION` (the next release number; 156 is on main, so 157 unless
+   another story has taken it), DV-1 and DV-4.
 
 **Not written:** `scripts/run-lock.sh`, `scripts/run-status.sh`,
-`scripts/gates.sh`, `scripts/selftest.sh`, `.claude/tests/_lib.sh`,
-`CLAUDE.md`. If the fix cannot be made without one of those, that is a
+`scripts/gates.sh`, `scripts/selftest.sh`, `scripts/procedure.sh`,
+`scripts/selftest-needed.sh`, `.claude/tests/selftest-needed.test.sh`,
+`.claude/tests/worktree.test.sh`, `.claude/tests/lib.test.sh`,
+`.claude/tests/sigpipe.test.sh`, `.claude/harness/procedure.md`,
+`CLAUDE.md`. If the work cannot be done without one of those, that is a
 finding to report, not a file to edit.
 
 **C-2. `run_queue_link <tmp> <lock> <self> <root>`.** Signature and return
 values unchanged: 0 taken, 1 the lock is there, 2 the directory cannot be
 used. Its one caller is `run_queue_acquire` in the same file (grepped at
-PLANNED, main `f4bd784`: `run_queue_link` appears in `scripts/run-queue.sh`
-and, in one comment, in `.claude/tests/run-queue.test.sh`; nowhere else).
+PLANNED, main `f4bd784`, and again on `3d5cf80`, 2026-12-04:
+`run_queue_link` appears in `scripts/run-queue.sh`, 3 lines, and in
+`.claude/tests/run-queue.test.sh`, 1 comment line; nowhere else).
 
 - **A take counts only if the lock path is not a directory after `ln` has
   returned 0.** `ln <tmp> <lock>` on a directory creates
@@ -295,17 +372,28 @@ queue and works; the case releases it and waits for it like any holder.
 **C-6. The floor.** `run-queue` in `.claude/tests/floors.conf` (the `floor`
 line and a dated paragraph in the history below it) and the hand-copied
 table in `.claude/tests/floors.test.sh` rise to the new executed count:
-the floor on main when RED begins (932 once HARNESS-132 has merged, 904
-before it) plus this story's assertions. In RED the suite sits below its
-new floor by the AC-1 and AC-2 assertions that are red; the handoff lists
-them.
+the floor on main when RED begins plus this story's assertions. In RED the
+suite sits below its new floor by the AC-1 and AC-2 assertions that are
+red; the handoff lists them. The same two edits, a `floor` line with a
+dated paragraph and the table row, are made for `doctor` (AC-5; below its
+new floor in RED by the AC-5 assertions that are red) and for `procedure`
+(AC-6; nothing red, so at its floor in RED).
+Floors on main `3d5cf80`, release 156, read from `floors.conf` on
+2026-12-04, HARNESS-132 merged: `run-queue` 934, `doctor` 173, `procedure`
+483. RED reads them again when it begins and uses what it finds. These
+floors do not move: `worktree` 73, `lib` 332, `selftest-needed` 1213, and
+every other suite's.
 
-**C-7. Oracle partition.** All four criteria are **mechanical**: pin them
+**C-7. Oracle partition.** All six criteria are **mechanical**: pin them
 exactly. **Settled, read out, not derived:** the cannot-use line and the
 `starting` prefix (the suite's `cannot_line` and `start_prefix`, HARNESS-108
 C-3's text); the return values 0, 1, 2; the solo status `SOLO_GATES`, which
-the suite measures. Nothing here is oracle-free, and no criterion names a
-threshold.
+the suite measures; doctor's two line shapes, `  ok       <path>` and
+`  MISSING  <path>`, and its count line `<n> thing(s) missing.`, which are
+`scripts/doctor.sh`'s own `printf` formats; the reason line
+``procedure: printing every block: the line beginning `<marker>` is out of order``,
+which is `scripts/procedure.sh`'s, and the suite's `H136_OPEN`. Nothing here
+is oracle-free, and no criterion names a threshold.
 
 **C-8. Baselines.** HARNESS-132 `## Handoff`, step 1 (2026-12-01, Windows
 host, local, unchanged helpers, `POLL=1`):
@@ -316,7 +404,136 @@ reproduction at `POLL=0.2`: B's stderr ended
 directory non-empty. Both are what AC-2's *Today* and AC-3's control must
 show; neither is a number to tune.
 
-**C-9. Test-only dependencies.** None.
+**C-9. Test-only dependencies.** None, for any of the six criteria.
+
+**C-10. doctor and the fixture's procedure file (AC-5).**
+
+- **`make_fixture` writes the fixture's own procedure file; it does not copy
+  the real one.** One line in `make_fixture` (`.claude/tests/_lib.sh`),
+  beside the line that writes `VERSION` and before `git add -A`:
+  `printf '# fixture procedure\n' > "$d/.claude/harness/procedure.md"`.
+  The file is exactly that one line and its newline. The comment above
+  `make_fixture` gains a clause saying so. Because it is written before the
+  `git add -A`, `make_project_fixture` commits it, and a linked worktree cut
+  from a project fixture has it.
+- **Why not a copy** (PO decision 3, `## Notes`). The carried-in note said
+  "copies". Three things, read on main `3d5cf80`: (a)
+  `.claude/tests/selftest-needed.test.sh`, "HARNESS-117 AC-4", asserts that
+  `_lib.sh` copies exactly three files from `$REPO_ROOT` with a single-file
+  `cp`, and then requires `scripts/selftest-needed.sh --suites` to answer
+  `all` for each; a fourth `cp "$REPO_ROOT/...` line fails that assertion
+  and would bring `scripts/selftest-needed.sh`, its pinned header and its
+  suite into this story. (b) A copied procedure file would make every
+  suite's fixtures change whenever the procedure's text does, which is what
+  HARNESS-116 removed for `VERSION`. (c) doctor asks only whether the file
+  is there. That existing assertion is this block's guard: it must still
+  pass, unedited.
+- **`scripts/doctor.sh`, one line.** In "Harness integrity", the loop
+  `for f in paths.conf phases.conf models.conf project.conf; do` becomes
+  `for f in paths.conf phases.conf models.conf procedure.md project.conf; do`.
+  The loop body is unchanged, so the file gets the same `ok` and `MISSING`
+  lines as the others and one more in `missing` when absent. It is checked
+  with `[ -f ]`: an empty file is present, a directory there is missing.
+  Nothing reads its content.
+- **No line is added to or removed from `scripts/doctor.sh`.**
+  `.claude/tests/sigpipe.test.sh` pins `scripts/doctor.sh:68` and
+  `scripts/doctor.sh:140` by line number, and the loop is at line 133. The
+  edit is within that one line. A comment, if wanted, goes on a line that
+  already exists.
+- **The cases, in `.claude/tests/doctor.test.sh`.** One `describe` for
+  HARNESS-138 AC-5, on a fixture of its own or on `$FIX` with a
+  `project.conf` under which doctor exits 0 before the file is moved (the
+  suite's `write_conf`; `.claude/tests/worktree.test.sh` has a fixture on
+  which doctor exits 0). Lines are counted with the suite's `exact_lines`,
+  which compares a whole line. The file is moved with `mv` to a name beside
+  it and moved back, as the suite's HARNESS-116 case does with `VERSION`,
+  and the case after it starts from a fixture that has the file again.
+- **What RED watches fail.** Before GREEN, doctor prints no line naming the
+  file: the control's "`ok` line exactly once" is 0, the criterion's
+  "`MISSING` line exactly once" is 0, "`1 thing(s) missing.` once" is 0 and
+  the exit status is 0 where 1 is expected. The precondition (the fixture's
+  file is the one line) passes in RED; it pins code RED wrote, and DV-4's
+  second half earns it.
+
+**C-11. The variant and the cases (AC-6).** In
+`.claude/tests/procedure.test.sh`, inside the HARNESS-136 section, after the
+"AC-3 (R-1)" `describe` and before the AC-4 one, in a `describe` of its own
+marked HARNESS-138 AC-6.
+
+- **The variant.** `H136_VAR` := the suite's synthetic file `H136_SYN` with
+  the `finish` part (the line beginning `Finish by reporting` to the end of
+  the file) taken from the end and put back directly before the line
+  beginning `Rules for you as orchestrator:`. Every marker still begins
+  exactly one line at column 0, and the file has the same lines as
+  `H136_SYN` in another order. `h136_move` cannot make it: it cuts a part up
+  to the next marker and `finish` has none, and its comment says "never
+  `finish`". RED writes a helper of its own beside it or extends
+  `h136_move`; which is RED's choice, and the existing four rows and their
+  expected values do not change either way.
+- **The cases.** `h136_use` the variant; `h136_order` over it gives
+  `out of order: Finish by reporting`; then `h136_expect_open` (exit 0, the
+  first line, the whole file byte for byte) for story `F-GREEN` with the
+  five argument lists AC-6 names; then `h136_use "$H136_SYN"` again, as the
+  R-1 block ends.
+- **What the numbers mean.** Marker 9 of 9 is the last, so it is the one
+  an order loop that stops at `i < n` never compares. With `finish` above
+  `rules`, the `rules` part runs from its marker to the line before the
+  `finish` marker, which is above it: no lines.
+- **Measured at PLANNED** (2026-12-04, a scratch copy of `scripts/` and
+  `.claude/hooks/` from `3d5cf80`, a nine-marker file of 358 bytes with
+  `finish` above `rules`, story at GREEN; not the suite's synthetic file).
+  Shipped script: all four argument lists tried (`--parts rules`,
+  `--parts finish`, none, `--parts phase,returns,rules`) print the reason
+  line first and 488 bytes. With line 125's
+  `for (i = 2; i <= n; i++)` made `for (i = 2; i < n; i++)`: 0 bytes, 110
+  bytes, 323 bytes and 147 bytes, none with a reason line, each exit 0.
+  `--parts phase` was not run. These are what DV-3 must show on the suite's
+  own file; the byte counts are that scratch file's and are not expected
+  values.
+
+**C-12. No signature changes; what changes instead, and who reads it.**
+Checked against the tree at PLANNED, main `3d5cf80`. RED's handoff states
+that it checked each list below against the tree it started from.
+
+- `run_queue_link`: signature and return values unchanged (C-2).
+- `scripts/doctor.sh`: arguments and exit statuses unchanged. Its output
+  gains one line in "Harness integrity". Suites that run it:
+  `.claude/tests/doctor.test.sh` and `.claude/tests/worktree.test.sh`, and
+  `doctor_golden` in `.claude/tests/_lib.sh`, which keeps only the
+  "Project toolchain" and "Test discovery" sections and so does not see the
+  new line. `gates`, `sigpipe`, `story` and `lib` name `doctor.sh` in text
+  or read its source and do not run it.
+- `make_fixture`: no arguments, before and after. What changes is what
+  every fixture tree holds: one more tracked file. Suites that call it
+  directly: `gate-reminder`, `guard-equiv`, `lib`, `phase-guard`,
+  `settings`, `spawns`. Suites that reach it through
+  `make_project_fixture`: `attest`, `boundaries`, `ci-local`, `classify`,
+  `doctor`, `gates`, `grep-count`, `host-load`, `lib`, `mutate`, `phase`,
+  `plan`, `profiles`, `proven-tree`, `run-lock`, `run-queue`,
+  `selftest-needed`, `selftest`, `sigpipe`, `story`, `worktree`.
+  `selftest-needed` and `scripts/selftest-needed.sh` also name
+  `make_fixture` in text (C-10's guard).
+- `procedure_view` in `_lib.sh` appends a root's procedure file when it has
+  one. Read at PLANNED: its callers pass `$REPO_ROOT` or a directory the
+  suite built itself under its work directory, not a `make_fixture` tree.
+  If RED finds one that passes a fixture tree, that suite's text gains the
+  fixture line, and RED reports it before going on.
+- **The check that covers the list.** After the `_lib.sh` edit and before
+  anything else of AC-5 is written, RED runs five suites one at a time,
+  `bash scripts/selftest.sh <suite>` for `doctor`, `worktree`, `lib`,
+  `selftest-needed` and `phase-guard`: the ones that read a fixture's
+  harness directory, its git status or `_lib.sh`'s own text. Expected: each
+  passes with the count it has on main. The other suites are covered by the
+  full self-test the orchestrator runs before the PR, which this story
+  cannot skip (`_lib.sh` changed, so `--suites` answers `all`). A suite that
+  goes red because of the fixture's new file, in RED or in that run, is the
+  stop condition of PO decision 2.
+
+**C-13. Where the three halves meet.** Only in `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh` and `VERSION`. No assertion of AC-1 to AC-4
+depends on AC-5 or AC-6 or the reverse, and the handoff reports the three
+separately: for each, its command, its red output or its "passes on
+arrival", and its files.
 
 ## Deferred verifications
 
@@ -352,9 +569,13 @@ show; neither is a number to tune.
      an entry here; it goes to `/audit-mutations`. -->
 
 The budget is `rules.md`, "Mutation work per story": one "defect put back"
-for the central claim (DV-1), and one mutation for the tests that pass on
-arrival because they pin code RED itself writes (DV-2). Each runs through
-`scripts/mutate.sh` against the one suite, `bash scripts/selftest.sh run-queue`.
+for each central claim (DV-1 for the queue, DV-4 for doctor), and one
+mutation for each group of tests that pass on arrival (DV-2 for the suite's
+own helper, DV-3 for AC-6). Each runs through `scripts/mutate.sh` against
+the one suite that holds its assertions: `bash scripts/selftest.sh run-queue`
+for DV-1 and DV-2, `bash scripts/selftest.sh procedure` for DV-3,
+`bash scripts/selftest.sh doctor` for DV-4. There are four entries because
+the story has three halves (PO decision 1); none is added beyond the budget.
 
 **DV-1. The defect put back.** With the fix removed from `run_queue_link`
 (the check after `ln` made never true, so a link into a directory counts as
@@ -376,6 +597,38 @@ gap is the failure the two cases had. It mutates the suite, not production
 code, and needs the suite in its final form, so it runs once RED's last
 edit is in.
 **Owner: RED.** The result is pasted here, not only in the handoff.
+
+**DV-3. The order loop, one short (earns AC-6).** With
+`scripts/procedure.sh`'s order loop stopped before the last marker
+(through `scripts/mutate.sh`, the `sed` expression
+`s/for (i = 2; i <= n; i++)/for (i = 2; i < n; i++)/`, against
+`bash scripts/selftest.sh procedure`; the command is given inline because
+an indented block in this section is read as a pasted result),
+AC-6's "first line is the reason" and "the whole file, byte for byte"
+assertions **must** fail for all five runs, the `--parts rules` run showing
+0 bytes of output; AC-6's precondition (`h136_order`, the suite's own
+reader) and every assertion that passed before the mutation must still
+pass. If the expression matches no line, or a different one, RED says so
+and gives the expression it used. The script exists, so RED can run this,
+and it must: AC-6 passes on its first run and proves nothing until this is
+seen. `mutate.sh` restores the file and checks the restore.
+**Owner: RED.** The result is pasted here, not only in the handoff.
+
+**DV-4. doctor's check put back, and the fixture's file taken away.** Two
+runs, each against `bash scripts/selftest.sh doctor`.
+(a) With `procedure.md` taken out of doctor's loop again (one `sed`
+expression on `scripts/doctor.sh` through `scripts/mutate.sh`, the reverse
+of C-10's edit), AC-5's "`MISSING` line exactly once", "`1 thing(s)
+missing.`", "exits 1" and its control's "`ok` line exactly once" **must**
+fail, and every other case of the suite must pass. RED cannot run it: the
+check is not there to remove.
+(b) With the `printf` that writes the fixture's procedure file taken out of
+`make_fixture` (one `sed` expression on `.claude/tests/_lib.sh` through
+`scripts/mutate.sh`), AC-5's precondition and its control's "exit 0" **must**
+fail. Other cases of the suite that expect doctor to exit 0 fail with them;
+that is the point, and the result says how many. This is what shows the
+fixture line is needed, and it needs doctor's check to exist.
+**Owner: GATES.**
 
 ## Amendments
 
@@ -437,6 +690,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-01; no override reported. Planned by `/plan-story`.
+- PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-04; carry-in pass. No override reported.
 
 ## Out of scope
 
@@ -461,10 +715,26 @@ name, below the table.
   removes anything else inside it.
 - **Message texts.** No `run-queue:` line changes and none is added.
 - **Every other case of the suite.** Outside the two cases C-4 names, no
-  case changes; no assertion is removed, skipped or loosened; no fixed
-  sleep is added.
-- **`scripts/run-status.sh`, `gates.sh`, `selftest.sh`, `_lib.sh`,
-  `CLAUDE.md` and the wiki.** Not written.
+  case of `run-queue.test.sh` changes; no assertion is removed, skipped or
+  loosened; no fixed sleep is added. The same holds for `doctor.test.sh`
+  and `procedure.test.sh`: this story adds cases to them and edits none.
+- **`scripts/run-status.sh`, `gates.sh`, `selftest.sh`, `CLAUDE.md` and
+  the wiki.** Not written.
+- **`.claude/tests/_lib.sh` beyond one line.** The line in `make_fixture`
+  that writes the fixture's procedure file, and the comment above the
+  function. Nothing else in the file.
+- **A copy of the real procedure file in fixtures**, and with it any change
+  to `scripts/selftest-needed.sh` or its suite (C-10).
+- **What doctor says about the procedure file's content.** Whether its
+  markers are present and in order is `scripts/procedure.sh`'s to report,
+  each time it runs. doctor asks only whether the file is there.
+- **Any change to `scripts/procedure.sh`.** AC-6 adds a test; the script is
+  right. If DV-3 shows otherwise, that is a finding to report.
+- **The other files `/advance-story` needs.** Whether doctor should also
+  check `scripts/procedure.sh`, the command files or the skills was not
+  asked and is not decided here.
+- **Making `h136_move` general.** RED may extend it for the one variant
+  C-11 names; a general "move any part anywhere" helper is not wanted.
 
 ## Design notes
 
@@ -627,3 +897,68 @@ they stay here or split out, and writes criteria for what stays.
    rules prints `--parts rules` as 0 bytes with no reason line. Add that
    reordered file; it passes on arrival, so earn it with the `i < n`
    mutation through `scripts/mutate.sh`; floors move.
+
+### PO decisions, carry-in pass (2026-12-04)
+
+Planned by a `lead-po` dispatch on the PLANNED row, declared `fable`,
+resolved Fable 5.2 (`claude-fable-5-2`); no override reported. Main was
+`3d5cf80`, release 156, no story active.
+
+1. **Both items stay in this story.** Neither shares code with the queue
+   fix, and by `story-authoring`'s sizing rule three behaviours would be
+   three stories. They stay because: the user put them here; a split-out
+   story would write `floors.conf`, `floors.test.sh` and `VERSION` as this
+   one does, so it could never run beside this one, only after it, each
+   with its own release and its own full self-test;
+   `bash scripts/plan.sh conflicts` has nothing to weigh ("fewer than two
+   startable stories"); and the cycle is still one RED and one GREEN, with
+   GREEN's work two small edits in two files. The title and branch still
+   name only the queue fix and are left alone: the branch name is in the
+   frontmatter and a rename buys nothing. What keeps the three apart is
+   C-13: separate criteria, separate verifications, a handoff in three
+   parts.
+2. **When item 1 leaves anyway.** Item 1 changes what every fixture tree
+   holds. If the fixture's new file turns a suite red that this story does
+   not write (C-12's check, or the full self-test before the PR), RED or
+   the orchestrator stops and reports, and the question of splitting item 1
+   out goes to the user then. The story does not grow to fix that suite.
+3. **The fixture gets a procedure file of its own, not a copy of the real
+   one.** This departs from the carried-in note's wording ("`make_fixture`
+   copies the procedure file too"); C-10 has the three reasons. The
+   deciding one: a fourth `cp "$REPO_ROOT/...` in `_lib.sh` fails
+   HARNESS-117 AC-4's existing assertion in `selftest-needed.test.sh`
+   ("copies exactly the three confs") and would pull
+   `scripts/selftest-needed.sh` and its suite into the story. What the note
+   wanted, doctor passing in every fixture once it checks the file, is
+   kept.
+4. **Item 1's tests go in `.claude/tests/doctor.test.sh`**, which the
+   carried-in `touches:` did not name; it is added to `touches:` and to the
+   Contract's `**Writes:**` line. `worktree.test.sh` and `lib.test.sh` are
+   not written: their floors do not move.
+5. **Item 2 is earned by RED** (DV-3). The script exists, so RED can run
+   the `i < n` mutation, and a test that passes on arrival is not finished
+   until it has. The mechanism was checked at PLANNED on a scratch copy
+   (C-11, "Measured at PLANNED"): it does what the note says.
+6. **Item 1's defect put back is owned by GATES** (DV-4), in two runs:
+   doctor's check removed, and the fixture's line removed.
+7. **No `required_gates`.** Every gate in `gates.sh --list` is
+   `<unconfigured>`; the self-test suites and their floors judge the story
+   (Context).
+8. **No epic.** `epic:` is empty and `docs/backlog/epics/` holds none for
+   the harness's own stories, so there is no done-when to check this story
+   against.
+
+**Brought up to date in this pass.** Context (the two items, the three
+suites); the two template lines at the end of the criteria, removed; C-1
+(who writes which, and "Not written", which had listed `_lib.sh`); C-2 (the
+grep, repeated); C-6 (the floors: HARNESS-132 has merged and `run-queue` is
+934, not 932); C-7 (six criteria); the Deferred verifications preamble;
+Out of scope (`_lib.sh` is written, one line). "Why one story" above was
+written for the queue fix alone and its "one production change" is now two:
+`run_queue_link` and doctor's loop.
+
+**A clause checked by reading, not by a test.** AC-4's "every assertion
+either case executed before is still executed with the same description
+and expected value" has no assertion behind it; the suite's executed count
+and the diff review are what check it. It is kept as written. Every other
+clause of AC-1 to AC-6 has an assertion or a deferred verification.
