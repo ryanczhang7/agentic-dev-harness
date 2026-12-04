@@ -146,7 +146,7 @@ briefs 31
 ci-local 52
 classify 55
 dispatch 312
-doctor 173
+doctor 184
 floors 9
 gate-reminder 79
 gates 1223
@@ -160,14 +160,14 @@ phase 73
 phase-guard 388
 plan 287
 policy 17
-procedure 483
+procedure 500
 profiles 132
 proven-tree 202
 refresh 225
 reporting 27
 rules-trim 50
 run-lock 141
-run-queue 934
+run-queue 971
 security-audit 52
 selftest 538
 selftest-needed 1213

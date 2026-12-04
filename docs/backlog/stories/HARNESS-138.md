@@ -4,8 +4,8 @@ title: A queue lock that turns into a directory mid-take is refused, not taken
 slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -347,6 +347,24 @@ whichever process of the run's tree reaches it first.
   between the last `swap-begin` and its `swap-end`, and the status on that
   `swap-end`. The log is emptied at the start of each case that uses it.
 
+*Amended by RED, 2026-12-04, two sharpenings; GREEN builds nothing from
+C-3 (it is the suite's), so this only records what the suite does.*
+(1) The `ln` shim's line is `ln-swap <the mkdir status> <the path>`, not
+`ln-swap <the mkdir status>`: AC-1's precondition is that the shim made the
+directory "for a path ending `/run-queue.lock`", and without the path in the
+log nothing can show that. The precondition compares the whole line
+`ln-swap 0 $QL`, and counts `ln-swap` lines (exactly 1).
+(2) `lock_to_dir shell` holds the gap open until an `attempt` after the
+`swap-begin` **and** the lock path is a regular file again, not until the
+`attempt` line alone. The shim appends `attempt` and only then runs the
+real `ln`, so a `mkdir` issued on seeing the line can land before that
+`ln`; GNU `ln` would then link into the directory, B would print
+`starting`, and `swap-end` would carry `0` - the control would be the race
+it exists to remove, in a new place. Waiting for the link to land makes the
+control's outcome (`attempt` in the gap, `swap-end` non-zero, one
+`starting` line, no cannot-use line) hold on every run. It is still an
+event, not a time. In the code, the helper is `ltd_linked`.
+
 **C-4. The two cases.** In HARNESS-120 C-1 R-1 and HARNESS-121 AC-4 (c):
 `RQ_PATH` is set for B's `rq_run` and cleared after it; the line
 `rm -f "$QL"; mkdir "$QL"` becomes `lock_to_dir waiter`; two assertions are
@@ -598,6 +616,70 @@ code, and needs the suite in its final form, so it runs once RED's last
 edit is in.
 **Owner: RED.** The result is pasted here, not only in the handoff.
 
+*Result (RED, 2026-12-04, Windows host, local, suite in its final form,
+`scripts/run-queue.sh` unchanged).* The expression
+`s/^    waiter)$/    waiter-off)/` matched one line, the `waiter)` arm of
+`lock_to_dir`, so `lock_to_dir waiter` fell to the `shell` path. Command:
+`bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's/^    waiter)$/    waiter-off)/' -- bash scripts/selftest.sh run-queue`.
+One run, 17 failed: the 6 AC-1/AC-2 reds that the unmutated RED run shows too
+(below), and 11 more, all caused by the mutation - AC-3's four, and in each
+of the two cases the two new AC-4 assertions plus the existing "with the
+queue lock a directory" precondition (`expected 1 yes`, `actual 0 yes`, the
+HARNESS-126/132 failure exactly), and HARNESS-121 AC-4 (c)'s run-status
+answer that follows from B holding the queue. AC-3's control passed, as it
+must. The file was restored and verified.
+
+```
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s/^    waiter)$/    waiter-off)/) ===
+    FAIL HARNESS-120 C-1 R-1: precondition (HARNESS-138 AC-4): the swap that made the queue lock a directory ended 0
+         expected: 0
+         actual:   1
+    FAIL HARNESS-120 C-1 R-1: precondition (HARNESS-138 AC-4): no attempt of B's landed between swap-begin and swap-end
+         expected: 0
+         actual:   1
+    FAIL HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+         expected: 1 yes
+         actual:   0 yes
+    FAIL HARNESS-121 AC-4 (c): precondition (HARNESS-138 AC-4): the swap that made the queue lock a directory ended 0
+         expected: 0
+         actual:   1
+    FAIL HARNESS-121 AC-4 (c): precondition (HARNESS-138 AC-4): no attempt of B's landed between swap-begin and swap-end
+         expected: 0
+         actual:   1
+    FAIL HARNESS-121 AC-4 (c): precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work
+         expected: 1 yes
+         actual:   0 yes
+    FAIL HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then 120's unreadable-lock line
+    FAIL HARNESS-138 AC-1: the run prints the cannot-use line naming the queue directory, exactly once
+    FAIL HARNESS-138 AC-1: and no other run-queue: line
+    FAIL HARNESS-138 AC-1: and that directory is empty (the run's record is not left inside it)
+    FAIL HARNESS-138 AC-2: B prints the cannot-use line naming the queue directory, exactly once
+    FAIL HARNESS-138 AC-2: B prints no line beginning `run-queue: starting scripts/gates.sh after waiting `
+    FAIL HARNESS-138 AC-2: the queue lock is a directory, and it is empty
+    FAIL HARNESS-138 AC-3: lock_to_dir waiter: no attempt line between swap-begin and swap-end
+         expected: 0
+         actual:   1
+    FAIL HARNESS-138 AC-3: lock_to_dir waiter: swap-end carries mkdir's status 0
+         expected: 0
+         actual:   1
+    FAIL HARNESS-138 AC-3: B prints the cannot-use line naming the queue directory, exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-3: B prints no starting line
+         expected: 0
+         actual:   1
+run-queue: 954 passed, 17 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261204T224238Z.149231.bak) ===
+```
+
+The AC-4 text pin's needle, probed against the suite before this story
+(HEAD `23757ab`) and after:
+
+```
+HEAD: 2
+tree: 0
+```
+
 **DV-3. The order loop, one short (earns AC-6).** With
 `scripts/procedure.sh`'s order loop stopped before the last marker
 (through `scripts/mutate.sh`, the `sed` expression
@@ -613,6 +695,36 @@ and gives the expression it used. The script exists, so RED can run this,
 and it must: AC-6 passes on its first run and proves nothing until this is
 seen. `mutate.sh` restores the file and checks the restore.
 **Owner: RED.** The result is pasted here, not only in the handoff.
+
+*Result (RED, 2026-12-04, Windows host, local).* The expression matched one
+line, line 125 of `scripts/procedure.sh`, as written. One run, 10 failed,
+exactly AC-6's first-line and byte assertions of all five runs; `--parts
+rules` printed 0 bytes; both preconditions and every other assertion of the
+suite passed (490). The file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/for (i = 2; i <= n; i++)/for (i = 2; i < n; i++)/) ===
+=== mutate: running bash scripts/selftest.sh procedure ===
+    FAIL HARNESS-138 AC-6 [no --parts] the finish part above the rules part: the first line is the reason, exactly
+    FAIL HARNESS-138 AC-6 [no --parts] the finish part above the rules part: then the whole file, byte for byte
+         actual:   differs: expected 942 bytes, got 610; first lines: Act as the **lead-po** orchestrator for F-GREEN, one phase only.|Read `bash scripts/story.sh frontmatter F-GREEN` first.|
+    FAIL HARNESS-138 AC-6 [--parts phase] the finish part above the rules part: the first line is the reason, exactly
+    FAIL HARNESS-138 AC-6 [--parts phase] the finish part above the rules part: then the whole file, byte for byte
+         actual:   differs: expected 942 bytes, got 125; first lines: **GREEN → GATES.** Run `bash scripts/attest.sh -- bash scripts/gates.sh` for F-GREEN.|**The stamp covers tracked files.**|
+    FAIL HARNESS-138 AC-6 [--parts phase,returns,rules] the finish part above the rules part: the first line is the reason, exactly
+    FAIL HARNESS-138 AC-6 [--parts phase,returns,rules] the finish part above the rules part: then the whole file, byte for byte
+         actual:   differs: expected 942 bytes, got 341; first lines: **GREEN → GATES.** Run `bash scripts/attest.sh -- bash scripts/gates.sh` for F-GREEN.|**The stamp covers tracked files.**|
+    FAIL HARNESS-138 AC-6 [--parts rules] the finish part above the rules part: the first line is the reason, exactly
+         actual:   
+    FAIL HARNESS-138 AC-6 [--parts rules] the finish part above the rules part: then the whole file, byte for byte
+         actual:   differs: expected 942 bytes, got 0; first lines: 
+    FAIL HARNESS-138 AC-6 [--parts finish] the finish part above the rules part: the first line is the reason, exactly
+         actual:   Finish by reporting what is true of F-GREEN, then `bash scripts/plan.sh F-GREEN`.
+    FAIL HARNESS-138 AC-6 [--parts finish] the finish part above the rules part: then the whole file, byte for byte
+         actual:   differs: expected 942 bytes, got 147; first lines: Finish by reporting what is true of F-GREEN, then `bash scripts/plan.sh F-GREEN`.|Rules for you as orchestrator:|
+procedure: 490 passed, 10 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_procedure.sh.20261204T224115Z.146570.bak) ===
+```
 
 **DV-4. doctor's check put back, and the fixture's file taken away.** Two
 runs, each against `bash scripts/selftest.sh doctor`.
@@ -746,6 +858,64 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Written by the RED `test-developer` dispatch, 2026-12-04. Three halves, kept
+apart (C-13). Every level is the self-test suite that already owns the
+script: integration through a whole `scripts/gates.sh` run in a fixture tree
+for the queue (that is where `run_queue_link` meets a real `ln`), a whole
+`scripts/doctor.sh` run for AC-5, and a whole `scripts/procedure.sh` run for
+AC-6. Every new assertion is unconditional, so the executed count is the
+same in RED and GREEN.
+
+**Queue half - `.claude/tests/run-queue.test.sh`** (+37; floor 934 -> 971).
+
+- Shims and `lock_to_dir` (C-3, as amended): defined before the HARNESS-120
+  block. `$W/ltd/ln` and `$W/ltd/sleep`, armed by `$W/ltd-arm/arm.ln` /
+  `arm.sleep`, logging to `$W/ltd.log`; helpers `ltd_reset`, `ltd_kind`,
+  `ltd_gap`, `ltd_ended`, `ltd_swapped`, `ltd_linked`, `lock_to_dir`.
+- AC-1 (7): precondition `ln-swap` once, `ln-swap 0 $QL`; the cannot-use line
+  once; no other `run-queue:` line; work done with `SOLO_GATES`; the lock
+  still a directory; that directory empty; the queue directory holds only
+  `run-queue.lock`. AC-1 control (5): the unarmed shim logged one `attempt`
+  and no `ln-swap`; no `run-queue:` line; the work saw the lock as a regular
+  file recording the run's own pid; `SOLO_GATES` with work done; the queue
+  directory empty afterwards.
+- AC-2 (8): precondition B queued with `run.queued` and waiter record;
+  precondition `ln-swap 0 $QL` once; cannot-use line once; no line with the
+  `starting` prefix; B starts; `run.queued` and waiter record gone; the lock
+  a directory and empty; once released B exits `SOLO_GATES`.
+- AC-3 (6): precondition B queued; `lock_to_dir waiter` - no `attempt` in
+  the gap; `swap-end 0`; cannot-use line once; no `starting` line; B starts.
+  AC-3 control (6): precondition B queued; `lock_to_dir shell` - at least
+  one `attempt` in the gap; `swap-end` non-zero; one `starting` line (prefix
+  plus span); no cannot-use line; B took the queue and starts.
+- AC-4 (5): in HARNESS-120 C-1 R-1 and HARNESS-121 AC-4 (c), two assertions
+  each before the existing "with the queue lock a directory" precondition
+  (swap ended `0`; no `attempt` in the gap); and the text pin - the one-line
+  `rm -f "$QL"; mkdir "$QL"` occurs 0 times in the suite, needle assembled
+  from two parts. Every assertion either case executed before is still
+  executed, with the same description and expected value (read the diff).
+
+**doctor half - `.claude/tests/doctor.test.sh`** (+11; floor 173 -> 184), and
+the one line in `make_fixture` (`.claude/tests/_lib.sh`, C-10).
+
+- AC-5 (11), one `describe` at the end, on a project fixture of its own with
+  a `project.conf` under which doctor exits 0: precondition - the fixture's
+  `procedure.md` is exactly `# fixture procedure\n` (`cmp`); control before
+  the move (the `ok` line once, no `MISSING` line, exit 0); moved away (the
+  `MISSING` line once, no `ok` line, `1 thing(s) missing.` once, exit 1);
+  control after the move back (the same three as before).
+
+**procedure half - `.claude/tests/procedure.test.sh`** (+17; floor 483 -> 500).
+
+- AC-6 (17), one `describe` after the AC-3 (R-1) one and before AC-4:
+  helper `h138_finish_up` (C-11: RED's own helper beside `h136_move`, which is
+  not touched); precondition - the variant has the synthetic file's lines in
+  another order; precondition - `h136_order` reads it as
+  `out of order: Finish by reporting`; then `h136_expect_open` (exit 0, the
+  reason line first, the whole file byte for byte) for `F-GREEN` with no
+  `--parts`, `--parts phase`, `--parts phase,returns,rules`, `--parts rules`,
+  `--parts finish` (5 x 3).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -765,6 +935,232 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the RED `test-developer` dispatch, 2026-12-04, declared `opus`
+(no override in the dispatch). All timings are local, Windows host, under
+load from concurrent runs; none is from CI. Nothing is committed.
+
+### What GREEN writes (C-1.2, unchanged)
+
+1. `scripts/run-queue.sh`, `run_queue_link` only (and the comments that
+   describe it): after `ln "$1" "$2"` returns 0, if `"$2"` is a directory,
+   remove `"$2/${1##*/}"` (that one name, silently, failure ignored), remove
+   `"$1"`, clear `RUN_QUEUE_TMP`, `return 2` at once - no second try. Keep
+   the check before the record. No `ln -T`. No message text changes.
+2. `scripts/doctor.sh`, the one loop line (now line 133):
+   `for f in paths.conf phases.conf models.conf procedure.md project.conf; do`.
+   **No line added or removed**: `.claude/tests/sigpipe.test.sh` pins
+   `scripts/doctor.sh:68` and `:140` by number.
+3. Nothing in `scripts/procedure.sh` (AC-6 is a missing test; DV-3 shows the
+   shipped script right). Nothing in any test file (frozen).
+
+### Commands (each run through attest; the orchestrator checks these words)
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh run-queue
+    bash scripts/attest.sh -- bash scripts/selftest.sh doctor
+    bash scripts/attest.sh -- bash scripts/selftest.sh procedure
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+    bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed
+    bash scripts/attest.sh -- bash scripts/selftest.sh worktree
+    bash scripts/attest.sh -- bash scripts/selftest.sh lib
+    bash scripts/attest.sh -- bash scripts/selftest.sh phase-guard
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+All on tree `36c17cc0983f0559077033693523f791c27d3666`; `last:` lines and logs:
+
+| command | last: | log |
+|---|---|---|
+| selftest.sh run-queue | `1 of 1 harness suite(s) FAILED.` (965 passed, 6 failed; 902 s) | `.claude/state/attest-logs/20261204T222605Z.126502.log` |
+| selftest.sh doctor | `1 of 1 harness suite(s) FAILED.` (179 passed, 5 failed) | `.claude/state/attest-logs/20261204T215352Z.83127.log` |
+| selftest.sh procedure | `1 harness suite(s) passed.` (500 passed) | `.claude/state/attest-logs/20261204T215502Z.85790.log` |
+| selftest.sh floors | `1 harness suite(s) passed.` (9) | `.claude/state/attest-logs/20261204T215342Z.82742.log` |
+| selftest.sh selftest-needed | `1 harness suite(s) passed.` (1213) | `.claude/state/attest-logs/20261204T215614Z.88175.log` |
+| selftest.sh worktree | `1 harness suite(s) passed.` (73) | `.claude/state/attest-logs/20261204T220807Z.103699.log` |
+| selftest.sh lib | `1 harness suite(s) passed.` (332) | `.claude/state/attest-logs/20261204T221034Z.106531.log` |
+| selftest.sh phase-guard | `1 harness suite(s) passed.` (388) | `.claude/state/attest-logs/20261204T221316Z.109688.log` |
+| gates.sh --fast | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261204T224111Z.146407.log` |
+
+`gates.sh --fast` has nothing to say here: every gate is `<unconfigured>`
+(Context); the self-test suites and their floors judge the story.
+
+### Floors (read at RED start: run-queue 934, doctor 173, procedure 483 - as C-6 recorded)
+
+| suite | before | new assertions | after (floor raised, both files) | RED run |
+|---|---|---|---|---|
+| run-queue | 934 | 37 | 971 | 971 executed, 965 passed, 6 failed |
+| doctor | 173 | 11 | 184 | 184 executed, 179 passed, 5 failed |
+| procedure | 483 | 17 | 500 | 500 executed, 500 passed |
+
+### Queue half - verbatim RED failure (`run-queue`, the right failure)
+
+Exactly the six C-1 names; every other assertion of the suite, AC-1's
+control, AC-3 and its control, AC-4 and the two edited cases included, passed.
+
+```
+    FAIL HARNESS-138 AC-1: the run prints the cannot-use line naming the queue directory, exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-1: and no other run-queue: line
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-1: and that directory is empty (the run's record is not left inside it)
+         expected: 
+         actual:   run-queue.lock.144786 
+    FAIL HARNESS-138 AC-2: B prints the cannot-use line naming the queue directory, exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-2: B prints no line beginning `run-queue: starting scripts/gates.sh after waiting `
+         expected: 0
+         actual:   1
+    FAIL HARNESS-138 AC-2: the queue lock is a directory, and it is empty
+         expected: directory []
+         actual:   directory [run-queue.lock.145204 ]
+run-queue: 965 passed, 6 failed
+FAIL run-queue  did 965 units of work, below the floor of 971 in .claude/tests/floors.conf
+```
+
+That is AC-1's and AC-2's *Today*, and HARNESS-132's reproduction: the run
+"took" a directory, said nothing (a waiter said `starting`), and left
+`run-queue.lock.<pid>` inside it. Mechanism verified on this host first:
+Git Bash `ln file dir` exits 0 and creates `dir/file`.
+
+One line per assertion (all in `.claude/tests/run-queue.test.sh`):
+
+- AC-1 precondition: `ln-swap` lines = 1 and `ln-swap 0 $QL` once (C-3 amended: the line carries the path).
+- AC-1: cannot-use line once - RED. / no other `run-queue:` line (total 1) - RED. / `SOLO_GATES` and work finished. / lock path a directory. / that directory empty - RED. / `ls -A $Q` is `run-queue.lock` only.
+- AC-1 control (unarmed shim): one `attempt`, no `ln-swap` / no `run-queue:` line / `m/k/qlock` is a file recording the run's pid / `SOLO_GATES` and work finished / `qsnap` empty.
+- AC-2: precondition `1 present seen` (queued line, `run.queued`, waiter record) / precondition `ln-swap 0 $QL` once / cannot-use once - RED / no `starting` prefix line - RED / B starts / `run.queued` and waiter record `absent absent` / lock `directory []` - RED / after release, `SOLO_GATES`.
+- AC-3 (`lock_to_dir waiter`): precondition queued / 0 attempts in the gap / `swap-end 0` / cannot-use once / no `starting` / B starts.
+- AC-3 control (`lock_to_dir shell`): precondition queued / at least 1 attempt in the gap / `swap-end` non-zero / one `starting` line (prefix + `START_RE`) / no cannot-use line / B starts.
+- AC-4: in HARNESS-120 C-1 R-1 and HARNESS-121 AC-4 (c), `swap ended 0` and `no attempt in the gap`, inserted before the existing "with the queue lock a directory" precondition (4) / the suite holds 0 lines containing the one-step `rm`+`mkdir` (1).
+
+The two cases otherwise changed only as C-4 says: `new_case` became
+`new_case; ltd_reset`, `RQ_PATH="$LTD"` around B's `rq_run`, the one-step line
+became `lock_to_dir waiter`, a one-line comment each. No description,
+expected value or bound of theirs changed.
+
+### doctor half - verbatim RED failure (`doctor`, the right failure)
+
+```
+    FAIL HARNESS-138 AC-5 control (before the file is moved): the ok line for the procedure file, exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-5: with the procedure file moved away, the MISSING line for it, exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-5: with the procedure file moved away, `1 thing(s) missing.` exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-5: with the procedure file moved away, doctor exits 1
+         expected: 1
+         actual:   0
+    FAIL HARNESS-138 AC-5 control (after the file is moved back): the ok line for the procedure file, exactly once
+         expected: 1
+         actual:   0
+doctor: 179 passed, 5 failed
+FAIL doctor  did 179 units of work, below the floor of 184 in .claude/tests/floors.conf
+```
+
+AC-5 (11, `.claude/tests/doctor.test.sh`, last describe, own fixture `H138`,
+removed at the end): precondition - the fixture's procedure file is
+`# fixture procedure\n` by `cmp` (passes: it pins RED's `_lib.sh` line) /
+control before: `ok` line once - RED, no `MISSING` line, exit 0 / moved away:
+`MISSING` once - RED, no `ok`, `1 thing(s) missing.` once - RED, exit 1 - RED /
+control after: `ok` once - RED, no `MISSING`, exit 0. Exactly C-10's "What RED
+watches fail".
+
+### procedure half - passes on arrival, earned by DV-3
+
+AC-6 (17, `.claude/tests/procedure.test.sh`, a describe between AC-3 (R-1)
+and AC-4): helper `h138_finish_up` (RED's own, beside `h136_move`, which is
+untouched) / precondition: same lines as `H136_SYN`, reordered / precondition:
+`h136_order` gives `out of order: Finish by reporting` / then for `F-GREEN`
+with no `--parts`, `--parts phase`, `--parts phase,returns,rules`,
+`--parts rules`, `--parts finish`: exit 0, reason first line, whole file byte
+for byte (5 x 3). DV-3 ran in RED and is pasted under `## Deferred
+verifications`: 10 red, exactly the first-line and byte assertions, `--parts
+rules` 0 bytes, 490 others green, file restored.
+
+### Passed on arrival, and what earns each
+
+| what | earned by |
+|---|---|
+| AC-1 control (5), AC-3 and its control (12), AC-4 (5), AC-2/AC-1 preconditions | DV-2, run in RED, pasted under DV-2: with `lock_to_dir waiter` forced down the `shell` path, AC-3's four and the two cases' AC-4 pair and old precondition go red on one run (17 failed in all, 6 of them the unmutated RED reds). AC-1's control is GREEN's to confirm (see table below). AC-4's text pin: needle probed against HEAD (2 matches) and the tree (0), pasted under DV-2. |
+| AC-5 precondition | DV-4 (b), GATES. |
+| AC-6 (17) | DV-3, run in RED, pasted. |
+
+### Negative controls - expected values (GREEN confirms against the fixed `run_queue_link`)
+
+| control | assertion | threshold / expected | measured in RED (unfixed script) |
+|---|---|---|---|
+| AC-1 control, unarmed shim | `attempt` lines, `ln-swap` lines | `1 0` | `1 0` (passed) |
+| AC-1 control | `run-queue:` lines | 0 | 0 |
+| AC-1 control | `m/k/qlock` kind and pid | `file <run pid>` | passed |
+| AC-1 control | `qsnap` after | empty | empty |
+| AC-3 control, `lock_to_dir shell` | attempts in gap | >= 1 | passed (>= 1) |
+| AC-3 control | `swap-end` status | non-zero | passed (non-zero; mkdir `File exists`) |
+| AC-3 control | `starting` lines / cannot-use lines | 1 / 0 | 1 / 0 |
+| AC-3 main, `lock_to_dir waiter` | attempts in gap / status | 0 / 0 | 0 / 0; under DV-2's mutation 1 / 1 |
+
+The AC-1 and AC-3 controls are about inputs the fix must still let through
+(a plain take, and a link onto a path that does not exist); a fix that
+refuses every take, or that removes the lock when it is a regular file,
+fails them. They ran and passed against the unfixed script; GREEN reruns
+them against the fixed one and they must still pass with the same values.
+
+### The caller list (C-12), checked against the tree
+
+`rg make_fixture|make_project_fixture` over `.claude/tests` and `scripts`
+gave exactly C-12's lists (27 suites plus `_lib.sh` and
+`scripts/selftest-needed.sh`). Every `procedure_view` caller passes
+`$REPO_ROOT` or a directory it built under its own work directory; none
+passes a `make_fixture` tree. After the `_lib.sh` line, the five suites:
+`doctor` 173/173, `worktree` 73/73, `lib` 332/332, `phase-guard` 388/388
+green (first pass, intermediate tree, and again on the final tree above);
+`selftest-needed` went **red on the first pass, 6 failed**, and is green
+on the final tree. See "Discovered" - the cause was not the fixture's file.
+
+### Discovered
+
+1. **selftest-needed HARNESS-136 AC-8 and the doctor suite's text.** The
+   first `selftest-needed` run (log
+   `.claude/state/attest-logs/20261204T210919Z.10384.log`, a tree with the
+   AC-5 block already in `doctor.test.sh`) failed its six AC-8 assertions:
+   the change to `.claude/harness/procedure.md` alone selected 12 suites,
+   `doctor` added, because the new AC-5 block named that path whole (R3,
+   "mentioned"). The fixture's new file was not the cause (`lib`, which
+   holds the `_lib.sh` line, was not selected). Declaring
+   `# fixture-only:` would not have helped: AC-8 pins the not-selected
+   line as exactly `  not selected (fixture-only): refresh`. The doctor
+   suite reads only its fixture's copy, never the real file, so not being
+   selected for it is the true answer. **What RED did:** the AC-5 block
+   assembles the path from two parts, `H138_REL=".claude/harness/""procedure.md"`,
+   the technique `selftest-needed.test.sh` itself uses for `H136_P`, with a
+   comment saying why. `selftest-needed` is then 1213/1213. This is a
+   judgment call on a suite this story does not write; the orchestrator
+   may prefer to treat it as PO decision 2's stop condition instead.
+2. **C-3 amended twice** (in place, with reasons, in the Contract): the
+   `ln-swap` line carries the path; `lock_to_dir shell` waits for B's link
+   to land (`attempt` after `swap-begin` and the lock a regular file), not
+   for the `attempt` line alone, which would race the real `ln` the shim
+   runs after logging.
+3. **`scripts/run-lock.sh`** (`run_lock_link`) was not looked at (Out of scope).
+
+### Files touched
+
+`.claude/tests/run-queue.test.sh`, `.claude/tests/doctor.test.sh`,
+`.claude/tests/procedure.test.sh`, `.claude/tests/_lib.sh` (the one `printf`
+in `make_fixture` and three comment lines above it), `.claude/tests/floors.conf`
+(three floor lines, one dated paragraph), `.claude/tests/floors.test.sh`
+(three table rows), this story (Contract C-3 amendment, Test plan, Handoff,
+DV-2 and DV-3 results).
+
+### Declined
+
+- **DV-1** (Owner: GATES) - not run: the fix it removes does not exist in RED.
+- **DV-4** (Owner: GATES) - not run: (a) needs doctor's check to exist to
+  take it out; (b) needs that check for the fixture line to matter.
+- `VERSION` not written (GATES).
 
 ## Regressions
 
@@ -962,3 +1358,17 @@ either case executed before is still executed with the same description
 and expected value" has no assertion behind it; the suite's executed count
 and the diff review are what check it. It is kept as written. Every other
 clause of AC-1 to AC-6 has an assertion or a deferred verification.
+
+**RED verified by the orchestrator** (2026-12-04, tree `36c17cc`). `attest.sh check`
+answered `fresh` for all eight suite runs and `gates.sh --fast`; nothing was re-run.
+Logs read: run-queue fails exactly AC-1's three and AC-2's three assertions
+(`20261204T222605Z.126502.log`); doctor fails exactly AC-5's five
+(`20261204T215352Z.83127.log`); the floor misses are those failures. procedure,
+selftest-needed, floors, worktree, lib and phase-guard pass. No file under
+`scripts/` changed. RED dispatch: `test-developer`, planned `opus`, resolved Opus 5.5
+(`claude-opus-5-5`), no override reported.
+**The split path in doctor.test.sh** (`".claude/harness/""procedure.md"`): accepted
+by the orchestrator, not treated as PO decision 2's stop. That stop is for the
+fixture's file turning a suite red; here the cause was the doctor suite naming the
+real path, and doctor's cases read only the fixture's copy, so not selecting doctor
+for a change to the real file is the true mapping. Put to the user in the RED report.
