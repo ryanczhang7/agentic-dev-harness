@@ -5,7 +5,7 @@ slug: advance-story-injects-only-the-current-p
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-136-advance-story-injects-only-the-current-p
 depends_on: [HARNESS-135]      # 135 (and 134 before it) rewrite paragraphs of advance-story.md and pin them at that path; this story moves that text, so it lands last and moves what they leave
 touches: [scripts/procedure.sh, .claude/harness/procedure.md, .claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, CLAUDE.md, scripts/refresh-harness.sh, .claude/harness/docs-shipped.conf, .claude/tests/_lib.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/policy.test.sh, .claude/tests/reporting.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/shipped-docs.test.sh, .claude/tests/story.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -219,6 +219,7 @@ Exit and output, checked in this order:
    | `phase:` is not one of the five | `<id> is in phase <phase>, which has no block of its own` (`<phase>` is `(none)` when the key is absent or empty) |
    | a marker absent | ``the line beginning `<marker>` is missing`` |
    | a marker more than once | ``the line beginning `<marker>` appears <n> times`` |
+   | a marker whose first line is not after the previous marker's, in C-2's order | ``the line beginning `<marker>` is out of order`` |
 
    No id matters most: C-4's command line is `bash scripts/procedure.sh $1`,
    and where the runtime does not substitute `$1` the shell expands it to
@@ -236,6 +237,29 @@ Exit and output, checked in this order:
    case. Two marker problems at once are not pinned: the tests build files
    with one problem each, so the order between the two marker rows is
    GREEN's choice.
+
+   *Amended in RED on the return R-1, 2026-12-04 (test-developer):* the
+   `is out of order` row. Reason: diff review round 1, finding 1 - counting
+   each marker does not make the cut safe, because a part runs to the line
+   before the NEXT marker in C-2's order. With `Rules for you as
+   orchestrator:` moved above `**Returning to RED from GREEN or GATES.**`,
+   `--parts returns` printed nothing and `--parts rules` printed rules plus
+   returns, both with exit 0 and no reason line, against AC-3's "never
+   prints fewer blocks than the whole". The check: take each marker's FIRST
+   line; walking C-2's order from the second marker, the first marker whose
+   line is not greater than the previous marker's line is `<marker>`. So when
+   a block moves UP it is the moved block's own marker (rules above returns
+   names `Rules for you as orchestrator:`; GATES above GREEN names
+   `**GATES → REVIEW.**`; PLANNED above the head names `**PLANNED → RED.**`),
+   and when a block moves DOWN it is the marker that followed its old place
+   (GREEN moved below REVIEW names `**GATES → REVIEW.**`, not GREEN's). The
+   row sits after the two count rows and the same "one problem per file"
+   limit applies: a file with a missing or repeated marker AND a reordering
+   is not pinned, so how the order check interleaves with the count checks
+   is GREEN's choice, provided a file with every marker exactly once in
+   C-2's order still prints its parts. `--parts all` (step 3) is unchanged:
+   the whole file, no reason line, whatever the order. `procedure.test.sh`
+   pins it ("HARNESS-136 AC-3 (R-1)").
 5. Otherwise the requested parts, exit 0.
 
 The `bootstrap`, `chore` and `spike` row is new in the second pass. The
@@ -658,6 +682,7 @@ name, below the table.
 - PLANNED (second pass, after HARNESS-134, 137 and 135 merged), `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-04; no override reported.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; none.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; no override.
+- RED (R-1, second dispatch: the attested runs), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-04; no override.
 
 ## Out of scope
 
@@ -1085,6 +1110,172 @@ None was run.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+
+### R-1 (procedure.sh does not detect markers out of order)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-04, diff review round 1, finding 1
+
+The user chose to fix all three round-1 findings (2026-12-04). This return
+adds tests; it corrects none. The test-developer fills in below which test,
+what it asserts, and the red it was watched to give.
+
+- **Which test.** `.claude/tests/procedure.test.sh`, new describe
+  "HARNESS-136 AC-3 (R-1): markers present once but out of order print every
+  block, with the reason first", one new assertion in "HARNESS-136 the real
+  tree", and two new helpers beside `h136_variant`: `h136_move <i> <j>`
+  (the synthetic file with part `<i>` taken out and put back before marker
+  `<j>`, every marker still once at column 0) and `h136_order <file>` (`in
+  order`, or the first marker in C-2's order not after its predecessor).
+  No existing assertion changed; none was wrong. The defect is in
+  `scripts/procedure.sh`, which the tests did not exercise.
+- **What it asserts.** Over four reordered files - the rules part above the
+  returns part, the GATES block above the GREEN block, the GREEN block below
+  the REVIEW block, the PLANNED block above the head - with no `--parts`,
+  `--parts phase` and `--parts phase,returns,rules`, plus `--parts returns`
+  and `--parts rules` (the reviewer's two observations) and `--parts GATES`:
+  exit 0, the first line exactly
+  ``procedure: printing every block: the line beginning `<marker>` is out of order``
+  with the marker C-1's amended row names, then the whole file byte for byte.
+  15 fail-open cases, 45 assertions. Beside them `h136_order`'s controls (in
+  order over the synthetic file; out of order, at the expected marker, over
+  each of the four), and over the real `.claude/harness/procedure.md` that
+  the nine markers occur in C-2's order. +51 executed; procedure's floor
+  432 -> 483 in `floors.conf` and `floors.test.sh`.
+- **How found.** Diff review round 1, finding 1 (above): a scratch copy with
+  the rules part moved above returns printed 0 bytes for `--parts returns`
+  and rules plus returns for `--parts rules`, exit 0, no reason line.
+- **What earns it.** These are new tests against code that lacks the
+  behaviour, so the ordinary RED applies: the 30 reason-line and whole-file
+  assertions must be red for the right reason - the script prints parts, or
+  nothing, where the reason line belongs. A run of the new section alone, on
+  a scratch copy against the GATES tree's `scripts/procedure.sh`, gave 54
+  executed (3 of them the existing real-tree assertions), 30 failed, and each
+  failure was a first line that is a part's line (or empty) and a byte count
+  short of the whole file; e.g. `[--parts phase] the GREEN block moved below
+  the REVIEW block` got 0 bytes. That scratch run is not the evidence: the
+  attested run of the suite in this worktree, and its red, are pasted below
+  by the second R-1 dispatch, which owns the runs. Passing on arrival, and
+  why that is acceptable: the 15 `exits 0` assertions (the script already
+  exits 0; they pin the fail-open exit, not the new check), the real-tree
+  order assertion (the real file is in order) and the five `h136_order`
+  controls, which are what earn the real-tree assertion - the same helper
+  reads each reordered file as out of order inside the suite.
+- **GREEN.** Adds the order check to the `bad` awk in `scripts/procedure.sh`
+  (each marker's first line; fail open when one is not after the previous),
+  and touches no test.
+
+**The attested red (second R-1 dispatch, 2026-12-04).** These are new tests
+against code that lacks the behaviour, so this red *is* the earning failure:
+each assertion below ran against a `scripts/procedure.sh` that has no order
+check and failed on exactly the property it pins. No `mutate.sh` probe is
+needed, since there is no implementation of the behaviour to mutate. Run as
+`bash scripts/attest.sh -- bash scripts/selftest.sh procedure`, record
+`exit: 1`, `last: 1 of 1 harness suite(s) FAILED.`, tree
+`eaa11328cd6acc18afdf124b67528cef5653ab5f` (the GATES tree plus the
+uncommitted R-1 test and story edits). 483 units executed (453 + 30), which
+is the new floor; 31 FAIL lines, and every one is an R-1 case except the
+floor line, which follows from them (it counts passes, and all 483 pass once
+GREEN lands). All 30 are the reason-line and whole-file assertions, two for
+each of the 15 fail-open cases; no other procedure assertion failed. Excerpt
+from the log, verbatim:
+
+    procedure: 453 passed, 30 failed
+    FAIL procedure  did 453 units of work, below the floor of 483 in .claude/tests/floors.conf
+    1 of 1 harness suite(s) FAILED.
+
+    FAIL AC-3 (R-1) [no --parts] the rules part moved above the returns part: the first line is the reason, exactly
+         expected: procedure: printing every block: the line beginning `Rules for you as orchestrator:` is out of order
+         actual:   Act as the **lead-po** orchestrator for F-GREEN, one phase only.
+    FAIL AC-3 (R-1) [no --parts] the rules part moved above the returns part: then the whole file, byte for byte
+         expected: same
+         actual:   differs: expected 953 bytes, got 528; first lines: Act as the **lead-po** orchestrator for F-GREEN, one phase only.|Read `bash scripts/story.sh frontmatter F-GREEN` first.|
+    FAIL AC-3 (R-1) [--parts phase] the PLANNED block moved above the head: the first line is the reason, exactly
+         expected: procedure: printing every block: the line beginning `**PLANNED → RED.**` is out of order
+         actual:   **PLANNED → RED.** Dispatch the test-developer for F-PLANNED.
+    FAIL AC-3 (R-1) [--parts rules] the rules part above the returns part: the first line is the reason, exactly
+         expected: procedure: printing every block: the line beginning `Rules for you as orchestrator:` is out of order
+         actual:   Rules for you as orchestrator:
+    FAIL AC-3 (R-1) [--parts GATES] the GATES block above the GREEN block: the first line is the reason, exactly
+         expected: procedure: printing every block: the line beginning `**GATES → REVIEW.**` is out of order
+         actual:   **GATES → REVIEW.** Then, in this order:
+    FAIL AC-3 (R-1) [--parts GATES] the GATES block above the GREEN block: then the whole file, byte for byte
+         expected: same
+         actual:   differs: expected 944 bytes, got 235; first lines: **GATES → REVIEW.** Then, in this order:||
+
+    log: .claude/state/attest-logs/20261204T163136Z.232270.log
+
+The 30 by case (each case: "the first line is the reason, exactly" and "then
+the whole file, byte for byte"): the rules part moved above the returns part,
+the GATES block moved above the GREEN block, the GREEN block moved below the
+REVIEW block, the PLANNED block moved above the head, each under no
+`--parts`, `--parts phase` and `--parts phase,returns,rules` (24); the rules
+part above the returns part under `--parts returns` and `--parts rules` (4);
+the GATES block above the GREEN block under `--parts GATES` (2). The same
+tree's `bash scripts/selftest.sh floors` exited 0 (9 passed; log
+`.claude/state/attest-logs/20261204T163450Z.234934.log`) and
+`bash scripts/gates.sh --fast` exited 0 (log
+`.claude/state/attest-logs/20261204T163512Z.235554.log`; this project has no
+configured stack gates, so it ran none).
+
+**For GREEN.** Build the order check into the marker awk in
+`scripts/procedure.sh` (the `bad` pass that already detects a marker missing
+or repeated): record each marker's first line, and when a marker's line is not
+after its predecessor's in C-2's order, fail open exactly as the other `bad`
+reasons do - print every block, exit 0, first line
+``procedure: printing every block: the line beginning `<marker>` is out of order``,
+where `<marker>` is the first marker, walking C-2's order, whose first line
+is not after the first line of the marker before it in C-2's order (amended
+C-1). That walk is in C-2's order, not file order, and the tests pin the
+difference: with the GREEN block moved below the REVIEW block, GREEN is still
+after RED, so the named marker is `**GATES → REVIEW.**` (GATES now precedes
+GREEN), not GREEN. Done when `bash scripts/attest.sh -- bash
+scripts/selftest.sh procedure` reports 483 passed, 0 failed. Touch no test.
+
+## Diff review
+
+### Round 1 (2026-12-04)
+
+Fresh `lead-po` on the DIFF-REVIEW row: planned `fable`, resolved `claude-fable-5-2`; no override reported. It changed no file and started no run in the worktree; it ran beside the `--changed` self-test.
+
+Scope: `git diff a655175 HEAD` at head `dd4d35a`, and the code it touches. Load assumed: one orchestrating session per worktree invoking `/advance-story` or `/complete-story` once per phase; 138 stories in this repository, 33 of them `chore`.
+
+Read: story Acceptance criteria, Contract (C-1 to C-8), Amendments, Deferred verifications, Notes (not the RED → GREEN handoff); in full `scripts/procedure.sh`, the new `advance-story.md`, the head and `returns` parts of `.claude/harness/procedure.md`, and the diffs of `complete-story.md`, `lead-po.md`, `CLAUDE.md`, `docs-shipped.conf`, `refresh-harness.sh`, `_lib.sh`, `floors.conf`, `floors.test.sh` and the nine moved-read-site suites; `procedure.test.sh` 2164-2400; `refresh-harness.sh`'s hand-off to upstream's copy, `gated_stdin` in `.claude/hooks/lib.sh`, `doctor.sh`'s harness file check, and every `advance-story` mention outside `docs/` and the tests. Experiments in a scratch copy only: a reordered procedure file, odd argument shapes, a CRLF story, a quoted `phase:`.
+
+What this change does: the per-phase procedure text moves out of the `/advance-story` command file into `.claude/harness/procedure.md`. `scripts/procedure.sh` prints only the block for the story's current phase plus four shared parts, and the whole file with a reason line whenever it is unsure. The two story commands inject its output, and eleven suites read the moved text through one helper.
+
+**Should fix:**
+
+1. **Markers out of order print an empty or mislabelled part, silently** (`scripts/procedure.sh:77-79`, `115-125`)
+   - **What this is:** the check that decides whether the file can be cut safely, and the cut itself. A part runs from its marker to the line before the next marker in the fixed list.
+   - **Problem:** the check counts each marker but never compares positions. With `Rules for you as orchestrator:` moved above `**Returning to RED from GREEN or GATES.**` in a scratch copy, `--parts returns` printed 0 bytes with exit 0 and no reason line, and `--parts rules` printed 8,096 bytes (rules plus returns) against 4,805 on the real file. A phase block moved the same way makes `--parts phase` print nothing. AC-3 says "It never prints fewer blocks than the whole."
+   - **Fix:** in the `bad` awk of `scripts/procedure.sh`, record each marker's first line number and fail open when one is not after the previous one (``the line beginning `<marker>` is out of order``). Add the case to `.claude/tests/procedure.test.sh`, plus an order assertion on the real file. C-1's reason table gains a row.
+   - **If we skip it:** a later edit that reorders `procedure.md` gives an orchestrator a phase with no procedure, or the wrong text under the right name, with every suite green.
+   - **Route:** RED
+
+2. **`/complete-story` points at a table it no longer receives** (`.claude/commands/complete-story.md:12`, `21-23`)
+   - **What this is:** the command injects `--parts phase,returns,rules`, then says to read story sections "per `/advance-story`'s table".
+   - **Problem:** that table is in the `head` part, which is not injected, and `advance-story.md` is now a 144-byte body. The paragraph saying how to fetch a block not shown is also in `head`, so on a return to RED nothing tells this orchestrator that the test-developer brief is in the `PLANNED` block.
+   - **Fix:** in `.claude/commands/complete-story.md`, reword the pointer to "per the table `bash scripts/procedure.sh $1 --parts head` prints", and add one clause that a block not shown is `--parts <PHASE>`. AC-6's injected line stays; no suite pins the reworded sentence.
+   - **If we skip it:** a `/complete-story` run guesses section names, reads the whole story, or reads the whole procedure file, the cost this story exists to remove.
+   - **Route:** GATES
+
+**Nice to have:**
+
+3. **Three pointers still name the command file as where the text lives** (`README.md:491`, `.claude/skills/tdd-cycle/SKILL.md:117`, `scripts/doctor.sh:133`)
+   - **What this is:** the README's manual-copy table of upstream-owned files, a skill's citation of a rule "in `/advance-story`", and doctor's check that the harness files exist.
+   - **Problem:** copying by the README row gets the short command and the script but no procedure file, so `/advance-story` gets exit 1 and no procedure. The skill reader opens a five-line file. Doctor does not report a missing `procedure.md`.
+   - **Fix:** add `procedure.md` to the `README.md` row and to the file loop in `scripts/doctor.sh`; change the citation in `.claude/skills/tdd-cycle/SKILL.md` to `.claude/harness/procedure.md`.
+   - **If we skip it:** a hand-refreshed consumer finds the gap at its first `/advance-story`. `refresh-harness.sh` itself is safe: it hands over to upstream's copy of itself.
+   - **Route:** GATES
+
+On the five points the brief raised: (1) is finding 2; (2) the CLAUDE.md row is not a finding (no criterion covers it, the deviation is recorded in Notes, the pin predates this story); (3) is finding 1; (4) nothing else that reads the text finds nothing beyond finding 3, and `gated_stdin` drops harness markdown so the gate stamp is unaffected; (5) an empty `$1`, `''`, and `--parts ...` as the first argument each fail open with `no story id was given`, exit 0.
+
+Not checked: what the runtime does with the `!` lines (DV-3 waived): `$1` substitution, a permission prompt, and any cap on injected output. The fail-open output is 41,867 bytes, what every `chore`, `bootstrap` and `spike` story gets; the next story's first `/advance-story` should record the byte count it received. No mutation or suite was run by the reviewer.
+
+Verdict: Ship.
+
+Route labels checked by the orchestrator: `scripts/procedure.sh`, `.claude/tests/procedure.test.sh`, `.claude/commands/complete-story.md`, `.claude/skills/tdd-cycle/SKILL.md` and `scripts/doctor.sh` classify `harness`, `README.md` `docs`; every label can be followed.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1234,3 +1425,5 @@ None was run.
     a fail-open case.
 
 - 2026-12-04 GATES: DV-3 WAIVED (this session loaded the old command file); the next story's first `/advance-story` records whether the short command file injects the phase block, `$1` arrives, and the `!` line needs no prompt.
+
+- 2026-12-04 GATES → REVIEW: the `--changed` self-test started beside round 1 (14:05 UTC) was stopped at 16:30 UTC on the user's instruction, with 1 of 20 suites reported, after finding 1 sent the story back to RED; its record is not read. Only this worktree's processes were stopped.

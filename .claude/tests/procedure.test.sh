@@ -2385,6 +2385,40 @@ h136_variant() {
     END { if (how == "twice") print m " (again)" }' "$H136_SYN" > "$H136_VAR"
 }
 
+# R-1 (return to RED, diff review round 1, finding 1). Every marker present
+# once is not enough: a part runs to the line before the NEXT marker in C-2's
+# order, so a block moved above an earlier one cuts as nothing, or as two
+# parts under one name, with exit 0 and no reason line.
+#
+# h136_move <i> <j>   H136_VAR := the synthetic file with part <i> (0-based,
+# C-2 order; never `finish`) taken out and put back just before marker <j>'s
+# line. Every marker still begins exactly one line at column 0.
+h136_move() {
+  h136_cut "$H136_SYN" "" "${H136_PARTS[$1]}" > "$WORK/h136-block.md"
+  awk -v blk="$WORK/h136-block.md" -v p="${H136_MARKS[$1]}" -v q="${H136_MARKS[$(($1 + 1))]}" \
+      -v m="${H136_MARKS[$2]}" '
+    substr($0, 1, length(p)) == p { skip = 1 }
+    substr($0, 1, length(q)) == q { skip = 0 }
+    substr($0, 1, length(m)) == m { while ((getline l < blk) > 0) print l; close(blk) }
+    !skip { print }' "$H136_SYN" > "$H136_VAR"
+}
+
+# h136_order <file>   `in order` when each of C-2's nine markers first begins
+# a line after the one before it does; otherwise `missing: <marker>` or
+# `out of order: <marker>` for the first, in C-2's order, that is not.
+h136_order() {
+  awk -v marks="$H136_MARKS_J" '
+    BEGIN { n = split(marks, M, "|") }
+    { for (i = 1; i <= n; i++) if (!(i in F) && substr($0, 1, length(M[i])) == M[i]) F[i] = NR }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (!(i in F)) { print "missing: " M[i]; exit }
+        if (i > 1 && F[i] <= F[i - 1]) { print "out of order: " M[i]; exit }
+      }
+      print "in order"
+    }' "$1" 2>/dev/null
+}
+
 # ---------------------------------------------------------------------------
 describe "HARNESS-136 the real tree: the procedure file and the script exist"
 
@@ -2396,6 +2430,12 @@ for m in "${H136_MARKS[@]}"; do
 done
 assert_eq "HARNESS-136 C-2: each of the nine marker lines begins exactly one line of the real procedure file" \
   111111111 "$H136_MARK_COUNTS"
+# R-1. Counting is not ordering: the real file must also carry the nine in
+# C-2's order. h136_order is earned in this suite by its controls below
+# ("R-1 control"), which run it over the synthetic file (in order) and over
+# each reordered variant (out of order).
+assert_eq "HARNESS-136 C-2 (R-1): the nine marker lines occur in the real procedure file in C-2's order" \
+  "in order" "$(h136_order "$H136_REAL")"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-136 AC-1: for a story in each phase, the head, that phase's block, returns, rules and finish"
@@ -2511,6 +2551,48 @@ for a in F-GREEN "" "F-GREEN --parts all"; do
   assert_eq "AC-3 no procedure file [${a:-no id}]: one stderr line, naming $PROC" "1 yes" \
     "$(h136_err_lines) $(grep -qF "$PROC" "$H136_ERR" && printf yes || printf no)"
 done
+h136_use "$H136_SYN"
+
+# ---------------------------------------------------------------------------
+# R-1: every marker once, but one not after the marker before it in C-2's
+# order. The reason names the FIRST marker, in C-2's order, whose line is not
+# after its predecessor's (Contract C-1, amended in R-1) - the moved block's
+# own marker when it moves up, the marker after its old place when it moves
+# down. Each row: <part moved> <before marker> <named marker> <story id>.
+describe "HARNESS-136 AC-3 (R-1): markers present once but out of order print every block, with the reason first"
+
+h136_use "$H136_SYN"
+h136_order "$H136_SYN" > "$WORK/h136-order.txt"
+assert_eq "R-1 control: h136_order reads the synthetic file as in order" "in order" "$(cat "$WORK/h136-order.txt")"
+# The rows come in on fd 3, so nothing the loop runs can read them as stdin.
+while read -r mv before named sid label <&3; do
+  h136_move "$mv" "$before"; h136_use "$H136_VAR"
+  m="${H136_MARKS[$named]}"
+  assert_eq "R-1 control: h136_order reads the file with $label as out of order at \`$m\`" \
+    "out of order: $m" "$(h136_order "$H136_VAR")"
+  for a in "" "--parts phase" "--parts phase,returns,rules"; do
+    # shellcheck disable=SC2086 # $a is one option and its list, or nothing
+    h136_expect_open "AC-3 (R-1) [${a:-no --parts}] $label" "$H136_VAR" \
+      "the line beginning \`$m\` is out of order" "$sid" "$sid" $a
+  done
+done 3<<'MOVES'
+7 6 7 F-GREEN the rules part moved above the returns part
+4 3 4 F-GATES the GATES block moved above the GREEN block
+3 6 4 F-GREEN the GREEN block moved below the REVIEW block
+1 0 1 F-PLANNED the PLANNED block moved above the head
+MOVES
+
+# The reviewer's two observations, as cases: --parts returns printed nothing
+# and --parts rules printed rules plus returns, each with exit 0 and no
+# reason line. And the phase block that moved, asked for by name.
+h136_move 7 6; h136_use "$H136_VAR"
+h136_expect_open "AC-3 (R-1) [--parts returns] the rules part above the returns part" "$H136_VAR" \
+  "the line beginning \`Rules for you as orchestrator:\` is out of order" F-GREEN F-GREEN --parts returns
+h136_expect_open "AC-3 (R-1) [--parts rules] the rules part above the returns part" "$H136_VAR" \
+  "the line beginning \`Rules for you as orchestrator:\` is out of order" F-GREEN F-GREEN --parts rules
+h136_move 4 3; h136_use "$H136_VAR"
+h136_expect_open "AC-3 (R-1) [--parts GATES] the GATES block above the GREEN block" "$H136_VAR" \
+  "the line beginning \`**GATES → REVIEW.**\` is out of order" F-GATES F-GATES --parts GATES
 h136_use "$H136_SYN"
 
 # ---------------------------------------------------------------------------
