@@ -4,8 +4,8 @@ title: A queue lock that turns into a directory mid-take is refused, not taken
 slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1730,3 +1730,4 @@ assertion holds only for a fixture with none. C-12's five suites did not include
       log:      .claude/state/attest-logs/20261205T051207Z.28866.log
 
   Diff review round 2 (fable): Ship, no findings.
+- REVIEW → DONE (2026-12-05): merged as #228 (`e84b696`), no review comments. CI timings: `gates` job 2m13s, its "Harness self-test" step 2m03s (38 suites, 9726 assertions executed, floor 9660), no `timeout-minutes` set on the job, so nothing near a limit; `boundaries` 5s. https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47582641074
