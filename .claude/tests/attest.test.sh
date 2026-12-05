@@ -278,6 +278,9 @@ WFIX="$(make_project_fixture)"
 # ignored-path case below, as distinct from vendor (dist/).
 printf '.claude/state/*\nscratch/\n' >> "$WFIX/.gitignore"
 git -C "$WFIX" add -A >/dev/null 2>&1
+# The fixture carries one harness markdown file (.claude/harness/procedure.md,
+# HARNESS-138 AC-5); out of the tree and the index before g0 and w0 are taken.
+git -C "$WFIX" rm -q -- .claude/harness/procedure.md >/dev/null 2>&1
 git -C "$WFIX" -c user.email=t@t -c user.name=t commit -qm "ignore state" >/dev/null 2>&1
 
 g0="$(ghash "$WFIX")"
@@ -286,9 +289,10 @@ if is_hash "$w0"; then _ok "work_tree_hash prints one hash on a clean tree"
 else _bad "work_tree_hash prints one hash on a clean tree" "printed: [$w0]"; fi
 assert_eq "work_tree_hash returns 0 on a clean tree" 0 "$w0rc"
 # Holds by construction only while the tree carries no harness markdown: the
-# work hash covers it (C-2 as amended by A-2) and gate_tree_hash does not. This
-# fixture tracks none (its one .md is docs/notes.md), and this block adds some
-# only further down, after the listing-shape assertions.
+# work hash covers it (C-2 as amended by A-2) and gate_tree_hash does not. The
+# fixture carries one (.claude/harness/procedure.md) and this block removes it
+# in its setup above, so WFIX tracks none (its one .md is docs/notes.md); the
+# block adds some only further down, after the listing-shape assertions.
 assert_hash_eq "with nothing untracked and no harness markdown, it IS gate_tree_hash: the same listing" \
   "$(ghash "$WFIX")" "$w0"
 

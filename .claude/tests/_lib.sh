@@ -111,7 +111,10 @@ hold_until_killed() {
 # for the hooks to work on, and echoes its path. paths.conf and phases.conf are
 # COPIES OF THE REAL ONES: the classification rules under test are the ones
 # this repository actually ships. The harness stamp (VERSION) is not: it is
-# the fixture's own, `1 (2000-01-01)`.
+# the fixture's own, `1 (2000-01-01)`. So is the procedure file
+# (.claude/harness/procedure.md, HARNESS-138): the one line
+# `# fixture procedure`, written rather than copied, so doctor finds it there
+# and no fixture changes when the real procedure's text does.
 make_fixture() {
   local d
   d="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
@@ -124,6 +127,7 @@ make_fixture() {
   # the real one made every suite's input change with each release. paths.conf,
   # phases.conf and models.conf above are still copies of the real ones.
   printf '1 (2000-01-01)\n' > "$d/.claude/harness/VERSION"
+  printf '# fixture procedure\n' > "$d/.claude/harness/procedure.md"
   printf 'export const x = 1\n' > "$d/src/main.ts"
   printf 'test("x", () => {})\n' > "$d/tests/main.test.ts"
   printf '# notes\n' > "$d/docs/notes.md"

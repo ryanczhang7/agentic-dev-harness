@@ -823,4 +823,62 @@ PATH="$FIX/.h126-awk:$PATH" h126_missing "R-2, the workflow reader fails and pri
 rm -rf "$FIX/.h126-awk"
 rm -rf "$FIX/.github"
 
+# ---------------------------------------------------------------------------
+# HARNESS-138 AC-5 (Contract C-10). /advance-story gets its text from the
+# harness's procedure file through scripts/procedure.sh, which exits 1 when
+# the file is absent; doctor's "Harness integrity" loop names four harness
+# files and not this one, so a tree without it read as healthy. On a project
+# fixture of its own - make_fixture writes the fixture's procedure file, the
+# one line `# fixture procedure` - and a project.conf under which doctor exits
+# 0: the file present (the control), moved away (MISSING, one thing missing,
+# exit 1), and moved back (the control again). Lines are compared whole,
+# leading spaces included, with exact_lines.
+#
+# The path is assembled from two parts (H138_REL), on purpose: this suite
+# reads only the FIXTURE's copy, never the real file, so a change to the real
+# procedure file must not select it in `selftest-needed.sh --suites`. Written
+# whole, the mention selects this suite (R3) and turns selftest-needed's
+# HARNESS-136 AC-8 pin red; declared `# fixture-only`, it adds this suite to
+# that case's pinned not-selected line, red too. HARNESS-138's handoff has
+# the run.
+describe "HARNESS-138 AC-5: doctor names a tree with no procedure file"
+
+H138="$(make_project_fixture)"
+write_conf "$H138" <<'EOF'
+gate     | unit | required | . | printf 'Tests  1 passed (1)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+H138_REL=".claude/harness/""procedure.md"
+H138_PF="$H138/$H138_REL"
+H138_OK="  ok       $H138_REL"
+H138_MISS="  MISSING  $H138_REL"
+h138_doctor() { out="$( cd "$H138" && bash scripts/doctor.sh 2>&1 )"; rc=$?; }
+
+assert_eq "HARNESS-138 AC-5: precondition: the fixture's procedure file is the one line \`# fixture procedure\`" same \
+  "$(if cmp -s "$H138_PF" <(printf '# fixture procedure\n'); then printf same; else printf 'differs: %s' "$(od -An -c "$H138_PF" 2>&1 | tr -s ' \n' ' ')"; fi)"
+
+# h138_present <label>   The control: the file is there and doctor says so.
+h138_present() {
+  h138_doctor
+  assert_eq "HARNESS-138 AC-5 control ($1): the ok line for the procedure file, exactly once" 1 \
+    "$(exact_lines "$H138_OK" "$out")"
+  assert_eq "HARNESS-138 AC-5 control ($1): no MISSING line naming the procedure file" 0 \
+    "$(exact_lines "$H138_MISS" "$out")"
+  assert_eq "HARNESS-138 AC-5 control ($1): doctor exits 0" 0 "$rc"
+}
+
+h138_present "before the file is moved"
+mv "$H138_PF" "$H138_PF.moved" 2>/dev/null
+h138_doctor
+assert_eq "HARNESS-138 AC-5: with the procedure file moved away, the MISSING line for it, exactly once" 1 \
+  "$(exact_lines "$H138_MISS" "$out")"
+assert_eq "HARNESS-138 AC-5: with the procedure file moved away, no ok line for it" 0 \
+  "$(exact_lines "$H138_OK" "$out")"
+assert_eq "HARNESS-138 AC-5: with the procedure file moved away, \`1 thing(s) missing.\` exactly once" 1 \
+  "$(exact_lines '1 thing(s) missing.' "$out")"
+assert_eq "HARNESS-138 AC-5: with the procedure file moved away, doctor exits 1" 1 "$rc"
+mv "$H138_PF.moved" "$H138_PF" 2>/dev/null
+h138_present "after the file is moved back"
+rm -rf "$H138"
+
 summary "doctor"
