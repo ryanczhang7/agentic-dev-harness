@@ -5,7 +5,7 @@ slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1202,10 +1202,21 @@ DV-2 and DV-3 results).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-04T23:59:05Z
+    commit: acec4fe (working tree had uncommitted changes)
+    tree:   ebbedbf24ed70b6572874b953db21e49bf2f4dd0
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1372,3 +1383,40 @@ by the orchestrator, not treated as PO decision 2's stop. That stop is for the
 fixture's file turning a suite red; here the cause was the doctor suite naming the
 real path, and doctor's cases read only the fixture's copy, so not selecting doctor
 for a change to the real file is the true mapping. Put to the user in the RED report.
+
+**GREEN** (2026-12-04, `feature-developer`, planned `opus`, resolved Opus 5.5
+`claude-opus-5-5`, no override). Wrote `scripts/run-queue.sh`
+(`run_queue_link`: after `ln` returns 0, `[ -d "$2" ]` removes
+`"$2/${1##*/}"` silently, removes `"$1"`, clears `RUN_QUEUE_TMP`, returns 2
+with no second try; the pre-record check stays; the check's comment and the
+header's WHERE paragraph corrected, no message text changed) and
+`scripts/doctor.sh` (the loop line only, `procedure.md` added; line count
+unchanged, so sigpipe's `:68` and `:140` pins hold - sigpipe 91/91). Nothing in
+`scripts/procedure.sh` or any test file.
+Return 2 checked against the caller: `run_queue_acquire`'s `2)` arm calls
+`run_queue_unmark` (removes `run.queued` and the waiter record) and prints the
+cannot-use line, returning before the `starting` printf in the `0)` arm. That
+holds on the first take and on a waiter's poll alike; AC-2's assertions pass.
+Suites, each through `attest.sh`: run-queue 971/971 (floor 971, 1066s), doctor
+184/184, procedure 500/500, sigpipe 91/91, floors 9/9.
+Negative controls against the fixed `run_queue_link`, all passing with the
+asserted values: AC-1 control `attempt`/`ln-swap` `1 0`, `run-queue:` lines 0,
+lock seen as `file <run pid>`, `qsnap` empty; AC-3 control (`lock_to_dir
+shell`) an attempt in the gap `yes` (>= 1), `swap-end` `non-zero`, 1 starting
+line / 0 cannot-use lines; AC-3 main (`lock_to_dir waiter`) `0 / 0`. The suite
+prints no value on a pass, so ">= 1" and "non-zero" are confirmed as the
+asserted predicate, not as a raw count.
+
+**DV-1 for GATES: the line and the expression.** The fix is the one line
+`      if [ -d "$2" ]; then` in `scripts/run-queue.sh` (line 255, unique in the
+file). Removing the fix (the check after `ln` never true):
+
+    bash scripts/mutate.sh scripts/run-queue.sh 's/^      if \[ -d "\$2" \]; then$/      if false; then/' -- bash scripts/selftest.sh run-queue
+
+**GREEN verified by the orchestrator** (2026-12-04). `attest.sh check` answered
+`fresh`, `exit: 0` for selftest run-queue (971/971), doctor (184), procedure (500),
+sigpipe (91), floors (9) and the full `gates.sh` (log holds `All required gates
+passed`); nothing was re-run. The GREEN diff touches only `scripts/run-queue.sh`,
+`scripts/doctor.sh` (one line) and this story; no test file. GREEN dispatch:
+`feature-developer`, planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), no
+override reported.

@@ -31,8 +31,9 @@
 # user, or be unset, and two runs that resolve different directories do not
 # queue at all. The directory is made with mkdir -p on first use. With neither
 # variable set, a directory that cannot be created or written, or a lock path
-# that is there and is not a regular file, the run proceeds without the queue
-# and says so in one line. HARNESS_RUN_QUEUE=off
+# that is there and is not a regular file (or turns into a directory while the
+# run takes it), the run proceeds without the queue and says so in one line.
+# HARNESS_RUN_QUEUE=off
 # switches the queue off (any other value, and CI=true, leave it on); the
 # harness's own suites set it, in .claude/tests/_lib.sh.
 #
@@ -236,8 +237,10 @@ run_queue_link() {
   while [ "$n" -lt 2 ]; do
     n=$((n+1))
     # A lock path that is there and is not a regular file - a directory, say -
-    # is unusable: GNU ln would link the record INTO a directory and report
-    # success. Refused before the record is written, so nothing is left in it.
+    # is unusable: ln would link the record INTO a directory and report
+    # success. Checked here, before the record is written, so the ordinary
+    # case leaves nothing in it; checked again after ln, below, for a path
+    # that became a directory in between.
     if [ -e "$2" ] && [ ! -f "$2" ]; then return 2; fi
     RUN_QUEUE_TMP="$1"
     if ! printf 'pid\t%s\nstarted\t%s\ncommand\t%s\nroot\t%s\n' \
@@ -245,7 +248,17 @@ run_queue_link() {
       rm -f "$1" 2>/dev/null; RUN_QUEUE_TMP=""
       return 2
     fi
-    if ln "$1" "$2" 2>/dev/null; then rm -f "$1"; RUN_QUEUE_TMP=""; return 0; fi
+    if ln "$1" "$2" 2>/dev/null; then
+      # ln returned 0 onto a directory: it made <lock>/<tmp's name>, not the
+      # lock. Remove that one name - nothing else, and never the directory,
+      # which is not this run's - and give up without a second try.
+      if [ -d "$2" ]; then
+        rm -f "$2/${1##*/}" 2>/dev/null
+        rm -f "$1"; RUN_QUEUE_TMP=""
+        return 2
+      fi
+      rm -f "$1"; RUN_QUEUE_TMP=""; return 0
+    fi
     rm -f "$1"; RUN_QUEUE_TMP=""
     [ -e "$2" ] && return 1
     # ln failed and no lock is there: a holder released in that instant, or
