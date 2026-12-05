@@ -1261,7 +1261,7 @@ DV-2 and DV-3 results).
 
 ### R-1 (attest C-2: two equalities with the gate hash, on a fixture that now tracks harness markdown)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-05, upheld: on a hand-built tree the work hash equals the gate hash only while the tree tracks no harness markdown, and one tracked `.claude/harness/*.md` breaks both equalities with no code changed, so the two `attest` assertions are wrong about their fixture and `work_tree_hash` is not.
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-05, upheld: on a hand-built tree the work hash equals the gate hash only while the tree tracks no harness markdown, and one tracked `.claude/harness/*.md` breaks both equalities with no code changed, so the two `attest` assertions are wrong about their fixture and `work_tree_hash` is not.
 
 Reproduction (the adjudicator's, in a copy outside the worktree; nothing the
 claimant ran was reused). A new git repository, not a `make_fixture` tree:
