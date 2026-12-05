@@ -5,7 +5,7 @@ slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GATES
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1476,9 +1476,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-05T00:25:54Z
-    commit: 11be6e9 (working tree had uncommitted changes)
-    tree:   ffbafddb6b6200e2d2fb760bc30c57c4542b76c9
+    run:    2026-12-05T05:11:44Z
+    commit: bfd8495
+    tree:   814a57e9666c6aff4ce92560ea741fc409a452a9
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1705,3 +1705,4 @@ fixture's procedure file deleted from `make_fixture`, `attest` is 226 passed,
 harness markdown, which the work hash counts and the gate hash does not; the
 assertion holds only for a fixture with none. C-12's five suites did not include
 `attest`. Stopped and put to the user; the story does not grow without them.
+- GREEN after R-1 (2026-12-05): a no-op, verified by the orchestrator, no feature-developer dispatched. No file under `scripts/` or `.claude/hooks/` differs from `8c2d9a9`; `attest.sh check -- bash scripts/selftest.sh attest` fresh, exit 0, 226 passed. R-1 dispatches: ADJUDICATE `lead-po` planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); RED `test-developer` planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`); no overrides reported.
