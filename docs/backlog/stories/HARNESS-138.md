@@ -5,7 +5,7 @@ slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -604,6 +604,21 @@ fix does not exist to remove. GREEN's handoff names the line and the `sed`
 expression.
 **Owner: GATES.**
 
+Result (GATES, 2026-12-05, run by the orchestrator): `scripts/run-queue.sh:255`, `if [ -d "$2" ]; then` made `if false; then`; exactly the six AC-1/AC-2 assertions DV-1 names went red, every other assertion passed (965), AC-1 control, AC-3 and AC-4 included; file restored and verified.
+
+```
+=== mutate: scripts/run-queue.sh (1 line(s) changed by s/^      if \[ -d "\$2" \]; then$/      if false; then/) ===
+=== mutate: running bash scripts/selftest.sh run-queue ===
+    FAIL HARNESS-138 AC-1: the run prints the cannot-use line naming the queue directory, exactly once
+    FAIL HARNESS-138 AC-1: and no other run-queue: line
+    FAIL HARNESS-138 AC-1: and that directory is empty (the run's record is not left inside it)
+    FAIL HARNESS-138 AC-2: B prints the cannot-use line naming the queue directory, exactly once
+    FAIL HARNESS-138 AC-2: B prints no line beginning `run-queue: starting scripts/gates.sh after waiting `
+    FAIL HARNESS-138 AC-2: the queue lock is a directory, and it is empty
+run-queue: 965 passed, 6 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261205T001005Z.3077.bak) ===
+```
+
 **DV-2. The suite's setup, put back.** With `lock_to_dir waiter` made to
 take the `shell` path (one `sed` expression on
 `.claude/tests/run-queue.test.sh`), AC-3's "no `attempt` between
@@ -741,6 +756,37 @@ fail. Other cases of the suite that expect doctor to exit 0 fail with them;
 that is the point, and the result says how many. This is what shows the
 fixture line is needed, and it needs doctor's check to exist.
 **Owner: GATES.**
+
+Result (GATES, 2026-12-05, run by the orchestrator). (a) `procedure.md` taken out of doctor's loop: exactly AC-5's five named assertions went red, 179 passed; restored.
+
+```
+=== mutate: scripts/doctor.sh (1 line(s) changed by s/ models.conf procedure.md project.conf; do$/ models.conf project.conf; do/) ===
+=== mutate: running bash scripts/selftest.sh doctor ===
+    FAIL HARNESS-138 AC-5 control (before the file is moved): the ok line for the procedure file, exactly once
+    FAIL HARNESS-138 AC-5: with the procedure file moved away, the MISSING line for it, exactly once
+    FAIL HARNESS-138 AC-5: with the procedure file moved away, `1 thing(s) missing.` exactly once
+    FAIL HARNESS-138 AC-5: with the procedure file moved away, doctor exits 1
+    FAIL HARNESS-138 AC-5 control (after the file is moved back): the ok line for the procedure file, exactly once
+doctor: 179 passed, 5 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_doctor.sh.20261205T000459Z.4120.bak) ===
+```
+
+(b) the `printf` that writes the fixture's procedure file deleted from `make_fixture`: 35 red. AC-5's precondition and both controls' `ok` line, no-`MISSING` and exit-0 assertions (7), and 28 other doctor cases that expect a healthy fixture to exit 0 or count one thing missing; 149 passed; restored. The AC-5 lines and the count:
+
+```
+=== mutate: .claude/tests/_lib.sh (1 line(s) changed by /printf '# fixture procedure/d) ===
+=== mutate: running bash scripts/selftest.sh doctor ===
+  HARNESS-138 AC-5: doctor names a tree with no procedure file
+    FAIL HARNESS-138 AC-5: precondition: the fixture's procedure file is the one line `# fixture procedure`
+    FAIL HARNESS-138 AC-5 control (before the file is moved): the ok line for the procedure file, exactly once
+    FAIL HARNESS-138 AC-5 control (before the file is moved): no MISSING line naming the procedure file
+    FAIL HARNESS-138 AC-5 control (before the file is moved): doctor exits 0
+    FAIL HARNESS-138 AC-5 control (after the file is moved back): the ok line for the procedure file, exactly once
+    FAIL HARNESS-138 AC-5 control (after the file is moved back): no MISSING line naming the procedure file
+    FAIL HARNESS-138 AC-5 control (after the file is moved back): doctor exits 0
+doctor: 149 passed, 35 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests__lib.sh.20261205T000756Z.126.bak) ===
+```
 
 ## Amendments
 
@@ -1204,9 +1250,9 @@ DV-2 and DV-3 results).
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-04T23:59:05Z
-    commit: acec4fe (working tree had uncommitted changes)
-    tree:   ebbedbf24ed70b6572874b953db21e49bf2f4dd0
+    run:    2026-12-05T00:25:54Z
+    commit: 11be6e9 (working tree had uncommitted changes)
+    tree:   ffbafddb6b6200e2d2fb760bc30c57c4542b76c9
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1420,3 +1466,4 @@ passed`); nothing was re-run. The GREEN diff touches only `scripts/run-queue.sh`
 `scripts/doctor.sh` (one line) and this story; no test file. GREEN dispatch:
 `feature-developer`, planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), no
 override reported.
+- GATES (2026-12-05): DV-1 and DV-4 run by the orchestrator and pasted; VERSION 157; full gates run again after the VERSION bump (GREEN's record described the tree before it).
