@@ -2596,6 +2596,47 @@ h136_expect_open "AC-3 (R-1) [--parts GATES] the GATES block above the GREEN blo
 h136_use "$H136_SYN"
 
 # ---------------------------------------------------------------------------
+# HARNESS-138 AC-6 (Contract C-11). The last marker out of order. Marker 9 of
+# 9, `Finish by reporting`, is the one an order loop that stops at `i < n`
+# never compares, and no row above moves it: h136_move cuts a part up to the
+# NEXT marker, and `finish` has none. With `finish` directly above `rules`,
+# the `rules` part runs from its marker to the line before the `finish`
+# marker, which is above it - no lines - so a script that skipped the last
+# comparison would print `--parts rules` as nothing, exit 0, no reason line.
+# The shipped script is right; these pass on arrival and are earned by DV-3
+# (the loop made one short through scripts/mutate.sh), pasted in the story.
+describe "HARNESS-138 AC-6: the last marker out of order (finish above rules) prints every block, with the reason first"
+
+# h138_finish_up   H136_VAR := the synthetic file with the `finish` part (the
+# line beginning `Finish by reporting` to the end of the file) taken from the
+# end and put back directly before the line beginning `Rules for you as
+# orchestrator:`. Every marker still begins exactly one line at column 0.
+h138_finish_up() {
+  awk -v f="${H136_MARKS[8]}" -v r="${H136_MARKS[7]}" '
+    substr($0, 1, length(f)) == f { fin = 1 }
+    fin { B[++b] = $0; next }
+    { L[++n] = $0 }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (substr(L[i], 1, length(r)) == r) for (j = 1; j <= b; j++) print B[j]
+        print L[i]
+      }
+    }' "$H136_SYN" > "$H136_VAR"
+}
+h138_finish_up; h136_use "$H136_VAR"
+assert_eq "HARNESS-138 AC-6: precondition: the variant has the synthetic file's lines, in another order" \
+  "same reordered" \
+  "$(if [ "$(LC_ALL=C sort "$H136_SYN")" = "$(LC_ALL=C sort "$H136_VAR")" ]; then printf same; else printf differs; fi) $(if cmp -s "$H136_SYN" "$H136_VAR"; then printf unmoved; else printf reordered; fi)"
+assert_eq "HARNESS-138 AC-6: precondition: h136_order reads the variant as out of order at \`Finish by reporting\`" \
+  "out of order: Finish by reporting" "$(h136_order "$H136_VAR")"
+for a in "" "--parts phase" "--parts phase,returns,rules" "--parts rules" "--parts finish"; do
+  # shellcheck disable=SC2086 # $a is one option and its list, or nothing
+  h136_expect_open "HARNESS-138 AC-6 [${a:-no --parts}] the finish part above the rules part" "$H136_VAR" \
+    "the line beginning \`Finish by reporting\` is out of order" F-GREEN F-GREEN $a
+done
+h136_use "$H136_SYN"
+
+# ---------------------------------------------------------------------------
 describe "HARNESS-136 AC-4: the command file is short, and each phase's print is at most 60% of the whole"
 
 A136="$ADVANCE"
