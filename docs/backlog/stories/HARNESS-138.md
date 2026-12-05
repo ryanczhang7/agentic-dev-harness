@@ -4,8 +4,8 @@ title: A queue lock that turns into a directory mid-take is refused, not taken
 slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1472,6 +1472,20 @@ Verdict: Ship.
 
 **Orchestrator, on the two Nice-to-have findings:** not taken in this story. The verdict is Ship; neither is a criterion of this story; finding 1 is a pre-existing path the story does not make worse. Both, with the `run-lock.sh` observation, are offered to the user as one follow-up story.
 
+### Round 2 (2026-12-05): the R-1 fix
+
+Reviewer: fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override stated. Read-only; no run started. Reviewed `git diff 8c2d9a9 HEAD` (R-1 commit `bfd8495`, gate record `c1d9cc4`): `.claude/tests/attest.test.sh` (one command, comments) and this story.
+
+No findings.
+1. **Later assertions on WFIX:** every one compares against `w0`/`g0` (clean, no harness markdown) or `wt` (after the block commits `.claude/agents/role.md` and `CLAUDE.md`); all keep their meaning, and "harness markdown moves it" now starts from a true zero baseline. The later `git add -A` cannot bring the file back (`git rm` removed it from tree and index). `NOGIT` copies only `lib.sh` and `paths.conf`. `FIX` and `F134` are untouched and no assertion on them compares the two hashes.
+2. **The swallowed `git rm`:** every way it can fail is loud (the two equalities go red with a hash diff, as R-1's probe 2 shows) or harmless (the fixture stops carrying the file, and the baseline is already right).
+3. **Other suites:** `work_tree_hash`/`whash` is called only from `attest`; no other suite compares the two hashes or asserts a fixture's markdown listing (read: `lib.test.sh` 637, 671-684, 1188-1195; `gates.test.sh` 865-877; `shipped-docs.test.sh`). Empirically, the failing full run (`20261205T003049Z.1846.log`) ran all 38 suites with the fixture line and only `attest`'s two C-2 lines failed.
+4. **R-1 entry:** adjudication record, reproduction, the original failure, two fenced probes, `mutate.sh --check` clean; descriptions, expected relations and floor 226 unchanged.
+
+Not checked: the `attest` suite was not re-run by the reviewer (the running full self-test covers it).
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1706,3 +1720,13 @@ harness markdown, which the work hash counts and the gate hash does not; the
 assertion holds only for a fixture with none. C-12's five suites did not include
 `attest`. Stopped and put to the user; the story does not grow without them.
 - GREEN after R-1 (2026-12-05): a no-op, verified by the orchestrator, no feature-developer dispatched. No file under `scripts/` or `.claude/hooks/` differs from `8c2d9a9`; `attest.sh check -- bash scripts/selftest.sh attest` fresh, exit 0, 226 passed. R-1 dispatches: ADJUDICATE `lead-po` planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); RED `test-developer` planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`); no overrides reported.
+- GATES → REVIEW (2026-12-05): full self-test after R-1, checked with `attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, answered `fresh`:
+
+      tree:     d88801e80b8c9870d2f9aaa03c9330cdba870af7
+      status:   ok
+      exit:     0
+      duration: 11601s
+      last:     38 harness suite(s) passed.
+      log:      .claude/state/attest-logs/20261205T051207Z.28866.log
+
+  Diff review round 2 (fable): Ship, no findings.
