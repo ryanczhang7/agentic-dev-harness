@@ -5,10 +5,10 @@ slug: a-queue-lock-that-turns-into-a-directory
 epic: 
 type: fix
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-138-a-queue-lock-that-turns-into-a-directory
 depends_on: [HARNESS-132]      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
+touches: [scripts/run-queue.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, scripts/doctor.sh, .claude/tests/_lib.sh, .claude/tests/doctor.test.sh, .claude/tests/procedure.test.sh, .claude/tests/attest.test.sh]         # files this story expects to write; `plan.sh conflicts` reads it
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -986,6 +986,19 @@ Written by the RED `test-developer` dispatch, 2026-12-04, declared `opus`
 (no override in the dispatch). All timings are local, Windows host, under
 load from concurrent runs; none is from CI. Nothing is committed.
 
+**Return to RED, R-1 (2026-12-05): GREEN is expected to be a no-op.** The only
+change is a test fixture correction in `.claude/tests/attest.test.sh` (C-2
+setup removes `.claude/harness/procedure.md` from `WFIX` before the baselines);
+no source file changed. `bash scripts/attest.sh -- bash scripts/selftest.sh attest`
+passes 226/226 on the untouched source (log
+`.claude/state/attest-logs/20261205T044427Z.879.log`). GREEN writes nothing and
+closes with its full gate run. Details and both probes: `## Regressions`, R-1.
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast` on the same tree
+(`d88801e80b8c9870d2f9aaa03c9330cdba870af7`): `last: All required gates passed
+(0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261205T050948Z.26161.log` (harness repo, not
+bootstrapped: the selftest is its test gate).
+
 ### What GREEN writes (C-1.2, unchanged)
 
 1. `scripts/run-queue.sh`, `run_queue_link` only (and the comments that
@@ -1246,6 +1259,219 @@ DV-2 and DV-3 results).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (attest C-2: two equalities with the gate hash, on a fixture that now tracks harness markdown)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-05, upheld: on a hand-built tree the work hash equals the gate hash only while the tree tracks no harness markdown, and one tracked `.claude/harness/*.md` breaks both equalities with no code changed, so the two `attest` assertions are wrong about their fixture and `work_tree_hash` is not.
+
+Reproduction (the adjudicator's, in a copy outside the worktree; nothing the
+claimant ran was reused). A new git repository, not a `make_fixture` tree:
+`.claude/hooks/lib.sh` and `.claude/harness/*.conf` from `git archive HEAD`
+(`8c2d9a9`), plus `lib/adj.rs` (`source`) and `scripts/adj.sh` (`harness`).
+Both hashes from the real `gate_tree_hash` and `work_tree_hash` in
+`.claude/hooks/lib.sh`, sourced with `set_harness_root` on that tree. The
+markdown file is `.claude/harness/adjudication.md`, not the procedure file.
+
+```
+classify:
+source	lib/adj.rs
+harness	scripts/adj.sh
+harness	.claude/harness/procedure.md
+harness	.claude/harness/adjudication.md
+1 no harness markdown, clean:
+gate=18dad73d973960f076da02fa4a07fa5409e8a83b work=18dad73d973960f076da02fa4a07fa5409e8a83b
+2 + untracked lib/fresh.rs:
+gate=18dad73d973960f076da02fa4a07fa5409e8a83b work=05682b4bfc22581a554678891768ffb2c6a7e67b
+3 staged lib/fresh.rs:
+gate=05682b4bfc22581a554678891768ffb2c6a7e67b work=05682b4bfc22581a554678891768ffb2c6a7e67b
+4 + tracked .claude/harness/adjudication.md, clean:
+gate=05682b4bfc22581a554678891768ffb2c6a7e67b work=2ab1e06cb6499d15399ea5fa1a2ff967ae64165c
+5 that tree + untracked lib/two.rs:
+gate=05682b4bfc22581a554678891768ffb2c6a7e67b work=90dabccf5ff3591e7819e53d7759fd23d96ba4a2
+6 that tree, lib/two.rs staged:
+gate=4efdfb21a3adc1bb8812e767b609c7a10c9fad41 work=90dabccf5ff3591e7819e53d7759fd23d96ba4a2
+7 markdown removed from tree and index, clean:
+gate=05682b4bfc22581a554678891768ffb2c6a7e67b work=05682b4bfc22581a554678891768ffb2c6a7e67b
+```
+
+Rows 1 and 3 are the two assertions' relations and hold without harness
+markdown. Rows 4 and 6 are the same two relations with one tracked harness
+markdown file, and both fail. Row 7: with the file out of the tree and the
+index, the first relation holds again. And what a project fixture tracks, from
+`make_project_fixture` in the archived copy:
+
+```
+$ git -C "$fixture" ls-files | grep '\.md$'
+.claude/harness/procedure.md
+docs/notes.md
+```
+
+Why the test and not the code:
+
+- The difference between the two hashes is a recorded decision, not a defect:
+  HARNESS-084 A-2, stated at `work_gated_stdin` and `work_tree_hash` in
+  `.claude/hooks/lib.sh` ("On a tree with no harness markdown and no untracked
+  file this IS gate_tree_hash") and pinned by the same suite further down
+  ("committed harness markdown is part of the work hash", "control:
+  gate_tree_hash does not see committed harness markdown (C-10)"). Making the
+  two agree on this fixture would fail those.
+- The fixture line is what AC-5 asks for: its precondition compares the
+  fixture's procedure file whole, and its control says a fixture that does not
+  carry the file fails. Contract C-10 fixes the line and the reasons it is
+  written rather than copied.
+- The two assertions state their own condition ("no harness markdown", and
+  the comment above them: "This fixture tracks none"). This story made that
+  false. Contract C-12 listed `attest` among the suites that reach
+  `make_fixture` and did not follow it to this block.
+
+What the corrected test asserts: the same two descriptions and the same
+expected relation, on a `WFIX` that tracks no harness markdown again. The
+procedure file leaves `WFIX`'s tree and index in the block's own setup, in the
+commit it already makes, BEFORE `g0` and `w0` are taken, since both are the
+baseline of every later assertion in the block. The comment above the first
+assertion says the fixture carries one and this block removes it. No other
+assertion's description or expected value changes, and `FIX` is untouched.
+The rest of this entry is the Test Developer's.
+
+**Test Developer, return to RED (2026-12-05, `test-developer` declared `opus`,
+resolved Opus 5.5 `claude-opus-5-5`, no override in the dispatch).**
+
+*Which test, and what was wrong with it.* `.claude/tests/attest.test.sh`, block
+C-2, two assertions: "with nothing untracked and no harness markdown, it IS
+gate_tree_hash: the same listing" (`ghash WFIX` == `w0`) and "an untracked file
+is hashed exactly as gate_tree_hash hashes it once staged" (`ghash WFIX` == `w1`
+after `git add`). Both state as their premise that `WFIX` tracks no harness
+markdown. This story's `make_fixture` line (AC-5, C-10) makes every project
+fixture track `.claude/harness/procedure.md`, which the work hash counts
+(HARNESS-084 A-2) and the gate hash does not, so the premise went false and
+both equalities failed with `work_tree_hash` correct.
+
+*How it was found.* The full self-test before REVIEW,
+`.claude/state/attest-logs/20261205T003049Z.1846.log`:
+
+```
+    FAIL with nothing untracked and no harness markdown, it IS gate_tree_hash: the same listing
+         expected the hash: 18e9274dea9882243d47f37c350afd43260e2ffd
+         actual:            262961bfdddcec998c357a83f2bc1593850d18c9
+    FAIL an untracked file is hashed exactly as gate_tree_hash hashes it once staged
+         expected the hash: d8d4bb91a6f406d3dfbf4df5ba84fcb89e94395a
+         actual:            ac5432853d9865a4078fb971e8a207c18799ded0
+```
+
+*What it asserts now.* Unchanged descriptions and expected relations. The
+block's setup, between its `git add -A` and the "ignore state" commit it
+already made, now runs `git -C "$WFIX" rm -q -- .claude/harness/procedure.md`,
+so the file leaves `WFIX`'s tree and index before `g0` and `w0` are taken and
+every later assertion in the block keeps a baseline with no harness markdown.
+The comment above the first assertion now says the fixture carries one and
+this block removes it. Diff: `.claude/tests/attest.test.sh` only (one command
+line, two comment lines in the setup, comment reworded above the assertion);
+no `scripts/` or `.claude/hooks/` file changed, `_lib.sh` and `FIX` untouched,
+no assertion added, floor 226 unchanged.
+
+On the untouched source, through attest:
+
+```
+command:  bash scripts/selftest.sh attest
+tree:     d88801e80b8c9870d2f9aaa03c9330cdba870af7
+status:   ok
+exit:     0
+duration: 331s
+last:     1 harness suite(s) passed.
+log:      .claude/state/attest-logs/20261205T044427Z.879.log
+
+attest: 226 passed, 0 failed
+assertion floors: all 1 suite(s) met their declared floor (226 assertions executed, 226 declared).
+```
+
+*What earns it.* The corrected assertions pass on arrival, so two mutations,
+each through `scripts/mutate.sh` against `bash scripts/selftest.sh attest`.
+
+Probe 1, production: the listing shape `_work_hash_blob_listing` feeds to
+`git hash-object` (`.claude/hooks/lib.sh` line 1779, `<blob>  <path>`, two
+spaces, as `_hash_blob_listing` at line 1465 prints it) is changed to one
+space for the work hash only. The expression is line-addressed because the
+same text is on line 1465; previewed with `sed` to stdout first, one line
+changed. Exactly the two corrected assertions go red, nothing else:
+
+```
+$ bash scripts/mutate.sh .claude/hooks/lib.sh '1779s/print blob\[p\] "  " p/print blob[p] " " p/' -- bash scripts/selftest.sh attest
+=== mutate: .claude/hooks/lib.sh (1 line(s) changed by 1779s/print blob\[p\] "  " p/print blob[p] " " p/) ===
+  1779 -           print blob[p] "  " p
+  1779 +           print blob[p] " " p
+=== mutate: running bash scripts/selftest.sh attest ===
+    FAIL with nothing untracked and no harness markdown, it IS gate_tree_hash: the same listing
+         expected the hash: dbf61a6ac78736baab7a9150bd8d26023641a0f1
+         actual:            c41e77c0dbe688917d35ab27ab71ea325ea04ac7
+    FAIL an untracked file is hashed exactly as gate_tree_hash hashes it once staged
+         expected the hash: 06c667506536d6413ec9dbe1db0c00b9886c3077
+         actual:            4d951268e631bcc51f485db20614c807b859032d
+attest: 224 passed, 2 failed
+FAIL attest  did 224 units of work, below the floor of 226 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_hooks_lib.sh.20261205T045046Z.7183.bak) ===
+```
+
+Probe 2, the correction itself: delete the new removal line from the test
+file. The same two assertions go red with the very hashes of the self-test
+failure above, so the removal is what makes them pass and nothing else is:
+
+```
+$ bash scripts/mutate.sh .claude/tests/attest.test.sh '/^git -C "\$WFIX" rm -q -- \.claude\/harness\/procedure\.md /d' -- bash scripts/selftest.sh attest
+=== mutate: .claude/tests/attest.test.sh (1 line(s) changed by /^git -C "\$WFIX" rm -q -- \.claude\/harness\/procedure\.md /d) ===
+  283 - git -C "$WFIX" rm -q -- .claude/harness/procedure.md >/dev/null 2>&1
+=== mutate: running bash scripts/selftest.sh attest ===
+    FAIL with nothing untracked and no harness markdown, it IS gate_tree_hash: the same listing
+         expected the hash: 18e9274dea9882243d47f37c350afd43260e2ffd
+         actual:            262961bfdddcec998c357a83f2bc1593850d18c9
+    FAIL an untracked file is hashed exactly as gate_tree_hash hashes it once staged
+         expected the hash: d8d4bb91a6f406d3dfbf4df5ba84fcb89e94395a
+         actual:            ac5432853d9865a4078fb971e8a207c18799ded0
+attest: 224 passed, 2 failed
+FAIL attest  did 224 units of work, below the floor of 226 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_attest.test.sh.20261205T050110Z.18595.bak) ===
+```
+
+```
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+*GREEN.* Expected to be a no-op: no source changed, and the attest run above
+is on the untouched source. GREEN's evidence is its own full gate run.
+
+## Diff review
+
+### Round 1 (2026-12-05)
+
+Reviewer: fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. Changed no file in the worktree, started no run there; experiments on a `git archive HEAD` copy outside it.
+
+**What this change does:** `run_queue_link` now looks at the lock path again after `ln` succeeds; a directory there means the one name `ln` made inside it is removed, the temporary record removed, and 2 returned, so the run goes on without the queue and says so. `doctor.sh` reports a tree with no `.claude/harness/procedure.md` as one thing missing; fixtures get a one-line procedure file of their own; a test covers the last procedure marker out of order.
+
+**What was checked**
+- Callers of `run_queue_link`: one, `run_queue_acquire`; its `2)` arm unmarks and prints the cannot-use line on a first take and a waiter's poll alike. Return-0, return-1 and second-try paths unchanged.
+- `run_queue_release` afterwards is a no-op (temporary-record variable cleared, held flag never set).
+- Shell options: `gates.sh`, `selftest.sh`, `doctor.sh` run under `set -uo pipefail`, no `-e`; every variable the new lines read is a positional parameter the function already used.
+- Probe (real `run_queue_acquire`, an `ln` wrapper changing the lock path just before the real `ln`, Git Bash): a plain directory → cannot-use line once, empty directory left; a symlink to a directory → cannot-use line once, link left, nothing inside its target; a directory already holding this run's record name → a false "reclaimed" line then the cannot-use line, bystander's file untouched (finding 1).
+- Doctor on trees without the file: exit 1 is right. `refresh-harness.sh` already copies `procedure.md` (lines 309, 444), so a consumer gets it in the refresh that brings the new `doctor.sh`; a tree without it cannot run `/advance-story`. No workflow, `gates.sh` or `refresh-harness.sh` runs doctor.
+- Doctor's line count unchanged; sigpipe's pins hold.
+- The two edited cases (AC-4): only lines added apart from the swap line; no description, expected value or bound changed.
+- Floors: run-queue +37, doctor +11, procedure +17, each matching a count of added assertions.
+- The split path in `doctor.test.sh` hides nothing: every procedure-file assertion reads the fixture's copy; doctor is still selected when `scripts/doctor.sh` or `_lib.sh` changes; DV-4 (a)/(b) show the assertions fail when the check or fixture line is removed.
+
+**Nice to have**
+
+1. **A false "reclaimed" line when `ln` fails onto a mid-take directory** (`scripts/run-queue.sh:263`). If the lock path becomes a directory mid-take and `ln` then fails (directory not writable, or already holding `run-queue.lock.<pid>`), the function returns 1; the caller prints `run-queue: reclaimed an unreadable queue lock`, cannot remove the directory, then prints the cannot-use line. Nothing was reclaimed. Reproduced. Fix: a case with an `ln` shim that makes the directory and plants that name, then `[ -e "$2" ] && return 1` → `[ -f "$2" ] && return 1`. If skipped: the run still goes on without the queue and leaves the other file alone; one misleading line, in a case needing two unlikely things at once; pre-existing, not made worse. **Route: RED**
+2. **"Only that one name is removed" has no test that fails** (`scripts/run-queue.sh:256`; run-queue suite, HARNESS-138 AC-1). The shim always makes an empty directory, so a version emptying the whole directory passes; removing the directory itself is caught. Fix: plant a bystander file in one armed case and assert it survives, earned by one mutation. If skipped: narrow gap; the line as written is correct; no AC claims this clause. **Route: RED**
+
+**Outside this diff, for the backlog:** `run_lock_link` in `scripts/run-lock.sh:65` is a bare `ln "$1" "$2"` whose callers treat 0 as taken; by reading, a `.claude/state/run.lock` that is a directory would be "taken" the same way, record left inside. Not run. Out of scope says report, not change.
+
+Not checked: the full self-test (running), BSD/macOS `ln`.
+
+Verdict: Ship.
+
+**Orchestrator, on the two Nice-to-have findings:** not taken in this story. The verdict is Ship; neither is a criterion of this story; finding 1 is a pre-existing path the story does not make worse. Both, with the `run-lock.sh` observation, are offered to the user as one follow-up story.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1467,3 +1693,15 @@ passed`); nothing was re-run. The GREEN diff touches only `scripts/run-queue.sh`
 `feature-developer`, planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), no
 override reported.
 - GATES (2026-12-05): DV-1 and DV-4 run by the orchestrator and pasted; VERSION 157; full gates run again after the VERSION bump (GREEN's record described the tree before it).
+
+**PO decision 2's stop, met at GATES → REVIEW (2026-12-05).** The full self-test
+(`--changed`, every suite because `_lib.sh` changed; 11,525 s; log
+`.claude/state/attest-logs/20261205T003049Z.1846.log`) failed 1 of 38: `attest`,
+224 of floor 226, C-2's "with nothing untracked and no harness markdown, it IS
+gate_tree_hash" and "an untracked file is hashed exactly as gate_tree_hash hashes
+it once staged". Cause shown by one mutation: with the `printf` that writes the
+fixture's procedure file deleted from `make_fixture`, `attest` is 226 passed,
+0 failed (restored, verified). The fixture's `.claude/harness/procedure.md` is
+harness markdown, which the work hash counts and the gate hash does not; the
+assertion holds only for a fixture with none. C-12's five suites did not include
+`attest`. Stopped and put to the user; the story does not grow without them.
