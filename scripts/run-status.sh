@@ -17,10 +17,15 @@
 #
 #   idle      no .claude/state/run.lock, or one whose pid is not running (or
 #             records none), which the next run reclaims
+#   idle      run.lock is a directory: the next run cannot create its lock
+#             and runs nothing until the directory is removed (HARNESS-141)
 #   running   run.lock's pid is alive, and is not waiting in the queue
 #   queued    run.lock's pid is alive AND .claude/state/run.queued records that
 #             same pid: three lines - since when, behind what, and that this is
 #             waiting, not hanging
+#
+# A queue lock that is a directory is reported as unusable: the next run that
+# queues runs without the queue (HARNESS-141).
 #
 # THE MARKER, <root>/.claude/state/run.queued, is written by run_queue_acquire
 # when a run starts waiting, and removed when it takes the queue or exits. It
@@ -80,6 +85,8 @@ if [ -n "$QLOCK" ] && [ -e "$QLOCK" ]; then QPID="$(run_queue_pid "$QLOCK")"; fi
 # --- the tree ---------------------------------------------------------------
 if [ ! -e "$LOCK" ]; then
   printf 'run-status: idle: no harness run holds %s.\n' "$ROOT"
+elif [ -d "$LOCK" ]; then
+  printf 'run-status: idle: .claude/state/run.lock is a directory, not a lock; the next run cannot create its lock and runs nothing until the directory is removed.\n'
 else
   P="$(run_queue_pid "$LOCK")"
   if [ -z "$P" ]; then
@@ -107,6 +114,8 @@ if [ -z "$QLOCK" ]; then
   printf 'run-status: machine queue: cannot be located: neither HARNESS_RUN_QUEUE_DIR nor HOME is set.\n'
 elif [ ! -e "$QLOCK" ]; then
   printf 'run-status: machine queue: free (%s)\n' "$QLOCK"
+elif [ -d "$QLOCK" ]; then
+  printf 'run-status: machine queue: cannot be used: the lock path is a directory, not a lock; the next run that queues runs without the queue (%s)\n' "$QLOCK"
 elif [ -z "$QPID" ]; then
   printf 'run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (%s)\n' "$QLOCK"
 elif run_queue_alive "$QPID"; then

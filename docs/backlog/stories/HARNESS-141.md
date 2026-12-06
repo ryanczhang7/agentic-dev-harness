@@ -5,7 +5,7 @@ slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-141-directory-never-reclaimable
 depends_on: [HARNESS-140]      # true ordering: this story edits run_lock_acquire as HARNESS-140 (DONE, merged as #229) leaves it, and adds to the block that story put in run-lock.test.sh
 touches: [scripts/run-lock.sh, scripts/run-status.sh, .claude/tests/run-lock.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -750,6 +750,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1081,10 +1082,21 @@ armed log unchanged, and every row of the control table above reads its
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-06T06:40:27Z
+    commit: 57bf31b (working tree had uncommitted changes)
+    tree:   fc6cad854eb9d4d9781be020f1534f5404529413
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1169,3 +1181,65 @@ and control green; run-queue `exit: 1`, 1016 passed, 5 failed: AC-2 line 1
 assertion. floors, grep-count, shipped-docs, sigpipe, selftest-needed and
 `gates.sh --fast` exit 0. `mutate.sh --check` clean; no file under `scripts/`
 or `.claude/hooks/` changed.
+
+### GREEN
+
+Written by `feature-developer` (planned `opus`; ran as Opus 5.5,
+`claude-opus-5-5`, no override given), 2026-12-06.
+
+**What was built.** `scripts/run-lock.sh`, `run_lock_acquire`: one line at
+the top of step (4), directly under its comment, the same text as the check
+after the failed `ln` (that one, now line 190, stays); the command read is
+not hoisted. Header paragraph "A DIRECTORY AT THE LOCK PATH" gains five
+lines; no existing sentence reworded. `scripts/run-status.sh`: `elif [ -d
+"$LOCK" ]` between "no run holds" and the pid read, and `elif [ -d "$QLOCK"
+]` between "free" and the no-pid test, each printing C-4's line verbatim;
+`--all` untouched; header gains an `idle` entry and one sentence for the
+queue. The four text-pinned `run-lock.sh` lines each still match
+`grep -cxF` once; `sigpipe.test.sh` pins no line of either file.
+
+**For GATES, DV-1** (the run lock's defect put back). The line, 213:
+
+    213:   if [ -d "$lock" ]; then rm -f "$tmp"; run_lock_cannot; return 2; fi
+
+It has the same text as line 190, so the expression is addressed to the
+line after step (4)'s comment and makes only its test false:
+
+    bash scripts/mutate.sh scripts/run-lock.sh '/^  # (4) Stale or unreadable: reclaim, and try exactly once more\.$/{n;s/^  if \[ -d "\$lock" \]; then/  if false; then/;}' -- bash scripts/selftest.sh run-lock
+
+Checked with `sed --sandbox -e EXPR | diff` on a copy (not run against the
+suite):
+
+    213c213
+    <   if [ -d "$lock" ]; then rm -f "$tmp"; run_lock_cannot; return 2; fi
+    ---
+    >   if false; then rm -f "$tmp"; run_lock_cannot; return 2; fi
+
+**For GATES, DV-2** (run-status's defect put back). The lines, 88 and 117:
+
+    88:elif [ -d "$LOCK" ]; then
+    117:elif [ -d "$QLOCK" ]; then
+
+One expression makes both false:
+
+    bash scripts/mutate.sh scripts/run-status.sh 's/^elif \[ -d "\$Q\{0,1\}LOCK" \]; then$/elif false; then/' -- bash scripts/selftest.sh run-queue
+
+Checked the same way:
+
+    88c88
+    < elif [ -d "$LOCK" ]; then
+    ---
+    > elif false; then
+    117c117
+    < elif [ -d "$QLOCK" ]; then
+    ---
+    > elif false; then
+
+**GREEN verified by the orchestrator** (2026-12-06). `attest.sh check` answered
+`fresh`, `exit: 0` for selftest run-lock (230 passed, 0 failed), run-queue
+(1021 passed, 0 failed), dispatch, floors, grep-count, lib, procedure,
+shipped-docs, sigpipe, and the full `gates.sh` (log holds `All required gates
+passed (0 ran, 7 unconfigured, 0 known).`); nothing was re-run. The GREEN diff
+adds one line of code to `scripts/run-lock.sh` (the step-(4) directory check)
+and two branches to `scripts/run-status.sh` (C-4's two lines), plus header
+comments; no test file, floor or VERSION. `mutate.sh --check` clean.

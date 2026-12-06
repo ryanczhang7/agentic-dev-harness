@@ -22,6 +22,11 @@
 # it, is "cannot create": exit 2, run_lock_cannot's line, nothing runs. It is
 # never reclaimed and never removed, and the run removes only the one name its
 # own ln made inside it (ln onto a directory links INTO it and exits 0).
+# The check is made twice: after the failed ln, and again at the top of the
+# reclaim (HARNESS-141), so a lock that became a directory while its pid was
+# read is not called reclaimed. One that arrives after the second check is
+# still never removed, but is announced by a `reclaimed` line and rm's error
+# before the cannot line: no one command both tests a path and removes it.
 #
 # REFUSE, NEVER WAIT. A held lock is exit 2, "nothing ran". Waiting is what
 # turned finding C into an hour-long stall, and a refusal cannot deadlock.
@@ -205,6 +210,7 @@ run_lock_acquire() {
   fi
 
   # (4) Stale or unreadable: reclaim, and try exactly once more.
+  if [ -d "$lock" ]; then rm -f "$tmp"; run_lock_cannot; return 2; fi
   if [ -n "$pid" ]; then
     command="$(run_lock_field "$lock" command)"
     printf 'run-lock: reclaimed a stale lock from pid %s (%s); that process is no longer running.\n' "$pid" "$command" >&2
