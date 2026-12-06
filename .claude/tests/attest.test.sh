@@ -278,6 +278,9 @@ WFIX="$(make_project_fixture)"
 # ignored-path case below, as distinct from vendor (dist/).
 printf '.claude/state/*\nscratch/\n' >> "$WFIX/.gitignore"
 git -C "$WFIX" add -A >/dev/null 2>&1
+# The fixture carries one harness markdown file (.claude/harness/procedure.md,
+# HARNESS-138 AC-5); out of the tree and the index before g0 and w0 are taken.
+git -C "$WFIX" rm -q -- .claude/harness/procedure.md >/dev/null 2>&1
 git -C "$WFIX" -c user.email=t@t -c user.name=t commit -qm "ignore state" >/dev/null 2>&1
 
 g0="$(ghash "$WFIX")"
@@ -286,9 +289,10 @@ if is_hash "$w0"; then _ok "work_tree_hash prints one hash on a clean tree"
 else _bad "work_tree_hash prints one hash on a clean tree" "printed: [$w0]"; fi
 assert_eq "work_tree_hash returns 0 on a clean tree" 0 "$w0rc"
 # Holds by construction only while the tree carries no harness markdown: the
-# work hash covers it (C-2 as amended by A-2) and gate_tree_hash does not. This
-# fixture tracks none (its one .md is docs/notes.md), and this block adds some
-# only further down, after the listing-shape assertions.
+# work hash covers it (C-2 as amended by A-2) and gate_tree_hash does not. The
+# fixture carries one (.claude/harness/procedure.md) and this block removes it
+# in its setup above, so WFIX tracks none (its one .md is docs/notes.md); the
+# block adds some only further down, after the listing-shape assertions.
 assert_hash_eq "with nothing untracked and no harness markdown, it IS gate_tree_hash: the same listing" \
   "$(ghash "$WFIX")" "$w0"
 
@@ -825,6 +829,8 @@ has_entry() {
 FD=".claude/agents/feature-developer.md"
 TD=".claude/agents/test-developer.md"
 ADVANCE=".claude/commands/advance-story.md"
+# HARNESS-136: the procedure text is in .claude/harness/procedure.md; the guards
+# read it with the command file through procedure_view (_lib.sh).
 COMPLETE=".claude/commands/complete-story.md"
 LEADPO=".claude/agents/lead-po.md"
 FULL_RUN='`bash scripts/gates.sh`'
@@ -1040,7 +1046,7 @@ attest_problems() {
   # advance-story.md: the tool, then each region.
   if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"
   else
-    load "$root/$ADVANCE"; check_attest_tool "$ADVANCE"
+    load <(procedure_view "$root"); check_attest_tool "$ADVANCE"
     for name in "PLANNED → RED" "RED → GREEN"; do
       phase_region "**$name.**"
       if [ "$HAS_RG" = 0 ]; then printf '%s: has no `**%s.**` paragraph\n' "$ADVANCE" "$name"; continue; fi
@@ -1290,6 +1296,24 @@ expect_one "complete-story: allowed-tools without the check entry" "$R" \
 R="$(regress cs-tool-any "$COMPLETE" '/^allowed-tools:/ { $0 = $0 ", Bash(bash scripts/attest.sh:*)" } { print }')"
 expect_one "complete-story: the old prefix entry back beside the check entry (A-1)" "$R" \
   ".claude/commands/complete-story.md: permits attest.sh to run any command"
+
+# HARNESS-135 AC-3 (Contract C-4, C-5 "Extended"): the orchestrator now runs the
+# full gates and the self-test itself, so both commands carry two whole entries
+# naming exactly those attested runs. Neither is the prefix entry A-1 removed:
+# beside the check entry they print nothing, and the prefix put back beside all
+# three is still refused. procedure.test.sh pins that the two are present; DV-2
+# is the same refusal probed on the REAL line, owned by GATES.
+RUN_TOOLS=', Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*)'
+R="$(regress as-tool-runs "$ADVANCE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS\" } { print }")"
+expect_one "HARNESS-135 AC-3 advance-story: C-4's two attested-run entries beside the check entry are not the prefix: silent" "$R" ""
+R="$(regress cs-tool-runs "$COMPLETE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS\" } { print }")"
+expect_one "HARNESS-135 AC-3 complete-story: C-4's two attested-run entries beside the check entry are not the prefix: silent" "$R" ""
+R="$(regress as-tool-runs-any "$ADVANCE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS, Bash(bash scripts/attest.sh:*)\" } { print }")"
+expect_one "HARNESS-135 AC-3 control, advance-story: the prefix entry beside all three is still reported" "$R" \
+  ".claude/commands/advance-story.md: permits attest.sh to run any command"
+R="$(regress cs-tool-runs-any "$COMPLETE" "/^allowed-tools:/ { \$0 = \$0 \"$RUN_TOOLS, Bash(bash scripts/attest.sh:*)\" } { print }")"
+expect_one "HARNESS-135 AC-3 control, complete-story: the prefix entry beside all three is still reported" "$R" \
+  ".claude/commands/complete-story.md: permits attest.sh to run any command"
 R="$(regress cs-check "$COMPLETE" '{ sub(/`bash scripts\/attest\.sh check`/, "`bash scripts/gates.sh --fast`"); print }')"
 expect_one "complete-story: the check named only by the frontmatter's allowed-tools entry is not a check" "$R" \
   ".claude/commands/complete-story.md: does not check the record"
@@ -1423,7 +1447,7 @@ green_close_problems() {
   # GREEN → GATES (AC-7).
   if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"
   else
-    load "$root/$ADVANCE"
+    load <(procedure_view "$root")
     region_lines "**PLANNED → RED.**"
     if [ "$HAS_RL" = 0 ]; then printf '%s: has no `**PLANNED → RED.**` paragraph\n' "$ADVANCE"
     else

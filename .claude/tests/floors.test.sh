@@ -140,13 +140,13 @@ while read -r n v; do
   got="$(floor_of "$n" "$REAL")"
   [ "$got" = "$v" ] || wrong="$wrong $n=${got:-<none>}(want $v)"
 done <<'COUNTS'
-attest 222
+attest 226
 boundaries 751
 briefs 31
 ci-local 52
 classify 55
-dispatch 248
-doctor 173
+dispatch 312
+doctor 184
 floors 9
 gate-reminder 79
 gates 1223
@@ -160,19 +160,19 @@ phase 73
 phase-guard 388
 plan 287
 policy 17
-procedure 183
+procedure 500
 profiles 132
 proven-tree 202
-refresh 215
+refresh 225
 reporting 27
 rules-trim 50
-run-lock 141
-run-queue 934
+run-lock 230
+run-queue 1021
 security-audit 52
 selftest 538
-selftest-needed 1171
+selftest-needed 1213
 settings 70
-shipped-docs 24
+shipped-docs 27
 sigpipe 91
 spawns 158
 story 97

@@ -1462,7 +1462,10 @@ assert_eq "CLAUDE.md's declaration line 6 appears exactly once" 1 "$(cm_count "$
 # its clause is matched in the step's text with its lines joined by single
 # spaces; the step runs from `2. \`bash scripts/selftest-needed.sh\`` to the
 # next `3. `.
-AS_TEXT="$(tr -d '\r' < "$REPO_ROOT/.claude/commands/advance-story.md")"
+# HARNESS-136: the command file and .claude/harness/procedure.md, as
+# procedure_view in _lib.sh joins them; step 2 is in the procedure file once
+# the text has moved.
+AS_TEXT="$(procedure_view "$REPO_ROOT" | tr -d '\r')"
 AS_STEP2_HEAD='2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the'
 AS_STEP2="$(awk -v h="$AS_STEP2_HEAD" '
     f && /^3\. / { exit }
@@ -1805,5 +1808,69 @@ assert_eq "advance-story.md's step 2 no longer says CI runs the self-test on the
   "$(h126_occ 'CI runs the self-test on the PR' "$AS_STEP2")"
 assert_eq "advance-story.md's step 2 names the scheduled full run" yes \
   "$( [ "$(h126_occ 'schedule' "$AS_STEP2")" -ge 1 ] && printf yes || printf no)"
+
+# ---------------------------------------------------------------------------
+# HARNESS-136 AC-8. The procedure's text moves from the command file into
+# the harness file, and eleven suites read it through procedure_view in
+# _lib.sh. A helper names nothing to R3, so each of the eleven names the file
+# in its own source (Contract C-6), and refresh, which writes its own copies,
+# declares it fixture-only. The list is the story's, read out (C-7).
+#
+# THE PATH IS BUILT FROM TWO HALVES HERE, so the assertion below does not
+# itself select this suite: RED wrote it first and watched it print `all`
+# over the real suites, before any suite named the file (C-6). This suite's
+# own mention is the comment line that follows, written after that run.
+# The procedure's text, read through procedure_view: .claude/harness/procedure.md
+#
+# THE CONTROL is the same change over the suites with every whole mention of
+# the path made a longer path (`_was` appended, a path character, so R3
+# reads no clean hit): the suites as they stood on a655175, where no suite
+# named it. It prints `all`, with R5's reason.
+H136_P=".claude/harness/""procedure.md"
+h136_unname() {
+  local f
+  for f in "$d"/.claude/tests/*.test.sh; do
+    awk -v p="$H136_P" '{
+        out = ""; s = $0
+        while ((k = index(s, p)) > 0) { out = out substr(s, 1, k - 1) p "_was"; s = substr(s, k + length(p)) }
+        print out s }' "$f" > "$f.h136" && mv "$f.h136" "$f"
+  done
+}
+
+describe "HARNESS-136 AC-8: a change to the procedure file alone selects the eleven suites that read the procedure"
+
+h115_real
+h115_edit "$H136_P"
+h115_expect "AC-8: the procedure file changed alone over the real suites prints the eleven readers, and names refresh as not selected" \
+  "attest
+boundaries
+dispatch
+phase
+policy
+procedure
+reporting
+run-queue
+selftest-needed
+shipped-docs
+story" first "$(hdr 11 "$H115_M" 1)" \
+  "${H115_NS}refresh" \
+  "attest|$H136_P|mentioned" \
+  "boundaries|$H136_P|mentioned" \
+  "dispatch|$H136_P|mentioned" \
+  "phase|$H136_P|mentioned" \
+  "policy|$H136_P|mentioned" \
+  "procedure|$H136_P|mentioned" \
+  "reporting|$H136_P|mentioned" \
+  "run-queue|$H136_P|mentioned" \
+  "selftest-needed|$H136_P|mentioned" \
+  "shipped-docs|$H136_P|mentioned" \
+  "story|$H136_P|mentioned"
+
+describe "HARNESS-136 AC-8 (control): with no suite naming the procedure file, the same change prints all"
+
+h115_real h136_unname
+h115_edit "$H136_P"
+expect_suites "AC-8 control: the procedure file changed over suites that do not name it prints all, mapped by no rule" 0 \
+  "all" whole "${SUITES_ALL}$H136_P is mapped by no rule; defaulting to every suite" --suites
 
 summary "selftest-needed"

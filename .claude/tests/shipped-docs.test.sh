@@ -46,8 +46,8 @@ CONF=".claude/harness/docs-shipped.conf"
 # --- the rule ----------------------------------------------------------------
 
 # scanned_files <root>   The files whose docs/ references are judged, relative
-# to <root>, sorted: .claude/commands/*.md, .claude/agents/*.md and every .md
-# under .claude/skills. README.md and CLAUDE.md describe the harness rather than
+# to <root>, sorted: .claude/commands/*.md, .claude/agents/*.md, the procedure
+# file when it exists (HARNESS-136), and every .md under .claude/skills. README.md and CLAUDE.md describe the harness rather than
 # instruct an agent, and are deliberately not scanned.
 scanned_files() {
   local root="$1" f
@@ -55,6 +55,9 @@ scanned_files() {
     for f in "$root"/.claude/commands/*.md "$root"/.claude/agents/*.md; do
       [ -f "$f" ] && printf '%s\n' "${f#"$root"/}"
     done
+    # HARNESS-136: /advance-story's procedure text lives here, not in the
+    # command file, so it is scanned as the command file was.
+    [ -f "$root/.claude/harness/procedure.md" ] && printf '%s\n' .claude/harness/procedure.md
     if [ -d "$root/.claude/skills" ]; then
       ( cd "$root" && find .claude/skills -type f -name '*.md' )
     fi
@@ -324,6 +327,24 @@ printf 'Copy docs/wiki/design/tokens.md.\n' >> "$d/.claude/skills/story-authorin
 assert_eq "a skill reference file two levels down is scanned" \
   ".claude/skills/story-authoring/reference/epics.md: names docs/wiki/design/tokens.md, which docs-shipped.conf neither ships nor declares written" \
   "$(shipped_docs_problems "$d")"
+
+# HARNESS-136 AC-5. /advance-story's procedure text moved out of the command
+# file into .claude/harness/procedure.md, so a literal docs/ path in it is
+# judged there, as it was in the command file. Scanned only when it exists:
+# the compliant fixture above has none, and its extraction is unchanged.
+d="$(fresh_case regressed-procedure)"
+printf 'Act as the orchestrator.\nRecord it in docs/wiki/h136-not-shipped.md.\n' > "$d/.claude/harness/procedure.md"
+assert_eq "HARNESS-136 AC-5: the procedure file is scanned when it exists, and a docs/ path it names that no row covers is reported, naming that file and that path" \
+  ".claude/harness/procedure.md: names docs/wiki/h136-not-shipped.md, which docs-shipped.conf neither ships nor declares written" \
+  "$(shipped_docs_problems "$d")"
+assert_eq "HARNESS-136 AC-5: scanned_files lists the procedure file beside the command and agent files, in sorted place" \
+  ".claude/agents/lead-po.md
+.claude/commands/audit-mutations.md
+.claude/harness/procedure.md
+.claude/skills/story-authoring/SKILL.md
+.claude/skills/story-authoring/reference/epics.md" "$(scanned_files "$d")"
+printf 'Record it in docs/wiki/product-brief.md.\n' > "$d/.claude/harness/procedure.md"
+assert_eq "HARNESS-136 AC-5: a procedure file naming only a declared path is silent" "" "$(shipped_docs_problems "$d")"
 
 # Out of scope, pinned cheaply: README.md and CLAUDE.md describe the harness and
 # are not scanned.

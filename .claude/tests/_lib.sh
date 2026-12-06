@@ -111,7 +111,10 @@ hold_until_killed() {
 # for the hooks to work on, and echoes its path. paths.conf and phases.conf are
 # COPIES OF THE REAL ONES: the classification rules under test are the ones
 # this repository actually ships. The harness stamp (VERSION) is not: it is
-# the fixture's own, `1 (2000-01-01)`.
+# the fixture's own, `1 (2000-01-01)`. So is the procedure file
+# (.claude/harness/procedure.md, HARNESS-138): the one line
+# `# fixture procedure`, written rather than copied, so doctor finds it there
+# and no fixture changes when the real procedure's text does.
 make_fixture() {
   local d
   d="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
@@ -124,6 +127,7 @@ make_fixture() {
   # the real one made every suite's input change with each release. paths.conf,
   # phases.conf and models.conf above are still copies of the real ones.
   printf '1 (2000-01-01)\n' > "$d/.claude/harness/VERSION"
+  printf '# fixture procedure\n' > "$d/.claude/harness/procedure.md"
   printf 'export const x = 1\n' > "$d/src/main.ts"
   printf 'test("x", () => {})\n' > "$d/tests/main.test.ts"
   printf '# notes\n' > "$d/docs/notes.md"
@@ -181,6 +185,23 @@ story() {
     [ -n "$extra" ] && printf '%s\n' "$extra"
     printf -- '---\n\n## Acceptance criteria\n\n- **AC-1** - it works.\n\n## Gate results\n\n## Notes\n'
   } > "$1/docs/backlog/stories/$2.md"
+}
+
+# procedure_view <root>   The text of /advance-story as eleven suites read it
+# (HARNESS-136, AC-5): <root>'s .claude/commands/advance-story.md, and, when
+# <root>'s .claude/harness/procedure.md exists, one empty line and then that
+# file. The procedure moved out of the command file into the harness file;
+# the command keeps its frontmatter and a short body. A fixture that writes
+# one self-contained command file and no procedure file reads exactly as it
+# did before the move, and a tree that has both reads as one document, the
+# frontmatter first. Two `cat`s, no other fork; the caller has already
+# checked that the command file exists.
+procedure_view() { # <root>
+  cat "$1/.claude/commands/advance-story.md"
+  if [ -f "$1/.claude/harness/procedure.md" ]; then
+    printf '\n'
+    cat "$1/.claude/harness/procedure.md"
+  fi
 }
 
 # set_phase <fixture> <PHASE>   Activates a story in the fixture. An empty

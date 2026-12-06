@@ -1436,6 +1436,121 @@ for row in '0 0m00s' '59 0m59s' '60 1m00s' '65 1m05s' '10800 180m00s'; do
 done
 
 # ===========================================================================
+# HARNESS-138 (Contract C-3)  the shims and lock_to_dir. run_queue_link checks
+# that the lock path is not a directory, writes its record, then links it
+# with `ln`: two steps, and GNU ln links INTO a directory and exits 0. The
+# suite made the lock a directory in two steps too (`rm`, then `mkdir`, from
+# its own shell), and a poll of B's landing between them took the queue.
+# Neither race is waited for here: each is forced by construction.
+#
+# $LTD holds two shims and nothing else; a run gets them through RQ_PATH
+# (HARNESS-112), set for its rq_run and cleared after. Each passes its call
+# through unchanged unless its arm file can be claimed (a `mv` of
+# $LTD_ARM/arm.<name>), so it acts at most once per arming, whichever process
+# of the run's tree reaches it first. Every event is one `printf >>` of one
+# line to $LTD_LOG, which ltd_reset empties at the start of each case.
+#   ln     a call whose last argument ends /run-queue.lock logs `attempt`;
+#          armed, it then removes that path, makes it a directory and logs
+#          `ln-swap <mkdir status> <path>`; then the real ln, arguments as given.
+#          HARNESS-140 (C-4): an EMPTY arm file is the above, to the byte of
+#          the log. A non-empty one lists names, one per line, planted in the
+#          new directory after the mkdir, each holding `bystander <name>` and
+#          a newline; `@record` is the basename of the call's first operand,
+#          the run's own record name. The real ln then runs without exec, its
+#          status is logged as `ln-rc <status>`, and the shim exits with it.
+#   sleep  armed: logs `swap-begin`, removes $QL, makes it a directory, logs
+#          `swap-end <mkdir status>`; then the real sleep. While B is queued
+#          its only sleep is run_queue_acquire's poll, so the swap runs
+#          between two of B's attempts and B cannot attempt during it.
+# The real binaries are resolved here, before $LTD is on any PATH.
+# ===========================================================================
+LTD="$W/ltd"; LTD_ARM="$W/ltd-arm"; LTD_LOG="$W/ltd.log"
+LTD_LN="$(command -v ln)"; LTD_SLEEP="$(command -v sleep)"
+LTD_RM="$(command -v rm)"; LTD_MKDIR="$(command -v mkdir)"; LTD_MV="$(command -v mv)"
+mkdir -p "$LTD" "$LTD_ARM"; : > "$LTD_LOG"
+cat > "$LTD/ln" <<SHIM
+#!/usr/bin/env bash
+last=""; for a in "\$@"; do last="\$a"; done
+plant=""
+case "\$last" in
+  */run-queue.lock)
+    printf 'attempt\n' >> '$LTD_LOG'
+    if '$LTD_MV' '$LTD_ARM/arm.ln' '$LTD_ARM/arm.ln.claimed' 2>/dev/null; then
+      '$LTD_RM' -f "\$last" 2>/dev/null; '$LTD_MKDIR' "\$last" 2>/dev/null; s=\$?
+      printf 'ln-swap %s %s\n' "\$s" "\$last" >> '$LTD_LOG'
+      if [ -s '$LTD_ARM/arm.ln.claimed' ]; then
+        plant=yes
+        while IFS= read -r nm || [ -n "\$nm" ]; do
+          case "\$nm" in '') continue ;; @record) nm="\${1##*/}" ;; esac
+          printf 'bystander %s\n' "\$nm" > "\$last/\$nm"
+        done < '$LTD_ARM/arm.ln.claimed'
+      fi
+    fi ;;
+esac
+if [ -n "\$plant" ]; then
+  '$LTD_LN' "\$@"; rc=\$?
+  printf 'ln-rc %s\n' "\$rc" >> '$LTD_LOG'
+  exit "\$rc"
+fi
+exec '$LTD_LN' "\$@"
+SHIM
+cat > "$LTD/sleep" <<SHIM
+#!/usr/bin/env bash
+if '$LTD_MV' '$LTD_ARM/arm.sleep' '$LTD_ARM/arm.sleep.claimed' 2>/dev/null; then
+  printf 'swap-begin\n' >> '$LTD_LOG'
+  '$LTD_RM' -f '$QL' 2>/dev/null; '$LTD_MKDIR' '$QL' 2>/dev/null; s=\$?
+  printf 'swap-end %s\n' "\$s" >> '$LTD_LOG'
+fi
+exec '$LTD_SLEEP' "\$@"
+SHIM
+chmod +x "$LTD/ln" "$LTD/sleep"
+
+# ltd_reset   An empty log, no arm file armed or claimed.
+ltd_reset() { : > "$LTD_LOG"; rm -f "$LTD_ARM"/arm.*; }
+# ltd_kind <path>   directory, file or absent.
+ltd_kind() { if [ -d "$1" ]; then printf directory; elif [ -f "$1" ]; then printf file; else printf absent; fi; }
+# ltd_gap   `<attempts> <status>`: the attempt lines between the last
+# swap-begin and the swap-end after it, and that swap-end's mkdir status;
+# `none none` with no swap-begin, `<n> none` with no swap-end after it.
+ltd_gap() {
+  awk '$1 == "swap-begin" { b = 1; n = 0; st = "none"; seen = 1; next }
+       $1 == "attempt" && b { n++; next }
+       $1 == "swap-end" && b { st = $2; b = 0 }
+       END { if (seen) print n + 0, st; else print "none none" }' "$LTD_LOG" 2>/dev/null
+}
+ltd_ended()   { grep -q '^swap-end ' "$LTD_LOG" 2>/dev/null; }
+ltd_swapped() { grep -q '^ln-swap ' "$LTD_LOG" 2>/dev/null; }
+# ltd_linked   B's link landed in the gap: an attempt after the last
+# swap-begin, and the lock path a regular file again. Waiting for the attempt
+# alone would race the real ln, which the shim runs after logging it.
+ltd_linked() {
+  [ -f "$QL" ] && [ "$(awk '$1 == "swap-begin" { b = 1; n = 0; next } $1 == "attempt" && b { n++ } END { print n + 0 }' "$LTD_LOG" 2>/dev/null)" -gt 0 ]
+}
+
+# lock_to_dir waiter|shell   Makes the queue lock a directory while a waiter
+# B, given $LTD through RQ_PATH, is queued.
+#   waiter  arms the sleep shim: the swap runs inside B's own poll. Waits for
+#           its swap-end line.
+#   shell   the suite's old two steps, from this shell, with the gap between
+#           the rm and the mkdir held open until B's link has landed in it
+#           (an event, never a time: B polls every $POLL s, and the bound is
+#           wait_until's). Logs swap-begin and swap-end as the shim does. Only
+#           AC-3's control uses it: it is the intermittent failure the two
+#           HARNESS-120/121 cases had, made to happen on every run.
+lock_to_dir() {
+  case "$1" in
+    waiter)
+      : > "$LTD_ARM/arm.sleep"
+      wait_until 30 ltd_ended ;;
+    *)
+      printf 'swap-begin\n' >> "$LTD_LOG"
+      rm -f "$QL"
+      wait_until 30 ltd_linked
+      mkdir "$QL" 2>/dev/null; printf 'swap-end %s\n' "$?" >> "$LTD_LOG" ;;
+  esac
+}
+
+# ===========================================================================
 # HARNESS-120  a queued run answers when asked, and the queue is named where
 # an agent reads first (Contract C-1, C-2, C-5). Lines are C-2's, compared
 # whole; needles are C-5's, each inside its region.
@@ -1526,6 +1641,9 @@ s_free()   { printf 'run-status: machine queue: free (%s)' "$1"; }
 s_held()   { printf 'run-status: machine queue: held by pid %s, started %s, in %s: %s' "$1" "$2" "$3" "$4"; }
 s_stale()  { printf 'run-status: machine queue: stale lock from pid %s, which is no longer running; the next run that queues reclaims it (%s)' "$1" "$2"; }
 s_unread() { printf 'run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (%s)' "$1"; }
+# HARNESS-141 C-4's two lines: a lock path that is a directory is not a lock.
+S_LOCKDIR='run-status: idle: .claude/state/run.lock is a directory, not a lock; the next run cannot create its lock and runs nothing until the directory is removed.'
+s_qdir()   { printf 'run-status: machine queue: cannot be used: the lock path is a directory, not a lock; the next run that queues runs without the queue (%s)' "$1"; }
 PLANT_SINCE="2026-01-02T03:05:06Z"
 
 # ---------------------------------------------------------------------------
@@ -1752,18 +1870,25 @@ describe "HARNESS-120 C-1  a waiter that goes on without the queue takes its mar
 # nothing: its marker must be gone, and asked it must read as running, never
 # queued - AC-4's answer for a run working beside the holder.
 saw_cannot() { [ "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$1")" -gt 0 ]; }
-new_case
+# HARNESS-138 C-4: the lock becomes a directory inside B's own poll
+# (lock_to_dir waiter), so no attempt of B's can land between the two steps.
+new_case; ltd_reset
 qplant "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost" "/ghost/tree"
 touch "$B/m/k/hold"
+RQ_PATH="$LTD"
 rq_run wp "$B" st6-B scripts/gates.sh
+RQ_PATH=""
 wait_until 60 is_queued "$W/st6-B.err"
 if wait_until 5 has_marker "$B"; then st6m=present; else st6m=absent; fi
 assert_eq "HARNESS-120 C-1 R-1: precondition: B is queued behind the planted holder and has written its marker" "1 present" \
   "$(count_line "$(q1 scripts/gates.sh)" "$W/st6-B.err") $st6m"
-rm -f "$QL"; mkdir "$QL"
+lock_to_dir waiter
 wait_until 30 saw_cannot "$W/st6-B.err"
 if wait_until 30 is_started "$B"; then st6s=yes; else st6s=no; fi
 rm -f "$B/m/k/hold"
+st6g="$(ltd_gap)"
+assert_eq "HARNESS-120 C-1 R-1: precondition (HARNESS-138 AC-4): the swap that made the queue lock a directory ended 0" 0 "${st6g#* }"
+assert_eq "HARNESS-120 C-1 R-1: precondition (HARNESS-138 AC-4): no attempt of B's landed between swap-begin and swap-end" 0 "${st6g% *}"
 assert_eq "HARNESS-120 C-1 R-1: precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work" "1 yes" \
   "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/st6-B.err") $st6s"
 assert_eq "HARNESS-120 C-1 R-1: once B goes on without the queue, B's run.queued is gone" absent "$(present "$(marker "$B")")"
@@ -1852,7 +1977,10 @@ assert_eq "HARNESS-120 AC-6 (a): CLAUDE.md's Running things command block has on
 assert_eq "HARNESS-120 AC-6 (a): CLAUDE.md's Running things section names run-queue.lock" yes "$(has run-queue.lock < "$W/rt.sect")"
 assert_eq "HARNESS-120 AC-6 (a): CLAUDE.md's Running things section carries: $NEVER" yes "$(has "$NEVER" < "$W/rt.sect")"
 
-md_between "$REPO_ROOT/.claude/commands/advance-story.md" "**GREEN → GATES.**" "**GATES → REVIEW.**" > "$W/adv.gg"
+# HARNESS-136: the GREEN → GATES block is read through procedure_view (_lib.sh),
+# the command file and .claude/harness/procedure.md; tool_entries below reads the
+# frontmatter, which stays in the command file.
+md_between <(procedure_view "$REPO_ROOT") "**GREEN → GATES.**" "**GATES → REVIEW.**" > "$W/adv.gg"
 assert_eq "HARNESS-120 AC-6 (b): /advance-story's GREEN → GATES brief names bash scripts/run-status.sh" yes \
   "$(has "bash scripts/run-status.sh" < "$W/adv.gg")"
 assert_eq "HARNESS-120 AC-6 (b): /advance-story's GREEN → GATES brief carries: $NEVER" yes "$(has "$NEVER" < "$W/adv.gg")"
@@ -2239,18 +2367,24 @@ describe "HARNESS-121 AC-4 (c)  a waiter that goes on without the queue takes it
 
 # Built as HARNESS-120's R-1 case: a planted live holder, B queued, the queue
 # lock then a directory, so B's next poll takes the `2)` exit and B works.
-new_case
+# HARNESS-138 C-4: the swap runs inside B's own poll (lock_to_dir waiter).
+new_case; ltd_reset
 qplant "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost" "/ghost/tree"
 touch "$B/m/k/hold"
+RQ_PATH="$LTD"
 rq_run wp "$B" w6-B scripts/gates.sh
+RQ_PATH=""
 wait_until 60 is_queued "$W/w6-B.err"
 if wait_until 5 has_rec "$wp"; then w6r=seen; else w6r=never-written; fi
 assert_eq "HARNESS-121 AC-4 (c): precondition: B is queued behind the planted holder" 1 \
   "$(count_line "$(q1 scripts/gates.sh)" "$W/w6-B.err")"
-rm -f "$QL"; mkdir "$QL"
+lock_to_dir waiter
 wait_until 30 saw_cannot "$W/w6-B.err"
 if wait_until 30 is_started "$B"; then w6s=yes; else w6s=no; fi
 rm -f "$B/m/k/hold"
+w6g="$(ltd_gap)"
+assert_eq "HARNESS-121 AC-4 (c): precondition (HARNESS-138 AC-4): the swap that made the queue lock a directory ended 0" 0 "${w6g#* }"
+assert_eq "HARNESS-121 AC-4 (c): precondition (HARNESS-138 AC-4): no attempt of B's landed between swap-begin and swap-end" 0 "${w6g% *}"
 assert_eq "HARNESS-121 AC-4 (c): precondition: with the queue lock a directory, B prints the cannot-use line once and starts its work" "1 yes" \
   "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/w6-B.err") $w6s"
 assert_eq "HARNESS-121 AC-4 (c): B's record, seen while it waited, is gone once it goes on without the queue" "seen absent" \
@@ -2258,8 +2392,8 @@ assert_eq "HARNESS-121 AC-4 (c): B's record, seen while it waited, is gone once 
 # The first two lines are the no-argument answer at this moment, read out.
 rs_ask "$B" w6-ask0
 W6L1="$(rs_line "$W/w6-ask0.out" 1)"; W6L2="$(rs_line "$W/w6-ask0.out" 2)"
-rs_eq "HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then 120's unreadable-lock line" \
-  "$(s_run "$wp" "$(rec_field "$B/.claude/state/run.lock" started)" scripts/gates.sh)|$(s_unread "$QL")" "$W6L1|$W6L2"
+rs_eq "HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then the queue's directory line (HARNESS-141 AC-3)" \
+  "$(s_run "$wp" "$(rec_field "$B/.claude/state/run.lock" started)" scripts/gates.sh)|$(s_qdir "$QL")" "$W6L1|$W6L2"
 rs_ask "$B" w6-ask --all
 rs_expect "HARNESS-121 AC-4 (c) --all in B, working without the queue" w6-ask "$W6L1" "$W6L2" "$S_NONE" "$S_PRED"
 touch "$B/m/k/release"; wait_bounded "$wp" 60
@@ -2349,5 +2483,277 @@ assert_eq "HARNESS-121 AC-6: it and HARNESS-120's no-argument line are two diffe
   "$(awk -v p="bash scripts/run-status.sh" -v q="bash scripts/run-status.sh --all" '
       (index($0, p) == 1 && substr($0, length(p) + 1) ~ /^ +# [^ ]/) ||
       (index($0, q) == 1 && substr($0, length(q) + 1) ~ /^ +# [^ ]/) { n++ } END { print n + 0 }' "$W/rt.fence" 2>/dev/null)"
+
+# ===========================================================================
+# HARNESS-138  a queue lock that turns into a directory mid-take is refused,
+# not taken (Contract C-2..C-5). The shims and lock_to_dir are defined before
+# the HARNESS-120 block. AC-1 and AC-2 are red against the shipped
+# run_queue_link, which checks nothing after its `ln`: the run "takes" a
+# directory, prints no cannot-use line (a waiter prints `starting`), and its
+# record is left inside the directory. AC-1's control, AC-3 and AC-4 pin the
+# suite's own helper and pass on arrival; DV-2 earns them.
+# ===========================================================================
+
+# h138_went_on <err file>   B has said how it went on: the cannot-use line or
+# a starting line.
+h138_went_on() {
+  [ "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$1")" -gt 0 ] ||
+    [ "$(count_span "$(start_prefix scripts/gates.sh)" '' "$1")" -gt 0 ]
+}
+# h138_queued_b <name>   A planted live holder, B (held, $LTD on its PATH)
+# started and queued behind it. H138P := B's pid.
+h138_queued_b() {
+  new_case; ltd_reset
+  qplant "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost" "/ghost/tree"
+  touch "$B/m/k/hold"
+  RQ_PATH="$LTD"
+  rq_run H138P "$B" "$1" scripts/gates.sh
+  RQ_PATH=""
+  wait_until 60 is_queued "$W/$1.err"
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-138 AC-1  a first take that meets a directory between its check and its ln is refused, not taken"
+
+new_case; ltd_reset
+: > "$LTD_ARM/arm.ln"
+RQ_PATH="$LTD"
+rq_run p "$B" h138-ac1 scripts/gates.sh; wait_bounded "$p" 60
+RQ_PATH=""
+assert_eq "HARNESS-138 AC-1: precondition: the armed ln shim made the queue lock a directory, once, for the path ending /run-queue.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$LTD_LOG") $(count_line "ln-swap 0 $QL" "$LTD_LOG")"
+assert_eq "HARNESS-138 AC-1: the run prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h138-ac1.err")"
+assert_eq "HARNESS-138 AC-1: and no other run-queue: line" 1 "$(count_re '^run-queue:' "$W/h138-ac1.err")"
+assert_eq "HARNESS-138 AC-1: the run does its work, with the status it has alone ($SOLO_GATES)" "$SOLO_GATES present" \
+  "$WRC $(present "$B/m/k/finished")"
+assert_eq "HARNESS-138 AC-1: afterwards the queue lock path is still a directory" directory "$(ltd_kind "$QL")"
+assert_eq "HARNESS-138 AC-1: and that directory is empty (the run's record is not left inside it)" "" \
+  "$(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-138 AC-1: and the queue directory holds nothing else" "run-queue.lock " \
+  "$(ls -A "$Q" 2>/dev/null | tr '\n' ' ')"
+rm -rf "$QL"
+
+# The control: the same shim on the same run's PATH, not armed. A fix that
+# refuses every take fails here.
+new_case; ltd_reset
+RQ_PATH="$LTD"
+rq_run p "$B" h138-ac1c scripts/gates.sh; wait_bounded "$p" 60
+RQ_PATH=""
+assert_eq "HARNESS-138 AC-1 control: precondition: the unarmed ln shim saw the one take and changed nothing" "1 0" \
+  "$(count_line attempt "$LTD_LOG") $(count_re '^ln-swap ' "$LTD_LOG")"
+assert_eq "HARNESS-138 AC-1 control: the run prints no run-queue: line" 0 "$(count_re '^run-queue:' "$W/h138-ac1c.err")"
+assert_eq "HARNESS-138 AC-1 control: its work sees the queue lock as a regular file recording the run's own pid" "file $p" \
+  "$(ltd_kind "$B/m/k/qlock") $(rec_field "$B/m/k/qlock" pid)"
+assert_eq "HARNESS-138 AC-1 control: the run does its work, with the status it has alone ($SOLO_GATES)" "$SOLO_GATES present" \
+  "$WRC $(present "$B/m/k/finished")"
+assert_eq "HARNESS-138 AC-1 control: the queue directory is empty afterwards" "" "$(qsnap)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-138 AC-2  a waiter whose take meets a directory at its ln is refused: no starting line, the cannot-use line once"
+
+# HARNESS-132's reproduction, without timing: B's next attempt finds the
+# holder's regular lock at its check, and the armed ln shim removes it and
+# makes the directory just before the real ln.
+h138_queued_b h138-ac2
+if wait_until 5 has_marker "$B"; then h2m=present; else h2m=absent; fi
+if wait_until 5 has_rec "$H138P"; then h2r=seen; else h2r=never-written; fi
+assert_eq "HARNESS-138 AC-2: precondition: B is queued behind the planted holder, with its run.queued and its waiter record written" \
+  "1 present seen" "$(count_line "$(q1 scripts/gates.sh)" "$W/h138-ac2.err") $h2m $h2r"
+: > "$LTD_ARM/arm.ln"
+wait_until 30 ltd_swapped
+wait_until 30 h138_went_on "$W/h138-ac2.err"
+if wait_until 30 is_started "$B"; then h2s=yes; else h2s=no; fi
+rm -f "$B/m/k/hold"
+assert_eq "HARNESS-138 AC-2: precondition: the armed ln shim made the queue lock a directory, once, for the path ending /run-queue.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$LTD_LOG") $(count_line "ln-swap 0 $QL" "$LTD_LOG")"
+assert_eq "HARNESS-138 AC-2: B prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h138-ac2.err")"
+assert_eq "HARNESS-138 AC-2: B prints no line beginning \`run-queue: starting scripts/gates.sh after waiting \`" 0 \
+  "$(count_span "$(start_prefix scripts/gates.sh)" '' "$W/h138-ac2.err")"
+assert_eq "HARNESS-138 AC-2: B starts its work" yes "$h2s"
+assert_eq "HARNESS-138 AC-2: B's run.queued and its waiter record are gone" "absent absent" \
+  "$(present "$(marker "$B")") $(present "$(wrec "$H138P")")"
+assert_eq "HARNESS-138 AC-2: the queue lock is a directory, and it is empty" "directory []" \
+  "$(ltd_kind "$QL") [$(ls -A "$QL" 2>/dev/null | tr '\n' ' ')]"
+touch "$B/m/k/release"; wait_bounded "$H138P" 60
+assert_eq "HARNESS-138 AC-2: once released, B exits with the status it has alone ($SOLO_GATES)" "$SOLO_GATES" "$WRC"
+rm -rf "$QL"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-138 AC-3  the suite's way of making the lock a directory cannot lose to the waiter"
+
+h138_queued_b h138-ac3
+assert_eq "HARNESS-138 AC-3: precondition: B is queued behind the planted holder" 1 \
+  "$(count_line "$(q1 scripts/gates.sh)" "$W/h138-ac3.err")"
+lock_to_dir waiter
+wait_until 30 h138_went_on "$W/h138-ac3.err"
+if wait_until 30 is_started "$B"; then h3s=yes; else h3s=no; fi
+rm -f "$B/m/k/hold"
+h3g="$(ltd_gap)"
+assert_eq "HARNESS-138 AC-3: lock_to_dir waiter: no attempt line between swap-begin and swap-end" 0 "${h3g% *}"
+assert_eq "HARNESS-138 AC-3: lock_to_dir waiter: swap-end carries mkdir's status 0" 0 "${h3g#* }"
+assert_eq "HARNESS-138 AC-3: B prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h138-ac3.err")"
+assert_eq "HARNESS-138 AC-3: B prints no starting line" 0 \
+  "$(count_span "$(start_prefix scripts/gates.sh)" '' "$W/h138-ac3.err")"
+assert_eq "HARNESS-138 AC-3: B starts its work" yes "$h3s"
+touch "$B/m/k/release"; wait_bounded "$H138P" 60
+rm -rf "$QL"
+
+# The control: the gap, forced. lock_to_dir shell is today's two steps from
+# this shell, with the gap held open until B's link lands in it. B takes the
+# queue and starts; the mkdir then fails. Asserted exactly, on every run.
+h138_queued_b h138-ac3c
+assert_eq "HARNESS-138 AC-3 control: precondition: B is queued behind the planted holder" 1 \
+  "$(count_line "$(q1 scripts/gates.sh)" "$W/h138-ac3c.err")"
+lock_to_dir shell
+wait_until 30 h138_went_on "$W/h138-ac3c.err"
+if wait_until 30 is_started "$B"; then h3cs=yes; else h3cs=no; fi
+rm -f "$B/m/k/hold"
+h3cg="$(ltd_gap)"
+assert_eq "HARNESS-138 AC-3 control: lock_to_dir shell: an attempt line between swap-begin and swap-end" yes \
+  "$(at_least 1 "${h3cg% *}")"
+assert_eq "HARNESS-138 AC-3 control: lock_to_dir shell: swap-end carries a non-zero mkdir status" non-zero \
+  "$(case "${h3cg#* }" in 0) printf zero ;; ''|none|*[!0-9]*) printf 'no status (%s)' "${h3cg#* }" ;; *) printf non-zero ;; esac)"
+assert_eq "HARNESS-138 AC-3 control: B prints one starting line" 1 \
+  "$(count_span "$(start_prefix scripts/gates.sh)" "$START_RE" "$W/h138-ac3c.err")"
+assert_eq "HARNESS-138 AC-3 control: B prints no cannot-use line" 0 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h138-ac3c.err")"
+assert_eq "HARNESS-138 AC-3 control: B took the queue and starts its work" yes "$h3cs"
+touch "$B/m/k/release"; wait_bounded "$H138P" 60
+rm -rf "$QL"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-138 AC-4  no line of the suite makes the queue lock a directory in one step from its own shell"
+
+# The needle is assembled from two parts, so this line is not itself a match.
+H138_P1='rm -f "$QL";'; H138_P2=' mkdir "$QL"'
+assert_eq "HARNESS-138 AC-4: \`$H138_P1$H138_P2\` occurs 0 times in run-queue.test.sh" 0 \
+  "$(grep -cF -- "$H138_P1$H138_P2" "$TESTS_DIR/run-queue.test.sh" 2>/dev/null || :)"
+
+# ===========================================================================
+# HARNESS-140  a queue lock path that is a directory is never called a lock
+# (Contract C-2, C-4, C-6). The ln shim's non-empty arm file plants files in
+# the directory it makes. AC-1 plants a file under the run's own record name,
+# so the real ln fails onto the directory: red against HARNESS-138's
+# run_queue_link, whose `[ -e "$2" ] && return 1` reads the directory as an
+# unreadable lock - the `reclaimed` line, then the cannot-use line. AC-2
+# plants two bystanders, one named like a record, so the real ln succeeds into
+# the directory: it passes on arrival, and DV-2 earns it by making the
+# one-name removal a removal of everything. AC-1's control is the HARNESS-108
+# pair and reclaim cases above, unedited.
+# ===========================================================================
+
+# h140_bytes <file> <name>   `identical` if <file> is exactly the line
+# `bystander <name>` and its newline; otherwise what it is.
+h140_bytes() {
+  printf 'bystander %s\n' "$2" > "$W/h140-expect"
+  if [ ! -f "$1" ]; then printf 'absent'
+  elif cmp -s "$W/h140-expect" "$1"; then printf identical
+  else printf 'different: [%s]' "$(cat "$1" 2>/dev/null)"; fi
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-1  the queue: ln fails onto a directory, and nothing is called reclaimed"
+
+new_case; ltd_reset
+printf '@record\n' > "$LTD_ARM/arm.ln"
+RQ_PATH="$LTD"
+rq_run p "$B" h140-ac1 scripts/gates.sh; wait_bounded "$p" 60
+RQ_PATH=""
+assert_eq "HARNESS-140 AC-1: precondition: the armed ln shim made the queue lock a directory, once, for the path ending /run-queue.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$LTD_LOG") $(count_line "ln-swap 0 $QL" "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-1: precondition: the real ln then exited non-zero, once (the planted run-queue.lock.$p was in its way)" \
+  "1 1" "$(count_re '^ln-rc ' "$LTD_LOG") $(count_re '^ln-rc [1-9][0-9]*$' "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-1: the run prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h140-ac1.err")"
+assert_eq "HARNESS-140 AC-1: and exactly one line beginning run-queue: in all" 1 \
+  "$(count_re '^run-queue:' "$W/h140-ac1.err")"
+assert_eq "HARNESS-140 AC-1: and no line beginning \`run-queue: reclaimed\` (a directory is not an unreadable lock)" 0 \
+  "$(count_re '^run-queue: reclaimed' "$W/h140-ac1.err")"
+assert_eq "HARNESS-140 AC-1: the run does its work, with the status it has alone ($SOLO_GATES)" "$SOLO_GATES present" \
+  "$WRC $(present "$B/m/k/finished")"
+assert_eq "HARNESS-140 AC-1: afterwards the lock path is a directory holding exactly the planted run-queue.lock.$p" \
+  "directory run-queue.lock.$p " "$(ltd_kind "$QL") $(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-140 AC-1: and the planted file is byte-identical" identical \
+  "$(h140_bytes "$QL/run-queue.lock.$p" "run-queue.lock.$p")"
+assert_eq "HARNESS-140 AC-1: and the queue directory holds nothing else" "run-queue.lock " \
+  "$(ls -A "$Q" 2>/dev/null | tr '\n' ' ')"
+rm -rf "$QL"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-2  the queue: only the run's own name leaves the directory"
+
+new_case; ltd_reset
+printf 'bystander\nrun-queue.lock.bystander\n' > "$LTD_ARM/arm.ln"
+RQ_PATH="$LTD"
+rq_run p "$B" h140-ac2 scripts/gates.sh; wait_bounded "$p" 60
+RQ_PATH=""
+assert_eq "HARNESS-140 AC-2: precondition: the armed ln shim made the queue lock a directory, once, for the path ending /run-queue.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$LTD_LOG") $(count_line "ln-swap 0 $QL" "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-2: precondition: the real ln then exited 0, once (it linked the record into the directory)" \
+  "1 1" "$(count_re '^ln-rc ' "$LTD_LOG") $(count_line 'ln-rc 0' "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-2: the run prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h140-ac2.err")"
+assert_eq "HARNESS-140 AC-2: and no other run-queue: line" 1 "$(count_re '^run-queue:' "$W/h140-ac2.err")"
+assert_eq "HARNESS-140 AC-2: the run does its work, with the status it has alone ($SOLO_GATES)" "$SOLO_GATES present" \
+  "$WRC $(present "$B/m/k/finished")"
+assert_eq "HARNESS-140 AC-2: afterwards the lock path is a directory holding exactly bystander and run-queue.lock.bystander" \
+  "directory bystander run-queue.lock.bystander " "$(ltd_kind "$QL") $(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-140 AC-2: bystander is byte-identical" identical \
+  "$(h140_bytes "$QL/bystander" bystander)"
+assert_eq "HARNESS-140 AC-2: run-queue.lock.bystander is byte-identical" identical \
+  "$(h140_bytes "$QL/run-queue.lock.bystander" run-queue.lock.bystander)"
+rm -rf "$QL"
+
+# ===========================================================================
+# HARNESS-141  run-status.sh never calls a lock path that is a directory
+# reclaimable (Contract C-4, C-5). Since HARNESS-140 a run.lock that is a
+# directory makes the next run print the cannot line and run nothing; since
+# HARNESS-138 a queue lock that is a directory makes the next run that queues
+# go on without the queue. Red against the shipped run-status.sh, which reads
+# either directory as a lock with no pid: `records no pid; the next run
+# reclaims it` for the tree (AC-2), `unreadable lock, no pid recorded; the
+# next run that queues reclaims it` for the queue (AC-3). No run is in flight:
+# each directory is made with a plain mkdir after new_case, which removes $Q
+# and every tree's run.lock* with rm -rf. No shim and no fixed wait. The
+# controls - a regular file with no pid, or a non-numeric one, at either path
+# - are the HARNESS-120 C-2 cases above, unedited; AC-3's `running` half is
+# the corrected HARNESS-121 AC-4 (c) assertion above.
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-141 AC-2  run-status: a run.lock that is a directory is not called reclaimable"
+
+new_case
+mkdir -p "$B/.claude/state/run.lock"
+printf 'bystander %s\n' bystander > "$B/.claude/state/run.lock/bystander"
+rs_ask "$B" h141-ac2
+rs_expect "HARNESS-141 AC-2 a run.lock that is a directory" h141-ac2 "$S_LOCKDIR" "$(s_free "$QL")"
+rs_ask "$B" h141-ac2-all --all
+rs_expect "HARNESS-141 AC-2 --all, a run.lock that is a directory" h141-ac2-all \
+  "$S_LOCKDIR" "$(s_free "$QL")" "$S_NONE" "$S_PRED"
+assert_eq "HARNESS-141 AC-2: afterwards the lock path is a directory holding exactly bystander" "directory bystander " \
+  "$(ltd_kind "$B/.claude/state/run.lock") $(ls -A "$B/.claude/state/run.lock" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-141 AC-2: and bystander is byte-identical" identical \
+  "$(h140_bytes "$B/.claude/state/run.lock/bystander" bystander)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-141 AC-3  run-status: a queue lock that is a directory is not called reclaimable"
+
+new_case
+mkdir "$QL"
+printf 'bystander %s\n' bystander > "$QL/bystander"
+rs_ask "$B" h141-ac3
+rs_expect "HARNESS-141 AC-3 a queue lock that is a directory" h141-ac3 "$(s_idle "$B")" "$(s_qdir "$QL")"
+rs_ask "$B" h141-ac3-all --all
+rs_expect "HARNESS-141 AC-3 --all, a queue lock that is a directory" h141-ac3-all \
+  "$(s_idle "$B")" "$(s_qdir "$QL")" "$S_NONE" "$S_PRED"
+assert_eq "HARNESS-141 AC-3: afterwards the queue lock path is a directory holding exactly bystander" "directory bystander " \
+  "$(ltd_kind "$QL") $(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-141 AC-3: and bystander is byte-identical" identical "$(h140_bytes "$QL/bystander" bystander)"
+assert_eq "HARNESS-141 AC-3: and the queue directory holds nothing else" "run-queue.lock " \
+  "$(ls -A "$Q" 2>/dev/null | tr '\n' ' ')"
 
 summary "run-queue"

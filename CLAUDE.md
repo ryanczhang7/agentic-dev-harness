@@ -147,7 +147,7 @@ worktree's story branch.
 | `docs/backlog/stories/` | stories — the unit of work, and the agent handoff medium |
 | `.claude/harness/project.conf` | how to lint/test/build **this** project |
 | `.claude/harness/paths.conf` | which paths count as test / source / config |
-| `.claude/agents/`, `.claude/commands/`, `.claude/skills/` | the harness itself |
+| `.claude/agents/`, `.claude/commands/`, `.claude/skills/`, `.claude/harness/procedure.md` | the harness itself; the last is `/advance-story`'s per-phase procedure, which `scripts/procedure.sh` prints a phase at a time |
 
 ## Running things
 
@@ -176,6 +176,7 @@ bash scripts/plan.sh write ID    put the per-phase model plan in the story
 bash scripts/plan.sh conflicts   which startable stories share a declared file
 bash scripts/plan.sh after ID    what to run next, and what can run alongside it
 bash scripts/story.sh section ID NAME   # one section of a story, as check-boundaries reads it
+bash scripts/procedure.sh ID           # the procedure for the phase ID is in
 bash scripts/classify.sh --list source src   # what the lock thinks a path is
 bash scripts/refresh-harness.sh ../agentic-dev-harness  # pull a newer harness in
 bash scripts/tidy.sh [--apply]   # finished worktrees and merged branches
