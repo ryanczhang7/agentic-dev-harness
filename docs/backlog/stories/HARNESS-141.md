@@ -4,8 +4,8 @@ title: A lock path that is a directory is never called reclaimable
 slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-141-directory-never-reclaimable
 depends_on: [HARNESS-140]      # true ordering: this story edits run_lock_acquire as HARNESS-140 (DONE, merged as #229) leaves it, and adds to the block that story put in run-lock.test.sh
 touches: [scripts/run-lock.sh, scripts/run-status.sh, .claude/tests/run-lock.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1348,3 +1348,4 @@ comments; no test file, floor or VERSION. `mutate.sh --check` clean.
       log:      .claude/state/attest-logs/20261206T074149Z.305218.log
 
   Diff review round 1: Ship; finding 1 (Nice to have) listed, not taken.
+- REVIEW → DONE (2026-12-06): merged as #230, no review comments. CI timings: `gates` job 3m18s, its "Harness self-test" step 3m10s (all 38 suites, 9865 assertions executed, floor 9799), no `timeout-minutes` on the job, so nothing near a limit; `boundaries` 6s. https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47624519322
