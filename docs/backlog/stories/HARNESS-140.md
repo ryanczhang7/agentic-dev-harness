@@ -4,8 +4,8 @@ title: A lock path that is a directory is never taken and never reclaimed
 slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-140-lock-path-turned-directory
 depends_on: [HARNESS-138]      # true ordering: this story edits run_queue_link as HARNESS-138 leaves it and extends the ln shim that story adds. RED starts only after PR #228 merges
 touches: [scripts/run-queue.sh, scripts/run-lock.sh, .claude/tests/run-queue.test.sh, .claude/tests/run-lock.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1456,3 +1456,4 @@ or VERSION. `mutate.sh --check` clean.
       log:      .claude/state/attest-logs/20261206T033937Z.80557.log
 
   The run before R-1 (tree on `21cc7fb`) also passed, 9 suites, 259 s. Diff review round 2: Ship, no findings.
+- REVIEW → DONE (2026-12-06): merged as #229 (`5202d75`), no review comments. CI timings: `gates` job 2m42s, its "Harness self-test" step 2m35s (all 38 suites, 9810 assertions executed, floor 9744), no `timeout-minutes` on the job, so nothing near a limit; `boundaries` 5s. https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47604757277
