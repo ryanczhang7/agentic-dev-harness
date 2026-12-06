@@ -802,6 +802,118 @@ describe "HARNESS-140  the block leaves no lock of either kind behind"
 assert_eq "HARNESS-140: the fixture's lock path is absent - neither a file nor a directory - and no run.lock.* is left" \
   "absent 0" "$(dir_kind "$LOCKDIR") $(leftovers "$FIX")"
 
+# ===========================================================================
+# HARNESS-141  a directory that replaces the run lock AFTER run_lock_acquire's
+# directory check is not called reclaimed (Contract C-2, C-3, C-5). Labelled
+# HARNESS-141 so it cannot be read as HARNESS-034's or HARNESS-140's. Red
+# against the shipped run_lock_acquire, which checks for a directory once,
+# right after the first failed ln: a directory that arrives between that check
+# and the pid read is read as an unreadable lock, so the run prints the
+# `reclaimed an unreadable lock` line, then rm's own `cannot remove ...: Is a
+# directory`, then the cannot line. The control passes on arrival, and must:
+# a shim that causes the cannot line by itself fails it, and so does a fix
+# that answers "cannot" for a held lock. DV-3 earns it.
+#
+# THE READ SHIM (C-3) is an `awk` in a directory of its own, $RLA - never in
+# $RLS, which every HARNESS-140 case puts on its PATH and whose log those
+# cases compare whole. The real awk, rm, mkdir and mv are resolved here,
+# before $RLA is on any PATH; a run gets it as `run <tree> env
+# PATH="$RLA:$PATH" ...`, and the ln it uses is the real one. For a call whose
+# last argument ends /run.lock it logs `read file`, `read directory`, `read
+# other` or `read absent`, by what that path is before anything is done.
+# Then, ONLY IF IT IS A REGULAR FILE and $RLA_ARM/arm.awk can be claimed (a
+# mv, so once per arming), it removes the path, makes it a directory, logs
+# `awk-swap <mkdir status> <path>`, and plants each name the arm file lists -
+# each holding `bystander <name>` and a newline - logging `plant <name>` for
+# each. Then it execs the real awk, arguments unchanged. Any other call goes
+# straight to the real awk, unlogged. gates.sh --gate unit in a fixture tree
+# does not reach run_lock_acquire's nested-run read (that needs
+# HARNESS_RUN_LOCK to be the fixture's own lock path), so the first call it
+# logs is the pid read after the directory check.
+# ===========================================================================
+RLA="$W/rla"; RLA_ARM="$W/rla-arm"; RLA_LOG="$W/rla.log"
+RLA_AWK="$(command -v awk)"; RLA_RM="$(command -v rm)"
+RLA_MKDIR="$(command -v mkdir)"; RLA_MV="$(command -v mv)"
+mkdir -p "$RLA" "$RLA_ARM"; : > "$RLA_LOG"
+cat > "$RLA/awk" <<SHIM
+#!/usr/bin/env bash
+last=""; for a in "\$@"; do last="\$a"; done
+case "\$last" in
+  */run.lock) ;;
+  *) exec '$RLA_AWK' "\$@" ;;
+esac
+if [ -d "\$last" ]; then k=directory
+elif [ -f "\$last" ]; then k=file
+elif [ -e "\$last" ]; then k=other
+else k=absent; fi
+printf 'read %s\n' "\$k" >> '$RLA_LOG'
+if [ "\$k" = file ] && '$RLA_MV' '$RLA_ARM/arm.awk' '$RLA_ARM/arm.awk.claimed' 2>/dev/null; then
+  '$RLA_RM' -f "\$last"
+  '$RLA_MKDIR' "\$last" 2>/dev/null; s=\$?
+  printf 'awk-swap %s %s\n' "\$s" "\$last" >> '$RLA_LOG'
+  while IFS= read -r nm || [ -n "\$nm" ]; do
+    [ -n "\$nm" ] || continue
+    printf 'bystander %s\n' "\$nm" > "\$last/\$nm"
+    printf 'plant %s\n' "\$nm" >> '$RLA_LOG'
+  done < '$RLA_ARM/arm.awk.claimed'
+fi
+exec '$RLA_AWK' "\$@"
+SHIM
+chmod +x "$RLA/awk"
+
+# rla_reset   An empty log, the arm file neither armed nor claimed.
+rla_reset() { : > "$RLA_LOG"; rm -f "$RLA_ARM/arm.awk" "$RLA_ARM/arm.awk.claimed"; }
+# rla_arm <name...>   Arms the read shim with those names, one per line.
+rla_arm() { printf '%s\n' "$@" > "$RLA_ARM/arm.awk"; }
+# rla_log   The read shim's log on one line, entries joined by ` | `.
+rla_log() { "$RLA_AWK" '{ printf "%s%s", s, $0; s = " | " }' "$RLA_LOG" 2>/dev/null; }
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-141 AC-1  the run lock: a directory that appears after the check is not called reclaimed"
+
+reset "$FIX"; rla_reset
+assert_eq "HARNESS-141 AC-1: precondition: the holder's pid really is running" alive "$(is_alive "$LIVE1")"
+plant "$FIX" "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost"
+rla_arm bystander
+run "$FIX" env PATH="$RLA:$PATH" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-141 AC-1: precondition: the read shim's whole log is one read of a regular file, one swap of the lock path (mkdir 0), one plant" \
+  "read file | awk-swap 0 $LOCKA | plant bystander" "$(rla_log)"
+assert_eq "HARNESS-141 AC-1: exits 2" 2 "$RC"
+assert_eq "HARNESS-141 AC-1: exactly one line beginning run-lock: in all" 1 "$(count_re '^run-lock:' "$ERR")"
+assert_eq "HARNESS-141 AC-1: and it is the cannot line, whole" "$CANNOT" \
+  "$(printf '%s\n' "$ERR" | awk 'index($0, "run-lock:") == 1')"
+assert_eq "HARNESS-141 AC-1: no line beginning \`run-lock: reclaimed\` (a directory is not an unreadable lock)" 0 \
+  "$(count_re '^run-lock: reclaimed' "$ERR")"
+assert_eq "HARNESS-141 AC-1: no line beginning rm: (nothing tries to remove the directory)" 0 "$(count_re '^rm:' "$ERR")"
+assert_eq "HARNESS-141 AC-1: the gate command never runs" absent "$(present "$FIX/m/unit-ran")"
+assert_eq "HARNESS-141 AC-1: afterwards the lock path is a directory holding exactly bystander" "directory bystander " \
+  "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
+assert_eq "HARNESS-141 AC-1: bystander is byte-identical" identical "$(bytes "$LOCKDIR/bystander" bystander)"
+assert_eq "HARNESS-141 AC-1: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
+rm -rf "$LOCKDIR"
+
+describe "HARNESS-141 AC-1 control  the same shim on the run's PATH, not armed: a live holder's lock is refused, unchanged"
+
+reset "$FIX"; rla_reset
+assert_eq "HARNESS-141 AC-1 control: precondition: the holder's pid really is running" alive "$(is_alive "$LIVE1")"
+plant "$FIX" "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost"
+before="$(lock_snapshot "$FIX")"
+run "$FIX" env PATH="$RLA:$PATH" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-141 AC-1 control: the read shim's log shows four reads of a regular file and no swap (the pid read, then the refusal's three)" \
+  "read file | read file | read file | read file" "$(rla_log)"
+assert_eq "HARNESS-141 AC-1 control: exits 2" 2 "$RC"
+assert_refused "HARNESS-141 AC-1 control" "$ERR" "scripts/gates.sh --gate unit" "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost"
+assert_eq "HARNESS-141 AC-1 control: no cannot line" 0 "$(count_line "$CANNOT" "$ERR")"
+assert_eq "HARNESS-141 AC-1 control: no line beginning \`run-lock: reclaimed\`" 0 "$(count_re '^run-lock: reclaimed' "$ERR")"
+assert_eq "HARNESS-141 AC-1 control: the gate command never runs" absent "$(present "$FIX/m/unit-ran")"
+assert_eq "HARNESS-141 AC-1 control: the holder's lock is byte-identical afterwards" "$before" "$(lock_snapshot "$FIX")"
+reset "$FIX"
+
+describe "HARNESS-141  the block leaves no lock of either kind behind"
+
+assert_eq "HARNESS-141: the fixture's lock path is absent - neither a file nor a directory - and no run.lock.* is left" \
+  "absent 0" "$(dir_kind "$LOCKDIR") $(leftovers "$FIX")"
+
 # ---------------------------------------------------------------------------
 describe "AC-7  state and suite hygiene, in this repository"
 

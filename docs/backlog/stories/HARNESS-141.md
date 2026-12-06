@@ -4,8 +4,8 @@ title: A lock path that is a directory is never called reclaimable
 slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-141-directory-never-reclaimable
 depends_on: [HARNESS-140]      # true ordering: this story edits run_lock_acquire as HARNESS-140 (DONE, merged as #229) leaves it, and adds to the block that story put in run-lock.test.sh
 touches: [scripts/run-lock.sh, scripts/run-status.sh, .claude/tests/run-lock.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -595,6 +595,100 @@ begins, so RED runs it, once its last edit to the suite is in. AC-1's own
 assertions are red in that run with or without the mutation.
 **Owner: RED.** The result is pasted here, not only in the handoff.
 
+*Result (RED, 2026-12-06, `test-developer`, Windows host, local).* Run once
+the suite's last edit was in (`run-lock.test.sh` is identical to the tree
+of the final attested run, `e1adffc5`). The expression changes exactly one
+line, line 62, and nothing else; `mutate.sh` restored the file and verified
+it with `cmp`; `bash scripts/mutate.sh --check` afterwards printed
+`mutate: no stranded mutation; nothing of a previous run is in the tree.`
+
+    $ bash scripts/mutate.sh scripts/run-lock.sh 's/^run_lock_alive() { kill -0 "\$1" 2>\/dev\/null; }$/run_lock_alive() { false; }/' -- bash scripts/selftest.sh run-lock
+    === mutate: scripts/run-lock.sh (1 line(s) changed by s/^run_lock_alive() { kill -0 "\$1" 2>\/dev\/null; }$/run_lock_alive() { false; }/) ===
+      62 - run_lock_alive() { kill -0 "$1" 2>/dev/null; }
+      62 + run_lock_alive() { false; }
+    [... 40 FAILs in the HARNESS-034 refusal cases (AC-1 x2, AC-3 control, AC-6) elided ...]
+      HARNESS-141 AC-1  the run lock: a directory that appears after the check is not called reclaimed
+        FAIL HARNESS-141 AC-1: exactly one line beginning run-lock: in all
+             expected: 1
+             actual:   2
+        FAIL HARNESS-141 AC-1: and it is the cannot line, whole
+             expected: run-lock: cannot create .claude/state/run.lock; nothing was run.
+             actual:   run-lock: reclaimed an unreadable lock (no pid recorded in .claude/state/run.lock).
+             run-lock: cannot create .claude/state/run.lock; nothing was run.
+        FAIL HARNESS-141 AC-1: no line beginning `run-lock: reclaimed` (a directory is not an unreadable lock)
+             expected: 0
+             actual:   1
+        FAIL HARNESS-141 AC-1: no line beginning rm: (nothing tries to remove the directory)
+             expected: 0
+             actual:   1
+
+      HARNESS-141 AC-1 control  the same shim on the run's PATH, not armed: a live holder's lock is refused, unchanged
+        FAIL HARNESS-141 AC-1 control: the read shim's log shows four reads of a regular file and no swap (the pid read, then the refusal's three)
+             expected: read file | read file | read file | read file
+             actual:   read file | read file | read file
+        FAIL HARNESS-141 AC-1 control: exits 2
+             expected: 2
+             actual:   0
+        FAIL HARNESS-141 AC-1 control: refusal line 1 names this run (scripts/gates.sh --gate unit)
+             expected: 1
+             actual:   0
+        FAIL HARNESS-141 AC-1 control: refusal line 2 names the holder (pid 168242, scripts/selftest.sh ghost)
+             expected: 1
+             actual:   0
+        FAIL HARNESS-141 AC-1 control: refusal line 3 gives the remedy for pid 168242
+             expected: 1
+             actual:   0
+        FAIL HARNESS-141 AC-1 control: no line beginning `run-lock: reclaimed`
+             expected: 0
+             actual:   1
+        FAIL HARNESS-141 AC-1 control: the gate command never runs
+             expected: absent
+             actual:   present
+        FAIL HARNESS-141 AC-1 control: the holder's lock is byte-identical afterwards
+             expected: pid	168242
+             started	2026-01-02T03:04:05Z
+             command	scripts/selftest.sh ghost
+             x
+             actual:   absent
+
+      HARNESS-141  the block leaves no lock of either kind behind
+
+      AC-7  state and suite hygiene, in this repository
+        FAIL scripts/run-lock.sh defines run_lock_alive on exactly the one line DV-1 mutates
+             expected: 1
+             actual:   0
+
+    run-lock: 177 passed, 53 failed
+    FAIL run-lock  did 177 units of work, below the floor of 230 in .claude/tests/floors.conf
+    1 of 1 harness suite(s) FAILED.
+
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-lock.sh.20261206T051816Z.168149.bak) ===
+      62: run_lock_alive() { kill -0 "$1" 2>/dev/null; }
+
+Which reds are whose (53 in all; 230 executed, as unmutated):
+
+- **The control's, 8 of its 10** - the mutation's, and the point of the
+  run: the log (three reads: pid, command, the release's own read - the
+  run reclaimed and took), exit 2 (actual 0), all three refusal lines, no
+  `reclaimed` line (one printed), the gate never runs (it ran), the
+  holder's lock byte-identical (removed). The two that stay green are
+  correct to: the `alive` precondition reads `kill -0` through the suite's
+  own `is_alive`, not `run_lock_alive`; and "no cannot line" is true of a
+  reclaim as well as of a refusal.
+- **AC-1's own 4** - not the mutation's: red with or without it (the
+  unmutated runs show the same four). The armed case reads no pid, so
+  `run_lock_alive` is never consulted there.
+- **The AC-7 text pin, 1** - the mutation's: `grep -cxF` of line 62 (C-2,
+  C-11) finds 0.
+- **40 in the HARNESS-034 cases** - the mutation's: every case that expects
+  a live holder to be refused (AC-1's two holders, AC-3's control, AC-6's
+  wrong-pid marker and its nested pass-through, AC-6's control).
+  Every HARNESS-140 case stays green.
+
+The full output is `C:\Users\ryanc\AppData\Local\Temp\claude\s\617519010405\scratchpad\dv3.txt`
+(scratch, not kept); the 40 elided lines are the HARNESS-034 FAILs listed
+above.
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -655,6 +749,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported.
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -709,6 +804,30 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Level: integration, every case. Each drives the real shipped script in a
+fixture tree (`run-lock.test.sh`'s `make_project_fixture` copy; the
+`run-queue.test.sh` trees `B` and queue directory `$Q`) and compares what it
+prints and what it leaves on disk. Nothing is cheaper and still falsifies a
+criterion: every criterion is about whole lines a script prints and the
+state it leaves. All mechanical (C-9): whole-line compares, exact counts by
+prefix, exact `ls -A` listings, `cmp` for planted files. No fixed waits.
+
+| Block (suite) | Assertions | Covers | Today |
+|---|---|---|---|
+| `HARNESS-141 AC-1` (`run-lock`) | 11: holder alive; the read shim's whole log `read file \| awk-swap 0 <lock> \| plant bystander`; exit 2; exactly one `^run-lock:` line; it is the cannot line, whole; no `^run-lock: reclaimed`; no `^rm:`; gate never runs; lock path a directory holding exactly `bystander`; `bystander` byte-identical; no `run.lock.*` | AC-1 | 4 red: one-`run-lock:`-line (2), cannot-line-whole, no-reclaimed (1), no-`rm:` (1) |
+| `HARNESS-141 AC-1 control` (`run-lock`) | 10: holder alive; log `read file` x4 and no swap; exit 2; the three refusal lines (`assert_refused`); no cannot line; no `reclaimed`; gate never runs; holder's lock byte-identical | AC-1's control | green on arrival; earned by DV-3 |
+| `HARNESS-141` block-end (`run-lock`) | 1: no lock of either kind left | hygiene (C-5) | green |
+| `HARNESS-141 AC-2` (`run-queue`) | 16: `rs_expect` no-arg (6: bound, exit 0, empty stderr, 2 lines, line 1 the directory line, line 2 the free line) and `--all` (8: same, 4 lines, + `S_NONE`, `S_PRED`); directory holds exactly `bystander`; byte-identical | AC-2 | 2 red: stdout line 1, no-arg and `--all` |
+| `HARNESS-141 AC-3` (`run-queue`) | 17: `rs_expect` no-arg (6: idle line, queue's directory line) and `--all` (8); queue lock directory holds exactly `bystander`; byte-identical; queue directory holds only `run-queue.lock` | AC-3 | 2 red: stdout line 2, no-arg and `--all` |
+| `HARNESS-121 AC-4 (c)` corrected precondition (`run-queue`, C-6) | 1, edited: line 2 of the no-arg answer while B runs beside a directory queue lock is `s_qdir "$QL"` (was `s_unread`) | AC-3's `running` half | red; the `--all` assertion after it reads `$W6L2` out and stays green |
+
+Controls not written here, unedited, as the criteria name them: AC-2's are
+`HARNESS-120 C-2 a run.lock with no pid` / `with a non-numeric pid`
+(`S_NOPID`); AC-3's are `HARNESS-120 C-2 queue lock with no pid` /
+`with a non-numeric pid` (`s_unread`); AC-1's "fix that stops reclaiming"
+control is the suite's existing AC-3 reclaim cases (dead pid, no pid,
+non-numeric pid). The window that remains (C-2) is not tested (Out of scope).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -728,6 +847,199 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by `test-developer` (planned `opus`; ran as Opus 5.5,
+`claude-opus-5-5`, no override given to me), 2026-12-06. Work hash of the
+tree after RED: `e1adffc5`; base commit `1eee910`. No Contract block was
+amended.
+
+**Commands** (each attested on the final tree; `attest.sh check` prints
+`fresh` for all eight):
+
+| Command | `last:` | exit | log |
+|---|---|---|---|
+| `bash scripts/attest.sh -- bash scripts/selftest.sh run-lock` | `1 of 1 harness suite(s) FAILED.` | 1 | `.claude/state/attest-logs/20261206T052403Z.189780.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh run-queue` | `1 of 1 harness suite(s) FAILED.` | 1 | `.claude/state/attest-logs/20261206T051933Z.172070.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh floors` | `1 harness suite(s) passed.` | 0 | `.claude/state/attest-logs/20261206T052459Z.193061.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh grep-count` | `1 harness suite(s) passed.` | 0 | `.claude/state/attest-logs/20261206T052504Z.193439.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh shipped-docs` | `1 harness suite(s) passed.` | 0 | `.claude/state/attest-logs/20261206T052608Z.197018.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh sigpipe` | `1 harness suite(s) passed.` | 0 | `.claude/state/attest-logs/20261206T052617Z.197836.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed` | `1 harness suite(s) passed.` | 0 | `.claude/state/attest-logs/20261206T052822Z.207115.log` |
+| `bash scripts/attest.sh -- bash scripts/gates.sh --fast` | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | 0 | `.claude/state/attest-logs/20261206T052820Z.206969.log` |
+
+`selftest-needed.sh --suites` for this diff selects floors, grep-count,
+run-lock, run-queue, shipped-docs, sigpipe; all six ran, plus
+selftest-needed. `gates.sh --fast` has no gate to run (every gate
+unconfigured here), so it says nothing about the tests' shape; the suites
+are the judges, and none failed on a timeout or a config error. Durations,
+local Windows host: run-queue 265 s, run-lock 55 s. No timeouts were
+added or changed: the new cases reuse the suites' existing bounds
+(`rs_ask`'s 20 s, `run`'s none - each run-lock case is one refused
+`gates.sh` that exits at once).
+
+**Verbatim failure output, run-lock** (`run-lock: 226 passed, 4 failed`,
+230 executed):
+
+    HARNESS-141 AC-1  the run lock: a directory that appears after the check is not called reclaimed
+      FAIL HARNESS-141 AC-1: exactly one line beginning run-lock: in all
+           expected: 1
+           actual:   2
+      FAIL HARNESS-141 AC-1: and it is the cannot line, whole
+           expected: run-lock: cannot create .claude/state/run.lock; nothing was run.
+           actual:   run-lock: reclaimed an unreadable lock (no pid recorded in .claude/state/run.lock).
+           run-lock: cannot create .claude/state/run.lock; nothing was run.
+      FAIL HARNESS-141 AC-1: no line beginning `run-lock: reclaimed` (a directory is not an unreadable lock)
+           expected: 0
+           actual:   1
+      FAIL HARNESS-141 AC-1: no line beginning rm: (nothing tries to remove the directory)
+           expected: 0
+           actual:   1
+    HARNESS-141 AC-1 control  the same shim on the run's PATH, not armed: a live holder's lock is refused, unchanged
+    HARNESS-141  the block leaves no lock of either kind behind
+    run-lock: 226 passed, 4 failed
+
+Right failure: AC-1's *Today* exactly - the `reclaimed an unreadable lock`
+line, an `rm:` line, then the cannot line. The precondition passed: the read
+shim's whole log was `read file | awk-swap 0 <lock> | plant bystander`, so
+the swap happened at the pid read (line 197), after line 185's check, as C-3
+says. Exit 2, the gate never ran, the directory holds exactly a
+byte-identical `bystander`, no `run.lock.*`: all green, as *Today* says.
+The control and every existing case are green.
+
+**Verbatim failure output, run-queue** (`run-queue: 1016 passed, 5 failed`,
+1021 executed):
+
+    HARNESS-121 AC-4 (c)  a waiter that goes on without the queue takes its record with it and is not listed
+      FAIL HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then the queue's directory line (HARNESS-141 AC-3)
+           expected: run-status: running: pid 187414, started 2026-12-06T05:23:28Z: scripts/gates.sh|run-status: machine queue: cannot be used: the lock path is a directory, not a lock; the next run that queues runs without the queue (/tmp/tmp.bE8C6R4GdC/q/run-queue.lock)
+           actual:   run-status: running: pid 187414, started 2026-12-06T05:23:28Z: scripts/gates.sh|run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (/tmp/tmp.bE8C6R4GdC/q/run-queue.lock)
+    HARNESS-141 AC-2  run-status: a run.lock that is a directory is not called reclaimable
+      FAIL HARNESS-141 AC-2 a run.lock that is a directory: stdout line 1
+           expected: run-status: idle: .claude/state/run.lock is a directory, not a lock; the next run cannot create its lock and runs nothing until the directory is removed.
+           actual:   run-status: idle: .claude/state/run.lock records no pid; the next run reclaims it.
+      FAIL HARNESS-141 AC-2 --all, a run.lock that is a directory: stdout line 1
+           expected: (as above)
+           actual:   run-status: idle: .claude/state/run.lock records no pid; the next run reclaims it.
+    HARNESS-141 AC-3  run-status: a queue lock that is a directory is not called reclaimable
+      FAIL HARNESS-141 AC-3 a queue lock that is a directory: stdout line 2
+           expected: run-status: machine queue: cannot be used: the lock path is a directory, not a lock; the next run that queues runs without the queue (/tmp/tmp.bE8C6R4GdC/q/run-queue.lock)
+           actual:   run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (/tmp/tmp.bE8C6R4GdC/q/run-queue.lock)
+      FAIL HARNESS-141 AC-3 --all, a queue lock that is a directory: stdout line 2
+           expected: (as above)
+           actual:   run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (/tmp/tmp.bE8C6R4GdC/q/run-queue.lock)
+    run-queue: 1016 passed, 5 failed
+    FAIL run-queue  did 1016 units of work, below the floor of 1021 in .claude/tests/floors.conf
+
+(Copied from the log above. "(as above)" stands for the identical expected
+line printed above it in the log.) Right failure: AC-2's and AC-3's *Today* lines exactly, and
+C-6's pinned wrong sentence. Every other line of both answers - bound, exit
+0, empty stderr, line counts (2 and 4), the free / idle line, `S_NONE`,
+`S_PRED` - and the listing and byte-identical checks are green. The
+controls (HARNESS-120 C-2 regular-file no-pid / non-numeric-pid cases at
+both paths) are green and unedited.
+
+**Files touched, and what each test covers.**
+
+- `.claude/tests/run-lock.test.sh` - the read shim (`$RLA/awk`, its arm
+  `$RLA_ARM/arm.awk`, its log `$RLA_LOG`, helpers `rla_reset`, `rla_arm`,
+  `rla_log`), and three describes between "HARNESS-140  the block leaves no
+  lock of either kind behind" and "AC-7": `HARNESS-141 AC-1` (AC-1, 11
+  assertions), `HARNESS-141 AC-1 control` (AC-1's control, 10),
+  `HARNESS-141  the block leaves no lock of either kind behind` (1).
+  Nothing in `$RLS` and no existing case was touched.
+- `.claude/tests/run-queue.test.sh` - `S_LOCKDIR` and `s_qdir <path>` added
+  to C-2's lines, after `s_unread`; the one corrected assertion of C-6 in
+  `HARNESS-121 AC-4 (c)` (expected line 2 now `s_qdir "$QL"`, label says
+  so; nothing else in the case); and two describes before `summary`:
+  `HARNESS-141 AC-2` (AC-2, 16) and `HARNESS-141 AC-3` (AC-3, 17). The text
+  `rm -f "$QL"; mkdir "$QL"` does not occur (HARNESS-138 AC-4 is green).
+- `.claude/tests/floors.conf` - run-lock 208 -> 230, run-queue 988 -> 1021,
+  and a dated paragraph at the end of the history.
+- `.claude/tests/floors.test.sh` - the same two rows of the hand-copied
+  table.
+- `docs/backlog/stories/HARNESS-141.md` - `## Test plan`, this handoff,
+  DV-3's result.
+
+**What GREEN writes** (the shape the tests pin; C-2 and C-4 are the
+contract, unamended):
+
+- `scripts/run-lock.sh`, `run_lock_acquire`: at the top of step (4), before
+  either `reclaimed` line is chosen, `if [ -d "$lock" ]; then rm -f "$tmp";
+  run_lock_cannot; return 2; fi`. The test pins: exit 2, exactly one
+  `run-lock:` line and it is `run_lock_cannot`'s text, no `reclaimed` line,
+  no `rm:` line, the gate not run, the directory and its contents untouched,
+  no `run.lock.<pid>` left. The check must precede both `printf`s and
+  `rm -f "$lock"`. **Not constrained by the test:** whether it also
+  precedes line 209's `run_lock_field ... command` (the armed case has no
+  pid, so it takes the `else` branch); C-2 places it at the top of step (4)
+  and says not to hoist the command read. Line 185 must stay (HARNESS-140 AC-3/AC-6 pin it).
+  Line 62, `run_lock_alive() { kill -0 "$1" 2>/dev/null; }`, must stay one
+  line, text-identical (AC-7's `grep -cxF`).
+- `scripts/run-status.sh`: when `$LOCK` is a directory, print exactly
+  `run-status: idle: .claude/state/run.lock is a directory, not a lock; the next run cannot create its lock and runs nothing until the directory is removed.`
+  (no argument), decided before the pid read; when `$QLOCK` is a
+  directory, print exactly
+  `run-status: machine queue: cannot be used: the lock path is a directory, not a lock; the next run that queues runs without the queue (<QLOCK>)`,
+  decided after "cannot be located" / "free" and before the no-pid test,
+  and independent of the tree's line (the C-6 case asks with the tree
+  `running`). Both on stdout, exit 0, nothing on stderr. A regular file
+  with no pid or a non-numeric pid at either path keeps today's lines (the
+  HARNESS-120 C-2 controls). `--all`'s trailing lines are unchanged
+  (asserted: `S_NONE`, `S_PRED`). **Not constrained:** how the branch is
+  written (`elif [ -d ]` or otherwise), and the header wording (C-2 / C-4
+  say what to add).
+
+**Passed on arrival, and what earns it.** `HARNESS-141 AC-1 control` (10
+assertions) - the refusal of a held lock is HARNESS-034's, shipped. Earned
+by DV-3, run in RED: with `run_lock_alive` made `false`, 8 of its 10 go red
+(the two that stay green are the suite's own `is_alive` precondition and
+"no cannot line", true of a reclaim too). Output under
+`## Deferred verifications`, DV-3. The block-end "no lock left" assertion
+and AC-1's non-line assertions (exit 2, gate not run, listing, bytes,
+records) also pass today, as AC-1's *Today* says they must: the outcome is
+already right; only the lines are wrong.
+
+**Controls, expected values.** Every number below was measured by the
+assertions themselves in the attested runs (no import barrier here: the
+scripts exist, so every assertion executed).
+
+| Control | Assertion | Expected | Measured today (unmutated) | Measured under DV-3's mutation |
+|---|---|---|---|---|
+| AC-1 control: shim log | whole log | `read file \| read file \| read file \| read file` | same | `read file \| read file \| read file` |
+| AC-1 control: exit | `$RC` | 2 | 2 | 0 |
+| AC-1 control: refusal lines | count of each of the 3, whole | 1, 1, 1 | 1, 1, 1 | 0, 0, 0 |
+| AC-1 control: cannot line | count | 0 | 0 | 0 |
+| AC-1 control: `reclaimed` lines | count `^run-lock: reclaimed` | 0 | 0 | 1 |
+| AC-1 control: gate ran | `m/unit-ran` | absent | absent | present |
+| AC-1 control: holder's lock | `lock_snapshot` | the planted 3 lines + `x` | identical | `absent` |
+| AC-1 armed: shim log (precondition) | whole log | `read file \| awk-swap 0 <lock> \| plant bystander` | same | same |
+| AC-2 control (HARNESS-120 C-2, unedited) | line 1, regular file no pid / `not-a-pid` | `S_NOPID` | `S_NOPID` | not run |
+| AC-3 control (HARNESS-120 C-2, unedited) | line 2, queue lock no pid / `not-a-pid` | `s_unread "$QL"` | `s_unread "$QL"` | not run |
+
+GREEN confirms: after the fix, AC-1's four red assertions go green with the
+armed log unchanged, and every row of the control table above reads its
+"Measured today" value; the AC-2 and AC-3 controls still read `S_NOPID` and
+`s_unread`. A fix that makes them read the directory lines is the wrong fix.
+
+**Discovered.**
+
+- `attest.sh`'s tree hash covers only gated paths, so the story file's own
+  edits do not stale a record; the floors edits do. All eight records are on
+  `e1adffc5`.
+- The run lock refuses a second self-test in the same tree: four quick
+  suites launched beside the run-queue run were refused (exit 2, records
+  superseded by later runs). Run suites one at a time in a tree.
+- The armed log is the same today and after the fix (C-3, C-8): nothing in
+  step (4) today reads the lock again before the cannot line, so the
+  precondition cannot tell the two apart - by design; the four line
+  assertions do.
+
+**Declined, in writing.**
+
+- **DV-1** (the run lock's defect put back) - I cannot run it: the check
+  C-2 adds does not exist to remove. Owner GATES.
+- **DV-2** (run-status's defect put back) - I cannot run it: the two
+  directory branches C-4 adds do not exist to make false. Owner GATES.
 
 ## Regressions
 
@@ -847,3 +1159,13 @@ name, below the table.
 - **Cost to expect.** HARNESS-140's handoff measured `run-queue` at 303 s
   and `run-lock` at 48 s on this host; DV-2 is one `run-queue` run.
 
+
+**RED verified by the orchestrator** (2026-12-06). `attest.sh check` answered
+`fresh` for all eight of the handoff's commands; nothing was re-run. run-lock
+`exit: 1`, 226 passed, 4 failed, all HARNESS-141 AC-1 (one `run-lock:` line,
+the cannot line whole, no `reclaimed` line, no `rm:` line), its precondition
+and control green; run-queue `exit: 1`, 1016 passed, 5 failed: AC-2 line 1
+(twice), AC-3 line 2 (twice) and the C-6 corrected HARNESS-121 AC-4 (c)
+assertion. floors, grep-count, shipped-docs, sigpipe, selftest-needed and
+`gates.sh --fast` exit 0. `mutate.sh --check` clean; no file under `scripts/`
+or `.claude/hooks/` changed.

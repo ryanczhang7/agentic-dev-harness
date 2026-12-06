@@ -1641,6 +1641,9 @@ s_free()   { printf 'run-status: machine queue: free (%s)' "$1"; }
 s_held()   { printf 'run-status: machine queue: held by pid %s, started %s, in %s: %s' "$1" "$2" "$3" "$4"; }
 s_stale()  { printf 'run-status: machine queue: stale lock from pid %s, which is no longer running; the next run that queues reclaims it (%s)' "$1" "$2"; }
 s_unread() { printf 'run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (%s)' "$1"; }
+# HARNESS-141 C-4's two lines: a lock path that is a directory is not a lock.
+S_LOCKDIR='run-status: idle: .claude/state/run.lock is a directory, not a lock; the next run cannot create its lock and runs nothing until the directory is removed.'
+s_qdir()   { printf 'run-status: machine queue: cannot be used: the lock path is a directory, not a lock; the next run that queues runs without the queue (%s)' "$1"; }
 PLANT_SINCE="2026-01-02T03:05:06Z"
 
 # ---------------------------------------------------------------------------
@@ -2389,8 +2392,8 @@ assert_eq "HARNESS-121 AC-4 (c): B's record, seen while it waited, is gone once 
 # The first two lines are the no-argument answer at this moment, read out.
 rs_ask "$B" w6-ask0
 W6L1="$(rs_line "$W/w6-ask0.out" 1)"; W6L2="$(rs_line "$W/w6-ask0.out" 2)"
-rs_eq "HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then 120's unreadable-lock line" \
-  "$(s_run "$wp" "$(rec_field "$B/.claude/state/run.lock" started)" scripts/gates.sh)|$(s_unread "$QL")" "$W6L1|$W6L2"
+rs_eq "HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then the queue's directory line (HARNESS-141 AC-3)" \
+  "$(s_run "$wp" "$(rec_field "$B/.claude/state/run.lock" started)" scripts/gates.sh)|$(s_qdir "$QL")" "$W6L1|$W6L2"
 rs_ask "$B" w6-ask --all
 rs_expect "HARNESS-121 AC-4 (c) --all in B, working without the queue" w6-ask "$W6L1" "$W6L2" "$S_NONE" "$S_PRED"
 touch "$B/m/k/release"; wait_bounded "$wp" 60
@@ -2703,5 +2706,54 @@ assert_eq "HARNESS-140 AC-2: bystander is byte-identical" identical \
 assert_eq "HARNESS-140 AC-2: run-queue.lock.bystander is byte-identical" identical \
   "$(h140_bytes "$QL/run-queue.lock.bystander" run-queue.lock.bystander)"
 rm -rf "$QL"
+
+# ===========================================================================
+# HARNESS-141  run-status.sh never calls a lock path that is a directory
+# reclaimable (Contract C-4, C-5). Since HARNESS-140 a run.lock that is a
+# directory makes the next run print the cannot line and run nothing; since
+# HARNESS-138 a queue lock that is a directory makes the next run that queues
+# go on without the queue. Red against the shipped run-status.sh, which reads
+# either directory as a lock with no pid: `records no pid; the next run
+# reclaims it` for the tree (AC-2), `unreadable lock, no pid recorded; the
+# next run that queues reclaims it` for the queue (AC-3). No run is in flight:
+# each directory is made with a plain mkdir after new_case, which removes $Q
+# and every tree's run.lock* with rm -rf. No shim and no fixed wait. The
+# controls - a regular file with no pid, or a non-numeric one, at either path
+# - are the HARNESS-120 C-2 cases above, unedited; AC-3's `running` half is
+# the corrected HARNESS-121 AC-4 (c) assertion above.
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-141 AC-2  run-status: a run.lock that is a directory is not called reclaimable"
+
+new_case
+mkdir -p "$B/.claude/state/run.lock"
+printf 'bystander %s\n' bystander > "$B/.claude/state/run.lock/bystander"
+rs_ask "$B" h141-ac2
+rs_expect "HARNESS-141 AC-2 a run.lock that is a directory" h141-ac2 "$S_LOCKDIR" "$(s_free "$QL")"
+rs_ask "$B" h141-ac2-all --all
+rs_expect "HARNESS-141 AC-2 --all, a run.lock that is a directory" h141-ac2-all \
+  "$S_LOCKDIR" "$(s_free "$QL")" "$S_NONE" "$S_PRED"
+assert_eq "HARNESS-141 AC-2: afterwards the lock path is a directory holding exactly bystander" "directory bystander " \
+  "$(ltd_kind "$B/.claude/state/run.lock") $(ls -A "$B/.claude/state/run.lock" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-141 AC-2: and bystander is byte-identical" identical \
+  "$(h140_bytes "$B/.claude/state/run.lock/bystander" bystander)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-141 AC-3  run-status: a queue lock that is a directory is not called reclaimable"
+
+new_case
+mkdir "$QL"
+printf 'bystander %s\n' bystander > "$QL/bystander"
+rs_ask "$B" h141-ac3
+rs_expect "HARNESS-141 AC-3 a queue lock that is a directory" h141-ac3 "$(s_idle "$B")" "$(s_qdir "$QL")"
+rs_ask "$B" h141-ac3-all --all
+rs_expect "HARNESS-141 AC-3 --all, a queue lock that is a directory" h141-ac3-all \
+  "$(s_idle "$B")" "$(s_qdir "$QL")" "$S_NONE" "$S_PRED"
+assert_eq "HARNESS-141 AC-3: afterwards the queue lock path is a directory holding exactly bystander" "directory bystander " \
+  "$(ltd_kind "$QL") $(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-141 AC-3: and bystander is byte-identical" identical "$(h140_bytes "$QL/bystander" bystander)"
+assert_eq "HARNESS-141 AC-3: and the queue directory holds nothing else" "run-queue.lock " \
+  "$(ls -A "$Q" 2>/dev/null | tr '\n' ' ')"
 
 summary "run-queue"
