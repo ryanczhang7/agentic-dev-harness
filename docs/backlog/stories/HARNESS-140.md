@@ -4,8 +4,8 @@ title: A lock path that is a directory is never taken and never reclaimed
 slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-140-lock-path-turned-directory
 depends_on: [HARNESS-138]      # true ordering: this story edits run_queue_link as HARNESS-138 leaves it and extends the ln shim that story adds. RED starts only after PR #228 merges
 touches: [scripts/run-queue.sh, scripts/run-lock.sh, .claude/tests/run-queue.test.sh, .claude/tests/run-lock.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -725,6 +725,7 @@ name, below the table.
 - GATES: no dispatch; DV-1 and DV-3 run, VERSION bumped and the full gates run by the orchestrator (Opus 5.5, `claude-opus-5-5`), 2026-12-06.
 - DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported.
 - RED (R-1), `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
+- DIFF-REVIEW round 2, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported.
 
 ## Out of scope
 
@@ -1248,6 +1249,33 @@ line 192 and nothing pins it, so it returns to RED as R-1. Finding 2 is a
 Nice-to-have and is listed, not taken in this story; it goes with the
 `run-status.sh` wording to a follow-up.
 
+### Round 2 (2026-12-06), fresh `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), on `7580080`, delta `21cc7fb..HEAD`
+
+What this change does: one test case, `HARNESS-140 R-1`, in
+`.claude/tests/run-lock.test.sh`, driving the retry (a live holder's lock
+removed just after the first failed `ln`, the retry finding a directory),
+with a second shim mode for the removal; run-lock's floor 198 → 208. No
+production file changed.
+
+What it checked, in a clone outside the worktree: the case pins R-1 (line
+192 back to `-e`: 205 passed, 3 failed, R-1's three; `else run_lock_cannot`
+made `else :`: 206 passed, 2 failed, so both arms of the choice turn it
+red); the needles are whole-value compares, and the one floating needle
+(`pid `, expected 0) went to 2 under the mutation; the precondition is real
+(without `rls_arm_release` the log precondition fails, 202 passed,
+6 failed); the second mode changes nothing unarmed (the AC-4 control and
+AC-5 whole-log compares pass unchanged; `rls_arm_release` is called only in
+R-1); the removal happens inside the `ln` call, so the order is fixed, not
+timed; the arm file is claimed once by `mv` and cleared by `rls_reset`;
+floors 198 + 10 = 208 in both files.
+
+No findings. Round 1's finding 2 is untouched by this delta and not
+re-raised.
+
+Not checked: the full self-test and gates on this tree (one was running).
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1418,3 +1446,13 @@ link, two `-e` → `-f`, a header paragraph) and this story; no test file, floor
 or VERSION. `mutate.sh --check` clean.
 - GATES (2026-12-06): DV-1 and DV-3 run by the orchestrator and pasted, both held; VERSION 158; full gates run again after the VERSION bump, `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261206T010414Z.461.log`.
 - GREEN after R-1 (2026-12-06): a no-op, verified by the orchestrator, no feature-developer dispatched. No file under `scripts/` or `.claude/hooks/` differs from `21cc7fb`; `attest.sh check -- bash scripts/selftest.sh run-lock` fresh, exit 0, 208 passed, 0 failed.
+- GATES → REVIEW (2026-12-06): self-test after R-1, checked with `attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, answered `fresh`:
+
+      selftest: --changed — 9 of 38 suite(s) selected: doctor floors grep-count lib run-lock run-queue shipped-docs sigpipe worktree
+      tree:     feb650046a47f514fd62fb37e18d4512d3345da9
+      exit:     0
+      duration: 249s
+      last:     9 harness suite(s) passed.
+      log:      .claude/state/attest-logs/20261206T033937Z.80557.log
+
+  The run before R-1 (tree on `21cc7fb`) also passed, 9 suites, 259 s. Diff review round 2: Ship, no findings.
