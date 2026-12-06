@@ -4,8 +4,8 @@ title: A lock path that is a directory is never called reclaimable
 slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-141-directory-never-reclaimable
 depends_on: [HARNESS-140]      # true ordering: this story edits run_lock_acquire as HARNESS-140 (DONE, merged as #229) leaves it, and adds to the block that story put in run-lock.test.sh
 touches: [scripts/run-lock.sh, scripts/run-status.sh, .claude/tests/run-lock.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -792,6 +792,7 @@ name, below the table.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 - GATES: no dispatch; DV-1 and DV-2 run, VERSION bumped and the full gates run by the orchestrator (Opus 5.5, `claude-opus-5-5`), 2026-12-06.
+- DIFF-REVIEW round 1, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1121,6 +1122,58 @@ armed log unchanged, and every row of the control table above reads its
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-06), fresh `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), on `9c7fa8f`
+
+What this change does: a run whose tree lock path turns into a directory
+after its first check now checks again before the reclaim step, and prints
+only the cannot line instead of a false "reclaimed" line plus `rm`'s error;
+`run-status.sh` gains two branches so a directory at the run lock or the
+queue lock is no longer described as something "the next run reclaims".
+
+What it checked, in a `git archive HEAD` copy outside the worktree: every
+path through `run_lock_acquire` with a directory arriving at each point
+between lines 187 and 220 ends in exit 2, the temporary record removed and
+the directory untouched (213 to 220 is C-2's recorded open window); callers
+`scripts/gates.sh:310` and `scripts/selftest.sh:629` (`|| exit 2`, release
+trap a no-op on this path); run-status's branch order (absent, then
+directory, then the pid read; the queue branch independent of the tree's
+line); both new lines true against what `run_lock_acquire` (190, 213) and
+`run_queue_link` (`scripts/run-queue.sh:244`, return 2) do next; both paths
+directories with `--all`, four lines, exit 0; readers of the output
+(`procedure.md:416` reads only `idle`, kept); with `rm -f "$tmp";` removed
+from line 213, the run-lock suite gave 229 passed, 1 failed (AC-1's "no
+`run.lock.*`"); message counts pinned whole.
+
+**Nice to have:**
+
+1. **A queued run's "takes the queue at its next poll" sits beside "cannot
+   be used"** (`scripts/run-status.sh:99-104`, with the new line 118). With a
+   live `run.lock`, a matching `run.queued` and a queue lock that is a
+   directory, the answer says `behind nothing at this instant: it takes the
+   queue at its next poll.` and then `machine queue: cannot be used: ...`.
+   The first is false (at its next poll that run goes on without the queue,
+   `scripts/run-queue.sh:319-321`); it predates this story and the new line
+   only makes the contradiction visible, for at most one poll. Fix: a third
+   case in the `queued` branch for a directory `$QLOCK`, with a test in
+   `.claude/tests/run-queue.test.sh`; Out of scope freezes every other
+   `run-status:` line, so a follow-up story. If skipped: for up to one poll
+   two sentences disagree; nothing runs wrongly. **Route:** RED
+
+Noted, not a finding: a run whose own `run.lock` is replaced by a directory
+while it works is answered `idle:`, which `procedure.md:416` reads as "the
+run has exited"; that was already so, and C-4 keeps the word on purpose.
+
+Not checked: BSD/macOS `awk`, `rm`, `ln`; the full self-test and gates (one
+was running).
+
+Verdict: Ship.
+
+**Orchestrator, on the findings.** Finding 1 is a Nice-to-have, listed and not
+taken: it changes a `run-status:` line this story's Out of scope freezes, so
+it goes to a follow-up.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1285,3 +1338,13 @@ adds one line of code to `scripts/run-lock.sh` (the step-(4) directory check)
 and two branches to `scripts/run-status.sh` (C-4's two lines), plus header
 comments; no test file, floor or VERSION. `mutate.sh --check` clean.
 - GATES (2026-12-06): DV-1 and DV-2 run by the orchestrator and pasted, both held; VERSION 159; full gates run after the VERSION bump, `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261206T065509Z.303496.log`.
+- GATES → REVIEW (2026-12-06): self-test checked with `attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, answered `fresh`:
+
+      selftest: --changed — 11 of 38 suite(s) selected: dispatch doctor floors grep-count lib procedure run-lock run-queue shipped-docs sigpipe worktree
+      tree:     5f79bdda311f41777758d9b02cbfff64884b7a2e
+      exit:     0
+      duration: 259s
+      last:     11 harness suite(s) passed.
+      log:      .claude/state/attest-logs/20261206T074149Z.305218.log
+
+  Diff review round 1: Ship; finding 1 (Nice to have) listed, not taken.
