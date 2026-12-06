@@ -5,7 +5,7 @@ slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-141-directory-never-reclaimable
 depends_on: [HARNESS-140]      # true ordering: this story edits run_lock_acquire as HARNESS-140 (DONE, merged as #229) leaves it, and adds to the block that story put in run-lock.test.sh
 touches: [scripts/run-lock.sh, scripts/run-status.sh, .claude/tests/run-lock.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -574,6 +574,22 @@ handoff names the line and the expression. RED cannot run it: the check
 does not exist to remove.
 **Owner: GATES.**
 
+*Result (GATES, 2026-12-06, orchestrator, Windows host, local).* Held: the new step-(4) check made false (line 213; line 190 left in place), exactly AC-1's four stderr assertions red (the three this entry names, and "it is the cannot line, whole"), 226 passed; AC-1's control and every HARNESS-140, HARNESS-034 and HARNESS-091 case green. File restored and verified.
+
+    === mutate: scripts/run-lock.sh (1 line(s) changed by /^  # (4) Stale or unreadable: reclaim, and try exactly once more\.$/{n;s/^  if \[ -d "\$lock" \]; then/  if false; then/;}) ===
+      213 -   if [ -d "$lock" ]; then rm -f "$tmp"; run_lock_cannot; return 2; fi
+      213 +   if false; then rm -f "$tmp"; run_lock_cannot; return 2; fi
+    === mutate: running bash scripts/selftest.sh run-lock ===
+        FAIL HARNESS-141 AC-1: exactly one line beginning run-lock: in all
+        FAIL HARNESS-141 AC-1: and it is the cannot line, whole
+        FAIL HARNESS-141 AC-1: no line beginning `run-lock: reclaimed` (a directory is not an unreadable lock)
+        FAIL HARNESS-141 AC-1: no line beginning rm: (nothing tries to remove the directory)
+    run-lock: 226 passed, 4 failed
+    FAIL run-lock  did 226 units of work, below the floor of 230 in .claude/tests/floors.conf
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-lock.sh.20261206T064958Z.273940.bak) ===
+
 **DV-2. run-status's defect put back.** With both directory tests that
 C-4 adds to `scripts/run-status.sh` made false (one `sed` expression that
 changes exactly those two lines; GREEN's handoff names it), the first
@@ -583,6 +599,30 @@ or `unreadable lock` sentence in its place; the HARNESS-120 C-2 cases for
 a regular file with no pid must pass. RED cannot run it: the branches do
 not exist to remove.
 **Owner: GATES.**
+
+*Result (GATES, 2026-12-06, orchestrator, Windows host, local).* Held: both directory tests made false by one expression (lines 88 and 117), exactly five red, 1016 passed: AC-2 line 1 (with and without `--all`) showing the shipped `records no pid; the next run reclaims it.`, AC-3 line 2 (both) showing the shipped `unreadable lock, no pid recorded; the next run that queues reclaims it`, and C-6's corrected HARNESS-121 AC-4 (c); the HARNESS-120 C-2 regular-file cases green. File restored and verified.
+
+    === mutate: scripts/run-status.sh (2 line(s) changed by s/^elif \[ -d "\$Q\{0,1\}LOCK" \]; then$/elif false; then/) ===
+      88 - elif [ -d "$LOCK" ]; then
+      88 + elif false; then
+      117 - elif [ -d "$QLOCK" ]; then
+      117 + elif false; then
+    === mutate: running bash scripts/selftest.sh run-queue ===
+        FAIL HARNESS-121 AC-4 (c): precondition: the no-argument answer in B is running for B's pid, then the queue's directory line (HARNESS-141 AC-3)
+             actual:   run-status: running: pid 300864, started 2026-12-06T06:54:04Z: scripts/gates.sh|run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (/t
+        FAIL HARNESS-141 AC-2 a run.lock that is a directory: stdout line 1
+             actual:   run-status: idle: .claude/state/run.lock records no pid; the next run reclaims it.
+        FAIL HARNESS-141 AC-2 --all, a run.lock that is a directory: stdout line 1
+             actual:   run-status: idle: .claude/state/run.lock records no pid; the next run reclaims it.
+        FAIL HARNESS-141 AC-3 a queue lock that is a directory: stdout line 2
+             actual:   run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (/tmp/tmp.azGjzAr6Pl/q/run-queue.lock)
+        FAIL HARNESS-141 AC-3 --all, a queue lock that is a directory: stdout line 2
+             actual:   run-status: machine queue: unreadable lock, no pid recorded; the next run that queues reclaims it (/tmp/tmp.azGjzAr6Pl/q/run-queue.lock)
+    run-queue: 1016 passed, 5 failed
+    FAIL run-queue  did 1016 units of work, below the floor of 1021 in .claude/tests/floors.conf
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-status.sh.20261206T065032Z.276882.bak) ===
 
 **DV-3. The control, earned.** AC-1's control passes on arrival: the
 refusal of a held lock is HARNESS-034's and is shipped. With
@@ -751,6 +791,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
+- GATES: no dispatch; DV-1 and DV-2 run, VERSION bumped and the full gates run by the orchestrator (Opus 5.5, `claude-opus-5-5`), 2026-12-06.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1084,9 +1125,9 @@ armed log unchanged, and every row of the control table above reads its
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-06T06:40:27Z
-    commit: 57bf31b (working tree had uncommitted changes)
-    tree:   fc6cad854eb9d4d9781be020f1534f5404529413
+    run:    2026-12-06T06:55:10Z
+    commit: 27c4fdc (working tree had uncommitted changes)
+    tree:   bc5b6d50593eaaee73fce39ee62f1f703c6037c2
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1243,3 +1284,4 @@ passed (0 ran, 7 unconfigured, 0 known).`); nothing was re-run. The GREEN diff
 adds one line of code to `scripts/run-lock.sh` (the step-(4) directory check)
 and two branches to `scripts/run-status.sh` (C-4's two lines), plus header
 comments; no test file, floor or VERSION. `mutate.sh --check` clean.
+- GATES (2026-12-06): DV-1 and DV-2 run by the orchestrator and pasted, both held; VERSION 159; full gates run after the VERSION bump, `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261206T065509Z.303496.log`.
