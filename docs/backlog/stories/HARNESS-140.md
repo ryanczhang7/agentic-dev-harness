@@ -5,7 +5,7 @@ slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-140-lock-path-turned-directory
 depends_on: [HARNESS-138]      # true ordering: this story edits run_queue_link as HARNESS-138 leaves it and extends the ln shim that story adds. RED starts only after PR #228 merges
 touches: [scripts/run-queue.sh, scripts/run-lock.sh, .claude/tests/run-queue.test.sh, .claude/tests/run-lock.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -676,6 +676,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-05; no override reported. Planned by `/plan-story`, dispatched into the worktree `D:/adh-HARNESS-140`.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 
 ## Out of scope
 
@@ -1039,10 +1040,21 @@ not that removing it makes the suite red.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-06T00:55:06Z
+    commit: e6dc6fd (working tree had uncommitted changes)
+    tree:   b89b63400a95e70a322416ad61d65440786343cb
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1141,3 +1153,56 @@ run-queue:", "no line beginning `run-queue: reclaimed`"); run-lock `exit: 1`,
 precondition and control green; floors, selftest-needed, grep-count,
 shipped-docs, sigpipe and `gates.sh --fast` exit 0. `mutate.sh --check`
 clean; no file under `scripts/` or `.claude/hooks/` differs from `fee3e12`.
+
+### GREEN (2026-12-06, feature-developer, ran as Opus 5.5 `claude-opus-5-5`, no override)
+
+**What was built.** `scripts/run-queue.sh`: in `run_queue_link`, after a
+failed `ln`, `[ -e "$2" ] && return 1` became `[ -f "$2" ] && return 1`
+(line 263, unmoved), and the comment under it now names the three cases
+(regular file, directory, nothing). `run_queue_acquire` untouched.
+`scripts/run-lock.sh`: `run_lock_link` is now a five-line function (returns
+1 on a failed `ln`; 0 unless `<lock>` is a directory; otherwise removes
+`<lock>/<tmp's basename>`, silenced, and returns 1); `run_lock_acquire`
+gains, right after the first link, `if [ -d "$lock" ]; then rm -f "$tmp";
+run_lock_cannot; return 2; fi`, and the two refuse-or-cannot choices test
+`[ -f "$lock" ]` instead of `[ -e "$lock" ]`; the header gains one
+paragraph ("A DIRECTORY AT THE LOCK PATH"). No message text added or
+changed; no existing header sentence reworded; the lines C-3 lists as
+pinned by other suites are unchanged.
+
+**For GATES: DV-1 and DV-3, exactly.** Both expressions were checked
+against a copy (`sed ... | diff`): each changes exactly one line.
+
+- DV-1 (queue). Line `scripts/run-queue.sh:263`,
+  `    [ -f "$2" ] && return 1`. Expression (puts `-e` back):
+
+      bash scripts/mutate.sh scripts/run-queue.sh \
+        's@\[ -f "\$2" \] && return 1@[ -e "$2" ] \&\& return 1@' \
+        -- bash scripts/selftest.sh run-queue
+
+  Predicted: AC-1's "exactly one line beginning run-queue:" and "no line
+  beginning `run-queue: reclaimed`" red; AC-2 and every other case green.
+
+- DV-3 (run lock). Line `scripts/run-lock.sh:75`,
+  `  [ -d "$2" ] || return 0`. Expression (a link into a directory counts
+  as a take again; the removal and `return 1` below become unreachable):
+
+      bash scripts/mutate.sh scripts/run-lock.sh \
+        's@^  \[ -d "\$2" \] || return 0$@  return 0@' \
+        -- bash scripts/selftest.sh run-lock
+
+  Predicted: AC-3 (both commands), AC-4 and AC-5's exit, never-runs and
+  listing red; controls and every HARNESS-034/091 case green. AC-6
+  expected GREEN under DV-3: its `ln` fails, so `run_lock_link`'s
+  directory check is never reached and the caller's `[ -d "$lock" ]` check
+  (`scripts/run-lock.sh:185`) answers it. GATES records what it measures.
+
+**GREEN verified by the orchestrator** (2026-12-06). `attest.sh check` answered
+`fresh`, `exit: 0` for selftest run-queue (988 passed, 0 failed), run-lock
+(198 passed, 0 failed), sigpipe, grep-count, lib, floors, shipped-docs, and the
+full `gates.sh` (log holds `All required gates passed (0 ran, 7 unconfigured,
+0 known).`); nothing was re-run. The GREEN diff touches only
+`scripts/run-queue.sh` (one test, `-e` → `-f`, and its comment),
+`scripts/run-lock.sh` (`run_lock_link`, the directory check after the first
+link, two `-e` → `-f`, a header paragraph) and this story; no test file, floor
+or VERSION. `mutate.sh --check` clean.

@@ -260,9 +260,12 @@ run_queue_link() {
       rm -f "$1"; RUN_QUEUE_TMP=""; return 0
     fi
     rm -f "$1"; RUN_QUEUE_TMP=""
-    [ -e "$2" ] && return 1
-    # ln failed and no lock is there: a holder released in that instant, or
-    # the directory takes no links. One more try tells them apart.
+    [ -f "$2" ] && return 1
+    # ln failed. A regular file there is a lock: 1, read its record. A
+    # directory there has no record, is never waited behind or reclaimed, and
+    # nothing in it is this run's (ln made nothing): the check at the top of
+    # the next pass returns 2 for it. Nothing there: a holder released in that
+    # instant, or the directory takes no links. One more try tells them apart.
   done
   return 2
 }
