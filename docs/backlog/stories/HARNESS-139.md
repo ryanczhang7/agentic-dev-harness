@@ -4,8 +4,8 @@ title: plan.sh write keeps the lines already recorded under Resolved
 slug: plan-sh-write-keeps-the-lines-already-re
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-139-plan-write-keeps-resolved
 depends_on: []      # none. It shares .claude/tests/floors.conf and .claude/harness/VERSION with HARNESS-135 and HARNESS-138 (and floors.test.sh with HARNESS-138): a collision touches: declares, not a dependency
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -413,6 +413,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Planned by `/plan-story` as a single story. Oracle partition for RED's brief: every criterion is mechanical (Contract C-9).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 
 ## Out of scope
 
@@ -452,6 +453,35 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One level: the `plan` suite, `.claude/tests/plan.test.sh`, driving the real
+`bash scripts/plan.sh write <id>` in a project fixture and reading the story
+file afterwards. Every criterion is mechanical (C-9), so every needle is a
+whole file (`cmp`, through the suite's `identical` helper) or a whole line
+(`grep -cxF`, through the new `line_counts`). What follows the placeholder is
+extracted to a FILE, never through `$(...)`, because trailing blank lines are
+part of the record (C-2) and command substitution strips them.
+
+New describe, after the HARNESS-065 AC-4 block: "HARNESS-139: write keeps the
+lines already recorded under Resolved", fixtures `T-57` to `T-64`, its own
+writer `rec_fixture` and helpers `put_record`, `after_placeholder`,
+`line_counts`, `rendered_with_record`. Per C-8 each recorded fixture is built
+by running `plan write` on a stale story and then putting the record directly
+after the placeholder's last line (`printf >>`-style `cat >>` where the section
+is last, an awk insert where a section follows), so no table is copied into
+the test.
+
+| AC | Fixture | What is asserted |
+|---|---|---|
+| AC-1 | `T-57` (section followed by `## Out of scope`), `T-58` (last section) | exit 0 and exactly one success line; the lines after the placeholder's last line `cmp`-equal the three dispatch lines (plus the blank line before the next heading in `T-57`); each line once (`T-57`); the file's last line is the third dispatch line (`T-58`) |
+| AC-2 | `T-59` (stale plan, marker, an older placeholder, record), `T-60` (stale plan, marker, record, no placeholder) | exit 0 / one success line; the whole story `cmp`-equals the fresh no-record render of the same id with the record put after the placeholder - the criterion's control: a write that changes nothing fails it; neither stale line (`stale plan ...`, a stale `haiku` table row) survives as a whole line |
+| AC-3 | `T-61` (middle), `T-62` (last) | after one write, and after a second, the story `cmp`-equals the file before the FIRST write; marker, both placeholder edge lines and each record line occur exactly once |
+| AC-4 | `T-63` | the record - a bullet with a two-space continuation, a blank line, a two-line non-bullet paragraph, another bullet, then the trailing blank - `cmp`-equals what follows the placeholder; the whole story is byte-identical and the exit 0 |
+| AC-5 | `T-64`; `T-51`; "AC-3: writing twice ..." | case 3 (placeholder then blank lines only) gives back the bare render, byte for byte - written per C-7 and owned by DV-2; cases 1 and 2 are cited, not rewritten: `T-51` "AC-3: and the stale body is gone, not appended to" (no marker) and "AC-3: writing twice leaves the file identical to writing once" (marker and placeholder only) |
+| AC-1 (C-6) | `T-53` (`write_fixture`'s `last` layout) | the stale section's line under `**Resolved:**` is reworded to `- RED - recorded under the marker, and kept by the write (HARNESS-139)`; its body is now the rendered plan followed by that line, and the file's last line is that line. The other three `T-53` assertions are unchanged |
+
+Unchanged and still required green: `T-40`, `T-50`, `T-51`, `T-52`, `T-54`,
+`T-55`, `T-56`, including the HARNESS-065 AC-4 `tail` shim (C-5).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -471,6 +501,272 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+RED by `test-developer`, 2026-12-06, worktree `D:/adh-HARNESS-139`. Ran as
+Opus 5.5 (`claude-opus-5-5`), the agent's declared `opus`; no override.
+
+**Commands, from the worktree root.**
+
+    bash scripts/selftest.sh plan          # the suite that holds every new assertion
+    bash scripts/selftest.sh floors        # the floor copy in floors.test.sh
+
+Attested runs (`bash scripts/attest.sh -- <cmd>`), on the final RED tree:
+see "Attested runs" at the end of this section.
+
+**The failure, verbatim** (first run, `plan: 295 passed, 16 failed` - 311
+executed; log `.claude/state/attest-logs/20261206T092057Z.366381.log`,
+`last: 1 of 1 harness suite(s) FAILED.`; the long expected/actual bodies of
+the first T-53 assertion trimmed to their ends):
+
+```
+  write says it wrote only when the file on disk says so (WORLD-097)
+    FAIL AC-3 control: with the rendered plan, then the line recorded under the marker, as its body
+         expected:
+         ...
+              another — what that changed. A choice with no verdict is folklore. -->
+         - RED - recorded under the marker, and kept by the write (HARNESS-139)
+         actual:
+         ...
+              another — what that changed. A choice with no verdict is folklore. -->
+    FAIL AC-3 control: and the file ends with the recorded line, not short of it
+         expected: - RED - recorded under the marker, and kept by the write (HARNESS-139)
+         actual:        another — what that changed. A choice with no verdict is folklore. -->
+
+  HARNESS-139: write keeps the lines already recorded under Resolved
+    FAIL HARNESS-139 AC-1: the three dispatch lines still follow the placeholder's last line, in order, byte for byte (a section follows)
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-1: and each dispatch line is in the file exactly once
+         expected: 1/1/1
+         actual:   0/0/0
+    FAIL HARNESS-139 AC-1: the three dispatch lines still follow the placeholder's last line, in order, byte for byte (last section)
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-1: and the file still ends with the last dispatch line
+         expected: - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-02; no override reported.
+         actual:        another — what that changed. A choice with no verdict is folklore. -->
+    FAIL HARNESS-139 AC-2 (with-placeholder): the story is the fresh render with the record after the placeholder - stale plan gone, record kept, nothing else moved
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-2 (no-placeholder): the story is the fresh render with the record after the placeholder - stale plan gone, record kept, nothing else moved
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-3 (middle): writing over a recorded section leaves the file byte-identical
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-3 (middle): and a second write leaves it byte-identical to the file before the first
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-3 (middle): one marker, one placeholder, each record line once
+         expected: 1/1/1/1/1/1
+         actual:   1/1/1/0/0/0
+    FAIL HARNESS-139 AC-3 (last): writing over a recorded section leaves the file byte-identical
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-3 (last): and a second write leaves it byte-identical to the file before the first
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-3 (last): one marker, one placeholder, each record line once
+         expected: 1/1/1/1/1/1
+         actual:   1/1/1/0/0/0
+    FAIL HARNESS-139 AC-4: a continuation line, a blank line and a paragraph in the record are all kept, in place, byte for byte
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-4: and the story is byte-identical to the file before the write, exit 0
+         expected: identical/0
+         actual:   differs/0
+
+plan: 295 passed, 16 failed
+```
+
+**Why it is the right failure.** Every one of the 16 is the record under
+`**Resolved:**` missing after the write and nothing else: the plan is rendered
+and the write succeeds (exit 0, one success line - those assertions pass), the
+marker and the placeholder are there once each (`1/1/1/...`), and the record
+lines are at `0` - the file now ends at the placeholder's last line, exactly
+the Context's reproduction on HARNESS-137. No assertion failed on a fixture,
+a helper or a syntax error; every other describe in the suite is green
+(no other FAIL line in the log). On the post-floor-edit run selftest also
+prints `FAIL plan did 295 units of work, below the floor of 311` - expected in
+RED (selftest counts passes; 311 is the suite's full size), met by GREEN's 311.
+
+**Tests, one line each** (all in `.claude/tests/plan.test.sh`):
+
+| Assertion (name prefix `HARNESS-139 ...` unless noted) | Asserts | AC | Today |
+|---|---|---|---|
+| AC-1 precondition (T-57) | the fixture holds the record directly after the placeholder before the write | AC-1 (fixture) | pass |
+| AC-1 exit 0 / success line once (T-57) | `0/1` | AC-1 | pass |
+| AC-1 three lines follow the placeholder, a section follows (T-57) | lines after the placeholder `cmp` the 3 lines + blank | AC-1 | FAIL |
+| AC-1 each dispatch line once (T-57) | `1/1/1` by `grep -cxF` | AC-1 | FAIL |
+| AC-1 precondition (T-58) | the same, last section | AC-1 (fixture) | pass |
+| AC-1 exit 0 / success line once (T-58) | `0/1` | AC-1 | pass |
+| AC-1 three lines follow the placeholder, last section (T-58) | `cmp` the 3 lines | AC-1 | FAIL |
+| AC-1 file ends with the last dispatch line (T-58) | `tail -n 1` = `REC_3` | AC-1 | FAIL |
+| AC-2 (with-placeholder / no-placeholder) exit / success lines (T-59, T-60) | `0/1` | AC-2 | pass x2 |
+| AC-2 the story is the fresh render with the record (T-59, T-60) | whole story `cmp` = no-record render of the same id + record put after the placeholder | AC-2 + its control | FAIL x2 |
+| AC-2 neither stale line survives (T-59, T-60) | `0/0` for `stale plan from an earlier run` and the stale `haiku` row, whole line | AC-2 | pass x2 |
+| AC-3 (middle / last) first write byte-identical (T-61, T-62) | `cmp` vs before | AC-3 | FAIL x2 |
+| AC-3 second write byte-identical to the file before the FIRST (T-61, T-62) | `cmp` | AC-3 | FAIL x2 |
+| AC-3 one marker, one placeholder, each record line once (T-61, T-62) | `1/1/1/1/1/1` | AC-3 | FAIL x2 |
+| AC-4 rich record kept in place (T-63) | lines after placeholder `cmp` the record (continuation, inner blank, paragraph, trailing blank) | AC-4 | FAIL |
+| AC-4 story byte-identical, exit 0 (T-63) | `identical/0` | AC-4 | FAIL |
+| AC-5 precondition (T-64) | two blank lines after the placeholder, file differs from the bare render | AC-5 (fixture) | pass |
+| AC-5 blank lines only is nothing recorded (T-64) | after the write the story `cmp` = the bare render | AC-5 case 3 | pass (DV-2) |
+| `AC-3 control: with the rendered plan, then the line recorded under the marker, as its body` (T-53, rewritten per C-6) | body = rendered plan + the line | AC-1 (last section, no placeholder) | FAIL |
+| `AC-3 control: and the file ends with the recorded line, not short of it` (T-53, rewritten per C-6) | `tail -n 1` = the line | AC-1 | FAIL |
+
+AC-5 cases 1 and 2 are cited, not rewritten (C-7): `T-51`, "AC-3: and the
+stale body is gone, not appended to" (no marker); "AC-3: writing twice leaves
+the file identical to writing once" (marker and placeholder only). Both green.
+
+**Files touched.**
+
+- `.claude/tests/plan.test.sh` - `write_fixture`'s `last` line reworded to
+  `- RED - recorded under the marker, and kept by the write (HARNESS-139)`;
+  the T-53 comment and its two expectations (C-6); the new describe
+  `HARNESS-139: write keeps the lines already recorded under Resolved`
+  (T-57..T-64, 24 assertions) inserted before the HARNESS-051 describe.
+- `.claude/tests/floors.conf` - `floor | plan | 311` (was 287) and a dated
+  history paragraph at the end of the file.
+- `.claude/tests/floors.test.sh` - line 161, `plan 311`.
+- this story: `## Test plan`, this section.
+
+**What GREEN writes, and what the tests pin.** No export, module or signature
+- the interface is the command line, and it is unchanged (C-1). Pinned
+exactly:
+
+- the written section, byte for byte, is today's render followed directly
+  (no added blank line) by the record as C-2 defines it, trailing blank lines
+  included (T-57/T-61/T-63: a record ending in one blank line before the next
+  heading must come back with that blank line; AC-3's `cmp` fails otherwise);
+- the record is found after the FIRST whole-line `**Resolved:**`, front blank
+  lines dropped, then the three placeholder lines if they are next (T-59),
+  then the blank lines after them; with no placeholder (T-60, T-53) the record
+  starts at the first non-blank line after the marker;
+- an empty record (blank lines only, T-64) gives back today's output exactly:
+  no blank line is added after the placeholder;
+- the plan above the marker is replaced: no stale line survives (T-59/T-60);
+- C-5: the post-condition must accept plan + record. T-56's `tail` shim must
+  still corrupt exactly ONE read, of a `plan-write.*.md` path, via
+  `tail -n +2 <that file>` - so if the record is carried through the temp file
+  (render the plan into `$tmp`, then append the record to it, then the one
+  `tail -n +2 "$tmp"` read) the existing check compares the right thing with
+  no second `tail`. Note the existing comparison uses `$(...)` on both sides,
+  which strips trailing newlines from both - harmless for equality, but the
+  byte-exactness of trailing blanks is pinned by the suite's `cmp`s, not by
+  the post-condition.
+
+Not constrained: how the record is extracted (a first awk pass, a second
+temp file, `getline` from the story), and the wording of the rewritten
+comment paragraph above `cmd_write` (C-1 requires it to say the plan is
+replaced and the record carried; no test reads it). `scripts/new-story.sh`'s
+template comment is out of scope.
+
+**Passed on arrival, and what earns it.** Ten new assertions pass today.
+
+- Exit/success `0/1` (T-57, T-58, T-59, T-60) and "neither stale line
+  survives" (T-59, T-60): earned in RED by one probe, `cmd_write`'s
+  post-condition made to refuse every write. All six went red, and the record
+  assertions with them; the file was restored and verified:
+
+```
+=== mutate: scripts/plan.sh (1 line(s) changed by s/"\$found" != 1/"$found" = 1/) ===
+  421 -   if [ "$found" != 1 ] || [ "$body" != "$plan_body" ]; then
+  421 +   if [ "$found" = 1 ] || [ "$body" != "$plan_body" ]; then
+    FAIL HARNESS-139 AC-1 precondition: the fixture holds the three lines directly after the placeholder
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-1: a write over a recorded section exits 0 and prints the success line once
+         expected: 0/1
+         actual:   2/0
+    FAIL HARNESS-139 AC-1 precondition: the last-section fixture holds the three lines directly after the placeholder
+         expected: identical
+         actual:   differs
+    FAIL HARNESS-139 AC-1: a write over a recorded last section exits 0 and prints the success line once
+         expected: 0/1
+         actual:   2/0
+    FAIL HARNESS-139 AC-2 (with-placeholder): exit / success lines
+         expected: 0/1
+         actual:   2/0
+    FAIL HARNESS-139 AC-2 (with-placeholder): and neither stale line survives anywhere in the file
+         expected: 0/0
+         actual:   1/1
+    FAIL HARNESS-139 AC-2 (no-placeholder): exit / success lines
+         expected: 0/1
+         actual:   2/0
+    FAIL HARNESS-139 AC-2 (no-placeholder): and neither stale line survives anywhere in the file
+         expected: 0/0
+         actual:   1/1
+    FAIL HARNESS-139 AC-5 precondition: the fixture has blank lines after the placeholder that the bare render does not
+         expected: differs/2
+         actual:   identical/0
+plan: 264 passed, 47 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-139/.claude/state/mutations/scripts_plan.sh.20261206T092724Z.399441.bak) ===
+  421:   if [ "$found" != 1 ] || [ "$body" != "$plan_body" ]; then
+```
+
+  (Excerpt of the HARNESS-139 lines; the run's other 31 failures are older
+  describes whose writes were refused the same way. The floor line read 287
+  because `floors.conf` was raised while the probe ran.)
+  `bash scripts/mutate.sh --check` afterwards: `no stranded mutation`.
+- The three fixture preconditions (T-57, T-58, T-64) check the fixture, not
+  `plan.sh`; the same probe turned all three red (above), and the extractor
+  they rely on is measured outside the framework below.
+- AC-5's blank-lines-only assertion (T-64) did NOT go red under that probe
+  (both sides refused, so the file stayed the bare render). It is the C-7
+  assertion and is owned by **DV-2 at GATES**, which needs GREEN's code.
+
+**Controls, expected values.** The suite loads and runs in RED (no import
+step in bash), so unlike a missing-module RED these assertions did execute;
+the table gives what each control measured today and what GREEN must show.
+
+| Control | Threshold | Today (measured) | GREEN must measure |
+|---|---|---|---|
+| AC-2 whole-story `cmp` (a write that leaves the section alone must fail) | `identical` | `differs` (record dropped) | `identical`; under DV-1's defect put back, `differs` |
+| AC-2 stale lines, whole-line count | `0/0` | `0/0`; `1/1` with the write refused (probe above) | `0/0` |
+| AC-3 second write vs file before the FIRST | `identical` | `differs` | `identical` |
+| AC-3 once-each counts | `1/1/1/1/1/1` | `1/1/1/0/0/0` | `1/1/1/1/1/1` |
+| `after_placeholder` extractor, outside the framework, on this tree's `docs/backlog/stories/HARNESS-137.md` | - | 9 lines (8 dispatch lines + blank); 0 lines on a copy cut at the placeholder's last line | - |
+| AC-5 precondition | `differs/2` | `differs/2`; `identical/0` with the write refused | `differs/2` |
+
+**Discovered.**
+
+- C-1's line numbers hold on this tree: comment 329-364, `cmd_write` 365-429,
+  the one `tail -n +2 "$tmp"` at 396, the post-condition at 421. C-6's line
+  numbers held before this phase (589, 697-712); after this phase the `last`
+  layout is still line 589 and the T-53 block (comment to "and it exits 0")
+  is now lines 697 to 719.
+- C-10's numbers hold: `floors.conf` line 59, `floors.test.sh` line 161.
+- The rendered section, where another section follows, ends at the
+  placeholder's last line with the next heading directly after it - no blank
+  line. A real orchestrator record therefore ends with the blank line it
+  adds before the heading, and C-2's "trailing blank lines included" is what
+  keeps AC-3 byte-identical. A GREEN that trims trailing blanks fails T-57,
+  T-61 (middle) and T-63.
+- No Contract amendment.
+
+**Declined.** DV-1 (the defect put back) and DV-2 (the AC-5 blank-lines-only
+assertion, which RED did write) both mutate the code that carries the record,
+which does not exist until GREEN. RED cannot run them; they are GATES', as the
+entries say. The plan-side probe above is not a substitute for either.
+
+**Attested runs**, all on work tree `49c48596845fec9be0e01f3c367cefe524502d36`
+(the final RED tree; this story file is `docs` and not in that hash), Windows
+host, local, one at a time. Suites are `selftest-needed.sh --suites` for this
+diff: floors, grep-count, host-load, plan, shipped-docs, sigpipe.
+
+    bash scripts/selftest.sh plan          exit 1  last: 1 of 1 harness suite(s) FAILED.  log: .claude/state/attest-logs/20261206T093428Z.434061.log  (plan: 295 passed, 16 failed; FAIL plan did 295 units of work, below the floor of 311)
+    bash scripts/selftest.sh floors        exit 0  last: 1 harness suite(s) passed.       log: .claude/state/attest-logs/20261206T094018Z.466126.log  (floors: 9 passed, 0 failed)
+    bash scripts/selftest.sh grep-count    exit 0  last: 1 harness suite(s) passed.       log: .claude/state/attest-logs/20261206T094023Z.466505.log  (38 passed)
+    bash scripts/selftest.sh host-load     exit 0  last: 1 harness suite(s) passed.       log: .claude/state/attest-logs/20261206T094104Z.469718.log  (72 passed)
+    bash scripts/selftest.sh shipped-docs  exit 0  last: 1 harness suite(s) passed.       log: .claude/state/attest-logs/20261206T094114Z.470515.log  (27 passed)
+    bash scripts/selftest.sh sigpipe       exit 0  last: 1 harness suite(s) passed.       log: .claude/state/attest-logs/20261206T094124Z.471217.log  (91 passed)
+    bash scripts/gates.sh --fast           exit 0  last: All required gates passed (0 ran, 5 unconfigured, 0 known).  log: .claude/state/attest-logs/20261206T094321Z.479718.log
+
+`gates.sh --fast` has nothing to judge here: this repository's `project.conf`
+configures no gate (BOOTSTRAPPED=no), so the shape check is the `plan` run
+above - 16 failures, all the dropped record, no timeout or config error. The
+plan suite took 363 s locally under load (first run); timings are local only.
 
 ## Regressions
 
@@ -570,3 +866,11 @@ name, below the table.
   the merged tree: `floor | plan | 287` is still `floors.conf` line 59 and
   `plan 287` still `floors.test.sh` line 161; `VERSION` on main is now 159,
   so GREEN's bump is to 160 unless main moves again. No criterion changed.
+
+**RED verified by the orchestrator** (2026-12-06). `attest.sh check` answered
+`fresh` for the handoff's commands; nothing was re-run. `selftest.sh plan`
+`exit: 1`, 295 passed, 16 failed, every one the dropped record (the two
+rewritten T-53 assertions, AC-1 x4, AC-2 x2, AC-3 x6, AC-4 x2); floors,
+grep-count, host-load, shipped-docs, sigpipe and `gates.sh --fast` exit 0.
+`mutate.sh --check` clean; no file under `scripts/` or `.claude/hooks/`
+changed.
