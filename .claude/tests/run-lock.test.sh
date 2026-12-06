@@ -563,10 +563,20 @@ assert_eq "and the parent's lock is byte-identical afterwards, not released by t
 # the call's first operand (the run's own record name) - logging
 # `plant <name>` for each. Then the real ln, arguments unchanged, its status
 # logged `ln-rc <status>`, and the shim exits with it. Any other call goes
-# straight to the real ln. It never removes anything.
+# straight to the real ln. Unless the second mode is armed, it never removes
+# anything.
+#
+# THE SECOND MODE (R-1) is armed by its own file, $RLS_ARM/arm.release, so a
+# case that does not arm it gets the shim above unchanged. For a call that
+# logged `attempt there`, once the real ln has returned non-zero and its
+# `ln-rc` is logged, the shim claims arm.release (a mv, so once per arming),
+# removes the path - the holder "releasing" between the run's failed ln and
+# its check - and logs `release <rm status>`. Then it exits with the ln's
+# status, as before.
 # ===========================================================================
 RLS="$W/rls"; RLS_ARM="$W/rls-arm"; RLS_LOG="$W/rls.log"
 RLS_LN="$(command -v ln)"; RLS_MKDIR="$(command -v mkdir)"; RLS_MV="$(command -v mv)"
+RLS_RM="$(command -v rm)"
 mkdir -p "$RLS" "$RLS_ARM"; : > "$RLS_LOG"
 cat > "$RLS/ln" <<SHIM
 #!/usr/bin/env bash
@@ -575,8 +585,10 @@ case "\$last" in
   */run.lock) ;;
   *) exec '$RLS_LN' "\$@" ;;
 esac
+there=0
 if [ -e "\$last" ]; then
   printf 'attempt there\n' >> '$RLS_LOG'
+  there=1
 else
   printf 'attempt absent\n' >> '$RLS_LOG'
   if '$RLS_MV' '$RLS_ARM/arm.ln' '$RLS_ARM/arm.ln.claimed' 2>/dev/null; then
@@ -591,12 +603,22 @@ else
 fi
 '$RLS_LN' "\$@"; rc=\$?
 printf 'ln-rc %s\n' "\$rc" >> '$RLS_LOG'
+if [ "\$there" = 1 ] && [ "\$rc" != 0 ] \\
+    && '$RLS_MV' '$RLS_ARM/arm.release' '$RLS_ARM/arm.release.claimed' 2>/dev/null; then
+  '$RLS_RM' -f "\$last"; printf 'release %s\n' "\$?" >> '$RLS_LOG'
+fi
 exit "\$rc"
 SHIM
 chmod +x "$RLS/ln"
 
 # rls_reset   An empty log, no arm file armed or claimed.
-rls_reset() { : > "$RLS_LOG"; rm -f "$RLS_ARM/arm.ln" "$RLS_ARM/arm.ln.claimed"; }
+rls_reset() {
+  : > "$RLS_LOG"
+  rm -f "$RLS_ARM/arm.ln" "$RLS_ARM/arm.ln.claimed" "$RLS_ARM/arm.release" "$RLS_ARM/arm.release.claimed"
+}
+# rls_arm_release   Arms the second mode: the path is removed after the first
+# failed ln that found it there.
+rls_arm_release() { : > "$RLS_ARM/arm.release"; }
 # rls_arm <name...>   Arms the shim with those names, one per line.
 rls_arm() { printf '%s\n' "$@" > "$RLS_ARM/arm.ln"; }
 # rls_log   The shim's log on one line, entries joined by ` | `.
@@ -744,6 +766,35 @@ assert_eq "HARNESS-140 AC-6: afterwards the directory holds exactly the planted 
   "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
 assert_eq "HARNESS-140 AC-6: and it is byte-identical" identical "$(bytes "$LOCKDIR/$H140_REC" "$H140_REC")"
 assert_eq "HARNESS-140 AC-6: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
+rm -rf "$LOCKDIR"
+
+# ---------------------------------------------------------------------------
+# R-1 (diff review round 1, finding 1). Step (5) of run_lock_acquire: the
+# first ln fails on a live holder's lock, the holder releases, and the retry
+# finds a directory at the path. The retry's refuse-or-cannot choice must
+# read a directory as cannot: refusing prints three lines quoting an empty pid
+# and tells the user to wait for it. Labelled R-1 so it cannot be read as an
+# AC's. Passed on arrival; earned by the line-192 mutation in ## Regressions.
+describe "HARNESS-140 R-1  the run lock: a live holder releases and the retry finds a directory - cannot-create, exit 2"
+
+reset "$FIX"; rls_reset
+assert_eq "HARNESS-140 R-1: precondition: the holder's pid really is running" alive "$(is_alive "$LIVE1")"
+plant "$FIX" "$LIVE1" "$PLANT_STARTED" "scripts/selftest.sh ghost"
+rls_arm bystander
+rls_arm_release
+run "$FIX" env PATH="$RLS:$PATH" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-140 R-1: precondition: the shim saw the live lock there, its ln failed and the lock was removed; then absent, swapped, and the real ln exited 0" \
+  "attempt there | ln-rc 1 | release 0 | attempt absent | ln-swap 0 $LOCKA | plant bystander | ln-rc 0" "$(rls_log)"
+assert_eq "HARNESS-140 R-1: exits 2" 2 "$RC"
+assert_eq "HARNESS-140 R-1: exactly one line beginning run-lock: in all" 1 "$(count_re '^run-lock:' "$ERR")"
+assert_eq "HARNESS-140 R-1: and it is the cannot line, whole" "$CANNOT" \
+  "$(printf '%s\n' "$ERR" | awk 'index($0, "run-lock:") == 1')"
+assert_eq "HARNESS-140 R-1: no refusal line (no line holding 'pid ')" 0 "$(count_re 'pid ' "$ERR")"
+assert_eq "HARNESS-140 R-1: the gate command never runs" absent "$(present "$FIX/m/unit-ran")"
+assert_eq "HARNESS-140 R-1: afterwards the directory holds exactly bystander" "directory bystander " \
+  "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
+assert_eq "HARNESS-140 R-1: bystander is byte-identical" identical "$(bytes "$LOCKDIR/bystander" bystander)"
+assert_eq "HARNESS-140 R-1: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
 rm -rf "$LOCKDIR"
 
 describe "HARNESS-140  the block leaves no lock of either kind behind"
