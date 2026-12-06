@@ -561,3 +561,12 @@ name, below the table.
   beside either. The shared files are the release number and the floor
   table, one line each per story; `scripts/plan.sh` and
   `.claude/tests/plan.test.sh` are shared with neither.
+
+- **Main merged in (2026-12-06), before RED.** `origin/main` at `78fe948`
+  (HARNESS-138, -140 and -141 done) merged into this branch, cleanly: the
+  branch held only this story's PLANNED commit. Of `touches:`, main changed
+  only the shared files (`VERSION`, `floors.conf`, `floors.test.sh`), not
+  `scripts/plan.sh` or `.claude/tests/plan.test.sh`. C-10 re-read against
+  the merged tree: `floor | plan | 287` is still `floors.conf` line 59 and
+  `plan 287` still `floors.test.sh` line 161; `VERSION` on main is now 159,
+  so GREEN's bump is to 160 unless main moves again. No criterion changed.
