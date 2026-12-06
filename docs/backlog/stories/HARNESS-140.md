@@ -5,7 +5,7 @@ slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-140-lock-path-turned-directory
 depends_on: [HARNESS-138]      # true ordering: this story edits run_queue_link as HARNESS-138 leaves it and extends the ln shim that story adds. RED starts only after PR #228 merges
 touches: [scripts/run-queue.sh, scripts/run-lock.sh, .claude/tests/run-queue.test.sh, .claude/tests/run-lock.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -549,6 +549,20 @@ fix does not exist to remove. GREEN's handoff names the line and the `sed`
 expression.
 **Owner: GATES.**
 
+*Result (GATES, 2026-12-06, orchestrator, Windows host, local).* Held: exactly AC-1's two assertions red, 986 passed, every other case green (AC-2 and the HARNESS-108 and HARNESS-138 cases included); file restored and verified.
+
+    === mutate: scripts/run-queue.sh (1 line(s) changed by s@\[ -f "\$2" \] && return 1@[ -e "$2" ] \&\& return 1@) ===
+      263 -     [ -f "$2" ] && return 1
+      263 +     [ -e "$2" ] && return 1
+    === mutate: running bash scripts/selftest.sh run-queue ===
+        FAIL HARNESS-140 AC-1: and exactly one line beginning run-queue: in all
+        FAIL HARNESS-140 AC-1: and no line beginning `run-queue: reclaimed` (a directory is not an unreadable lock)
+    run-queue: 986 passed, 2 failed
+    FAIL run-queue  did 986 units of work, below the floor of 988 in .claude/tests/floors.conf
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261206T005921Z.729.bak) ===
+
 **DV-2. One name, made every name.** With `run_queue_link`'s removal of
 `"$2/${1##*/}"` made a removal of everything in the directory (one `sed`
 expression on `scripts/run-queue.sh`; RED names it), AC-2's listing and
@@ -615,6 +629,37 @@ and the result records which. RED cannot run it: the check does not exist
 to remove. GREEN's handoff names the line and the `sed` expression.
 **Owner: GATES.**
 
+*Result (GATES, 2026-12-06, orchestrator, Windows host, local).* Held: 19 red, all HARNESS-140 AC-3, AC-4 and AC-5, including each one's exit status, "never runs" and listing; the AC-3 and AC-4 controls and every HARNESS-034 and HARNESS-091 case green. AC-6 stayed green, as GREEN predicted: its `ln` fails, so `run_lock_link`'s directory check is never reached, and the caller's check after the first link answers it. File restored and verified.
+
+    === mutate: scripts/run-lock.sh (1 line(s) changed by s@^  \[ -d "\$2" \] || return 0$@  return 0@) ===
+      75 -   [ -d "$2" ] || return 0
+      75 +   return 0
+    === mutate: running bash scripts/selftest.sh run-lock ===
+        FAIL HARNESS-140 AC-3 gates.sh --gate unit: exits 2
+        FAIL HARNESS-140 AC-3 gates.sh --gate unit: stderr holds the cannot line exactly once
+        FAIL HARNESS-140 AC-3 gates.sh --gate unit: and exactly one line beginning run-lock: in all
+        FAIL HARNESS-140 AC-3 gates.sh --gate unit: the gate command never runs
+        FAIL HARNESS-140 AC-3 gates.sh --gate unit: afterwards the lock path is a directory holding exactly bystander and run.lock.bystander
+        FAIL HARNESS-140 AC-3 selftest.sh tiny: exits 2
+        FAIL HARNESS-140 AC-3 selftest.sh tiny: stderr holds the cannot line exactly once
+        FAIL HARNESS-140 AC-3 selftest.sh tiny: and exactly one line beginning run-lock: in all
+        FAIL HARNESS-140 AC-3 selftest.sh tiny: no suite runs
+        FAIL HARNESS-140 AC-3 selftest.sh tiny: afterwards the lock path is a directory holding exactly bystander and run.lock.bystander
+        FAIL HARNESS-140 AC-4: exits 2
+        FAIL HARNESS-140 AC-4: stderr holds the cannot line exactly once
+        FAIL HARNESS-140 AC-4: and exactly one line beginning run-lock: in all
+        FAIL HARNESS-140 AC-4: the gate command never runs
+        FAIL HARNESS-140 AC-4: afterwards the directory holds exactly bystander
+        FAIL HARNESS-140 AC-5: stderr's run-lock: lines are exactly the stale-lock line, then the cannot line
+        FAIL HARNESS-140 AC-5: exits 2
+        FAIL HARNESS-140 AC-5: the gate command never runs
+        FAIL HARNESS-140 AC-5: afterwards the directory holds exactly bystander
+    run-lock: 179 passed, 19 failed
+    FAIL run-lock  did 179 units of work, below the floor of 198 in .claude/tests/floors.conf
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-lock.sh.20261206T010323Z.16640.bak) ===
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -677,6 +722,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-05; no override reported. Planned by `/plan-story`, dispatched into the worktree `D:/adh-HARNESS-140`.
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
+- GATES: no dispatch; DV-1 and DV-3 run, VERSION bumped and the full gates run by the orchestrator (Opus 5.5, `claude-opus-5-5`), 2026-12-06.
 
 ## Out of scope
 
@@ -1042,9 +1088,9 @@ not that removing it makes the suite red.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-06T00:55:06Z
-    commit: e6dc6fd (working tree had uncommitted changes)
-    tree:   b89b63400a95e70a322416ad61d65440786343cb
+    run:    2026-12-06T01:04:15Z
+    commit: ad07303 (working tree had uncommitted changes)
+    tree:   1abb468b115354d46e1fa59de0027e060a74c869
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1206,3 +1252,4 @@ full `gates.sh` (log holds `All required gates passed (0 ran, 7 unconfigured,
 `scripts/run-lock.sh` (`run_lock_link`, the directory check after the first
 link, two `-e` → `-f`, a header paragraph) and this story; no test file, floor
 or VERSION. `mutate.sh --check` clean.
+- GATES (2026-12-06): DV-1 and DV-3 run by the orchestrator and pasted, both held; VERSION 158; full gates run again after the VERSION bump, `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261206T010414Z.461.log`.
