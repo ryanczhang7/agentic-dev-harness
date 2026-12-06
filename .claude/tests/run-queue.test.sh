@@ -1452,6 +1452,12 @@ done
 #   ln     a call whose last argument ends /run-queue.lock logs `attempt`;
 #          armed, it then removes that path, makes it a directory and logs
 #          `ln-swap <mkdir status> <path>`; then the real ln, arguments as given.
+#          HARNESS-140 (C-4): an EMPTY arm file is the above, to the byte of
+#          the log. A non-empty one lists names, one per line, planted in the
+#          new directory after the mkdir, each holding `bystander <name>` and
+#          a newline; `@record` is the basename of the call's first operand,
+#          the run's own record name. The real ln then runs without exec, its
+#          status is logged as `ln-rc <status>`, and the shim exits with it.
 #   sleep  armed: logs `swap-begin`, removes $QL, makes it a directory, logs
 #          `swap-end <mkdir status>`; then the real sleep. While B is queued
 #          its only sleep is run_queue_acquire's poll, so the swap runs
@@ -1465,14 +1471,27 @@ mkdir -p "$LTD" "$LTD_ARM"; : > "$LTD_LOG"
 cat > "$LTD/ln" <<SHIM
 #!/usr/bin/env bash
 last=""; for a in "\$@"; do last="\$a"; done
+plant=""
 case "\$last" in
   */run-queue.lock)
     printf 'attempt\n' >> '$LTD_LOG'
     if '$LTD_MV' '$LTD_ARM/arm.ln' '$LTD_ARM/arm.ln.claimed' 2>/dev/null; then
       '$LTD_RM' -f "\$last" 2>/dev/null; '$LTD_MKDIR' "\$last" 2>/dev/null; s=\$?
       printf 'ln-swap %s %s\n' "\$s" "\$last" >> '$LTD_LOG'
+      if [ -s '$LTD_ARM/arm.ln.claimed' ]; then
+        plant=yes
+        while IFS= read -r nm || [ -n "\$nm" ]; do
+          case "\$nm" in '') continue ;; @record) nm="\${1##*/}" ;; esac
+          printf 'bystander %s\n' "\$nm" > "\$last/\$nm"
+        done < '$LTD_ARM/arm.ln.claimed'
+      fi
     fi ;;
 esac
+if [ -n "\$plant" ]; then
+  '$LTD_LN' "\$@"; rc=\$?
+  printf 'ln-rc %s\n' "\$rc" >> '$LTD_LOG'
+  exit "\$rc"
+fi
 exec '$LTD_LN' "\$@"
 SHIM
 cat > "$LTD/sleep" <<SHIM
@@ -2609,5 +2628,80 @@ describe "HARNESS-138 AC-4  no line of the suite makes the queue lock a director
 H138_P1='rm -f "$QL";'; H138_P2=' mkdir "$QL"'
 assert_eq "HARNESS-138 AC-4: \`$H138_P1$H138_P2\` occurs 0 times in run-queue.test.sh" 0 \
   "$(grep -cF -- "$H138_P1$H138_P2" "$TESTS_DIR/run-queue.test.sh" 2>/dev/null || :)"
+
+# ===========================================================================
+# HARNESS-140  a queue lock path that is a directory is never called a lock
+# (Contract C-2, C-4, C-6). The ln shim's non-empty arm file plants files in
+# the directory it makes. AC-1 plants a file under the run's own record name,
+# so the real ln fails onto the directory: red against HARNESS-138's
+# run_queue_link, whose `[ -e "$2" ] && return 1` reads the directory as an
+# unreadable lock - the `reclaimed` line, then the cannot-use line. AC-2
+# plants two bystanders, one named like a record, so the real ln succeeds into
+# the directory: it passes on arrival, and DV-2 earns it by making the
+# one-name removal a removal of everything. AC-1's control is the HARNESS-108
+# pair and reclaim cases above, unedited.
+# ===========================================================================
+
+# h140_bytes <file> <name>   `identical` if <file> is exactly the line
+# `bystander <name>` and its newline; otherwise what it is.
+h140_bytes() {
+  printf 'bystander %s\n' "$2" > "$W/h140-expect"
+  if [ ! -f "$1" ]; then printf 'absent'
+  elif cmp -s "$W/h140-expect" "$1"; then printf identical
+  else printf 'different: [%s]' "$(cat "$1" 2>/dev/null)"; fi
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-1  the queue: ln fails onto a directory, and nothing is called reclaimed"
+
+new_case; ltd_reset
+printf '@record\n' > "$LTD_ARM/arm.ln"
+RQ_PATH="$LTD"
+rq_run p "$B" h140-ac1 scripts/gates.sh; wait_bounded "$p" 60
+RQ_PATH=""
+assert_eq "HARNESS-140 AC-1: precondition: the armed ln shim made the queue lock a directory, once, for the path ending /run-queue.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$LTD_LOG") $(count_line "ln-swap 0 $QL" "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-1: precondition: the real ln then exited non-zero, once (the planted run-queue.lock.$p was in its way)" \
+  "1 1" "$(count_re '^ln-rc ' "$LTD_LOG") $(count_re '^ln-rc [1-9][0-9]*$' "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-1: the run prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h140-ac1.err")"
+assert_eq "HARNESS-140 AC-1: and exactly one line beginning run-queue: in all" 1 \
+  "$(count_re '^run-queue:' "$W/h140-ac1.err")"
+assert_eq "HARNESS-140 AC-1: and no line beginning \`run-queue: reclaimed\` (a directory is not an unreadable lock)" 0 \
+  "$(count_re '^run-queue: reclaimed' "$W/h140-ac1.err")"
+assert_eq "HARNESS-140 AC-1: the run does its work, with the status it has alone ($SOLO_GATES)" "$SOLO_GATES present" \
+  "$WRC $(present "$B/m/k/finished")"
+assert_eq "HARNESS-140 AC-1: afterwards the lock path is a directory holding exactly the planted run-queue.lock.$p" \
+  "directory run-queue.lock.$p " "$(ltd_kind "$QL") $(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-140 AC-1: and the planted file is byte-identical" identical \
+  "$(h140_bytes "$QL/run-queue.lock.$p" "run-queue.lock.$p")"
+assert_eq "HARNESS-140 AC-1: and the queue directory holds nothing else" "run-queue.lock " \
+  "$(ls -A "$Q" 2>/dev/null | tr '\n' ' ')"
+rm -rf "$QL"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-2  the queue: only the run's own name leaves the directory"
+
+new_case; ltd_reset
+printf 'bystander\nrun-queue.lock.bystander\n' > "$LTD_ARM/arm.ln"
+RQ_PATH="$LTD"
+rq_run p "$B" h140-ac2 scripts/gates.sh; wait_bounded "$p" 60
+RQ_PATH=""
+assert_eq "HARNESS-140 AC-2: precondition: the armed ln shim made the queue lock a directory, once, for the path ending /run-queue.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$LTD_LOG") $(count_line "ln-swap 0 $QL" "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-2: precondition: the real ln then exited 0, once (it linked the record into the directory)" \
+  "1 1" "$(count_re '^ln-rc ' "$LTD_LOG") $(count_line 'ln-rc 0' "$LTD_LOG")"
+assert_eq "HARNESS-140 AC-2: the run prints the cannot-use line naming the queue directory, exactly once" 1 \
+  "$(count_line "$(cannot_line "$Q" scripts/gates.sh)" "$W/h140-ac2.err")"
+assert_eq "HARNESS-140 AC-2: and no other run-queue: line" 1 "$(count_re '^run-queue:' "$W/h140-ac2.err")"
+assert_eq "HARNESS-140 AC-2: the run does its work, with the status it has alone ($SOLO_GATES)" "$SOLO_GATES present" \
+  "$WRC $(present "$B/m/k/finished")"
+assert_eq "HARNESS-140 AC-2: afterwards the lock path is a directory holding exactly bystander and run-queue.lock.bystander" \
+  "directory bystander run-queue.lock.bystander " "$(ltd_kind "$QL") $(ls -A "$QL" 2>/dev/null | tr '\n' ' ')"
+assert_eq "HARNESS-140 AC-2: bystander is byte-identical" identical \
+  "$(h140_bytes "$QL/bystander" bystander)"
+assert_eq "HARNESS-140 AC-2: run-queue.lock.bystander is byte-identical" identical \
+  "$(h140_bytes "$QL/run-queue.lock.bystander" run-queue.lock.bystander)"
+rm -rf "$QL"
 
 summary "run-queue"

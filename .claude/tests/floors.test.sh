@@ -166,8 +166,8 @@ proven-tree 202
 refresh 225
 reporting 27
 rules-trim 50
-run-lock 141
-run-queue 971
+run-lock 198
+run-queue 988
 security-audit 52
 selftest 538
 selftest-needed 1213

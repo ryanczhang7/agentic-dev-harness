@@ -540,6 +540,217 @@ assert_eq "nothing is printed by the lock" 0 "$(count_re '^run-lock:' "$OUT
 $ERR")"
 assert_eq "and the parent's lock is byte-identical afterwards, not released by the child" "$before" "$(lock_snapshot "$FIX")"
 
+# ===========================================================================
+# HARNESS-140  a run-lock path that is a directory is "cannot create", exit 2
+# (Contract C-3, C-5, C-6). Labelled HARNESS-140 AC-3..AC-6 so they cannot be
+# read as HARNESS-034's. Red against the shipped run_lock_link, which is a
+# bare `ln`: ln onto a directory links the record INTO it and exits 0, so the
+# run "takes" the directory and runs unprotected (AC-3, AC-4, AC-5); and when
+# that ln fails, the caller reads the directory as an unreadable lock, prints
+# the reclaimed line, `rm: cannot remove`, and three refusal lines with an
+# empty pid (AC-6). The controls of AC-3 and AC-4 pass on arrival, and must:
+# a fix that refuses every take fails them, and so does a shim that causes
+# the refusal by itself.
+#
+# THE SHIM (C-5) is this suite's own, in $RLS, never the queue suite's. The
+# real ln, mkdir and mv are resolved here, before $RLS is on any PATH; a run
+# gets it as `run <tree> env PATH="$RLS:$PATH" ...`. For a call whose last
+# argument ends /run.lock it logs `attempt there` or `attempt absent`; then,
+# ONLY IF THE PATH IS ABSENT and $RLS_ARM/arm.ln can be claimed (a mv, so once
+# per arming), it makes the path a directory, logs `ln-swap <mkdir status>
+# <path>`, and plants the names the arm file lists - each holding
+# `bystander <name>` and a newline, `@record` standing for the basename of
+# the call's first operand (the run's own record name) - logging
+# `plant <name>` for each. Then the real ln, arguments unchanged, its status
+# logged `ln-rc <status>`, and the shim exits with it. Any other call goes
+# straight to the real ln. It never removes anything.
+# ===========================================================================
+RLS="$W/rls"; RLS_ARM="$W/rls-arm"; RLS_LOG="$W/rls.log"
+RLS_LN="$(command -v ln)"; RLS_MKDIR="$(command -v mkdir)"; RLS_MV="$(command -v mv)"
+mkdir -p "$RLS" "$RLS_ARM"; : > "$RLS_LOG"
+cat > "$RLS/ln" <<SHIM
+#!/usr/bin/env bash
+last=""; for a in "\$@"; do last="\$a"; done
+case "\$last" in
+  */run.lock) ;;
+  *) exec '$RLS_LN' "\$@" ;;
+esac
+if [ -e "\$last" ]; then
+  printf 'attempt there\n' >> '$RLS_LOG'
+else
+  printf 'attempt absent\n' >> '$RLS_LOG'
+  if '$RLS_MV' '$RLS_ARM/arm.ln' '$RLS_ARM/arm.ln.claimed' 2>/dev/null; then
+    '$RLS_MKDIR' "\$last" 2>/dev/null; s=\$?
+    printf 'ln-swap %s %s\n' "\$s" "\$last" >> '$RLS_LOG'
+    while IFS= read -r nm || [ -n "\$nm" ]; do
+      case "\$nm" in '') continue ;; @record) nm="\${1##*/}" ;; esac
+      printf 'bystander %s\n' "\$nm" > "\$last/\$nm"
+      printf 'plant %s\n' "\$nm" >> '$RLS_LOG'
+    done < '$RLS_ARM/arm.ln.claimed'
+  fi
+fi
+'$RLS_LN' "\$@"; rc=\$?
+printf 'ln-rc %s\n' "\$rc" >> '$RLS_LOG'
+exit "\$rc"
+SHIM
+chmod +x "$RLS/ln"
+
+# rls_reset   An empty log, no arm file armed or claimed.
+rls_reset() { : > "$RLS_LOG"; rm -f "$RLS_ARM/arm.ln" "$RLS_ARM/arm.ln.claimed"; }
+# rls_arm <name...>   Arms the shim with those names, one per line.
+rls_arm() { printf '%s\n' "$@" > "$RLS_ARM/arm.ln"; }
+# rls_log   The shim's log on one line, entries joined by ` | `.
+rls_log() { awk '{ printf "%s%s", s, $0; s = " | " }' "$RLS_LOG" 2>/dev/null; }
+# rls_rc_after_swap   The ln-rc logged after the last ln-swap, or `none`.
+rls_rc_after_swap() {
+  awk '$1 == "ln-swap" { s = 1; rc = "none"; next } $1 == "ln-rc" && s { rc = $2; s = 0 } END { print (rc == "" ? "none" : rc) }' "$RLS_LOG" 2>/dev/null
+}
+
+CANNOT='run-lock: cannot create .claude/state/run.lock; nothing was run.'
+# dir_kind <path>   directory, file or absent.
+dir_kind() { if [ -d "$1" ]; then printf directory; elif [ -f "$1" ]; then printf file; else printf absent; fi; }
+# dir_list <dir>   `ls -A`, joined on one line.
+dir_list() { ls -A "$1" 2>/dev/null | tr '\n' ' '; }
+# records <tree>   How many entries .claude/state holds named run.lock.*.
+records() {
+  local n=0 f
+  for f in "$1"/.claude/state/run.lock.*; do [ -e "$f" ] && n=$((n+1)); done
+  printf '%s' "$n"
+}
+# bytes <file> <name>   `identical` if <file> is exactly `bystander <name>`
+# and its newline; otherwise what it is.
+bytes() {
+  printf 'bystander %s\n' "$2" > "$W/h140-expect"
+  if [ ! -f "$1" ]; then printf absent
+  elif cmp -s "$W/h140-expect" "$1"; then printf identical
+  else printf 'different: [%s]' "$(cat "$1" 2>/dev/null)"; fi
+}
+# plant_dir <tree> <name...>   The lock path made a directory holding those
+# planted files.
+plant_dir() {
+  local t="$1" n; shift
+  mkdir -p "$t/.claude/state/run.lock"
+  for n in "$@"; do printf 'bystander %s\n' "$n" > "$t/.claude/state/run.lock/$n"; done
+}
+LOCKDIR="$FIX/.claude/state/run.lock"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-3  the run lock: a directory there before the run starts is cannot-create, exit 2"
+
+for cmd in "gates.sh --gate unit" "selftest.sh tiny"; do
+  reset "$FIX"
+  case "$cmd" in gates.sh*) mark=unit-ran; what="the gate command never runs" ;; *) mark=tiny-ran; what="no suite runs" ;; esac
+  plant_dir "$FIX" bystander run.lock.bystander
+  # $cmd is split into the script and its arguments on purpose.
+  run "$FIX" bash scripts/$cmd
+  assert_eq "HARNESS-140 AC-3 $cmd: exits 2" 2 "$RC"
+  assert_eq "HARNESS-140 AC-3 $cmd: stderr holds the cannot line exactly once" 1 "$(count_line "$CANNOT" "$ERR")"
+  assert_eq "HARNESS-140 AC-3 $cmd: and exactly one line beginning run-lock: in all" 1 "$(count_re '^run-lock:' "$ERR")"
+  assert_eq "HARNESS-140 AC-3 $cmd: and no line beginning rm:" 0 "$(count_re '^rm:' "$ERR")"
+  assert_eq "HARNESS-140 AC-3 $cmd: $what" absent "$(present "$FIX/m/$mark")"
+  assert_eq "HARNESS-140 AC-3 $cmd: afterwards the lock path is a directory holding exactly bystander and run.lock.bystander" \
+    "directory bystander run.lock.bystander " "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
+  assert_eq "HARNESS-140 AC-3 $cmd: bystander is byte-identical" identical "$(bytes "$LOCKDIR/bystander" bystander)"
+  assert_eq "HARNESS-140 AC-3 $cmd: run.lock.bystander is byte-identical" identical \
+    "$(bytes "$LOCKDIR/run.lock.bystander" run.lock.bystander)"
+  assert_eq "HARNESS-140 AC-3 $cmd: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
+  rm -rf "$LOCKDIR"
+done
+
+describe "HARNESS-140 AC-3  control: the same tree once the directory is removed runs, under a regular-file lock"
+
+reset "$FIX"
+assert_eq "HARNESS-140 AC-3 control: precondition: the directory is gone before the run" absent "$(dir_kind "$LOCKDIR")"
+run "$FIX" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-140 AC-3 control: gates.sh --gate unit exits 0" 0 "$RC"
+assert_eq "HARNESS-140 AC-3 control: and prints no run-lock: line" 0 "$(count_re '^run-lock:' "$OUT
+$ERR")"
+assert_eq "HARNESS-140 AC-3 control: its gate command sees a regular-file lock recording scripts/gates.sh --gate unit" \
+  "present scripts/gates.sh --gate unit" "$(present "$FIX/m/unit-saw-lock") $(seen_field "$FIX/m/unit-lock" command)"
+assert_eq "HARNESS-140 AC-3 control: and no lock is left" 0 "$(leftovers "$FIX")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-4  the run lock: a directory that appears at the ln is cannot-create, exit 2"
+
+reset "$FIX"; rls_reset
+rls_arm bystander
+run "$FIX" env PATH="$RLS:$PATH" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-140 AC-4: precondition: the armed shim made the lock path a directory, once, for the path ending /run.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$(cat "$RLS_LOG")") $(count_line "ln-swap 0 $LOCKA" "$(cat "$RLS_LOG")")"
+assert_eq "HARNESS-140 AC-4: precondition: and the real ln then exited 0 (it linked the record into the directory)" 0 \
+  "$(rls_rc_after_swap)"
+assert_eq "HARNESS-140 AC-4: exits 2" 2 "$RC"
+assert_eq "HARNESS-140 AC-4: stderr holds the cannot line exactly once" 1 "$(count_line "$CANNOT" "$ERR")"
+assert_eq "HARNESS-140 AC-4: and exactly one line beginning run-lock: in all" 1 "$(count_re '^run-lock:' "$ERR")"
+assert_eq "HARNESS-140 AC-4: the gate command never runs" absent "$(present "$FIX/m/unit-ran")"
+assert_eq "HARNESS-140 AC-4: afterwards the directory holds exactly bystander" "directory bystander " \
+  "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
+assert_eq "HARNESS-140 AC-4: bystander is byte-identical" identical "$(bytes "$LOCKDIR/bystander" bystander)"
+assert_eq "HARNESS-140 AC-4: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
+rm -rf "$LOCKDIR"
+
+describe "HARNESS-140 AC-4  control: the same shim on the run's PATH, not armed, changes nothing"
+
+reset "$FIX"; rls_reset
+run "$FIX" env PATH="$RLS:$PATH" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-140 AC-4 control: the shim's log shows one attempt and no swap" "attempt absent | ln-rc 0" "$(rls_log)"
+assert_eq "HARNESS-140 AC-4 control: the run exits 0" 0 "$RC"
+assert_eq "HARNESS-140 AC-4 control: and prints no run-lock: line" 0 "$(count_re '^run-lock:' "$OUT
+$ERR")"
+assert_eq "HARNESS-140 AC-4 control: its gate command sees a regular-file lock recording the run's own command" \
+  "present scripts/gates.sh --gate unit" "$(present "$FIX/m/unit-saw-lock") $(seen_field "$FIX/m/unit-lock" command)"
+assert_eq "HARNESS-140 AC-4 control: and no lock is left" 0 "$(leftovers "$FIX")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-5  the run lock: a directory at the ln that follows a reclaim is cannot-create, exit 2"
+
+reset "$FIX"; rls_reset
+assert_eq "HARNESS-140 AC-5: precondition: the dead pid really is not running" gone "$(is_alive "$DEAD")"
+plant "$FIX" "$DEAD" "$PLANT_STARTED" "scripts/selftest.sh ghost"
+rls_arm bystander
+run "$FIX" env PATH="$RLS:$PATH" bash scripts/gates.sh --gate unit
+assert_eq "HARNESS-140 AC-5: precondition: the shim saw two attempts - the stale lock there, passed through; then absent, swapped, and the real ln exited 0" \
+  "attempt there | ln-rc 1 | attempt absent | ln-swap 0 $LOCKA | plant bystander | ln-rc 0" "$(rls_log)"
+assert_eq "HARNESS-140 AC-5: stderr's run-lock: lines are exactly the stale-lock line, then the cannot line" \
+  "$(stale_line "$DEAD" "scripts/selftest.sh ghost")
+$CANNOT" "$(printf '%s\n' "$ERR" | awk 'index($0, "run-lock:") == 1')"
+assert_eq "HARNESS-140 AC-5: exits 2" 2 "$RC"
+assert_eq "HARNESS-140 AC-5: the gate command never runs" absent "$(present "$FIX/m/unit-ran")"
+assert_eq "HARNESS-140 AC-5: afterwards the directory holds exactly bystander" "directory bystander " \
+  "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
+assert_eq "HARNESS-140 AC-5: bystander is byte-identical" identical "$(bytes "$LOCKDIR/bystander" bystander)"
+assert_eq "HARNESS-140 AC-5: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
+rm -rf "$LOCKDIR"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-140 AC-6  the run lock: ln fails onto a directory, and nothing is called reclaimed or held"
+
+reset "$FIX"; rls_reset
+rls_arm @record
+run "$FIX" env PATH="$RLS:$PATH" bash scripts/gates.sh --gate unit
+H140_REC="$(awk '$1 == "plant" { print $2; exit }' "$RLS_LOG" 2>/dev/null)"
+assert_eq "HARNESS-140 AC-6: precondition: the armed shim made the lock path a directory, once, for the path ending /run.lock" \
+  "1 1" "$(count_re '^ln-swap ' "$(cat "$RLS_LOG")") $(count_line "ln-swap 0 $LOCKA" "$(cat "$RLS_LOG")")"
+assert_eq "HARNESS-140 AC-6: precondition: it planted one file, under the run's own record name run.lock.<pid>" \
+  "1 1" "$(count_re '^plant ' "$(cat "$RLS_LOG")") $(count_re '^plant run\.lock\.[0-9]+$' "$(cat "$RLS_LOG")")"
+assert_eq "HARNESS-140 AC-6: precondition: and the real ln then exited non-zero" non-zero \
+  "$(case "$(rls_rc_after_swap)" in 0) printf zero ;; ''|none|*[!0-9]*) printf 'no status (%s)' "$(rls_rc_after_swap)" ;; *) printf non-zero ;; esac)"
+assert_eq "HARNESS-140 AC-6: exits 2" 2 "$RC"
+assert_eq "HARNESS-140 AC-6: stderr holds the cannot line exactly once" 1 "$(count_line "$CANNOT" "$ERR")"
+assert_eq "HARNESS-140 AC-6: and exactly one line beginning run-lock: in all" 1 "$(count_re '^run-lock:' "$ERR")"
+assert_eq "HARNESS-140 AC-6: and no line beginning rm:" 0 "$(count_re '^rm:' "$ERR")"
+assert_eq "HARNESS-140 AC-6: the gate command never runs" absent "$(present "$FIX/m/unit-ran")"
+assert_eq "HARNESS-140 AC-6: afterwards the directory holds exactly the planted $H140_REC" "directory $H140_REC " \
+  "$(dir_kind "$LOCKDIR") $(dir_list "$LOCKDIR")"
+assert_eq "HARNESS-140 AC-6: and it is byte-identical" identical "$(bytes "$LOCKDIR/$H140_REC" "$H140_REC")"
+assert_eq "HARNESS-140 AC-6: .claude/state holds no entry named run.lock.*" 0 "$(records "$FIX")"
+rm -rf "$LOCKDIR"
+
+describe "HARNESS-140  the block leaves no lock of either kind behind"
+
+assert_eq "HARNESS-140: the fixture's lock path is absent - neither a file nor a directory - and no run.lock.* is left" \
+  "absent 0" "$(dir_kind "$LOCKDIR") $(leftovers "$FIX")"
+
 # ---------------------------------------------------------------------------
 describe "AC-7  state and suite hygiene, in this repository"
 
