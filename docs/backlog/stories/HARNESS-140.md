@@ -5,7 +5,7 @@ slug: a-lock-path-that-is-a-directory-is-never
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GATES
 branch: story/HARNESS-140-lock-path-turned-directory
 depends_on: [HARNESS-138]      # true ordering: this story edits run_queue_link as HARNESS-138 leaves it and extends the ln shim that story adds. RED starts only after PR #228 merges
 touches: [scripts/run-queue.sh, scripts/run-lock.sh, .claude/tests/run-queue.test.sh, .claude/tests/run-lock.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]         # files this story expects to write; `plan.sh conflicts` reads it
@@ -1252,9 +1252,9 @@ Nice-to-have and is listed, not taken in this story; it goes with the
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-06T01:04:15Z
-    commit: ad07303 (working tree had uncommitted changes)
-    tree:   1abb468b115354d46e1fa59de0027e060a74c869
+    run:    2026-12-06T03:39:23Z
+    commit: 75abab3
+    tree:   c2b7b830df1d16e45ec8f3e14f628a6db1447707
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1417,3 +1417,4 @@ full `gates.sh` (log holds `All required gates passed (0 ran, 7 unconfigured,
 link, two `-e` → `-f`, a header paragraph) and this story; no test file, floor
 or VERSION. `mutate.sh --check` clean.
 - GATES (2026-12-06): DV-1 and DV-3 run by the orchestrator and pasted, both held; VERSION 158; full gates run again after the VERSION bump, `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261206T010414Z.461.log`.
+- GREEN after R-1 (2026-12-06): a no-op, verified by the orchestrator, no feature-developer dispatched. No file under `scripts/` or `.claude/hooks/` differs from `21cc7fb`; `attest.sh check -- bash scripts/selftest.sh run-lock` fresh, exit 0, 208 passed, 0 failed.
