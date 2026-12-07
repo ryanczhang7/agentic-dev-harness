@@ -600,6 +600,27 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One level for everything: the bash suite `.claude/tests/gates.test.sh`, run by
+`bash scripts/selftest.sh gates`. The thing under test is a shell function in
+`.claude/tests/_lib.sh` that the suite sources, so a unit-level call on a
+hand-built trace is both the cheapest and the only falsifying level: the race
+that produces the real shape is Context's evidence and is not reproduced (C-7,
+Out of scope "a timing-based test").
+
+| Where | What it asserts | AC |
+|---|---|---|
+| describe "HARNESS-024 C-3 instrument...", one line changed (C-2) | the control script `ctl.sh` is now traced through `traced_bash "$_h24/ctl" ...` instead of a bare `bash -x`; its five assertions (`1` sed, `1` cut, `0` printf, `0` f, `3` total) unchanged byte for byte | AC-3 (c) |
+| HARNESS-146 row 1 | Trace R: `awk`, whose record begins at byte 2049 of line 2, counts `1` | AC-1 |
+| HARNESS-146 row 2 | Trace R: `cat` (first word of the fragment line 3) and TOTAL, as one value, `0 3` | AC-2 |
+| HARNESS-146 row 3 | Trace R: the whole table through `LC_ALL=C sort` is `1 awk` / `1 cut` / `1 sed` / `3 TOTAL` (printf builtin, `kind=gate` assignment, `f` function of ctl.sh, `cat` fragment all absent) | AC-2 |
+| HARNESS-146 row 4 | Trace T: two `tr` records mid-line in one line, depths 2 and 1; `tr` and TOTAL `2 2` | AC-1 |
+| HARNESS-146 row 5 | `ctl.trace` as C-2 takes it: lines `^[+]+ `, of those exactly `+ PS4='+@xt@ '`, lines `^[+]+@xt@ `, as one value: `1 1 11` | AC-3 (a) |
+| HARNESS-146 row 6 | stdout of `traced_bash "$_h24/h146.ch" "$_h24/h146.ch.sh"`, where the script runs `bash -c 'printf "%s" "${BASH_ENV-unset}"'`: `unset` | AC-3 (b) |
+
+Judged by suites unchanged, not by new tests: AC-4 (`run-queue`), AC-6
+(`gates doctor mutate boundaries run-queue floors`; the floor moved here, C-4).
+AC-5 is DV-2 (GATES). The central "defect put back" is DV-1 (GATES).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -619,6 +640,235 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Test Developer, RED, 2026-12-07, worktree `D:/adh-HARNESS-146`, Windows host,
+Cygwin bash 5.3.15, local. Dispatched as `test-developer` (declared `opus`);
+no model override was given to me.
+
+**Command.** `bash scripts/selftest.sh gates` (and `bash scripts/selftest.sh
+floors` for the floor files). Recorded run:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh gates
+    tree:     4c9ec6d4af9673aa6a1372c103b7019d6b70330a
+    exit:     1
+    duration: 610s
+    last:     1 of 1 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261207T220822Z.953450.log
+
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+    tree:     4c9ec6d4af9673aa6a1372c103b7019d6b70330a
+    exit:     0
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261207T221841Z.84.log
+
+`gates.sh --fast` has nothing to judge here: every gate is UNCONFIGURED
+(`BOOTSTRAPPED=no`, upstream harness) and `mutation` is on request. A first
+`--fast` attempt at 22:08:37Z exited 2 with `run-lock: refusing to start ...
+another harness run holds this worktree's lock` (the attested selftest above);
+the run quoted is the one made after it finished. `bash
+.claude/tests/floors.test.sh`: `floors: 9 passed, 0 failed`.
+`check-sigpipe.sh` and `check-grep-count.sh`: 0 findings.
+
+**Baseline**, the untouched tree (before any edit), `bash scripts/selftest.sh
+gates`: `gates: 1230 passed, 0 failed`, floor met (1230 executed, 1230
+declared). So C-4's 1230 holds; the floor is now 1236.
+
+**The failure, verbatim from the log** (lines 61-97 and 200-204):
+
+```
+  HARNESS-024 C-3 instrument: the trace counter counts processes, and only processes
+/d/adh-HARNESS-146/.claude/tests/gates.test.sh: line 1354: traced_bash: command not found
+awk: fatal: cannot open file `/tmp/tmp.kfpmFBsD1q/ctl.trace' for reading: No such file or directory
+    FAIL the counter sees the one sed in a trace with one sed
+         expected: 1
+         actual:   0
+    FAIL the counter sees the one cut in a trace with one cut
+         expected: 1
+         actual:   0
+    FAIL and the total is exactly the three externals
+         expected: 3
+         actual:   0
+
+  HARNESS-146: the counter finds a record wherever it lands in a line
+    FAIL HARNESS-146 AC-1: a command whose trace record begins 2048 bytes into another record's line is counted once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-146 AC-2: the fragment line after it (first word cat, a program on PATH) is not counted, and the total is the three externals
+         expected: 0 3
+         actual:   0 0
+    FAIL HARNESS-146 AC-2: the whole table is awk, cut and sed once each - no builtin, assignment, function or fragment
+         expected: 1 awk
+         1 cut
+         1 sed
+         3 TOTAL
+         actual:   0 TOTAL
+    FAIL HARNESS-146 AC-1: two records landing mid-line in one line, at two depths, are both counted
+         expected: 2 2
+         actual:   0 0
+awk: fatal: cannot open file `/tmp/tmp.kfpmFBsD1q/ctl.trace' for reading: No such file or directory
+    FAIL HARNESS-146 AC-3 (a): the control's trace has one unmarked line, the PS4 assignment itself, and eleven marked records
+         expected: 1 1 11
+         actual:   
+/d/adh-HARNESS-146/.claude/tests/gates.test.sh: line 1401: traced_bash: command not found
+    FAIL HARNESS-146 AC-3 (b): a child shell a traced script starts sees no BASH_ENV
+         expected: unset
+         actual:   
+...
+gates: 1227 passed, 9 failed
+FAIL gates  did 1227 units of work, below the floor of 1236 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+```
+
+Exactly C-5's prediction, `1227 passed, 9 failed`, and every red line is red
+for the reason C-5 names:
+
+- C-2's three (`sed`, `cut`, total): `traced_bash: command not found` at
+  line 1354, so no `ctl.trace` was written and the counter read an absent
+  file (the `awk: fatal` above is `trace_externals`' own `awk`, on the missing
+  trace). C-2's `printf 0` and `f 0` pass for the wrong reason and are held by
+  the total beside them.
+- Rows 1-4: the traces exist (written by `printf`, not by `traced_bash`) and
+  today's counter, which recognises `^\++ ` only, finds no record in a marked
+  trace. Row 3's `0 TOTAL` and row 2's `0 0` show it: the counter counted
+  nothing, it did not fail to load. These four are the real reproduction of
+  AC-1/AC-2.
+- Row 5: no `ctl.trace` (as C-2), so the `awk` printed nothing.
+- Row 6: `traced_bash: command not found` at line 1401, so no stdout.
+No other assertion in the suite changed state: the baseline was 1230/0, and
+1227 + 9 = 1236 = 1230 + 6.
+
+**Files touched.**
+
+- `.claude/tests/gates.test.sh`: C-2 (line 1354, one line) and C-3 (new
+  describe, lines 1361-1401, before "HARNESS-024 fixtures").
+- `.claude/tests/floors.conf`: `gates` 1230 -> 1236, and a dated comment at
+  the end.
+- `.claude/tests/floors.test.sh`: `gates 1230` -> `gates 1236`.
+- This story: `## Test plan`, this section.
+- Not touched: `.claude/tests/_lib.sh`, `.claude/harness/VERSION` (GREEN's,
+  C-5).
+
+**One line per test** (AC in brackets):
+
+- C-2, 5 assertions, unchanged text: `ctl.sh` traced through `traced_bash
+  "$_h24/ctl" "$_h24/ctl.sh" >/dev/null`; sed 1, cut 1, printf 0, f 0, total 3
+  [AC-3 (c)].
+- Row 1: Trace R's mid-line `awk` counts `1` [AC-1].
+- Row 2: Trace R, `cat` and TOTAL as one value: `0 3` [AC-2].
+- Row 3: Trace R's whole table, `LC_ALL=C sort`ed: `1 awk`, `1 cut`, `1 sed`,
+  `3 TOTAL` [AC-2].
+- Row 4: Trace T, `tr` and TOTAL: `2 2` [AC-1].
+- Row 5: `ctl.trace`: unmarked lines, of those exactly `+ PS4='+@xt@ '`,
+  marked lines: `1 1 11` [AC-3 (a)].
+- Row 6: stdout of `traced_bash "$_h24/h146.ch" "$_h24/h146.ch.sh"`: `unset`
+  [AC-3 (b)].
+
+**What the tests pin, as fact** (they call these; a different name or
+argument order is a red suite):
+
+- `traced_bash <out-prefix> <bash args...>`, a function visible to
+  `gates.test.sh` after it sources `_lib.sh`. Called twice: `traced_bash
+  "$_h24/ctl" "$_h24/ctl.sh" >/dev/null` and `"$(traced_bash "$_h24/h146.ch"
+  "$_h24/h146.ch.sh")"`. Pinned: the trace lands at exactly
+  `<out-prefix>.trace` (row 5 and C-2 read `$_h24/ctl.trace`); the script's
+  stdout is the caller's stdout (row 6 captures it); stderr does not leak onto
+  stdout (row 6 compares stdout to exactly `unset`); the traced script's child
+  shells see `BASH_ENV` unset (row 6); the trace's first line is the old-`PS4`
+  record of the assignment, exactly `+ PS4='+@xt@ '`, once, and it is the only
+  line in the unmarked form (row 5), so `PS4` must be set by the
+  `BASH_ENV` file with that exact text and quoting, as C-1 says, not by
+  the environment (reasoning, not measured: a `PS4` exported into the
+  traced shell writes no `+ PS4=` record, so row 5 could not read `1 1 11`).
+  Every other record is marked: 11 lines start
+  `^[+]+@xt@ ` (row 5), which includes the `unset BASH_ENV` record.
+- `TRACE_PS4`: not read by any test directly. Its value is pinned
+  indirectly as `+@xt@ ` through the marked form in row 5 and the literal
+  marker in Traces R and T (rows 1-4).
+- `trace_externals <trace> <script>...`: signature and output unchanged
+  (`<count> <name>` lines, then `<total> TOTAL`). Rows 1-4 pin C-1's rules 1
+  and 2: a marked record anywhere in a line, at any depth, is a record; a
+  line (or line head) with no marker and not starting `+`s-space is not
+  (Trace R line 3, `cat ...`); the assignment and the `'` record from line 1
+  count nothing.
+- `ext_count` and `trace_script`: used, not changed. No test calls
+  `trace_script` new; the six `gates.test.sh` callers (1381-1422 at
+  `648e4f5`, now shifted by +40) pick up the marker through it.
+- **Not constrained:** the `.ps4` file's name and contents beyond what row 5
+  sees (`<out-prefix>.ps4` is C-1's, untested here); how the `awk` splits
+  records, as long as rules 1-2 hold; the exact text of the `RE` line is NOT
+  tested by the suite, but DV-1's `mutate.sh` expression matches it
+  (`s/RE = "\[+\]+" M/RE = "^[+]+" M/`), so GREEN writes `BEGIN { RE =
+  "[+]+" M }` on one line exactly as C-1 says or DV-1 cannot run.
+
+**Passed on arrival.** In the new describe: none - all six are red. C-2's
+`printf 0` and `f 0` pass in RED for the wrong reason (the counter read no
+trace); they are the HARNESS-024 control's assertions, earned there, and in
+RED they are held only by the `3` total beside them. No other assertion was
+added.
+
+**Controls and expected values.** In RED no row 1-6 assertion ran against a
+counter that implements C-1, so the GREEN values below are claims until
+GREEN's run shows them. I measured them outside the suite on this host:
+the trace fixtures by building them with the block's own `printf` lines in
+a scratch directory, the GREEN values with a throwaway `awk` prototype of
+C-1's rules (not in the tree; GREEN owes C-1's behaviour, not its text),
+and row 5/6 by running `BASH_ENV=<file holding PS4='+@xt@ '; unset
+BASH_ENV> bash -x` directly, five times for row 5.
+
+| Control | Pinned | RED, measured by the suite | GREEN, measured outside the suite | DV-1 mutation (`RE = "^[+]+" M`), measured on the prototype |
+|---|---|---|---|---|
+| R line 2, offset of `+@xt@ awk` | byte 2049 of a 2075-byte line | (fixture) 2049 | 2049 | - |
+| Row 1, `awk` in R | `1` | `0` | `1` | `0` |
+| Row 2, `cat`, TOTAL in R | `0 3` | `0 0` | `0 3` (prototype raw table `awk cut sed printf f`; builtin/function filter drops `printf`, `f`) | `0 2` |
+| Row 3, R table | `1 awk/1 cut/1 sed/3 TOTAL` | `0 TOTAL` | as pinned | `1 cut/1 sed/2 TOTAL` |
+| Row 4, `tr`, TOTAL in T | `2 2` | `0 0` | `2 2` | `0 0` |
+| Row 5, ctl.trace | `1 1 11` | empty (no trace) | `1 1 11`, five runs of five | - (not mutated by DV-1) |
+| Row 6, child `BASH_ENV` | `unset` | empty | `unset`; with `BASH_ENV=/x` and no `unset`, the child prints `/x` | - |
+| C-2, sed/cut/printf/f/total | `1 1 0 0 3` | `0 0 0 0 0` | prototype raw table over the marked ctl trace: `1 cut, 1 sed, 1 tr, 2 printf, 2 f, 2 :, 1 unset`; after the builtin/function filter `1 cut 1 sed 1 tr`, total 3 | - |
+
+The DV-1 column agrees with DV-1's own prediction (four rows red: `0`, `0
+2`, a table without `awk` ending `2 TOTAL`, `0 0`); measured on the
+prototype only, so it is GATES's run that confirms it.
+
+**C-3 row 5's `11` read against the script.** Agreed, no amendment. The
+eleven marked records of `ctl.sh` under the `.ps4` file are `unset
+BASH_ENV`, `f`, `:`, `printf 'x\n'`, `sed s/x/y/`, `cut -c1`, `++ printf
+ab`, `++ tr a b`, `v=bb`, `f`, `:` - C-6's listing minus its added `bash -c`
+line, and what five direct runs printed (`1 1 11` each). The pipeline's
+three records come from three processes writing one file, so in principle
+they can interleave the way Context item 3 describes; on lines this short
+none did in five runs, and the contract (C-7) accepts that.
+
+**Deferred verifications, declined.** I cannot run either; both mutate code
+GREEN has not written yet.
+
+- **DV-1** (the line-start-only match put back): its expression targets the
+  `RE` line C-1 has GREEN write in `_lib.sh`, which does not exist in RED.
+  Not run. **Owner: GATES.** Expected result above, from the prototype only.
+- **DV-2 / AC-5** (a fork per manifest line in `scripts/gates.sh`): it is
+  about the repaired instrument, which does not exist in RED. Not run, not
+  claimed. **Owner: GATES.**
+
+**C-8 checked against the tree** (worktree, before my edit): `trace_script`
+callers are `gates.test.sh` 1381, 1402, 1410, 1412, 1420, 1422 (six),
+`doctor.test.sh` 459, 460, 462, 463 (four), `mutate.test.sh` 514, 515 (two),
+`boundaries.test.sh` 4666 (`h130_trace`); `trace_externals` over unmarked
+traces in `run-queue.test.sh` 527, 529, 565, 595, with `set -x` at 564, 593,
+598, 609; `nested_measure` at `gates.test.sh` 1596-1605 (its comment begins
+1593) runs its own `bash -x` with `PS4='+ '` and uses neither function. All
+as C-8 says. My edits shift every `gates.test.sh` line after 1361 by +40
+(1381 is now 1421, `nested_measure` 1636).
+
+**For GREEN.** Nothing found that changes the approach. Two things worth
+having in hand: (1) row 6 discriminates: a `traced_bash` without
+`unset BASH_ENV` in its `.ps4` file makes the child print the `.ps4` path
+(measured with `BASH_ENV=/x`: the child printed `/x`); (2) the
+`awk` in row 5 reads `$_h24/ctl.trace`, so `traced_bash` must write the
+trace to `<prefix>.trace` literally (`$_h24/ctl` + `.trace`). A full
+`gates` run took 610 s on this host under load from another worktree's
+selftest.
 
 ## Regressions
 
