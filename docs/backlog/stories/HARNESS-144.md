@@ -1075,9 +1075,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-07T17:42:38Z
-    commit: 0c2c009 (working tree had uncommitted changes)
-    tree:   28ad1eb29852b63b6fdb3290cad77c5c8be6aaae
+    run:    2026-12-07T19:35:20Z
+    commit: 64ed711
+    tree:   675f470c100091d7de3c3f770f31e2dabfadf23d
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1213,3 +1213,7 @@ Verdict: Ship.
   conflict was the two appended floors.conf comments, both kept; floors
   `classify 77`, `refresh 226`, `gates 1230` all present. VERSION rebumped to
   163. Suites and gates re-run on the merged tree, below.
+  On the merged tree: `floors: 9`, `classify: 77 passed, 0 failed`,
+  `refresh: 226 passed, 0 failed`, `gates: 1230 passed, 0 failed`, every suite at
+  its floor; `gates.sh` re-recorded (0 ran, 7 unconfigured). Full self-test left
+  to CI (the merge brought only HARNESS-143's already-reviewed suite change).
