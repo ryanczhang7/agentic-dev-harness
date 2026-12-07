@@ -4,8 +4,8 @@ title: The gates suite stops pinning a consumer's project.conf prose
 slug: the-gates-suite-stops-pinning-a-consumer
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-143-gates-suite-reads-template-only
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
