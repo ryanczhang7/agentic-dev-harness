@@ -1208,3 +1208,8 @@ Verdict: Ship.
   `exit: 0`, `last: 38 harness suite(s) passed.`, `duration: 2234s`, tree 63dcef7; `attest.sh check` fresh.
 - GATES (2026-12-07): GREEN's full gate run stands, tree 28ad1eb; not run again (0 ran, 7 unconfigured).
 - DIFF-REVIEW round 1: `Verdict: Ship.`, no findings (see `## Diff review`).
+- REVIEW (2026-12-07): HARNESS-143 merged first (PR #234), also at VERSION 162 and
+  with its own floors.conf comment. Merged `origin/main` (bbcd695) in: the only
+  conflict was the two appended floors.conf comments, both kept; floors
+  `classify 77`, `refresh 226`, `gates 1230` all present. VERSION rebumped to
+  163. Suites and gates re-run on the merged tree, below.
