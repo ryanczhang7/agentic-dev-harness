@@ -4,8 +4,8 @@ title: plan.sh write's marker rule is pinned, and the template says the record i
 slug: plan-sh-write-s-marker-rule-is-pinned-an
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-142-resolved-marker-pinned
 depends_on: []      # none. HARNESS-139, whose diff review this closes, is DONE (merged as #231)
 touches: [.claude/tests/plan.test.sh, .claude/tests/new-story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, scripts/new-story.sh, .claude/harness/VERSION]
@@ -371,6 +371,37 @@ pasted under this entry: the `=== mutate:` header with the changed line, the
 fenced block. If the run shows anything else - no failure, or a second one -
 RED stops and reports it rather than adjusting the assertion. **Owner: RED.**
 
+**Result** (RED, 2026-12-07, Windows host, local, `test-developer` on Opus
+5.5; tree with the AC-1 assertion and the raised floors). Exactly the
+expected run: one line changed, one failure, the AC-1 assertion, with
+`differs/0/1`; `plan: 311 passed, 1 failed`; restore verified. The other
+two `FAIL` lines of the run are the floor check and the suite verdict,
+both consequences of the one failure. `bash scripts/mutate.sh --check`
+afterwards: `mutate: no stranded mutation; nothing of a previous run is in
+the tree.`
+
+```
+=== mutate: scripts/plan.sh (1 line(s) changed by s/!marked && //) ===
+  393 -     on && !marked && $0 == "**Resolved:**" { marked = 1; next }
+  393 +     on && $0 == "**Resolved:**" { marked = 1; next }
+
+=== mutate: running bash scripts/selftest.sh plan ===
+...
+  HARNESS-139: write keeps the lines already recorded under Resolved
+    FAIL HARNESS-142 AC-1: a second whole-line Resolved in the record is kept - the write leaves the story byte-identical, exit 0, both Resolved lines there
+         expected: identical/0/2
+         actual:   differs/0/1
+...
+plan: 311 passed, 1 failed
+FAIL plan  did 311 units of work, below the floor of 312 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-142/.claude/state/mutations/scripts_plan.sh.20261207T055137Z.1489.bak) ===
+  393:     on && !marked && $0 == "**Resolved:**" { marked = 1; next }
+```
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -470,10 +501,20 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
-For RED, from the Lead PO: two assertions and no more. AC-1 is the one
-`assert_eq` of Contract C-2 in `.claude/tests/plan.test.sh`; AC-2 is the one
-`assert_eq` of C-4 in `.claude/tests/new-story.test.sh`. The floors are C-5
-and the earning run is DV-1. RED replaces this paragraph with its plan.
+Two assertions, both mechanical (C-8), both at the suite level the
+behaviour already lives at (the harness's bash suites run the real scripts in
+a fixture tree; there is nothing lower to test).
+
+| Test | File | Level | AC | Red how |
+|---|---|---|---|---|
+| `HARNESS-142 AC-1: a second whole-line Resolved in the record is kept - the write leaves the story byte-identical, exit 0, both Resolved lines there` | `.claude/tests/plan.test.sh`, end of the HARNESS-139 describe, fixture T-65 | suite (real `plan.sh write` on a fixture story) | AC-1 | passes on arrival; earned by DV-1 (`differs/0/1`) |
+| `HARNESS-142 AC-2: a new story's Model guidance comment says the plan above Resolved is replaced, the lines under it kept, hand-written lines go under it - and no line says the write replaces the section` | `.claude/tests/new-story.test.sh`, new describe before `summary "new-story"` | suite (real `new-story.sh` output, `$STORY`) | AC-2 (a), (b), (c) | red today, `0/0/0/1` |
+
+AC-1's value is C-2's three parts: `cmp` of the story against its copy from
+before the write, the exit status, and `grep -cxF '**Resolved:**'`. AC-2's is
+C-4's four counts: three anchored whole lines of C-3 (five-space indent
+included) and `grep -cF 'it replaces the section'`. Floors per C-5. Nothing
+else is pinned (Out of scope).
 
 ## Handoff: RED -> GREEN
 
@@ -494,6 +535,102 @@ and the earning run is DV-1. RED replaces this paragraph with its plan.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by `test-developer`, dispatched as Opus 5.5 (`claude-opus-5-5`), no
+override reported, 2026-12-07. All timings and runs below are local, Windows
+host; none from CI.
+
+**Commands.** `bash scripts/selftest.sh new-story` (AC-2, the red one) and
+`bash scripts/selftest.sh plan` (AC-1, green and earned). Floors:
+`bash scripts/selftest.sh floors`. No gate is configured in this repository
+(`BOOTSTRAPPED=no`); the suites are the tests.
+
+**Attested runs**, all on tree `2a737d75a982ee5b0d0b532ea8e7aeae33b786eb`
+(`attest.sh check -- <words>` should report each fresh):
+
+| Command | `last:` | Count line | Log |
+|---|---|---|---|
+| `bash scripts/selftest.sh plan` | `1 harness suite(s) passed.` | `plan: 312 passed, 0 failed` (363 s) | `.claude/state/attest-logs/20261207T055753Z.34244.log` |
+| `bash scripts/selftest.sh new-story` | `1 of 1 harness suite(s) FAILED.` | `new-story: 79 passed, 1 failed` | `.claude/state/attest-logs/20261207T060358Z.66996.log` |
+| `bash scripts/selftest.sh floors` | `1 harness suite(s) passed.` | `floors: 9 passed, 0 failed` | `.claude/state/attest-logs/20261207T060403Z.67373.log` |
+| `bash scripts/gates.sh --fast` | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | - | `.claude/state/attest-logs/20261207T060408Z.67748.log` |
+
+**The failure, verbatim** (from the new-story log):
+
+```
+  HARNESS-142 AC-2: the Model guidance comment says the record under Resolved is kept
+    FAIL HARNESS-142 AC-2: a new story's Model guidance comment says the plan above Resolved is replaced, the lines under it kept, hand-written lines go under it - and no line says the write replaces the section
+         expected: 1/1/1/0
+         actual:   0/0/0/1
+
+new-story: 79 passed, 1 failed
+FAIL new-story  did 79 units of work, below the floor of 80 in .claude/tests/floors.conf
+```
+
+It is the right failure: the suite ran to the end (80 executed, every other
+assertion green), and the actual value is exactly today's template - none of
+the three new lines present, the old `it replaces the section` line present.
+The floor line is the same one failure seen by the floor check.
+
+**Tests, one line each.**
+
+- `HARNESS-142 AC-1` (`plan.test.sh`, T-65): a record of dispatch line,
+  whole-line `**Resolved:**`, dispatch line; after `plan write T-65` the story
+  is byte-identical to before, exit 0, two whole `**Resolved:**` lines -
+  `identical/0/2`. AC-1. **Passed on arrival**; earned by DV-1 (Result
+  pasted there): with `!marked && ` removed it gave `differs/0/1`, the only
+  failing assertion of the suite.
+- `HARNESS-142 AC-2` (`new-story.test.sh`): counts in the generated story -
+  first C-3 line, second C-3 line, the `UNDER` line (each `grep -cxF`, whole
+  line with the five-space indent), and lines containing `it replaces the
+  section` (`grep -cF`) - `1/1/1/0`. AC-2 (a), (b), (c). Red today.
+
+**Files touched in RED:** `.claude/tests/plan.test.sh`,
+`.claude/tests/new-story.test.sh`, `.claude/tests/floors.conf` (plan 312,
+new-story 80, dated comment at the end), `.claude/tests/floors.test.sh`
+(plan 312, new-story 80), this story (Test plan, DV-1 Result, Handoff).
+
+**What GREEN must write - the shape the tests pin, as fact.**
+
+1. `scripts/new-story.sh`, inside the quoted `TEMPLATE` heredoc, the
+   `## Model guidance` comment, exactly C-3. These three lines must each
+   appear as a whole line of the generated story, byte for byte (five leading
+   spaces, backticks literal):
+
+   ```
+        again after amending the contract: the plan above `**Resolved:**` is
+        replaced on every run, and the lines under `**Resolved:**` are kept.
+        What you add BY HAND is the other half, and it goes UNDER `**Resolved:**`,
+   ```
+
+   (Each line above starts with exactly five spaces in new-story.sh; here they
+   carry three more, the list item's indent.) The C-3 line after the `UNDER` line (`where a later run keeps
+   it - a departure from the plan, and the model each`) and the unchanged
+   `dispatch RESOLVED to. ...` line are C-3's text but are not asserted:
+   write them as C-3 says. And no line of the template may contain `it
+   replaces the section`. C-3's two constraints hold: no template line
+   exactly `**Resolved:**` (it would become the marker), and every backtick
+   span inside the quoted heredoc (the existing "every backtick span
+   survives" assertion reads the new spans).
+2. `.claude/harness/VERSION`: `161 (<date of the bump>)` - `origin/main`
+   holds `160 (2026-12-06)` as of 2026-12-07; re-read it at GREEN (C-6).
+
+Not constrained by the tests: the VERSION line (no suite reads it), and the
+wording of every line of the comment outside the three above. Nothing in
+`scripts/plan.sh` changes (C-1, Out of scope).
+
+**Negative controls.** There is one, and it was run against the real code,
+not a stand-in:
+
+| Control | Threshold | Expected | Measured (RED, local) |
+|---|---|---|---|
+| DV-1: `!marked && ` removed from `scripts/plan.sh` line 393 | AC-1 value must differ from `identical/0/2` | `differs/0/1`, the only failure, `plan: 311 passed, 1 failed` | `differs/0/1`, the only failing assertion, `plan: 311 passed, 1 failed`, restore verified |
+
+AC-2 has no control of its own: its fourth count (an absence) rides with
+three anchored presence counts that only the new text satisfies (C-4).
+
+**Expected after GREEN:** `new-story: 80 passed, 0 failed`, `plan: 312
+passed, 0 failed`, floors met. Nothing discovered changes the approach.
 
 ## Regressions
 
