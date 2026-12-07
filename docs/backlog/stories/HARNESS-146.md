@@ -4,8 +4,8 @@ title: The spawn counter counts a trace record wherever it lands in a line
 slug: the-spawn-counter-counts-a-trace-record
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-146-ac2-spawn-count-deterministic
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -965,6 +965,61 @@ selftest.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+Round 1, 2026-12-07. Dispatched as a fresh `lead-po` on the DIFF-REVIEW row
+(planned `fable`); resolved to Fable 5.2 (`claude-fable-5-2`), no override.
+Report pasted by the orchestrator, as the skill says.
+
+What this change does: The spawn counter (`trace_externals`) used to count a
+traced command only when its record started a line of the `bash -x` trace.
+Traced scripts now run through `traced_bash`, which marks every record with
+`+@xt@ ` (PS4 set from a BASH_ENV file), and the counter counts a marked record
+wherever it starts in a line. Unmarked `set -x` traces are still counted at line
+start only, as before.
+
+What I checked: the story's diff in `_lib.sh`, `gates.test.sh`, both floor files
+and VERSION; the merge of main at `4ac6d01`; all callers of `trace_script`,
+`traced_bash` and `trace_externals`; and probes of my own in a scratch directory
+against the shipped `_lib.sh`.
+
+**Nice to have:**
+
+1. **Two header comments say more than was measured** (`.claude/tests/_lib.sh`,
+   the `trace_externals` header "at the 2048-byte stdio buffer", and the
+   `traced_bash` header "start as they would untraced")
+   - **What this is:** The comments explaining why a record can land mid-line
+     and what `unset BASH_ENV` preserves.
+   - **Problem:** 2048 bytes is the Cygwin measurement; on Linux, where the
+     consumer's CI failed, the split was above 2800 bytes. Separately, when the
+     caller already has a BASH_ENV, the traced script and its child shells no
+     longer read it (probe with a preset BASH_ENV: untraced, the child saw the
+     file and its export; under `traced_bash`, it saw neither).
+   - **Fix:** In `.claude/tests/_lib.sh`, comments only: "at the stdio buffer's
+     size (2048 bytes measured on Cygwin, larger on Linux)", and "a BASH_ENV the
+     caller already had is not read by the traced script or its children".
+   - **If we skip it:** No count changes. A later reader may take 2048 as a
+     property of the mechanism, or be surprised on a runner that sets BASH_ENV.
+   - **Route:** GATES
+
+Not checked: the full self-test on the merged tree (the orchestrator's), a root
+shell, and a Linux host. Everything the reviewer ran was on the Windows host.
+
+Also confirmed: the merge left HARNESS-145's `left_reading`, `left_pin` and
+`left_drop` intact and `_lib.sh`'s diff against main is exactly this story's
+hunks; the floor 1242 agrees in both files; a preset BASH_ENV, an exported PS4
+(non-root) and `POSIXLY_CORRECT` each either count the same table or fail AC-3
+(a) loudly; over-counting needs `+@xt@ ` in a traced script's data, and the
+marker occurs only in `_lib.sh`, `gates.test.sh` and this story, none of which a
+traced fixture copies.
+
+Orchestrator's decision on finding 1: not taken in this story. It changes
+comments only, no count; taking it moves the tree and costs a second full
+self-test. Recorded in `## Notes` as a follow-up for the next story that
+touches `_lib.sh`.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1043,3 +1098,17 @@ selftest.
   exit 0, 2311 s, log `.claude/state/attest-logs/20261207T222329Z.963.log`:
   gates 1236/0, doctor 184/0, mutate 328/0, boundaries 751/0, run-queue
   1021/0, floors 9/0. `check-sigpipe.sh`, `check-grep-count.sh`: 0 findings.
+- GATES -> REVIEW (orchestrator, 2026-12-07). Main merged in at `4ac6d01`
+  (HARNESS-145, #235): VERSION kept at 165 over main's 164; HARNESS-145 and
+  this story each raised the `gates` floor 1230 -> 1236, so both floor files
+  say 1242. Self-test: `selftest-needed.sh --suites` answered `all`
+  (`.claude/tests/_lib.sh is read by every suite`), so the full run was taken:
+  `SELFTEST_JOBS=4 bash scripts/attest.sh -- bash scripts/selftest.sh`,
+  `exit: 0`, `last: 38 harness suite(s) passed.`, log
+  `.claude/state/attest-logs/20261207T232337Z.853.log`, `gates: 1242 passed,
+  0 failed`, floors 9931 executed against 9930 declared.
+- Follow-up, not taken here: diff review round 1's nice-to-have - `_lib.sh`'s
+  comments name only the Cygwin 2048-byte split and do not say a caller's own
+  BASH_ENV is not read by the traced script. Also out of scope and unchanged:
+  `.claude/tests/_spawns.sh` matches its marker at line start only and shares
+  the exposure.
