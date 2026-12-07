@@ -155,10 +155,10 @@ grep-count 38
 host-load 72
 lib 332
 mutate 328
-new-story 79
+new-story 80
 phase 73
 phase-guard 388
-plan 311
+plan 312
 policy 17
 procedure 500
 profiles 132

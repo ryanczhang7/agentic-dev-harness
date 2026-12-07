@@ -1070,6 +1070,20 @@ plan write T-64 >/dev/null
 assert_eq "HARNESS-139 AC-5: a placeholder followed only by blank lines is nothing recorded - the write gives back the bare render" \
   identical "$(identical "$H139/T-64.bare" "$STORY_DIR/T-64.md")"
 
+# --- HARNESS-142 AC-1: a second `**Resolved:**` line is part of the record ---
+# The MARKER is the FIRST whole line `**Resolved:**` (story C-1); a later line
+# with the same text is a record line and is carried across like any other.
+# One value, three parts (story C-2): the story against its copy from before
+# the write, the write's exit status, and how many whole lines are exactly
+# `**Resolved:**`. The `2` is the fixture's own precondition: built without the
+# second marker line, `identical` would hold for nothing and `2` would not.
+# Passes on arrival; earned by DV-1 (`!marked && ` removed gives differs/0/1).
+printf -- '%s\n%s\n%s\n\n' "$REC_1" '**Resolved:**' "$REC_2" > "$H139/rec-h142"
+rendered_with_record T-65 middle "$H139/rec-h142" "$H139/T-65.before"
+plan write T-65 >/dev/null; rc=$?
+assert_eq "HARNESS-142 AC-1: a second whole-line Resolved in the record is kept - the write leaves the story byte-identical, exit 0, both Resolved lines there" \
+  "identical/0/2" "$(identical "$H139/T-65.before" "$STORY_DIR/T-65.md")/$rc/$(grep -cxF -- '**Resolved:**' "$STORY_DIR/T-65.md" || true)"
+
 # ---------------------------------------------------------------------------
 describe "HARNESS-051: next, models and the bare id refuse a story that has no file"
 
