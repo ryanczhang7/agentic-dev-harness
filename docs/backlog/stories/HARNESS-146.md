@@ -482,6 +482,31 @@ expected and actual, the count line and the restore line, in a fenced
 block. If the run shows anything else, stop and report it; no assertion is
 adjusted. **Owner: GATES.**
 
+**Result, GATES, 2026-12-07, run by the orchestrator (Opus 5.5) on `24e042c`:** exactly the four predicted assertions red with the predicted values, count line `gates: 1232 passed, 4 failed`, the full-run AC-2 assertion green in this run; the file restored.
+
+```
+=== mutate: .claude/tests/_lib.sh (1 line(s) changed by s/RE = "\[+\]+" M/RE = "^[+]+" M/) ===
+=== mutate: running bash scripts/selftest.sh gates ===
+    FAIL HARNESS-146 AC-1: a command whose trace record begins 2048 bytes into another record's line is counted once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-146 AC-2: the fragment line after it (first word cat, a program on PATH) is not counted, and the total is the three externals
+         expected: 0 3
+         actual:   0 2
+    FAIL HARNESS-146 AC-2: the whole table is awk, cut and sed once each - no builtin, assignment, function or fragment
+         expected: 1 awk
+         3 TOTAL
+         actual:   1 cut
+         2 TOTAL
+    FAIL HARNESS-146 AC-1: two records landing mid-line in one line, at two depths, are both counted
+         expected: 2 2
+         actual:   0 0
+gates: 1232 passed, 4 failed
+FAIL gates  did 1232 units of work, below the floor of 1236 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-146/.claude/state/mutations/.claude_tests__lib.sh.20261207T230411Z.1860.bak) ===
+```
+
 **DV-2. A fork per manifest line put into `gates.sh`.** With one external
 process added to each turn of the manifest parser's loop in the real
 `scripts/gates.sh` (line 181 at `648e4f5`), HARNESS-024's full-run AC-2
@@ -503,6 +528,38 @@ claim is about. Pasted under this entry: the `=== mutate:` header, every
 fenced block. If the full-run assertion stays green, that is a finding
 against this story's fix and goes back to RED; if an assertion outside the
 predicted four goes red, it is reported and not touched. **Owner: GATES.**
+
+**Result, GATES, 2026-12-07, run by the orchestrator (Opus 5.5) on `24e042c`:** the full-run AC-2 assertion is red, padded 238 against plain 138 (100 above); the other three red are the predicted three, nothing outside them; the file restored.
+
+```
+=== mutate: scripts/gates.sh (1 line(s) changed by s/^while IFS= read -r line; do$/while IFS= read -r line; do cat \/dev\/null;/) ===
+=== mutate: running bash scripts/selftest.sh gates ===
+    FAIL AC-1: tracing --list over the synthetic manifest records at most 20 external processes
+         counted 65; by command:
+         65 TOTAL
+    FAIL AC-2: gates.sh --list spawns as many processes over the padded manifest as over the plain one
+         plain manifest: 65 processes; padded (+100 comment/blank lines): 165
+         by command, plain:
+         65 TOTAL
+         by command, padded:
+         165 TOTAL
+    FAIL AC-2: gates.sh --audit spawns as many processes over the padded manifest as over the plain one
+         plain manifest: 65 processes; padded (+100 comment/blank lines): 165
+         by command, plain:
+         65 TOTAL
+         by command, padded:
+         165 TOTAL
+    FAIL AC-2: a full gates.sh run spawns as many processes over the padded manifest as over the plain one
+         plain manifest: 138 processes; padded (+100 comment/blank lines): 238
+         by command, plain:
+         138 TOTAL
+         by command, padded:
+         238 TOTAL
+gates: 1232 passed, 4 failed
+FAIL gates  did 1232 units of work, below the floor of 1236 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-146/.claude/state/mutations/scripts_gates.sh.20261207T231330Z.31724.bak) ===
+```
 
 ## Amendments
 
