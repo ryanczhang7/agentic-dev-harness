@@ -4,8 +4,8 @@ title: plan.sh write's marker rule is pinned, and the template says the record i
 slug: plan-sh-write-s-marker-rule-is-pinned-an
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-142-resolved-marker-pinned
 depends_on: []      # none. HARNESS-139, whose diff review this closes, is DONE (merged as #231)
 touches: [.claude/tests/plan.test.sh, .claude/tests/new-story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, scripts/new-story.sh, .claude/harness/VERSION]
@@ -462,6 +462,9 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-06; no override reported. Planned by `/plan-story` as a single story. Oracle partition for RED's brief: both criteria are mechanical (Contract C-8).
+- RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-07; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-07; no override reported.
+- DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-07; no override reported. Round 1, Ship, no findings.
 
 ## Out of scope
 
@@ -698,6 +701,32 @@ No gate added or changed, so `## Gate probes` owes nothing.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-07)
+
+Reviewer: fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. It wrote nothing in `D:/adh-HARNESS-142` and started no gates or self-test run there; every experiment ran in `git archive HEAD` copies under the session scratchpad. Pasted by the orchestrator as returned.
+
+What this change does: it adds one test to `.claude/tests/plan.test.sh` pinning a rule `scripts/plan.sh write` already follows: only the first whole line `**Resolved:**` in a story's `## Model guidance` is the marker, and a later identical line is kept as part of the record. It rewords two places in the comment `scripts/new-story.sh` prints under `## Model guidance`, so a new story says the plan above `**Resolved:**` is replaced and the lines under it are kept, with one test in `.claude/tests/new-story.test.sh`. Two floors go up by one each and VERSION goes 160 to 161.
+
+No findings.
+
+What was checked, each by running it:
+
+- **The new wording is true of `cmd_write`** (`scripts/plan.sh:373-456`), on stories built with `new-story.sh` in the copy: a record containing a second whole-line `**Resolved:**` is byte-identical after a re-write, exit 0; hand text above the marker after a write is gone after the next write ("the plan above is replaced" holds); a marker typed by hand into a never-written story keeps the text under it across the first write and the template comment is replaced; hand text under the template comment in a story with no marker yet is lost on the first write - as before this story, and the new comment tells the author to put it under `**Resolved:**`, so the wording is not false there.
+- **No line of the template is exactly `**Resolved:**`**: `grep -cx` on `scripts/new-story.sh` and on a fresh story both print 0; the three mentions (lines 179, 180, 186) are inline.
+- **Both new needles can fail.** AC-2 through `scripts/mutate.sh` in the copy: dropping the full stop on line 180 gives `1/0/1/0`; adding `it replaces the section` on line 181 gives `1/1/1/1`; each `new-story: 79 passed, 1 failed`, restore verified. AC-1 on a fixture of the reviewer's own with `!marked && ` removed: exit 0, file differs, one `**Resolved:**` left - the `differs/0/1` DV-1 records.
+- **Suites at HEAD in the copy:** `plan: 312 passed, 0 failed`, `new-story: 80 passed, 0 failed`, `floors: 9 passed, 0 failed`, `grep-count: 38 passed, 0 failed`, `shipped-docs: 27 passed, 0 failed`; `check-grep-count.sh` and `check-sigpipe.sh` 0 findings over 70 shell files.
+- **Floors agree:** both files say `new-story 80` and `plan 312`, matching executed counts.
+- **Nothing pins what moved:** `scripts/new-story.sh` is 317 lines before and after, no suite pins a `new-story.sh:<line>`, no other test names the reworded sentences; `replaces the section` remains only at `.claude/tests/plan.test.sh:551`, about a different case (Out of scope).
+- **Diff against the Contract:** changed files are exactly `**Writes:**` plus the story; `scripts/plan.sh` untouched; template lines are C-3's character for character; one `assert_eq` per test where C-2 and C-4 place it; VERSION one above 160 at `f111d6d`.
+
+Noted, outside this diff and not a finding against it: hand text typed directly under the marker and above the placeholder is kept, but the next write leaves two copies of the three-line placeholder comment, one above the text and one below. It is stable after that and nothing is lost. That is `plan.sh`'s behaviour since HARNESS-139, out of scope here; the new comment makes that position a little more likely, so it is a candidate follow-up story.
+
+Not checked: the full self-test and full gates (the orchestrator's), and whether remote `main` moved past VERSION 160 (no fetch).
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -791,3 +820,11 @@ No gate added or changed, so `## Gate probes` owes nothing.
   its own, not as an indented block: `check-boundaries.sh` counts any
   four-space block in `## Deferred verifications` as a pasted result, and an
   indented command there discharged the check before anything had run.
+- 2026-12-07, RED (orchestrator). `attest.sh check` was `fresh` for all three of RED's runs on tree `2a737d7`: plan exit 0 (312 passed), new-story exit 1 (the one failure HARNESS-142 AC-2, `0/0/0/1`), `gates.sh --fast` exit 0. DV-1 is the handoff's one mutation and is pasted under it; no further mutation run.
+- GATES (2026-12-07): GREEN's full gate run stands, tree bfda0cffc7fbea9f5ccff2d08ca126008e49d936; not run again. `attest.sh check -- bash scripts/gates.sh`: fresh, exit 0; `mutate.sh --check` clean; no DV is owned by GATES (DV-1 is RED's, result pasted).
+- Self-test at GATES -> REVIEW (2026-12-07), `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, check `fresh`, tree `50bdb06`:
+
+      selftest: --changed — 16 of 38 suite(s) selected: boundaries doctor floors grep-count host-load lib new-story phase plan policy security-audit selftest selftest-needed shipped-docs sigpipe worktree
+      exit:     0
+      duration: 899s
+      last:     16 harness suite(s) passed.
