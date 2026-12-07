@@ -5080,6 +5080,8 @@ describe "HARNESS-137 AC-8  the line is documented where a reader looks for it"
 # template's text when the file is not the template. "Is this the template" is
 # gates.sh's reading of BOOTSTRAPPED, as ship69 reads it. So (a) is doc143:
 # EXACTLY ONE assertion on either path, both paths pinned on fixtures below.
+# HARNESS-145: the real-tree call now passes the tree's root, and the reading
+# is _lib.sh's left_reading, whose third word is adopted (doc143, below).
 # path143 <conf>   prints bootstrapped or template, and nothing else.
 path143() {
   local _b
@@ -5094,13 +5096,22 @@ obs143() {
   if [ "$(path143 "$1")" = bootstrapped ]; then printf '%s' "$2"; return 0; fi
   printf '%s %s' "$(tr -d '\r' < "$1" | awk 'index($0, "# Format:  repeated-by | <gate id> | <gate id that repeats it>") == 1 { n++ } END { print n + 0 }')" "$2"
 }
-# doc143 <label> <conf> <audit exit status>   EXACTLY ONE assert_eq on either
-# path; the path is left in DOC143_PATH. An empty label on the template path
-# gives HARNESS-137's title byte for byte.
+# doc143 <label> <conf> <audit exit status> [<root>]   EXACTLY ONE assert_eq on
+# every path; the path is left in DOC143_PATH. An empty label on the template
+# path gives HARNESS-137's title byte for byte.
+# HARNESS-145: without <root> it is HARNESS-143's function, path143's two
+# paths. With <root> the path is left_reading's (_lib.sh) for the story that
+# added the format line, LEFT_SINCE_PROJECT_CONF, and has a third word:
+# adopted, a copy of the harness that has not bootstrapped and was taken
+# before that line existed. There the assertion is the audit's exit status
+# alone, and <conf> is not read. Any word but bootstrapped and adopted is
+# judged as the template.
 doc143() {
   local _p="AC-8 (a)${1:+ ($1)}:"
-  DOC143_PATH="$(path143 "$2")"
-  if [ "$DOC143_PATH" = bootstrapped ]; then
+  if [ -n "${4:-}" ]; then DOC143_PATH="$(left_reading "$4" "$LEFT_SINCE_PROJECT_CONF")"; else DOC143_PATH="$(path143 "$2")"; fi
+  if [ "$DOC143_PATH" = adopted ]; then
+    assert_eq "$_p --audit exits 0 on a copy's project.conf taken before the format line existed, so no format line is looked for" 0 "$3"
+  elif [ "$DOC143_PATH" = bootstrapped ]; then
     assert_eq "$_p --audit exits 0 on this project's own project.conf, whose comments are the project's, so no format line is looked for" 0 "$(obs143 "$2" "$3")"
   else
     assert_eq "$_p project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it" "1 0" "$(obs143 "$2" "$3")"
@@ -5108,7 +5119,7 @@ doc143() {
 }
 PC137="$REPO_ROOT/.claude/harness/project.conf"
 ( cd "$REPO_ROOT" && bash scripts/gates.sh --audit >/dev/null 2>&1 ); ra=$?
-doc143 "" "$PC137" "$ra"
+doc143 "" "$PC137" "$ra" "$REPO_ROOT"
 # HARNESS-143 C-3: both paths on fixture manifests, so both execute and both
 # counts are pinned in every tree, whichever path the real file takes. The
 # audit is not run here; the status is a literal argument.
@@ -5123,6 +5134,26 @@ assert_eq "HARNESS-143 AC-3: the template takes the template path and (a) execut
 assert_eq "HARNESS-143 AC-2: a template without the format line reads 0 0, which is not the passing value" "0 0" "$(obs143 "$H143/bare.conf" 0)"
 assert_eq "HARNESS-143 AC-1 (b): a consumer whose audit exited 1 reads 1, which is not the passing value" 1 "$(obs143 "$H143/consumer.conf" 1)"
 assert_eq "HARNESS-143 AC-1 (c): BOOTSTRAPPED=  yes  , read as gates.sh reads it, is bootstrapped" bootstrapped "$(path143 "$M69/ws.conf")"
+# HARNESS-145 C-10: the real-tree call takes the tree's root, so a copy that
+# has not bootstrapped and predates the format line reads adopted. Two roots:
+# adopted (BOOTSTRAPPED=no, no format line, no docs/) and current (the format
+# line, BOOTSTRAPPED=no, and the story file LEFT_SINCE_PROJECT_CONF names).
+# The audit is not run on them; the status is a literal.
+H145A="$H143/adopted"; H145C="$H143/current"
+mkdir -p "$H145A/.claude/harness" "$H145C/.claude/harness" "$H145C/docs/backlog/stories"
+printf '%s\n' 'BOOTSTRAPPED=no' '# an unrelated comment' > "$H145A/.claude/harness/project.conf"
+printf '%s\n' '# Format:  repeated-by | <gate id> | <gate id that repeats it>' 'BOOTSTRAPPED=no' > "$H145C/.claude/harness/project.conf"
+: > "$H145C/docs/backlog/stories/$LEFT_SINCE_PROJECT_CONF.md"
+n0=$((_pass + _fail)); doc143 adopted-fixture "$H145A/.claude/harness/project.conf" 0 "$H145A"; n1=$((_pass + _fail))
+assert_eq "HARNESS-145 AC-7 (a): a copy that has not bootstrapped and does not hold the story file takes the adopted path and (a) executes exactly one assertion there" "1 adopted" "$((n1 - n0)) $DOC143_PATH"
+n0=$((_pass + _fail)); doc143 current-fixture "$H145C/.claude/harness/project.conf" 0 "$H145C"; n1=$((_pass + _fail))
+assert_eq "HARNESS-145 AC-7 (c): a tree that has not bootstrapped and holds the story file takes the template path and (a) executes exactly one assertion there" "1 template" "$((n1 - n0)) $DOC143_PATH"
+assert_eq "HARNESS-145 AC-7 (b): on the adopted path an audit that exited 1 fails (executed 1, failed 1)" "1 1" \
+  "$( ( _pass=0; _fail=0; doc143 x "$H145A/.claude/harness/project.conf" 1 "$H145A" >/dev/null; printf '%s %s' "$((_pass + _fail))" "$_fail" ) )"
+grep -v '^# Format:  repeated-by ' "$H145C/.claude/harness/project.conf" > "$H143/current-bare.conf"
+cp "$H143/current-bare.conf" "$H145C/.claude/harness/project.conf"
+assert_eq "HARNESS-145 AC-7 (c): a tree that holds the story file is judged: without the format line it fails (executed 1, failed 1)" "1 1" \
+  "$( ( _pass=0; _fail=0; doc143 x "$H145C/.claude/harness/project.conf" 0 "$H145C" >/dev/null; printf '%s %s' "$((_pass + _fail))" "$_fail" ) )"
 CFG137="$REPO_ROOT/.claude/skills/quality-gates/reference/configuring.md"
 assert_eq "AC-8 (b): configuring.md lists the repeated-by row and says Ten more kinds" "1 1" \
   "$(count_line '    repeated-by  | <gate id> | <gate id that repeats it>' "$(tr -d '\r' < "$CFG137")") $(count_line 'Ten more kinds, each explained in the skill and in `project.conf`'"'"'s own' "$(tr -d '\r' < "$CFG137")")"
