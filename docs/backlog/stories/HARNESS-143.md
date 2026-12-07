@@ -4,8 +4,8 @@ title: The gates suite stops pinning a consumer's project.conf prose
 slug: the-gates-suite-stops-pinning-a-consumer
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-143-gates-suite-reads-template-only
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -656,6 +656,43 @@ in HARNESS-137 AC-5's describe on `main`, untouched here, and passes.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+Round 1, 2026-12-07. A fresh `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved `claude-fable-5-2` (Fable 5.2). It changed no file in the
+worktree; its one experiment ran in a scratch copy outside it.
+
+Checked, against `git diff c159425..HEAD`: Contract C-1 to C-5 delivered as
+written (the decision line byte-for-byte as DV-1 needs it; nothing else reads
+`$PC137`; seven unconditional fixture assertions; floor in both files;
+VERSION alone in GREEN). AC-8 (b), (c), (d) read `configuring.md`,
+`SKILL.md` and `gates.sh --help`, all REPLACED by `refresh-harness.sh`
+(`.claude/{agents,commands,skills,hooks,tests}`, `scripts/*.sh`), so after
+this change the describe pins no project-owned text. The real-tree `--audit`
+is unchanged: it ran before, the old assertion already required exit 0, and
+`gates.test.sh:1304-1308` asserts the same. `$M69` is live (created 3343,
+removed only by the EXIT trap). CRLF and BOOTSTRAPPED edge spellings
+(`YES`, duplicate key, commented, indented, trailing comment, absent) read
+the same as `gates.sh:103-105`. Template and consumer both execute 1230.
+`check-sigpipe.sh` and `check-grep-count.sh`: 70 files, 0 findings.
+
+**Nice to have 1. A consumer that has not bootstrapped yet still fails on
+the template's prose** (`path143`, `doc143`). A project that took the
+harness before release 137, has not run its bootstrap story
+(`BOOTSTRAPPED=no`) and refreshes across 137 holds an old template copy
+without the format line: the check reads `0 0` against `1 0`, the same
+failure in a narrower set of trees (measured on a scratch file). No fix in
+this story: AC-2 says a template without the line must give `0 0`, and
+`ship69` (HARNESS-099) and `check-boundaries.sh:354` draw the same line, so
+telling the two apart is a new rule and a change to AC-2. No such project
+has been reported. **Route: AMEND** - not taken here; carried to the
+follow-up with the `CLAUDE.md` pins (Out of scope).
+
+Not checked by the review: the full self-test (running in parallel; see
+Notes), and the VERSION race with HARNESS-144.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -723,3 +760,5 @@ in HARNESS-137 AC-5's describe on `main`, untouched here, and passes.
 - 2026-12-07, PLANNED. The `gates` suite's baseline count was not measured
   at PLANNED (C-4): 1223 is the floor and HARNESS-137's last recorded count.
   RED measures.
+- Self-test at GATES → REVIEW (2026-12-07): full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh` through attest.sh, in `D:/adh-HARNESS-143`: `38 harness suite(s) passed`, `assertion floors: all 38 suite(s) met their declared floor (9833 assertions executed, 9832 declared)`.
+- Follow-up (not this story): the `CLAUDE.md` prose pins listed in Out of scope, and diff review Nice to have 1 (an unbootstrapped consumer refreshed across 137).
