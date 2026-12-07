@@ -5,7 +5,7 @@ slug: suites-stop-pinning-a-consumer-s-claude
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-145-left-file-pins-stand-down
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/mutate.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/attest.test.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1063,6 +1063,10 @@ name, below the table.
   override was given with the dispatch.
 - RED: test-developer, resolved `claude-opus-5-5` (Opus 5.5), as planned
   (`opus`); no override was given with the dispatch.
+- GREEN: done inline by the orchestrator (Opus 5.5, `claude-opus-5-5`), not a
+  feature-developer dispatch: the whole of GREEN is the VERSION bump, 163 ->
+  164 (HARNESS-144 had already taken 163 when `main` was merged in after RED;
+  the floor rows it moved, refresh 226, were kept beside this story's).
 
 ## Out of scope
 
@@ -1386,10 +1390,21 @@ count lines above.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-07T20:59:14Z
+    commit: 24f75c7 (working tree had uncommitted changes)
+    tree:   a55aa6b17e20881cba37c9ba825385af846c7517
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
