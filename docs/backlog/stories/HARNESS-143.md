@@ -4,8 +4,8 @@ title: The gates suite stops pinning a consumer's project.conf prose
 slug: the-gates-suite-stops-pinning-a-consumer
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-143-gates-suite-reads-template-only
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -377,6 +377,31 @@ lines with expected and actual, the count line and the restore line, in a
 fenced block. If the run shows anything else, RED stops and reports it
 rather than adjusting an assertion. **Owner: RED.**
 
+Result, RED, 2026-12-07, Windows host, local, in `D:/adh-HARNESS-143`
+(filtered to the `=== mutate`, `FAIL`, expected/actual and count lines).
+As predicted: exactly the four, and the restore verified.
+
+```
+=== mutate: .claude/tests/gates.test.sh (1 line(s) changed by s/then printf bootstrapped; else printf template/then printf template; else printf template/) ===
+=== mutate: running bash scripts/selftest.sh gates ===
+    FAIL AC-8 (a) (consumer-fixture): project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it
+         expected: 1 0
+         actual:   0 0
+    FAIL HARNESS-143 AC-3: a consumer's project.conf takes the bootstrapped path and (a) executes exactly one assertion there
+         expected: 1 bootstrapped
+         actual:   1 template
+    FAIL HARNESS-143 AC-1 (b): a consumer whose audit exited 1 reads 1, which is not the passing value
+         expected: 1
+         actual:   0 1
+    FAIL HARNESS-143 AC-1 (c): BOOTSTRAPPED=  yes  , read as gates.sh reads it, is bootstrapped
+         expected: bootstrapped
+         actual:   template
+gates: 1226 passed, 4 failed
+FAIL gates  did 1226 units of work, below the floor of 1230 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-143/.claude/state/mutations/.claude_tests_gates.test.sh.20261207T172906Z.162827.bak) ===
+```
+
 **DV-2. The format line deleted from the real `project.conf`.** With line
 151 of this repository's `.claude/harness/project.conf` deleted, the
 real-tree assertion (C-2) **must** go red with `0 0` where `1 0` is
@@ -391,6 +416,23 @@ to show (DV-1). Pasted under this entry: the `=== mutate:` header, the
 `FAIL` line with expected and actual, the count line and the restore line,
 in a fenced block. If a second assertion goes red, RED reports which and
 does not touch it. **Owner: RED.**
+
+Result, RED, 2026-12-07, same host and tree. As predicted: the real-tree
+assertion alone, and the restore verified; `mutate.sh --check` clean after
+both runs (`mutate: no stranded mutation; nothing of a previous run is in
+the tree.`).
+
+```
+=== mutate: .claude/harness/project.conf (1 line(s) changed by /^# Format:  repeated-by /d) ===
+=== mutate: running bash scripts/selftest.sh gates ===
+    FAIL AC-8 (a): project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it
+         expected: 1 0
+         actual:   0 0
+gates: 1229 passed, 1 failed
+FAIL gates  did 1229 units of work, below the floor of 1230 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-143/.claude/state/mutations/.claude_harness_project.conf.20261207T173849Z.224923.bak) ===
+```
 
 ## Amendments
 
@@ -453,6 +495,12 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 
 - PLANNED: lead-po, resolved `claude-fable-5-2` (Fable 5.2), as planned.
+- RED: test-developer, resolved `claude-opus-5-5` (Opus 5.5), as planned. It
+  wrote the block and checked it in a scratch driver, but the app refused its
+  writes under `.claude/` in the shared main checkout (a side session may not
+  edit another session's `.claude`). The story moved to the worktree
+  `D:/adh-HARNESS-143`; the orchestrator (Opus 5.5) applied the agent's block
+  verbatim, the floor change, and ran the suite and DV-1/DV-2 there.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -494,6 +542,21 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+All in `.claude/tests/gates.test.sh`, describe "HARNESS-137 AC-8", in place
+of the old AC-8 (a) (Contract C-1 to C-3). Suite-level bash tests, run by
+`bash scripts/selftest.sh gates`.
+
+| Assertion | Covers |
+|---|---|
+| `doc143 "" "$PC137" "$ra"` (real tree; template path here, title unchanged) | AC-2 (the template still demands the line), real-tree probe DV-2 |
+| `doc143 consumer-fixture` + `1 bootstrapped` count/path pin | AC-1 (a), AC-3 |
+| `doc143 template-fixture` + `1 template` count/path pin | AC-2, AC-3 |
+| `obs143 bare.conf 0` = `0 0` (control: template without the line) | AC-2 |
+| `obs143 consumer.conf 1` = `1` (control: failing audit in a consumer) | AC-1 (b) |
+| `path143 ws.conf` = `bootstrapped` | AC-1 (c) |
+
+Floor: `gates` 1223 -> 1230 in `floors.conf` and `floors.test.sh` (C-4).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -513,6 +576,44 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+**Command.** `bash scripts/selftest.sh gates floors` (run through
+`bash scripts/attest.sh --`). No gate in `project.conf` is configured here.
+
+**State at the end of RED: green by design (Contract C-5).** The defect only
+shows in a tree this repository is not, so every new assertion passes on
+arrival on the template; the red is DV-1's, pasted under Deferred
+verifications, and DV-2 shows the real-tree check still bites. Baseline on
+the untouched tree: `gates: 1223 passed, 0 failed`. After RED:
+
+```
+gates: 1230 passed, 0 failed
+
+assertion floors: all 2 suite(s) met their declared floor (1239 assertions executed, 1239 declared).
+2 harness suite(s) passed.
+```
+
+**Files touched in RED.** `.claude/tests/gates.test.sh` (path143, obs143,
+doc143, the real-tree call, the seven fixture assertions; fixture manifests
+under `$M69/h143`), `.claude/tests/floors.conf` (gates 1230, dated
+comment), `.claude/tests/floors.test.sh` (gates 1230).
+
+**Negative controls, measured** (no import failure here, so these ran):
+
+| Control | Expected | Measured |
+|---|---|---|
+| template without the format line, `obs143 bare.conf 0` | `0 0` (not `1 0`) | `0 0` |
+| consumer with audit exit 1, `obs143 consumer.conf 1` | `1` (not `0`) | `1` |
+| DV-1, path decision removed | 4 failures, `1226 passed, 4 failed` | as expected |
+| DV-2, real format line deleted | 1 failure, `1229 passed, 1 failed` | as expected |
+
+**What GREEN does.** Only `.claude/harness/VERSION`: one above what `main`
+holds when it runs (re-read `git show origin/main:.claude/harness/VERSION`;
+`162 (2026-12-07)` if still 161). HARNESS-144 (`D:/adh-HARNESS-144`) also
+bumps to 162; whichever merges second rebumps. Nothing in the tests may
+change. One stray stderr line seen in the baseline and after,
+`gates.test.sh: line 4599: .../c137.count: No such file or directory`, is
+in HARNESS-137 AC-5's describe on `main`, untouched here, and passes.
 
 ## Regressions
 

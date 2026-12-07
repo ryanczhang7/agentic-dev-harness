@@ -5027,10 +5027,60 @@ describe "HARNESS-137 AC-8  the line is documented where a reader looks for it"
 
 # One assertion per part, so each part as it stands before the story is
 # reported by exactly one failing line (AC-8's control).
+#
+# HARNESS-143: (a) read the comments of the REAL project.conf and failed in
+# every consumer refreshed past release 137 (clean_calendar, release 130 to
+# 161: `gates: 1231 passed, 1 failed`, `0 0` against `1 0`), because
+# refresh-harness.sh LEAVES that file and a consumer's carries no format line.
+# The rule above ship69 (HARNESS-070, HARNESS-099): a suite may read the real
+# tree, but an assertion over a file refresh-harness.sh LEAVES must execute the
+# same number of assertions whatever that file says, and may not be about the
+# template's text when the file is not the template. "Is this the template" is
+# gates.sh's reading of BOOTSTRAPPED, as ship69 reads it. So (a) is doc143:
+# EXACTLY ONE assertion on either path, both paths pinned on fixtures below.
+# path143 <conf>   prints bootstrapped or template, and nothing else.
+path143() {
+  local _b
+  _b="$(tr -d '\r' < "$1" | grep -E '^BOOTSTRAPPED=' | head -n 1)"
+  _b="${_b#*=}"; _b="${_b//[[:space:]]/}"; [ -n "$_b" ] || _b=no
+  if [ "$_b" = yes ]; then printf bootstrapped; else printf template; fi
+}
+# obs143 <conf> <audit exit status>   the value (a) compares; asserts nothing.
+# Template: `<format lines> <status>`. Bootstrapped: `<status>` alone - no
+# comment of a consumer's file is counted, matched or printed.
+obs143() {
+  if [ "$(path143 "$1")" = bootstrapped ]; then printf '%s' "$2"; return 0; fi
+  printf '%s %s' "$(tr -d '\r' < "$1" | awk 'index($0, "# Format:  repeated-by | <gate id> | <gate id that repeats it>") == 1 { n++ } END { print n + 0 }')" "$2"
+}
+# doc143 <label> <conf> <audit exit status>   EXACTLY ONE assert_eq on either
+# path; the path is left in DOC143_PATH. An empty label on the template path
+# gives HARNESS-137's title byte for byte.
+doc143() {
+  local _p="AC-8 (a)${1:+ ($1)}:"
+  DOC143_PATH="$(path143 "$2")"
+  if [ "$DOC143_PATH" = bootstrapped ]; then
+    assert_eq "$_p --audit exits 0 on this project's own project.conf, whose comments are the project's, so no format line is looked for" 0 "$(obs143 "$2" "$3")"
+  else
+    assert_eq "$_p project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it" "1 0" "$(obs143 "$2" "$3")"
+  fi
+}
 PC137="$REPO_ROOT/.claude/harness/project.conf"
 ( cd "$REPO_ROOT" && bash scripts/gates.sh --audit >/dev/null 2>&1 ); ra=$?
-assert_eq "AC-8 (a): project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it" "1 0" \
-  "$(tr -d '\r' < "$PC137" | awk 'index($0, "# Format:  repeated-by | <gate id> | <gate id that repeats it>") == 1 { n++ } END { print n + 0 }') $ra"
+doc143 "" "$PC137" "$ra"
+# HARNESS-143 C-3: both paths on fixture manifests, so both execute and both
+# counts are pinned in every tree, whichever path the real file takes. The
+# audit is not run here; the status is a literal argument.
+H143="$M69/h143"; mkdir -p "$H143"
+printf '%s\n' 'BOOTSTRAPPED=yes' 'gate | unit | required | . | printf ok' 'evidence | unit | -' > "$H143/consumer.conf"
+printf '%s\n' '# Format:  repeated-by | <gate id> | <gate id that repeats it>' 'BOOTSTRAPPED=no' > "$H143/tmpl.conf"
+printf '%s\n' 'BOOTSTRAPPED=no' '# an unrelated comment' > "$H143/bare.conf"
+n0=$((_pass + _fail)); doc143 consumer-fixture "$H143/consumer.conf" 0; n1=$((_pass + _fail))
+assert_eq "HARNESS-143 AC-3: a consumer's project.conf takes the bootstrapped path and (a) executes exactly one assertion there" "1 bootstrapped" "$((n1 - n0)) $DOC143_PATH"
+n0=$((_pass + _fail)); doc143 template-fixture "$H143/tmpl.conf" 0; n1=$((_pass + _fail))
+assert_eq "HARNESS-143 AC-3: the template takes the template path and (a) executes exactly one assertion there" "1 template" "$((n1 - n0)) $DOC143_PATH"
+assert_eq "HARNESS-143 AC-2: a template without the format line reads 0 0, which is not the passing value" "0 0" "$(obs143 "$H143/bare.conf" 0)"
+assert_eq "HARNESS-143 AC-1 (b): a consumer whose audit exited 1 reads 1, which is not the passing value" 1 "$(obs143 "$H143/consumer.conf" 1)"
+assert_eq "HARNESS-143 AC-1 (c): BOOTSTRAPPED=  yes  , read as gates.sh reads it, is bootstrapped" bootstrapped "$(path143 "$M69/ws.conf")"
 CFG137="$REPO_ROOT/.claude/skills/quality-gates/reference/configuring.md"
 assert_eq "AC-8 (b): configuring.md lists the repeated-by row and says Ten more kinds" "1 1" \
   "$(count_line '    repeated-by  | <gate id> | <gate id that repeats it>' "$(tr -d '\r' < "$CFG137")") $(count_line 'Ten more kinds, each explained in the skill and in `project.conf`'"'"'s own' "$(tr -d '\r' < "$CFG137")")"
