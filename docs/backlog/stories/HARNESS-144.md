@@ -4,8 +4,8 @@ title: Markdown under a test path classifies as docs: move the **/*.md catch-all
 slug: markdown-under-a-test-path-classifies-as
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-144-markdown-catch-all-last
 depends_on: []      # none
 touches: [.claude/harness/paths.conf, scripts/refresh-harness.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
