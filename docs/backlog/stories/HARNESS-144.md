@@ -168,9 +168,6 @@ AC-3, AC-4, the control of AC-5 and the RED half of AC-5 describe behaviour
 that is already right and must survive the fix. Their assertions pass on
 arrival; DV-2 is where they are seen red.
 
-- **AC-1** — Given <state>, when <action>, then <observable outcome>.
-- **AC-2** — Given <state>, when <action>, then <observable outcome>.
-
 ## Contract
 
 <!-- Written by the Lead PO BEFORE RED, and AMENDABLE BY RED IN PLACE with a
