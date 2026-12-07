@@ -551,3 +551,79 @@ by command, padded:
 $3"
   fi
 }
+
+# --- files refresh-harness.sh LEAVES (HARNESS-145) ---------------------------
+
+# The rule (HARNESS-070, HARNESS-099, gates.test.sh above ship69): a suite may
+# read the real tree, but an assertion over a file refresh-harness.sh LEAVES
+# (CLAUDE.md, project.conf, project-floors.conf, project-*.test.sh) must
+# execute the same number of assertions whatever that file says, because the
+# floor is measured on the template and a consumer cannot lower it; and it may
+# not be about the template's text when the tree is not the template.
+#
+# HARNESS-145 moves "is this the template" here, one reader for every suite,
+# and gives it three answers. left_reading <root> <story id>:
+#   bootstrapped  BOOTSTRAPPED, read as gates.sh reads it, is yes: a real
+#                 project, the file is its own;
+#   template      it is not, and the tree holds docs/backlog/stories/<id>.md:
+#                 this repository, or a copy fresh enough that the file must
+#                 still say what the pins say;
+#   adopted       it is not, and the tree does not hold that story file: a
+#                 copy taken before the pins it now carries, whose file is the
+#                 template's as it was then. docs/** is never overwritten by a
+#                 refresh, so the story files a tree holds date its copy.
+#
+# Two things a later story must know:
+#   - a story that adds a CLAUDE.md pin, or changes the text one expects, sets
+#     LEFT_SINCE_CLAUDE_MD to its own id in the same commit;
+#   - a pin over another LEFT file names its own story the same way, in a
+#     LEFT_SINCE_<FILE> constant of its own (LEFT_SINCE_PROJECT_CONF below).
+# Nothing enforces either. And the story file a constant names must never be
+# pruned from this repository: without it this tree reads adopted and every pin
+# stands down in silence.
+LEFT_SINCE_CLAUDE_MD="HARNESS-145"
+# HARNESS-137 added the `# Format:  repeated-by` line of project.conf, the one
+# line gates.test.sh's doc143 pins there, and nothing has changed it since.
+LEFT_SINCE_PROJECT_CONF="HARNESS-137"
+
+# left_reading <root> <story id>   prints bootstrapped, template or adopted
+# and nothing else; nothing on stderr, exit 0, whatever the tree holds. The
+# file is tested for first and handed to awk as an argument: a redirect from a
+# missing file is the shell's, and prints. The first ^BOOTSTRAPPED= line, the
+# text after the first =, all whitespace (a CRLF's CR included) removed, empty
+# meaning no: gates.sh's reading.
+left_reading() {
+  local _b=""
+  if [ -f "$1/.claude/harness/project.conf" ]; then
+    _b="$(awk '/^BOOTSTRAPPED=/ { print; exit }' "$1/.claude/harness/project.conf")"
+  fi
+  _b="${_b#*=}"; _b="${_b//[[:space:]]/}"; [ -n "$_b" ] || _b=no
+  if [ "$_b" = yes ]; then printf bootstrapped; elif [ -f "$1/docs/backlog/stories/$2.md" ]; then printf template; else printf adopted; fi
+  return 0
+}
+
+# left_pin <reading> <what> <expected> <actual>   EXACTLY ONE assertion on
+# every reading. template: assert_eq, title unchanged. bootstrapped, adopted:
+# one pass, and <expected> and <actual> are neither compared nor printed.
+# Anything else: one failure - a reading that is none of the three words is
+# never a stand-down.
+left_pin() {
+  case "$1" in
+    template) assert_eq "$2" "$3" "$4" ;;
+    bootstrapped|adopted) _ok "$2 [not judged: $1 tree, the file is the project's own]" ;;
+    *) _bad "$2" "the reading is '$1', which is not bootstrapped, template or adopted" ;;
+  esac
+}
+
+# left_drop <reading> <relative path>   filters a guard's verdict, whose lines
+# are `<relative path>: <reason>`. bootstrapped, adopted: every line that
+# BEGINS `<relative path>: ` (a fixed string at column 0, so docs/CLAUDE.md
+# and a reason that mentions the path both survive) is dropped, every other
+# line passes in order. template, or any other word: everything passes. It
+# reads all of stdin, so it is safe after a pipe under pipefail.
+left_drop() {
+  case "$1" in
+    bootstrapped|adopted) awk -v p="$2: " 'index($0, p) != 1' ;;
+    *) cat ;;
+  esac
+}

@@ -4,8 +4,8 @@ title: Suites stop pinning a consumer's CLAUDE.md prose
 slug: suites-stop-pinning-a-consumer-s-claude
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-145-left-file-pins-stand-down
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/mutate.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/attest.test.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -439,7 +439,12 @@ of the six `--changed` would skip. RED, in this order:
    the sentence of its header that says the real file is never read. Run
    again: green.
 
-No assertion is added or removed, so no count moves for this.
+~~No assertion is added or removed, so no count moves for this.~~
+**Amended by RED, 2026-12-07:** four assertions are added. `h115_expect`
+asserts one reason line per selected suite, and runs each expectation twice
+(`[from root]`, `[from subdir]`), so `attest` joining the two CLAUDE.md
+selections adds 2 x 2 = 4 (measured: the step-2 run executed 1234, against
+1213 + 17 = 1230). The `selftest-needed` floor in C-6 is raised to match.
 
 **C-5. `lib.test.sh`: the reader's own assertions. RED writes them**, in
 one describe at the end of the file, before `summary`, named
@@ -499,7 +504,7 @@ substring.
 | `lib` | 332 | 24 (C-5) | 356 |
 | `mutate` | 328 | 2 | 330 |
 | `run-queue` | 1021 | 6 | 1027 |
-| `selftest-needed` | 1213 | 17 | 1230 |
+| `selftest-needed` | 1213 | ~~17~~ 21 | ~~1230~~ 1234 |
 | `reporting` | 27 | 4 | 31 |
 | `story` | 97 | 3 | 100 |
 | `attest` | 226 | 3 | 229 |
@@ -513,6 +518,11 @@ a different number, says so and raises that floor by the added column from
 what it measured. HARNESS-139 and HARNESS-144 are at REVIEW and both touch
 the two floor files and `VERSION`; whichever merges first, RED or GREEN
 merges `main` in and re-reads all three. No other floor moves.
+**Amended by RED, 2026-12-07:** `selftest-needed` adds 21, not 17: C-2's
+16 + 1, and C-4's four reason-line assertions (C-4, amended). Baselines:
+the other seven were measured at PLANNED on `b99a126` (Notes), each at its
+left-column floor, and RED did not re-run them; `gates` was measured by RED on the untouched tree (`git stash`,
+Windows host, local, 9 min 27 s): `gates: 1230 passed, 0 failed`.
 
 **C-7. Which phase writes what, and what is red.** Every path in
 `**Writes:**` classifies as `harness` (`bash scripts/classify.sh`,
@@ -689,6 +699,168 @@ a fenced block. If a suite's count differs from the table, or a real-tree
 assertion fails, RED stops and reports it rather than adjusting an
 assertion. **Owner: RED.**
 
+**Result, RED, 2026-12-07** (Windows host, local, on the RED tree; `bash scripts/mutate.sh --check` clean before and after). As predicted: 40 failures, per suite exactly the table's counts, every one a fixture assertion, no real-tree assertion red. Verbatim, the header, every FAIL with expected and actual (grouped by suite), the eight count lines and the restore line:
+
+```
+=== mutate: .claude/tests/_lib.sh (1 line(s) changed by s/then printf bootstrapped; elif/then printf template; elif/;s/else printf adopted; fi/else printf template; fi/) ===
+  601 -   if [ "$_b" = yes ]; then printf bootstrapped; elif [ -f "$1/docs/backlog/stories/$2.md" ]; then printf template; else printf adopted; fi
+  601 +   if [ "$_b" = yes ]; then printf template; elif [ -f "$1/docs/backlog/stories/$2.md" ]; then printf template; else printf template; fi
+
+=== attest ===
+    FAIL [consumer-fixture] green_close_problems over REPO_ROOT prints nothing
+         expected: 
+         actual:   CLAUDE.md: still says GREEN ends with --fast
+    FAIL HARNESS-145 AC-5: the real-tree assertion executes as many assertions on a consumer's tree as on this one, and fails none there (real | consumer | failed)
+         expected: 1 | 1 | 0
+         actual:   1 | 1 | 1
+    FAIL HARNESS-145 AC-1 (b): in that consumer, tdd-cycle's SKILL.md (REPLACED) as it read before HARNESS-134 is still reported, and is the only line: no CLAUDE.md line
+         expected: .claude/skills/tdd-cycle/SKILL.md: still says GREEN ends with --fast
+         actual:   CLAUDE.md: still says GREEN ends with --fast
+         .claude/skills/tdd-cycle/SKILL.md: still says GREEN ends with --fast
+=== gates ===
+    FAIL AC-8 (a) (adopted-fixture): project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it
+         expected: 1 0
+         actual:   0 0
+    FAIL HARNESS-145 AC-7 (a): a copy that has not bootstrapped and does not hold the story file takes the adopted path and (a) executes exactly one assertion there
+         expected: 1 adopted
+         actual:   1 template
+=== lib ===
+    FAIL HARNESS-145 AC-3 (c): BOOTSTRAPPED=yes and no story file reads bootstrapped
+         expected: bootstrapped
+         actual:   template
+    FAIL HARNESS-145 AC-3 (c): BOOTSTRAPPED=yes and the story file reads bootstrapped
+         expected: bootstrapped
+         actual:   template
+    FAIL HARNESS-145 AC-3 (a): BOOTSTRAPPED=no and no story file (another story beside it) reads adopted
+         expected: adopted
+         actual:   template
+    FAIL HARNESS-145 AC-4: BOOTSTRAPPED=  yes  , read as gates.sh reads it, is bootstrapped
+         expected: bootstrapped
+         actual:   template
+    FAIL HARNESS-145 AC-4: a CRLF BOOTSTRAPPED=yes is bootstrapped
+         expected: bootstrapped
+         actual:   template
+=== mutate ===
+    FAIL [consumer-fixture] AC-7: CLAUDE.md's Running things block lists bash scripts/mutate.sh --check
+         expected: 1
+         actual:   0
+    FAIL HARNESS-145 AC-5: the CLAUDE.md block executes as many assertions on a consumer's tree as on this one, and fails none there (real | consumer | failed)
+         expected: 1 | 1 | 0
+         actual:   1 | 1 | 1
+=== reporting ===
+    FAIL [consumer-fixture] every file the guard reads exists in this repository
+         expected: 
+         actual:    CLAUDE.md
+    FAIL [consumer-fixture] reporting_problems over the real tree prints nothing: every site that speaks to the user carries the reporting rule
+         expected: 
+         actual:   CLAUDE.md: file is missing
+    FAIL HARNESS-145 AC-5: the real-tree block executes as many assertions on a consumer's tree as on this one, and fails none there (real | consumer | failed)
+         expected: 2 | 2 | 0
+         actual:   2 | 2 | 2
+    FAIL HARNESS-145 AC-1 (b): in that consumer, a label deleted from rules.md (REPLACED) is still reported, and is the only line: no CLAUDE.md line
+         expected: .claude/harness/rules.md: `# Reporting to the user` has 0 bullets beginning `- **Plain words.**`, wants exactly 1
+         actual:   .claude/harness/rules.md: `# Reporting to the user` has 0 bullets beginning `- **Plain words.**`, wants exactly 1
+         CLAUDE.md: file is missing
+=== run-queue ===
+    FAIL [consumer-fixture] HARNESS-120 AC-6 (a): CLAUDE.md's Running things command block has one line beginning bash scripts/run-status.sh, then a # comment
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] HARNESS-120 AC-6 (a): CLAUDE.md's Running things section names run-queue.lock
+         expected: yes
+         actual:   no
+    FAIL [consumer-fixture] HARNESS-120 AC-6 (a): CLAUDE.md's Running things section carries: Never stop a queued run to requeue it
+         expected: yes
+         actual:   no
+    FAIL [consumer-fixture] HARNESS-121 AC-6: the Running things command block has one line beginning bash scripts/run-status.sh --all, then a # comment
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] HARNESS-121 AC-6: it and HARNESS-120's no-argument line are two different lines of that block
+         expected: 2
+         actual:   0
+    FAIL HARNESS-145 AC-5: the two CLAUDE.md blocks execute as many assertions on a consumer's tree as on this one, and fail none there (real | consumer | failed)
+         expected: 3 2 | 3 2 | 0
+         actual:   3 2 | 3 2 | 5
+=== selftest-needed ===
+    FAIL [consumer-fixture] precondition: CLAUDE.md holds the existing selftest-needed.sh line exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] the two lines directly after it are the --suites line, then the --changed line
+         expected: bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         actual:   
+    FAIL [consumer-fixture] the --suites line appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] the --changed line appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] CLAUDE.md's declaration line 1 appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] CLAUDE.md's declaration line 2 appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] CLAUDE.md's declaration line 3 appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] the declaration is its own paragraph directly before the one beginning `gates.sh` judges the **code**
+         expected: []
+         [`--suites` maps a changed path to every suite whose source names it, ending]
+         [where the path ends, comments and test data included. A path a suite names]
+         [only as test data counts as mentioned, never as unmapped (which gives `all`).]
+         [A suite's `# fixture-only: <path>` line says it only writes its own copy of]
+         [that path: the suite is then not selected for it, unless its source also]
+         [names the path under `$REPO_ROOT/`.]
+         []
+         actual:   
+    FAIL [consumer-fixture] the declaration sits in ## Running things
+         expected: ## Running things
+         actual:   
+    FAIL [consumer-fixture] the code block holding --suites still closes directly into the `mutate.sh` exists paragraph
+         expected: 
+         `mutate.sh` exists because
+         actual:   
+    FAIL [consumer-fixture] CLAUDE.md lines 160-162 are still the selftest-needed.sh, --suites and --changed lines, byte for byte
+         expected: bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+         bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         actual:   
+    FAIL [consumer-fixture] CLAUDE.md's declaration line 4 (the fixture-only rule) appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] CLAUDE.md's declaration line 5 appears exactly once
+         expected: 1
+         actual:   0
+    FAIL [consumer-fixture] CLAUDE.md's declaration line 6 appears exactly once
+         expected: 1
+         actual:   0
+    FAIL HARNESS-145 AC-5: the three CLAUDE.md blocks execute as many assertions on a consumer's tree as on this one, and fail none there (real | consumer | failed)
+         expected: 4 9 3 | 4 9 3 | 0
+         actual:   4 9 3 | 4 9 3 | 14
+=== story ===
+    FAIL [consumer-fixture] story_problems over the real tree prints nothing: advance-story reads by section through a per-phase table and no longer reads the whole file first, complete-story and lead-po name `bash scripts/story.sh section`, both commands permit story.sh, and CLAUDE.md's Running things block lists it
+         expected: 
+         actual:   CLAUDE.md: Running things does not list story.sh
+    FAIL HARNESS-145 AC-5: the real-tree assertion executes as many assertions on a consumer's tree as on this one, and fails none there (real | consumer | failed)
+         expected: 1 | 1 | 0
+         actual:   1 | 1 | 1
+    FAIL HARNESS-145 AC-1 (b): in that consumer, complete-story.md (REPLACED) without the story.sh entry is still reported, and is the only line: no CLAUDE.md line
+         expected: .claude/commands/complete-story.md: does not permit story.sh
+         actual:   .claude/commands/complete-story.md: does not permit story.sh
+         CLAUDE.md: Running things does not list story.sh
+
+attest: 226 passed, 3 failed
+gates: 1234 passed, 2 failed
+lib: 351 passed, 5 failed
+mutate: 328 passed, 2 failed
+reporting: 27 passed, 4 failed
+run-queue: 1021 passed, 6 failed
+selftest-needed: 1219 passed, 15 failed
+story: 97 passed, 3 failed
+8 of 8 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-145/.claude/state/mutations/.claude_tests__lib.sh.20261207T202623Z.274903.bak) ===
+```
+
 **DV-2. Six pinned places of the real `CLAUDE.md` altered.** With this
 repository's `CLAUDE.md` changed in six places by one expression, the
 real-tree pins **must** go red in each of the six suites, on the template
@@ -720,6 +892,78 @@ line, in a fenced block, and `bash scripts/mutate.sh --check` clean
 afterwards. If an assertion outside the table goes red, RED reports which
 and does not touch it. **Owner: RED.**
 
+**Result, RED, 2026-12-07** (Windows host, local, on the RED tree). As predicted: the ten titles of the table, on the template path, no fixture assertion red; each suite's new count behind them. `selftest-needed` reads `1230 passed, 4 failed`, not Notes' predicted 1226/4, because of the four HARNESS-131 reason-line assertions C-4 (amended) adds. Verbatim:
+
+```
+=== mutate: CLAUDE.md (6 line(s) changed by /^bash scripts\/mutate\.sh --check /d;/^bash scripts\/run-status\.sh  /d;/^bash scripts\/selftest-needed\.sh --suites /d;/^bash scripts\/story\.sh section /d;s/^## Reporting to the user$/### Reporting to the user/;s/exists because RED otherwise only ever runs/exists because RED and GREEN otherwise only ever run/) ===
+  161 - bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+  167 - bash scripts/run-status.sh       # is this tree's run running or queued, and behind what?
+  178 - bash scripts/story.sh section ID NAME   # one section of a story, as check-boundaries reads it
+  185 - bash scripts/mutate.sh --check   # is a killed mutation still in the tree? gates.sh asks first
+  218 - `--fast` exists because RED otherwise only ever runs the test command, while
+  214 + `--fast` exists because RED and GREEN otherwise only ever run the test command, while
+  241 - ## Reporting to the user
+  237 + ### Reporting to the user
+
+=== attest ===
+    FAIL green_close_problems over REPO_ROOT prints nothing
+         expected: 
+         actual:   CLAUDE.md: still says GREEN ends with --fast
+=== mutate ===
+    FAIL AC-7: CLAUDE.md's Running things block lists bash scripts/mutate.sh --check
+         expected: 1
+         actual:   0
+=== reporting ===
+    FAIL reporting_problems over the real tree prints nothing: every site that speaks to the user carries the reporting rule
+         expected: 
+         actual:   CLAUDE.md: has 0 lines exactly `## Reporting to the user`, wants exactly 1
+=== run-queue ===
+    FAIL HARNESS-120 AC-6 (a): CLAUDE.md's Running things command block has one line beginning bash scripts/run-status.sh, then a # comment
+         expected: 1
+         actual:   0
+    FAIL HARNESS-121 AC-6: it and HARNESS-120's no-argument line are two different lines of that block
+         expected: 2
+         actual:   1
+=== selftest-needed ===
+    FAIL the two lines directly after it are the --suites line, then the --changed line
+         expected: bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         actual:   SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         bash scripts/gates.sh            # all gates
+    FAIL the --suites line appears exactly once
+         expected: 1
+         actual:   0
+    FAIL the code block holding --suites still closes directly into the `mutate.sh` exists paragraph
+         expected: 
+         `mutate.sh` exists because
+         actual:   
+    FAIL CLAUDE.md lines 160-162 are still the selftest-needed.sh, --suites and --changed lines, byte for byte
+         expected: bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+         bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         actual:   bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         bash scripts/gates.sh            # all gates
+=== story ===
+    FAIL story_problems over the real tree prints nothing: advance-story reads by section through a per-phase table and no longer reads the whole file first, complete-story and lead-po name `bash scripts/story.sh section`, both commands permit story.sh, and CLAUDE.md's Running things block lists it
+         expected: 
+         actual:   CLAUDE.md: Running things does not list story.sh
+
+attest: 228 passed, 1 failed
+mutate: 329 passed, 1 failed
+reporting: 30 passed, 1 failed
+run-queue: 1025 passed, 2 failed
+selftest-needed: 1230 passed, 4 failed
+story: 99 passed, 1 failed
+6 of 6 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-145/.claude/state/mutations/CLAUDE.md.20261207T203951Z.352803.bak) ===
+```
+
+```
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
 **DV-3. The format line deleted from the real `project.conf`.** With the
 `# Format:  repeated-by` line of this repository's
 `.claude/harness/project.conf` deleted, the real-tree call of `doc143`
@@ -738,6 +982,22 @@ expression on the same line (`gates: 1229 passed, 1 failed` on a floor of
 `=== mutate:` header, the `FAIL` line with expected and actual, the count
 line and the restore line, in a fenced block. If a second assertion goes
 red, RED reports which and does not touch it. **Owner: RED.**
+
+**Result, RED, 2026-12-07** (Windows host, local, on the RED tree). As predicted: the one real-tree assertion, HARNESS-137's unchanged title, `0 0` against `1 0`; count line `gates: 1235 passed, 1 failed`. Verbatim:
+
+```
+=== mutate: .claude/harness/project.conf (1 line(s) changed by /^# Format:  repeated-by /d) ===
+  151 - # Format:  repeated-by | <gate id> | <gate id that repeats it>
+
+=== gates ===
+    FAIL AC-8 (a): project.conf has the # Format:  repeated-by comment line, and --audit still exits 0 on it
+         expected: 1 0
+         actual:   0 0
+gates: 1235 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-145/.claude/state/mutations/.claude_harness_project.conf.20261207T204836Z.397045.bak) ===
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
 
 ## Amendments
 
@@ -801,6 +1061,8 @@ name, below the table.
 
 - PLANNED: lead-po, resolved `claude-fable-5-2` (Fable 5.2), as planned; no
   override was given with the dispatch.
+- RED: test-developer, resolved `claude-opus-5-5` (Opus 5.5), as planned
+  (`opus`); no override was given with the dispatch.
 
 ## Out of scope
 
@@ -857,6 +1119,31 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+All tests are bash suites under `.claude/tests/`, run by `bash scripts/selftest.sh <suite>`.
+The level is the suite that owns each pin; the reader is unit-tested in `lib`.
+Every assertion below is unconditional, so each suite executes the same count
+on every tree (AC-5).
+
+| Suite | Test (title prefix) | Level | AC |
+|---|---|---|---|
+| `lib` | C-5 rows 1 to 10: `left_reading` over ten one-purpose trees (`HARNESS-145 AC-3 (a)/(b)/(c)`, `AC-4`) | unit | AC-3, AC-4 |
+| `lib` | C-5 rows 11, 11b: both `LEFT_SINCE_*` constants are `HARNESS-<n>` | unit | C-1 |
+| `lib` | C-5 rows 12 to 18: `left_pin` on each reading, counted in a subshell; the bootstrapped output says `not judged` and never prints the actual | unit | AC-1, AC-3, AC-4 |
+| `lib` | C-5 rows 19 to 23: `left_drop` over the five-line verdict (prefix at column 0 only) and empty input | unit | AC-1..AC-4 |
+| `mutate` | `cm030` real-tree call (today's title), consumer fixture `[consumer-fixture] AC-7: ...`, `HARNESS-145 AC-5` count `1 \| 1 \| 0` | integration over the real tree + fixture | AC-1, AC-2, AC-5 |
+| `run-queue` | `cm120`, `cm121` real-tree calls, consumer fixture, `HARNESS-145 AC-5` count `3 2 \| 3 2 \| 0` | same | AC-1, AC-2, AC-5 |
+| `selftest-needed` | `cm094`, `cm096`, `cm115` real-tree calls, consumer fixture, `HARNESS-145 AC-5` count `4 9 3 \| 4 9 3 \| 0` | same | AC-1, AC-2, AC-5 |
+| `selftest-needed` | HARNESS-131 AC-1 and AC-3: a `CLAUDE.md` change selects six suites, `attest` among them, and names eight declaring | integration (`selftest-needed.sh --suites` over copies of the real suites) | AC-6 |
+| `reporting` | `rp145` real-tree block (two assertions), consumer fixture with no `CLAUDE.md`, `HARNESS-145 AC-5` `2 \| 2 \| 0`, `HARNESS-145 AC-1 (b)` (rules.md label deleted) | same | AC-1, AC-2, AC-5 |
+| `story` | `st145` real-tree assertion, consumer fixture with `# house rules`, `AC-5` `1 \| 1 \| 0`, `AC-1 (b)` (complete-story without the story.sh entry) | same | AC-1, AC-2, AC-5 |
+| `attest` | `gc145` real-tree assertion, consumer fixture with `$WORK/cm.today`, `AC-5` `1 \| 1 \| 0`, `AC-1 (b)` (tdd-cycle as `$WORK/td.today`) | same | AC-1, AC-2, AC-5 |
+| `gates` | `doc143` with `<root>`: real-tree call; C-10 rows 1 to 6 (adopted and current roots, counts, two controls) | integration | AC-7, AC-5 |
+| `floors` | the eight floors, in `floors.conf` and `floors.test.sh` alike | mechanical | AC-5 |
+
+What is not tested, by design: that a later story bumps `LEFT_SINCE_CLAUDE_MD`
+(Out of scope); that the story file a constant names stays in this repository
+(DV-2 and DV-3 show it does today; Notes (a) says what a prune would cost).
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -876,6 +1163,188 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+**State at the end of RED.** By design (Contract C-7) the suites end RED
+green on this tree: the defect only shows in a tree this repository is not.
+The red the law asks for is DV-1's (the reader's decision removed: 40 fixture
+failures, every one predicted) and AC-6's watched failure below. GREEN is the
+`VERSION` bump only.
+
+**The command that runs these tests** (run by RED through attest):
+
+    SELFTEST_JOBS=4 bash scripts/attest.sh -- env SELFTEST_JOBS=4 bash scripts/selftest.sh lib mutate run-queue selftest-needed reporting story attest gates floors
+
+    run:      2026-12-07T20:13:59Z
+    command:  env SELFTEST_JOBS=4 bash scripts/selftest.sh lib mutate run-queue selftest-needed reporting story attest gates floors
+    tree:     702c95f731ecf3a2325edb50afafcf4352e31f6d
+    status:   ok
+    exit:     0
+    duration: 730s
+    last:     9 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261207T201359Z.201461.log
+
+    attest: 229 passed, 0 failed
+    floors: 9 passed, 0 failed
+    gates: 1236 passed, 0 failed
+    lib: 356 passed, 0 failed
+    mutate: 330 passed, 0 failed
+    reporting: 31 passed, 0 failed
+    run-queue: 1027 passed, 0 failed
+    selftest-needed: 1234 passed, 0 failed
+    story: 100 passed, 0 failed
+    assertion floors: all 9 suite(s) met their declared floor (4552 assertions executed, 4552 declared).
+
+(The tree hash above predates only the story-file edits that recorded these
+results; no test file changed after that run. The DV runs below ran on the same
+test files.)
+
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`:
+`last: All required gates passed (0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261207T205618Z.427337.log`. Every gate is
+unconfigured in this repository, so `--fast` judges nothing here; the suites
+above are the judge (story frontmatter, `required_gates: []`).
+`bash scripts/check-sigpipe.sh`: `scanned 70 shell file(s), 63 with pipefail,
+0 finding(s)`. `bash scripts/check-grep-count.sh`: `scanned 70 shell file(s),
+0 finding(s)`.
+
+**AC-6, the watched failure (Contract C-4 step 2).** With HARNESS-131's two
+lists rewritten and `attest.test.sh` still declaring `# fixture-only:
+CLAUDE.md`, `bash scripts/attest.sh -- bash scripts/selftest.sh
+selftest-needed` (`last: 1 of 1 harness suite(s) FAILED.`, log
+`.claude/state/attest-logs/20261207T200633Z.182235.log`, exit 1) printed five
+names and listed `attest` as declaring; 20 failures, all in the two HARNESS-131
+describes (5 per expectation x root/subdir x AC-1/AC-3). The first of them,
+verbatim:
+
+    FAIL AC-1: CLAUDE.md changed over the real suites prints attest, mutate, reporting, run-queue, selftest-needed and story, and names the eight that declare it [from root]: stdout has exactly 6 line(s)
+         expected: 6
+         actual:   5
+    FAIL AC-1: ... [from root]: stderr's first line is exactly the pinned header
+         expected: selftest-needed: suites — 6 of 38 selected from 1 harness path(s) changed against main (merge-base d332296)
+         actual:   selftest-needed: suites — 5 of 38 selected from 1 harness path(s) changed against main (merge-base d332296)
+    FAIL AC-1: ... [from root]: stderr's last line is exactly the not-selected line
+         expected:   not selected (fixture-only): lib phase-guard plan refresh rules-trim shipped-docs sigpipe worktree
+         actual:     not selected (fixture-only): attest lib phase-guard plan refresh rules-trim shipped-docs sigpipe worktree
+    FAIL AC-1: ... [from root]: stderr's reason line for attest is exactly `CLAUDE.md (mentioned)`, once
+         expected: 1
+         actual:   0
+    selftest-needed: 1214 passed, 20 failed
+
+Step 3 (declaration removed, header sentence corrected) turned it green: the
+run above.
+
+**Tests, one line each** (titles abbreviated; `[consumer-fixture]` is the
+label C-2/C-3 give a fixture call):
+
+- `lib` C-5 rows 1-10: `left_reading` answers bootstrapped / template /
+  adopted per row (AC-3 (a)(b)(c), AC-4: whitespace, CRLF, first line wins,
+  `YES`, comment-only, no `project.conf` with nothing on stderr).
+- `lib` rows 11, 11b: `LEFT_SINCE_CLAUDE_MD`, `LEFT_SINCE_PROJECT_CONF` are
+  `HARNESS-<n>` (C-1).
+- `lib` rows 12-16: `left_pin` executes exactly one assertion on each reading;
+  template judges (row 13 is the AC-3 control: fails), bootstrapped and adopted
+  pass, a misspelt reading fails (AC-1, AC-3, AC-4).
+- `lib` rows 17-18: a bootstrapped pin says `not judged: bootstrapped tree` and
+  never prints the actual value (AC-1).
+- `lib` rows 19-23: `left_drop` drops only lines beginning `CLAUDE.md: ` on
+  bootstrapped/adopted, passes everything on template or a misspelt reading,
+  and prints nothing for empty input (AC-1..AC-4).
+- `mutate`: `cm030` over the real tree (HARNESS-030 AC-7's title, unchanged),
+  over the consumer fixture, and `HARNESS-145 AC-5` = `1 | 1 | 0` (AC-1, AC-2,
+  AC-5).
+- `run-queue`: `cm120` (3) and `cm121` (2) over the real tree and the fixture,
+  `HARNESS-145 AC-5` = `3 2 | 3 2 | 0` (AC-1, AC-2, AC-5).
+- `selftest-needed`: `cm094` (4), `cm096` (9), `cm115` (3) likewise,
+  `HARNESS-145 AC-5` = `4 9 3 | 4 9 3 | 0`; HARNESS-131 AC-1 and AC-3 now
+  expect six selected, `attest` first, eight declaring (AC-1, AC-2, AC-5,
+  AC-6).
+- `reporting`: `rp145` (existence + guard verdict) over the real tree and over
+  a consumer with no `CLAUDE.md`; `AC-5` = `2 | 2 | 0`; `AC-1 (b)`: a rules.md
+  label deleted in that consumer is the only line (AC-1, AC-2, AC-5).
+- `story`: `st145` over the real tree and a consumer with `# house rules`;
+  `AC-5` = `1 | 1 | 0`; `AC-1 (b)`: complete-story without the story.sh entry
+  is the only line.
+- `attest`: `gc145` over the real tree and a consumer with `$WORK/cm.today`;
+  `AC-5` = `1 | 1 | 0`; `AC-1 (b)`: tdd-cycle as `$WORK/td.today` is the only
+  line.
+- `gates`: `doc143 "" "$PC137" "$ra" "$REPO_ROOT"` (real tree, template path,
+  HARNESS-137's title); C-10 rows 1-6 (adopted and current roots, `1 adopted`,
+  `1 template`, and the two controls) (AC-5, AC-7).
+- `floors`: `lib is floored at its 356 ...` and the COUNTS table (AC-5).
+
+**Files touched:** `.claude/tests/_lib.sh`, `.claude/tests/lib.test.sh`,
+`.claude/tests/mutate.test.sh`, `.claude/tests/run-queue.test.sh`,
+`.claude/tests/selftest-needed.test.sh`, `.claude/tests/reporting.test.sh`,
+`.claude/tests/story.test.sh`, `.claude/tests/attest.test.sh`,
+`.claude/tests/gates.test.sh`, `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh`, and this story (Contract C-4 and C-6 amended
+in place, the three DV results, Test plan, this handoff, Model guidance).
+`CLAUDE.md` and `.claude/harness/project.conf` were mutated only through
+`mutate.sh` and are byte-identical (`git status` shows neither).
+
+**Export shape the tests pin** (all in `.claude/tests/_lib.sh`, written by
+RED; GREEN writes none of it):
+
+- `LEFT_SINCE_CLAUDE_MD="HARNESS-145"`, `LEFT_SINCE_PROJECT_CONF="HARNESS-137"`.
+- `left_reading <root> <story id>` -> stdout one of `bootstrapped`,
+  `template`, `adopted`; no stderr; returns 0. Reads
+  `<root>/.claude/harness/project.conf` with `awk '/^BOOTSTRAPPED=/ { print;
+  exit }' FILE` after an `[ -f ]` test (C-9's permitted spelling; no
+  redirect from a missing file). The decision line is C-1's, byte for byte;
+  DV-1's expression matched it (`1 line(s) changed`).
+- `left_pin <reading> <what> <expected> <actual>`; `left_drop <reading>
+  <relative path>` (stdin filter, `awk index(...) != 1`).
+- Per-suite functions: `cm030`, `cm120`, `cm121`, `cm094`, `cm096`, `cm115`
+  (`<label> <root> <CLAUDE.md file>`); `rt_files` (run-queue) and `cm_text`
+  plus a two-argument `cm_count <line> <text>` (selftest-needed) are the
+  helpers that take the file; `rp145`, `st145`, `gc145` (`<label> <root>`);
+  `doc143 <label> <conf> <status> [<root>]`.
+
+**Passed on arrival, and what earns them.** Every new assertion passes on
+this tree. DV-1 (the "defect put back") earns the fixture and reader
+assertions: 40 red, exactly the table. DV-2 earns the template path of the six
+CLAUDE.md suites against real lines (10 red, the same titles PLANNED measured)
+and shows `LEFT_SINCE_CLAUDE_MD` names a file this tree holds. DV-3 earns
+`doc143`'s real-tree call and shows `LEFT_SINCE_PROJECT_CONF` resolves. All
+three ran in RED, through `mutate.sh`; results pasted under Deferred
+verifications; `bash scripts/mutate.sh --check` clean after each.
+
+**Negative controls, expected and measured** (all measured in RED by the
+suites themselves; the suites load, so these are not import-blocked claims):
+
+| Control | Where | Expected | Measured in RED |
+|---|---|---|---|
+| `left_pin template t 1 0` | `lib` row 13 | executed 1, failed 1 | `1 1` (passes) |
+| `left_pin templte t 1 1` | `lib` row 16 | executed 1, failed 1 | `1 1` |
+| `left_drop templte` | `lib` row 22 | all five lines | all five |
+| `doc143 x <adopted> 1 <root>` | `gates` C-10 row 5 | executed 1, failed 1 | `1 1` |
+| current root, format line removed | `gates` C-10 row 6 | executed 1, failed 1 | `1 1` |
+| reader forced to `template` (DV-1) | eight suites | 40 fixture failures: 5/2/6/15/4/3/3/2 | 40: lib 5, mutate 2, run-queue 6, selftest-needed 15, reporting 4, story 3, attest 3, gates 2 |
+| six CLAUDE.md lines altered (DV-2) | six suites | 10 real-tree failures, counts 228/1, 329/1, 30/1, 1025/2, 1230/4, 99/1 | exactly that |
+| format line deleted (DV-3) | `gates` | `gates: 1235 passed, 1 failed`, `0 0` vs `1 0` | exactly that |
+| `attest` still declaring (AC-6) | `selftest-needed` | five printed, `attest` among the declaring | five printed, `attest` declaring, 20 failures |
+
+GREEN has nothing to confirm against a shipped module here: there is none.
+GREEN's job is to re-run the suites after its `VERSION` bump and see the nine
+count lines above.
+
+**Discovered, and changes the approach:**
+
+1. **`main` has moved.** `origin/main` is now `648e4f5` (HARNESS-144 DONE,
+   PR #233) and its `VERSION` reads `163 (2026-12-07)`. So GREEN's bump is
+   **163 -> 164**, not 162 -> 163, unless more lands first. Re-read
+   `origin/main` at GREEN. HARNESS-144 also changed `floors.conf` (classify,
+   refresh rows and an end-of-file comment) and `floors.test.sh`; this branch
+   has not merged `main` (RED commits nothing), so the merge, expected to
+   conflict only textually at the end-of-file comment of `floors.conf`, is
+   the orchestrator's or GREEN's, with the floor rows re-read after it (C-6,
+   C-7).
+2. **C-4 and C-6 amended:** `selftest-needed` adds 21, floor 1234 (see C-4).
+3. `run-queue`'s `cm121` now builds its own section and fence from the file it
+   is given (`rt_files`) instead of reusing `$W/rt.fence` from the 120 block;
+   per-label files, so the fixture call does not overwrite the real tree's.
+4. `_lib.sh` is sourced by every suite, so `selftest-needed.sh --suites` says
+   `all` for this diff: the pre-PR self-test is the full run (C-7).
 
 ## Regressions
 
