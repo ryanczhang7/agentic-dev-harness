@@ -969,9 +969,9 @@ selftest.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-07T23:03:30Z
-    commit: ae61c71 (working tree had uncommitted changes)
-    tree:   58a3bd98d5d558da4324779616fa7025d94c92eb
+    run:    2026-12-07T23:23:21Z
+    commit: 4ac6d01
+    tree:   a0b7de8c0197075368dd64ba8e50c4bb9367b7f3
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
