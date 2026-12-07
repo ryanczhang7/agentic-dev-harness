@@ -4,8 +4,8 @@ title: plan.sh write's marker rule is pinned, and the template says the record i
 slug: plan-sh-write-s-marker-rule-is-pinned-an
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-142-resolved-marker-pinned
 depends_on: []      # none. HARNESS-139, whose diff review this closes, is DONE (merged as #231)
 touches: [.claude/tests/plan.test.sh, .claude/tests/new-story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, scripts/new-story.sh, .claude/harness/VERSION]
