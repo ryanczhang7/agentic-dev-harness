@@ -4,8 +4,8 @@ title: plan.sh write keeps the lines already recorded under Resolved
 slug: plan-sh-write-keeps-the-lines-already-re
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-139-plan-write-keeps-resolved
 depends_on: []      # none. It shares .claude/tests/floors.conf and .claude/harness/VERSION with HARNESS-135 and HARNESS-138 (and floors.test.sh with HARNESS-138): a collision touches: declares, not a dependency
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -977,3 +977,4 @@ changed.
 - GATES (2026-12-07): DV-2's first run is not the pasted one. Its sed replacement held `\0` (GNU sed's whole match), so line 400 became `rec[i] == "rec[i] == ""; i++) ;01"; i++) ;` rather than the intended line; the same single AC-5 assertion went red and the file was restored, but a garbled mutant is not the experiment the entry names, so it was re-run with `"x"` and that run is the result recorded.
 - GATES → REVIEW (2026-12-07): `selftest-needed.sh` said `run`. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, attested, `fresh`: header `selftest: --changed — 16 of 38 suite(s) selected: dispatch doctor floors grep-count host-load lib phase phase-guard plan procedure refresh reporting security-audit shipped-docs sigpipe worktree`; `exit: 0`; `last: 16 harness suite(s) passed.`; `duration: 698s`; tree `bb53e279`. The `--changed` run, not the full one: none of the procedure's three cases applies (`cmd_write` has no callers; `plan.sh` itself is invoked by name and the suites that mention it were selected). CI runs every suite on the PR.
 - GATES → REVIEW (2026-12-07): diff review round 1, `Verdict: Ship.` Follow-up offered to the user, not done here: the record-reader `!marked` guard has no assertion (finding 1, would route RED), and `scripts/new-story.sh`'s `## Model guidance` template comment still says the write replaces the section (finding 2).
+- REVIEW (2026-12-07): CI on #231 green, read before merge: `gates` 2m26s, `38 harness suite(s) passed.` (`plan: 311 passed, 0 failed`), https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/47749019332; `boundaries` 5s. No time limit to sit near. Merged as #231 (`57f3e5f`), 2026-12-07.
