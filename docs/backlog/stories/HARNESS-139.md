@@ -4,8 +4,8 @@ title: plan.sh write keeps the lines already recorded under Resolved
 slug: plan-sh-write-keeps-the-lines-already-re
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-139-plan-write-keeps-resolved
 depends_on: []      # none. It shares .claude/tests/floors.conf and .claude/harness/VERSION with HARNESS-135 and HARNESS-138 (and floors.test.sh with HARNESS-138): a collision touches: declares, not a dependency
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -461,6 +461,8 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Planned by `/plan-story` as a single story. Oracle partition for RED's brief: every criterion is mechanical (Contract C-9).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
 - GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-07; no override reported. Controls confirmed against the shipped code: AC-2 identical and 0/0, AC-3 identical and 1/1/1/1/1/1, AC-5 precondition differs/2; plan 311 passed, 0 failed. Orchestrator checked both records: `fresh`, exit 0 (not re-run). DV-1 line: plan.sh:422 (the `awk ... "$record_awk" "$file" ... >> "$tmp"` append); DV-2 line: plan.sh:400 (`for (; i <= n && rec[i] == ""; i++) ;`).
+- GATES: no dispatch; the orchestrator (Opus 5.5, `claude-opus-5-5`) ran DV-1 and DV-2 and kept GREEN's gate record, 2026-12-07.
+- DIFF-REVIEW, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-07; no override reported. Round 1, `Verdict: Ship.`
 
 ## Out of scope
 
@@ -853,6 +855,44 @@ plan suite took 363 s locally under load (first run); timings are local only.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-07)
+
+Reviewer: fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override reported. It wrote nothing inside `D:/adh-HARNESS-139` and started no gates or self-test run there; every experiment ran in `git archive HEAD` exports under the session scratchpad. Pasted by the orchestrator as returned.
+
+What this change does: `plan.sh write` used to replace the whole `## Model guidance` section, which deleted the dispatch lines the orchestrator had recorded under `**Resolved:**`. `cmd_write` now reads those lines off the story before writing, appends them to the rendered plan in the temp file, and the existing splice and post-condition carry and check them. The plan above the marker is still replaced on every run.
+
+What was checked:
+
+- **The real tree.** `plan.sh write` over all 141 stories in the export: all exited 0 and 120 files changed. An independent extractor (not the story's awk) found 107 stories with a non-empty record, and all 107 records were identical before and after. The 5 changed stories with no marker (HARNESS-001, 002, 004, 005, 064) lost only template comments, as C-4 says. A second write on HARNESS-135, 137 and 139 changed nothing.
+- **Edge cases, each on a crafted story:** a second whole-line `**Resolved:**` inside the record is kept as record and is stable; a fenced `## ` line inside the record ends the section for both the reader and the splice, so lines stay in order and nothing is lost; backslashes, `&`, `%s`, `$HOME`, backticks and a tab in a record are carried byte for byte; a last section with no trailing newline keeps its record; under `LC_ALL=C` and `en_US.UTF-8` the em-dash placeholder is recognised and the file is byte-identical after a write; a CRLF story keeps its record (Git Bash gawk strips the `\r`, so the file comes out LF, as before this story); a marker with a trailing space is not a marker, so the section is replaced whole (C-2, C-4).
+- **Failure paths, by reading:** two `## Model guidance` headings are still refused (`found` is 2); an unreadable story yields an empty candidate and is refused; the comment above `cmd_write` matches C-1 and C-2; `cmd_write` has no callers and still makes exactly one `tail` call (C-5); VERSION 159 to 160; the floor of 311 matches the count the suite executed in the copy.
+
+**Should fix:**
+
+1. **Nothing fails if a later `**Resolved:**` line in the record is deleted** (`scripts/plan.sh:393`, `.claude/tests/plan.test.sh`)
+   - **What this is:** the `!marked` guard in the record reader, which makes only the first `**Resolved:**` line the marker, so a later identical line is part of the record (C-2).
+   - **Problem:** no test covers it. In the copy, `!marked &&` removed from that line, `bash scripts/selftest.sh plan`: `plan: 311 passed, 0 failed`. With the guard gone, a record of `- a`, `**Resolved:**`, `- b` loses its middle line on every write, exit 0, success line printed.
+   - **Fix:** one assertion in the HARNESS-139 describe: a record containing a whole-line `**Resolved:**` is byte-identical after a write; earned by that one-line mutation through `scripts/mutate.sh`; `plan` floor up by one in `floors.conf` and `floors.test.sh`.
+   - **If we skip it:** a later edit to the reader can go back to silently deleting a recorded line and the suite stays green. Today's code is correct.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **The story template still says the write replaces the section** (`scripts/new-story.sh:176-180`)
+   - **What this is:** the comment `new-story.sh` puts under `## Model guidance` in every new story.
+   - **Problem:** it says "it replaces the section rather than appending to it" and tells the author to add the resolved models by hand; after this story the plan is replaced and the lines under the marker are kept.
+   - **Fix:** reword those lines; outside this story's `**Writes:**`, so a follow-up story is the cleaner home.
+   - **If we skip it:** a reader may back up and restore a record by hand needlessly. Nothing breaks.
+   - **Route:** GATES
+
+Not checked: the full `plan` suite on the unmutated branch (run only on the mutant in the copy), and any awk other than gawk 5.4.1 on this Windows host (mawk, busybox, macOS awk).
+
+Verdict: Ship.
+
+**Orchestrator, on the findings.** The verdict is Ship, which by the `diff-review` skill means nothing must be fixed first; neither finding is fixed in this story. Finding 1 (RED) and finding 2 (template wording, outside `**Writes:**`) are offered to the user as one follow-up story; see `## Notes`.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -935,3 +975,5 @@ changed.
 
 - GATES (2026-12-07): GREEN's full gate run stands, tree 04aef38c2ab4b27c23be7929f40b83726928ca0c; not run again. `attest.sh check -- bash scripts/gates.sh` `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known)`; `## Gate results` `result: pass` on the stamp's `TREE=`. `mutate.sh --check` clean after DV-1 and DV-2.
 - GATES (2026-12-07): DV-2's first run is not the pasted one. Its sed replacement held `\0` (GNU sed's whole match), so line 400 became `rec[i] == "rec[i] == ""; i++) ;01"; i++) ;` rather than the intended line; the same single AC-5 assertion went red and the file was restored, but a garbled mutant is not the experiment the entry names, so it was re-run with `"x"` and that run is the result recorded.
+- GATES → REVIEW (2026-12-07): `selftest-needed.sh` said `run`. `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, attested, `fresh`: header `selftest: --changed — 16 of 38 suite(s) selected: dispatch doctor floors grep-count host-load lib phase phase-guard plan procedure refresh reporting security-audit shipped-docs sigpipe worktree`; `exit: 0`; `last: 16 harness suite(s) passed.`; `duration: 698s`; tree `bb53e279`. The `--changed` run, not the full one: none of the procedure's three cases applies (`cmd_write` has no callers; `plan.sh` itself is invoked by name and the suites that mention it were selected). CI runs every suite on the PR.
+- GATES → REVIEW (2026-12-07): diff review round 1, `Verdict: Ship.` Follow-up offered to the user, not done here: the record-reader `!marked` guard has no assertion (finding 1, would route RED), and `scripts/new-story.sh`'s `## Model guidance` template comment still says the write replaces the section (finding 2).
