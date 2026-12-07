@@ -5,7 +5,7 @@ slug: plan-sh-write-keeps-the-lines-already-re
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-139-plan-write-keeps-resolved
 depends_on: []      # none. It shares .claude/tests/floors.conf and .claude/harness/VERSION with HARNESS-135 and HARNESS-138 (and floors.test.sh with HARNESS-138): a collision touches: declares, not a dependency
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -414,6 +414,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-03; no override reported. Planned by `/plan-story` as a single story. Oracle partition for RED's brief: every criterion is mechanical (Contract C-9).
 - RED, `test-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-06; no override reported.
+- GREEN, `feature-developer`: planned `opus`, resolved Opus 5.5 (`claude-opus-5-5`), 2026-12-07; no override reported. Controls confirmed against the shipped code: AC-2 identical and 0/0, AC-3 identical and 1/1/1/1/1/1, AC-5 precondition differs/2; plan 311 passed, 0 failed. Orchestrator checked both records: `fresh`, exit 0 (not re-run). DV-1 line: plan.sh:422 (the `awk ... "$record_awk" "$file" ... >> "$tmp"` append); DV-2 line: plan.sh:400 (`for (; i <= n && rec[i] == ""; i++) ;`).
 
 ## Out of scope
 
@@ -808,10 +809,21 @@ plan suite took 363 s locally under load (first run); timings are local only.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-07T03:19:42Z
+    commit: 22552c8 (working tree had uncommitted changes)
+    tree:   04aef38c2ab4b27c23be7929f40b83726928ca0c
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
