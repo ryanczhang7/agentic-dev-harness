@@ -4,8 +4,8 @@ title: Markdown under a test path classifies as docs: move the **/*.md catch-all
 slug: markdown-under-a-test-path-classifies-as
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-144-markdown-catch-all-last
 depends_on: []      # none
 touches: [.claude/harness/paths.conf, scripts/refresh-harness.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -266,6 +266,17 @@ signature, so there is no caller list.
 `.claude/tests/classify.test.sh`, placed directly before `summary
 "classify"`, named `HARNESS-144: markdown under a test path is a test file`.
 Every assertion's name starts `HARNESS-144 AC-<n>`.
+
+*Amended in RED, 2026-12-07 (test-developer).* Three of AC-5's assertions go
+through `assert_blocked` / `assert_allowed`, as this block asks, and those
+helpers prefix their own name with `blocks: ` or `allows: `. So those three
+names CONTAIN `HARNESS-144 AC-5` rather than start with it; every other name
+starts with it. A grep for the tag finds all 22. Not worked around with a
+private copy of the helpers' path matching, which would be a second
+implementation of what the suite's helpers already judge. Also: assertion 1's
+needle carries one trailing space, `... category: test ` (the hook's blank
+line after `category:` reads as spaces), so a hypothetical `category: tests`
+could not satisfy it.
 
 - **The fixture.** Its own tree from `make_project_fixture`, holding the real
   `paths.conf` with no rule added, and added to the suite's `trap` list the
@@ -620,6 +631,11 @@ name, below the table.
   departure from the plan: every row stands as rendered. The oracle
   partition RED is briefed with is Contract C-10 (all seven criteria
   mechanical; the numbers of C-7 settled, to be read out).
+- RED, 2026-12-07: `test-developer`, planned `opus`, resolved per its
+  definition (`model: opus`, Opus 5.5 in this session); no override passed on
+  the dispatch. Orchestrator verified with `attest.sh check`: classify and
+  refresh `fresh` on tree c9a885e, `classify: 67 passed, 10 failed` and
+  `refresh: 225 passed, 1 failed`, every FAIL line a HARNESS-144 assertion.
 
 ## Out of scope
 
@@ -664,6 +680,46 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Level: the harness's own bash suites, against throwaway fixture repositories
+holding a copy of the real `paths.conf` (and, for AC-2(a), the real file
+itself). 23 new assertions: 22 in `classify`, 1 in `refresh`.
+
+`classify.test.sh`, describe `HARNESS-144: markdown under a test path is a
+test file` (directly before `summary "classify"`), fixture `H144` of its own
+(added to `H031_FIXES`, so the existing `trap` removes it):
+
+| # | Assertion (name, abridged) | AC | Expected | Today |
+|---|---|---|---|---|
+| 1-5 | `AC-1: <path> classifies as test` for `tests/fixtures/a.md`, `tests/unit/b.md`, `src/__tests__/c.md`, `lib/spec/d.md`, `packages/core/test/e.md` | AC-1 | `test<TAB><path>` | red (`docs`) |
+| 6-9 | `AC-3: <path> classifies as docs` for `docs/notes.md`, `docs/tests/e.md`, `README.md`, `NOTES.md` | AC-3 | `docs<TAB><path>` | passes |
+| 10 | `AC-3 control: src/d.md classifies as docs` | AC-3 control | `docs	src/d.md` | passes |
+| 11 | `AC-4: node_modules/pkg/test/readme.md classifies as vendor` | AC-4 | `vendor<TAB>...` | passes |
+| 12-13 | `AC-4: .claude/tests/fixtures/y.md` / `scripts/README.md classifies as harness` | AC-4 | `harness<TAB>...` | passes |
+| 14 | `AC-2(a): the shipped paths.conf has the catch-all exactly once, as its last rule line` | AC-2(a) | `1/docs \| **/*.md` | red (`1/config \| justfile`) |
+| 15 | `AC-5: in GREEN the Write tool is refused on tests/fixtures/a.md as category test` | AC-5 | reason contains `path:     tests/fixtures/a.md   category: test ` | red (not blocked) |
+| 16 | `blocks: HARNESS-144 AC-5: in GREEN a redirect into tests/fixtures/a.md is refused on that path` | AC-5 | refused on that path | red (not blocked) |
+| 17 | `AC-5 control: in GREEN the Write tool may still write docs/notes.md` | AC-5 control | empty reason | passes |
+| 18 | `allows: HARNESS-144 AC-5 control: in GREEN a redirect into docs/notes.md` | AC-5 control | allowed | passes |
+| 19 | `AC-5: in RED the Write tool may write tests/fixtures/a.md` | AC-5 (RED half) | empty reason | passes |
+| 20 | `allows: HARNESS-144 AC-5: in RED a redirect into tests/fixtures/a.md` | AC-5 (RED half) | allowed | passes |
+| 21 | `AC-6: the gate stamp keeps tests/fixtures/a.md as test and drops docs/notes.md` | AC-6 | `test	tests/fixtures/a.md` (whole output) | red (empty) |
+| 22 | `AC-2(b): a project rule directly above the last rule decides e2e/c.md (test/test, md/json)` | AC-2(b) + its control | `test/test` | red (`docs/test`) |
+
+Assertions 1-13 come from ONE `classify.sh` call over 13 paths, each line
+picked out by an exact match on its path field. 22 runs last: it inserts
+`test | e2e/**` into the fixture's copy directly above its last rule line,
+found by position, not by searching for the catch-all.
+
+`refresh.test.sh`, describe `what it replaces, and what it refuses to touch`,
+directly after `assert_contains "CLAUDE.md too"`:
+
+| # | Assertion | AC | Expected | Today |
+|---|---|---|---|---|
+| 23 | `HARNESS-144 AC-7: the paths.conf instruction says put yours directly above the last rule, docs \| **/*.md, never append (put/above/append)` | AC-7 | `1/1/0` | red (`0/0/1`) |
+
+Not asserted, by design (C-3): any name-widened path (`src/latest.md`,
+`TEST_PLAN.md`, `x.test.md`, `Dockerfile.md`), and `LICENSE`.
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -683,6 +739,170 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer dispatch, 2026-12-07, in `D:/adh-HARNESS-144`.
+Declared model `opus`; dispatched without a stated override (the orchestrator
+records what it resolved to). All timings and counts below are LOCAL, Windows
+host; none is from CI.
+
+**Commands** (each run through attest; check with `attest.sh check -- <words>`):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh classify
+    bash scripts/attest.sh -- bash scripts/selftest.sh refresh
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+Records, all on work tree `c9a885e2bce0b3951edf550c83da9d8f5b4d80c7` (the
+final RED tree; story-file edits do not move it):
+
+| Command | exit | last: | log |
+|---|---|---|---|
+| `selftest.sh classify` | 1 | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261207T172429Z.131144.log` |
+| `selftest.sh refresh` | 1 | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261207T172454Z.134352.log` |
+| `selftest.sh floors` | 0 | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261207T172418Z.130065.log` |
+| `gates.sh --fast` | 0 | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261207T172717Z.149591.log` |
+
+`gates.sh --fast` has nothing to say here: every gate in this repository's
+`project.conf` is unconfigured, so it ran nothing (C-10, Context "The gate that
+judges this"). The suites are the judges. Also run, not attested, all green:
+`grep-count: 38 passed, 0 failed`, `shipped-docs: 27 passed, 0 failed`,
+`sigpipe: 91 passed, 0 failed` (the suites `selftest-needed.sh --suites` maps
+this diff to), and `check-sigpipe.sh` / `check-grep-count.sh`: 0 findings.
+
+**The failure, verbatim** (from the two logs above):
+
+```
+    FAIL HARNESS-144 AC-1: tests/fixtures/a.md classifies as test
+         expected: test	tests/fixtures/a.md
+         actual:   docs	tests/fixtures/a.md
+    FAIL HARNESS-144 AC-1: tests/unit/b.md classifies as test
+         expected: test	tests/unit/b.md
+         actual:   docs	tests/unit/b.md
+    FAIL HARNESS-144 AC-1: src/__tests__/c.md classifies as test
+         expected: test	src/__tests__/c.md
+         actual:   docs	src/__tests__/c.md
+    FAIL HARNESS-144 AC-1: lib/spec/d.md classifies as test
+         expected: test	lib/spec/d.md
+         actual:   docs	lib/spec/d.md
+    FAIL HARNESS-144 AC-1: packages/core/test/e.md classifies as test
+         expected: test	packages/core/test/e.md
+         actual:   docs	packages/core/test/e.md
+    FAIL HARNESS-144 AC-2(a): the shipped paths.conf has the catch-all exactly once, as its last rule line
+         expected: 1/docs | **/*.md
+         actual:   1/config | justfile
+    FAIL HARNESS-144 AC-5: in GREEN the Write tool is refused on tests/fixtures/a.md as category test
+         not blocked at all
+    FAIL blocks: HARNESS-144 AC-5: in GREEN a redirect into tests/fixtures/a.md is refused on that path
+         not blocked at all
+    FAIL HARNESS-144 AC-6: the gate stamp keeps tests/fixtures/a.md as test and drops docs/notes.md
+         expected: test	tests/fixtures/a.md
+         actual:   
+    FAIL HARNESS-144 AC-2(b): a project rule directly above the last rule decides e2e/c.md (test/test, md/json)
+         expected: test/test
+         actual:   docs/test
+
+classify: 67 passed, 10 failed
+FAIL classify  did 67 units of work, below the floor of 77 in .claude/tests/floors.conf
+```
+
+```
+    FAIL HARNESS-144 AC-7: the paths.conf instruction says put yours directly above the last rule, docs | **/*.md, never append (put/above/append)
+         expected: 1/1/0
+         actual:   0/0/1
+
+refresh: 225 passed, 1 failed
+FAIL refresh  did 225 units of work, below the floor of 226 in .claude/tests/floors.conf
+```
+
+**Why it is the right failure.** Every red line is a HARNESS-144 assertion
+and each fails on its own value, not on a syntax or fixture error: the five
+AC-1 paths answer `docs` (the catch-all shadowing the test rules), the
+shipped file's last rule is `config | justfile`, the GREEN writes are allowed
+(not blocked at all), `gated_stdin` drops the fixture (empty output), and the
+inserted project rule loses `e2e/c.md` to the catch-all while winning
+`e2e/c.json` (`docs/test` - the json half is the control that the rule is
+live). AC-7 is `0/0/1`: neither new line present, the old `append yours`
+present. No pre-existing assertion of either suite changed state. Counts are
+exactly C-3's and C-6's: `classify: 67 passed, 10 failed`, `refresh: 225
+passed, 1 failed`. The floor lines are the expected RED (C-6), not a
+regression.
+
+**Files touched (RED):**
+- `.claude/tests/classify.test.sh` - the new describe (22 assertions).
+- `.claude/tests/refresh.test.sh` - one `assert_eq` (AC-7).
+- `.claude/tests/floors.conf` - `classify 55 -> 77`, `refresh 225 -> 226`,
+  and a dated HARNESS-144 comment at the end.
+- `.claude/tests/floors.test.sh` - `classify 77`, `refresh 226` in COUNTS.
+- this story: C-3 amendment (in place, dated), `## Test plan`, this handoff.
+
+**What GREEN writes, as the tests already pin it.** No module, export or
+signature: the tests read files and run scripts.
+- `.claude/harness/paths.conf`: the tests require exactly ONE whole line
+  `docs | **/*.md` (`grep -cxF`), and that it is the LAST rule line (last line
+  that is not blank and whose first non-space character is not `#`). Comments
+  after it are free; the closing `# Everything else falls through to: source`
+  can stay. The tests do NOT read any comment, the header text, the new
+  block's header, or where the old line was - those are C-2's diff-review
+  items. Nothing else in the file may change answer for the 13 AC-1/3/4 paths.
+- `scripts/refresh-harness.sh`: the report must contain, as WHOLE lines
+  (33 leading spaces), exactly once each:
+  `                                 Take upstream as the base and put yours`
+  `                                 directly ABOVE its last rule, docs | **/*.md`
+  and no line may contain `append yours`. The other four new lines of C-5 are
+  not asserted; their wording is GREEN's, within C-5. The pinned two lines
+  come from `say "..."`, which prints the string as is.
+- `.claude/harness/VERSION`: not read by any of these tests (fixtures carry
+  their own `1 (2000-01-01)`).
+
+**Checked against the fix before handing off (a scratch clone outside the
+repository, `git clone` of this worktree plus the RED test files; nothing in
+the worktree written).** These are measurements on a candidate fix, not the
+DVs, and not a substitute for them:
+- `paths.conf` with the catch-all line moved after `config | justfile`:
+  `classify: 77 passed, 0 failed`.
+- `refresh-harness.sh` with C-5's seven lines: `refresh: 226 passed, 0 failed`.
+- DV-1's expression on that clone: `classify: 67 passed, 10 failed`, exactly
+  the ten above, `1 line(s) changed`, restore verified.
+- DV-2's expression on that clone: `classify: 55 passed, 22 failed` - the 12
+  that pass on arrival, the 10 red ones except AC-2(a) and AC-5 assertion 2
+  (assertion 1 goes red, AC-2(b) and AC-6 go red), and the two older
+  `a doc` and `stdin, one path per line`. Exactly as DV-2 predicts.
+
+**Passing on arrival - 12, each a no-regression guard, earned by DV-2 at
+GATES, not by this run:** AC-3 (5: `docs/notes.md`, `docs/tests/e.md`,
+`README.md`, `NOTES.md`, and the control `src/d.md`), AC-4 (3), AC-5
+assertions 3-6 (the GREEN control twice, the RED half twice). They are green
+in RED by construction (the defect does not touch them). The scratch-clone
+DV-2 run above turned all 12 red, but it ran on a clone, so it is a forecast;
+DV-2 on the real tree is what earns them.
+
+**Negative controls and their expected values** (no framework gap here: the
+suite loads and every assertion ran in RED; the values below are from the RED
+run and the scratch clone):
+
+| Control | Asserts | Today (measured, RED run) | With fix (scratch clone) | Under DV-1 (clone) | Under DV-2 (clone) |
+|---|---|---|---|---|---|
+| AC-2(b) json half | `e2e/c.json` category | `test` | `test` | `test` | `test` |
+| AC-3 control `src/d.md` | `docs` | `docs` | `docs` | `docs` | `weird` (red) |
+| AC-5 control Write `docs/notes.md`, GREEN | empty reason | empty | empty | empty | refused (red) |
+| AC-5 control redirect `docs/notes.md`, GREEN | allowed | allowed | allowed | allowed | refused (red) |
+| AC-7 `append yours` count | `0` | `1` (red) | `0` | n/a | n/a |
+
+**Deferred verifications - declined in RED, in these words.** DV-1, DV-2,
+DV-3 and DV-4 all need the fixed `paths.conf`, which does not exist in RED; I
+cannot run them and did not. Owner of all four: GATES. The scratch-clone
+numbers above are forecasts for DV-1 and DV-2 and must not be pasted as their
+results.
+
+**Anything that changes the approach.** Nothing. One naming note, recorded
+as a C-3 amendment: the three AC-5 assertions that go through
+`assert_blocked` / `assert_allowed` are named `blocks: HARNESS-144 AC-5 ...` /
+`allows: HARNESS-144 AC-5 ...` (the helpers' prefix), so a FAIL-line grep for
+DV-1 / DV-2 should match `HARNESS-144 AC-` anywhere in the line, not at its
+start. One environment note for whoever runs commands from this session:
+a relative path in a Bash command is judged against the session's start
+directory (`D:/agentic-dev-harness`), even after `cd` elsewhere - use
+absolute paths.
 
 ## Regressions
 
