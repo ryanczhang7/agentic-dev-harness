@@ -5,7 +5,7 @@ slug: plan-sh-write-keeps-the-lines-already-re
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-139-plan-write-keeps-resolved
 depends_on: []      # none. It shares .claude/tests/floors.conf and .claude/harness/VERSION with HARNESS-135 and HARNESS-138 (and floors.test.sh with HARNESS-138): a collision touches: declares, not a dependency
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -340,6 +340,36 @@ and the result pasted here is the mutated line, the failing assertion's name
 and `mutate.sh`'s restore line. RED cannot run this: the code that carries
 the record does not exist until GREEN. **Owner: GATES.**
 
+*Result (GATES, 2026-12-07, orchestrator).* The record append at
+`scripts/plan.sh:422` redirected to `/dev/null`, so the section is the bare
+plan again. Every AC-1..AC-4 record assertion and both rewritten T-53
+assertions went red - the same 16 RED saw - and the file was restored:
+
+```
+=== mutate: scripts/plan.sh (1 line(s) changed by s|"\$file" 2>/dev/null >> "\$tmp"$|"$file" 2>/dev/null > /dev/null|) ===
+  422 -   awk -v p1="$ph1" -v p2="$ph2" -v p3="$ph3" "$record_awk" "$file" 2>/dev/null >> "$tmp"
+  422 +   awk -v p1="$ph1" -v p2="$ph2" -v p3="$ph3" "$record_awk" "$file" 2>/dev/null > /dev/null
+=== mutate: running bash scripts/selftest.sh plan ===
+    FAIL AC-3 control: with the rendered plan, then the line recorded under the marker, as its body
+    FAIL AC-3 control: and the file ends with the recorded line, not short of it
+    FAIL HARNESS-139 AC-1: the three dispatch lines still follow the placeholder's last line, in order, byte for byte (a section follows)
+    FAIL HARNESS-139 AC-1: and each dispatch line is in the file exactly once
+    FAIL HARNESS-139 AC-1: the three dispatch lines still follow the placeholder's last line, in order, byte for byte (last section)
+    FAIL HARNESS-139 AC-1: and the file still ends with the last dispatch line
+    FAIL HARNESS-139 AC-2 (with-placeholder): the story is the fresh render with the record after the placeholder - stale plan gone, record kept, nothing else moved
+    FAIL HARNESS-139 AC-2 (no-placeholder): the story is the fresh render with the record after the placeholder - stale plan gone, record kept, nothing else moved
+    FAIL HARNESS-139 AC-3 (middle): writing over a recorded section leaves the file byte-identical
+    FAIL HARNESS-139 AC-3 (middle): and a second write leaves it byte-identical to the file before the first
+    FAIL HARNESS-139 AC-3 (middle): one marker, one placeholder, each record line once
+    FAIL HARNESS-139 AC-3 (last): writing over a recorded section leaves the file byte-identical
+    FAIL HARNESS-139 AC-3 (last): and a second write leaves it byte-identical to the file before the first
+    FAIL HARNESS-139 AC-3 (last): one marker, one placeholder, each record line once
+    FAIL HARNESS-139 AC-4: a continuation line, a blank line and a paragraph in the record are all kept, in place, byte for byte
+    FAIL HARNESS-139 AC-4: and the story is byte-identical to the file before the write, exit 0
+plan: 295 passed, 16 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-139/.claude/state/mutations/scripts_plan.sh.20261207T032710Z.2172.bak) ===
+```
+
 **DV-2. Only if RED adds the blank-lines-only assertion (C-7).** That
 assertion passes on arrival, so it has never been seen to fail. With
 `cmd_write` mutated to treat blank lines after the placeholder as a record
@@ -352,6 +382,22 @@ assertion was not written, and AC-5 is carried by `T-51` and the write-twice
 assertion. That word is deliberately not spelled in this entry:
 `check-boundaries.sh` reads it anywhere in the section, outside a comment, as
 a waiver for all of it, DV-1 included. **Owner: GATES.**
+
+*Result (GATES, 2026-12-07, orchestrator).* RED wrote the assertion (T-64),
+so the first form ran: the loop at `scripts/plan.sh:400` that drops the blank
+lines after the placeholder made to stop at nothing, so they are carried as a
+record. The blank-lines-only assertion went red, alone, and the file was
+restored:
+
+```
+=== mutate: scripts/plan.sh (1 line(s) changed by s|rec\[i\] == ""; i++) ;|rec[i] == "x"; i++) ;|) ===
+  400 -         for (; i <= n && rec[i] == ""; i++) ;
+  400 +         for (; i <= n && rec[i] == "x"; i++) ;
+=== mutate: running bash scripts/selftest.sh plan ===
+    FAIL HARNESS-139 AC-5: a placeholder followed only by blank lines is nothing recorded - the write gives back the bare render
+plan: 310 passed, 1 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-139/.claude/state/mutations/scripts_plan.sh.20261207T034007Z.725.bak) ===
+```
 
 ## Amendments
 
@@ -886,3 +932,6 @@ rewritten T-53 assertions, AC-1 x4, AC-2 x2, AC-3 x6, AC-4 x2); floors,
 grep-count, host-load, shipped-docs, sigpipe and `gates.sh --fast` exit 0.
 `mutate.sh --check` clean; no file under `scripts/` or `.claude/hooks/`
 changed.
+
+- GATES (2026-12-07): GREEN's full gate run stands, tree 04aef38c2ab4b27c23be7929f40b83726928ca0c; not run again. `attest.sh check -- bash scripts/gates.sh` `fresh`, `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0 known)`; `## Gate results` `result: pass` on the stamp's `TREE=`. `mutate.sh --check` clean after DV-1 and DV-2.
+- GATES (2026-12-07): DV-2's first run is not the pasted one. Its sed replacement held `\0` (GNU sed's whole match), so line 400 became `rec[i] == "rec[i] == ""; i++) ;01"; i++) ;` rather than the intended line; the same single AC-5 assertion went red and the file was restored, but a garbled mutant is not the experiment the entry names, so it was re-run with `"x"` and that run is the result recorded.
