@@ -4,8 +4,8 @@ title: Suites stop pinning a consumer's CLAUDE.md prose
 slug: suites-stop-pinning-a-consumer-s-claude
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-145-left-file-pins-stand-down
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/mutate.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/attest.test.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
