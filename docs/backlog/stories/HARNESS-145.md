@@ -4,8 +4,8 @@ title: Suites stop pinning a consumer's CLAUDE.md prose
 slug: suites-stop-pinning-a-consumer-s-claude
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-145-left-file-pins-stand-down
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/mutate.test.sh, .claude/tests/run-queue.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/attest.test.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1067,6 +1067,8 @@ name, below the table.
   feature-developer dispatch: the whole of GREEN is the VERSION bump, 163 ->
   164 (HARNESS-144 had already taken 163 when `main` was merged in after RED;
   the floor rows it moved, refresh 226, were kept beside this story's).
+- DIFF-REVIEW: lead-po, resolved `claude-fable-5-2` (Fable 5.2), as planned
+  (`fable`); round 1, verdict Ship, finding 1 declined to a follow-up.
 
 ## Out of scope
 
@@ -1099,9 +1101,12 @@ name, below the table.
   and reports one with no row in its table, and `shipped-docs` scans every
   `.md` under `.claude/skills`; the refresh KEEPS a project's own command
   and skill files in those directories. Proposed as a follow-up in Notes.
-- **Other LEFT files.** `paths.conf`, `.gitignore`, `.github/workflows/**`
-  and `docs/**`: no assertion over their text was found (Context). No
-  `LEFT_SINCE_*` constant is added for a file nothing pins.
+- **Other LEFT files.** `.gitignore`, `.github/workflows/**` and `docs/**`:
+  no assertion over their text was found (Context). `paths.conf` had none
+  when this story was planned; HARNESS-144, merged in after RED, added one
+  (`classify.test.sh:382-386`, diff review finding 1), which is left to a
+  follow-up story. No `LEFT_SINCE_*` constant is added for a file this story
+  does not pin.
 - **Telling a consumer its `CLAUDE.md` is behind.** A note, a doctor row, a
   refresh message, a diff against upstream's copy: none of it.
 - **A check that a later story bumps `LEFT_SINCE_CLAUDE_MD`.** The rule is
@@ -1388,12 +1393,112 @@ count lines above.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+**Round 1, 2026-12-07.** Fresh `lead-po` dispatch on the DIFF-REVIEW row,
+planned `fable`, resolved `claude-fable-5-2` (Fable 5.2); no override was given
+with the dispatch. Diff read: `git diff 648e4f5..HEAD` at `7c23697`. No file
+was changed but this section; every experiment ran in scratch clones of
+`7c23697` outside the worktree.
+
+What this change does: The self-test's 36 pins on the template's `CLAUDE.md`
+wording, and the one pin on `project.conf`'s format comment, now ask one shared
+reader in `.claude/tests/_lib.sh` whether the tree is the template. Where it is
+not (a bootstrapped project, or an unbootstrapped copy without the marker story
+file) each pin still executes one assertion and passes without reading the
+file, so counts and floors are the same everywhere. `attest` also stops
+declaring that it never reads the real `CLAUDE.md`, so a `CLAUDE.md` change
+now selects it.
+
+What was checked, and how:
+
+- **Nothing stands down in this repository.** `left_reading` over the worktree
+  prints `template` for both constants (`HARNESS-145`, `HARNESS-137`; both
+  story files are in the tree, `BOOTSTRAPPED=no` at `project.conf:329`). On a
+  clone with DV-2's six-place mutation applied to `CLAUDE.md`, the six suites
+  went red on exactly ten pins after the merge of `main`: `attest 228/1`,
+  `mutate 329/1`, `reporting 30/1`, `run-queue 1025/2`,
+  `selftest-needed 1230/4`, `story 99/1`. The real-tree calls compute the
+  reading inside the function, so no call can be handed a word.
+- **A bootstrapped consumer passes.** Clone with `project.conf` replaced by
+  three lines (`BOOTSTRAPPED=yes`, one gate, one evidence line) and `CLAUDE.md`
+  replaced by `# house rules`: `attest 229`, `classify 77`, `floors 9`,
+  `gates 1236`, `lib 356`, `mutate 330`, `reporting 31`, `run-queue 1027`,
+  `selftest-needed 1234`, `story 100`, all `0 failed`, every floor met
+  (4629 executed, 4629 declared). The HARNESS-131 selection lists are in that
+  `selftest-needed` count.
+- **An adopted copy passes.** Clone with `BOOTSTRAPPED=no`, `HARNESS-145.md`
+  and `HARNESS-137.md` deleted, `CLAUDE.md` replaced by `# house rules` and the
+  format line removed from `project.conf`: the same nine suites, the same
+  counts, `0 failed`, every floor met (4552 of 4552).
+- **The floors** are what the suites execute on the merged tree, in all three
+  shapes above; `floors.conf` and `floors.test.sh` agree (the `floors` suite
+  passes).
+- **BOOTSTRAPPED spellings and CRLF.** `left_reading` takes the first
+  `^BOOTSTRAPPED=` line, the text after the first `=`, all whitespace removed,
+  as `gates.sh:103-105` does; rows 5 to 10 of `lib.test.sh` pin padding, CRLF,
+  first-of-two, `YES`, a commented line and no file. A missing `CLAUDE.md`
+  cannot abort a suite: the suites run without `set -e`, and each reader
+  silences its own stderr.
+- **SIGPIPE and `grep -c`.** `bash scripts/check-sigpipe.sh` and
+  `bash scripts/check-grep-count.sh` both exit 0 on the worktree. The one new
+  `printf | grep -q` (`lib.test.sh`, rows 11 and 11b) writes a single line
+  that `grep` must read whole before it can exit.
+- **Other real-tree reads of a LEFT file.** Every suite was searched for reads
+  of `CLAUDE.md`, `project.conf`, `paths.conf`, `docs/**`, `.gitignore` and
+  `.github/workflows` under `$REPO_ROOT`, and the eight suites that still
+  declare `fixture-only: CLAUDE.md` were read for a read through a variable.
+  One was found, and it is finding 1.
+
+**Should fix:**
+
+1. **`classify` pins the text of a consumer's own `paths.conf`** (`.claude/tests/classify.test.sh:382-386`)
+   - **What this is:** HARNESS-144's AC-2(a) assertion, which came in with the
+     merge of `main`. It reads the real `.claude/harness/paths.conf` and
+     expects `docs | **/*.md` exactly once and as the last rule line.
+   - **Problem:** `paths.conf` is a file the refresh leaves for a hand merge.
+     A project that keeps its own rule last, which is what the refresh told
+     projects to do until HARNESS-144, reads `1/test | e2e/**` where
+     `1/docs | **/*.md` is expected (measured on the pre-144 file with one
+     appended rule). So `classify` fails in that project after a refresh, on
+     the same kind of pin this story removes. The story's Out of scope line
+     "`paths.conf` ... no assertion over their text was found" was true when
+     written and is not true of the merged tree.
+   - **Fix:** In `.claude/tests/classify.test.sh`, put that one assertion
+     through `left_pin` with
+     `left_reading "$REPO_ROOT" "$LEFT_SINCE_PATHS_CONF"`, and add
+     `LEFT_SINCE_PATHS_CONF="HARNESS-144"` to `.claude/tests/_lib.sh`. One
+     assertion in, one out, so no floor moves. `classify.test.sh` is outside
+     this story's `**Writes:**` line, so cutting it as a follow-up story and
+     correcting the Out of scope sentence in
+     `docs/backlog/stories/HARNESS-145.md` is an equally sound way to take it.
+   - **If we skip it:** The next refresh of a project whose `paths.conf` has
+     not been re-merged turns its self-test red in `classify`, with nothing in
+     this story's record saying the case is known.
+   - **Route:** RED
+
+Not checked: the full self-test and the full gate run on the worktree (one is
+running there now, started by the orchestrator); `ship69` in `gates.test.sh`,
+which the story leaves on the two-word reader and lists as follow-up 1; and
+whether HARNESS-144 meant its `paths.conf` pin to fail a consumer on purpose,
+which that story does not say. The residual the story's Notes already put to
+the user stands: if the story file a `LEFT_SINCE_*` constant names is deleted
+or the constant is misspelt, this repository reads `adopted` and the pins pass
+without judging anything, with no count moving.
+
+**Finding 1, orchestrator decision (2026-12-07): declined here, carried to a
+follow-up story.** The assertion arrived with HARNESS-144, outside this
+story's `**Writes:**` and criteria, and whether HARNESS-144 meant it to hold
+in a consumer is that story's question; Out of scope now says so.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-07T20:59:14Z
-    commit: 24f75c7 (working tree had uncommitted changes)
+    run:    2026-12-07T22:09:39Z
+    commit: 7c23697
     tree:   a55aa6b17e20881cba37c9ba825385af846c7517
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -1562,3 +1667,5 @@ count lines above.
   pre-RED baselines line above gives seven suites; with `gates` the
   expected counts at the end of RED are 356, 330, 1027, 1230, 31, 100, 229
   and 1236.
+- Self-test at GATES → REVIEW (2026-12-07): full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh` through attest.sh, in `D:/adh-HARNESS-145` after the merge of main: `38 harness suite(s) passed`, `assertion floors: all 38 suite(s) met their declared floor (9925 assertions executed, 9924 declared)`.
+- Follow-up (not this story): diff review finding 1, `classify.test.sh:382-386` (HARNESS-144) pins a consumer's own `paths.conf` text.
