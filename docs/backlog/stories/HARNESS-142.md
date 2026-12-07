@@ -5,7 +5,7 @@ slug: plan-sh-write-s-marker-rule-is-pinned-an
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-142-resolved-marker-pinned
 depends_on: []      # none. HARNESS-139, whose diff review this closes, is DONE (merged as #231)
 touches: [.claude/tests/plan.test.sh, .claude/tests/new-story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, scripts/new-story.sh, .claude/harness/VERSION]
@@ -632,6 +632,34 @@ three anchored presence counts that only the new text satisfies (C-4).
 **Expected after GREEN:** `new-story: 80 passed, 0 failed`, `plan: 312
 passed, 0 failed`, floors met. Nothing discovered changes the approach.
 
+## Handoff: GREEN -> GATES
+
+Written by `feature-developer`, running as Opus 5.5 (`claude-opus-5-5`), no
+override, 2026-12-07. Local, Windows host.
+
+**What changed.** `scripts/new-story.sh`: the two C-3 replacements in the
+`## Model guidance` comment of the `TEMPLATE` heredoc, byte for byte, five-space
+indent; nothing else. No template line is exactly `**Resolved:**` and none
+holds `it replaces the section` (both `grep -c` 0). `.claude/harness/VERSION`:
+`161 (2026-12-07)`; `origin/main` read `160 (2026-12-06)` at GREEN (C-6).
+`scripts/plan.sh` untouched.
+
+**Runs**, all on tree `50bdb0656af53be51d827b7fec93186d2ce4ce2a`, each
+`attest.sh check` fresh:
+
+| Command | exit | Count / verdict | Log |
+|---|---|---|---|
+| `bash scripts/selftest.sh new-story` | 0 | `new-story: 80 passed, 0 failed` (4 s) | `.claude/state/attest-logs/20261207T060540Z.328.log` |
+| `bash scripts/selftest.sh plan` | 0 | `plan: 312 passed, 0 failed` (385 s) | `.claude/state/attest-logs/20261207T060549Z.1591.log` |
+| `bash scripts/gates.sh` | 0 | `All required gates passed (0 ran, 7 unconfigured, 0 known).` | `.claude/state/attest-logs/20261207T061219Z.1214.log` |
+
+`bash scripts/mutate.sh --check`: no stranded mutation.
+
+**Negative control.** DV-1 was measured in RED against the real
+`scripts/plan.sh`, which GREEN did not change, so RED's `differs/0/1` is a
+measurement of the shipped module; not re-run here (rules.md mutation budget).
+No gate added or changed, so `## Gate probes` owes nothing.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -672,10 +700,21 @@ passed, 0 failed`, floors met. Nothing discovered changes the approach.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-07T06:12:20Z
+    commit: 375813d (working tree had uncommitted changes)
+    tree:   bfda0cffc7fbea9f5ccff2d08ca126008e49d936
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
