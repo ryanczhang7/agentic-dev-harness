@@ -5,7 +5,7 @@ slug: markdown-under-a-test-path-classifies-as
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-144-markdown-catch-all-last
 depends_on: []      # none
 touches: [.claude/harness/paths.conf, scripts/refresh-harness.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -566,6 +566,88 @@ strings here; the files live downstream.
 
 Measured at PLANNED: six `docs` lines on today's file, six `test` lines on
 the scratch clone's fixed one. Pasted: the six lines. **Owner: GATES.**
+
+### Results, run at GATES on 2026-12-07 by the orchestrator
+
+**DV-1 result** (as predicted: the ten C-3 assertions, no other):
+
+```
+=== mutate: .claude/harness/paths.conf (1 line(s) changed by s#^test | \*\*/tests/\*\*$#docs | **/*.md\n&#) ===
+=== mutate: running bash scripts/selftest.sh classify ===
+    FAIL HARNESS-144 AC-1: tests/fixtures/a.md classifies as test
+    FAIL HARNESS-144 AC-1: tests/unit/b.md classifies as test
+    FAIL HARNESS-144 AC-1: src/__tests__/c.md classifies as test
+    FAIL HARNESS-144 AC-1: lib/spec/d.md classifies as test
+    FAIL HARNESS-144 AC-1: packages/core/test/e.md classifies as test
+    FAIL HARNESS-144 AC-2(a): the shipped paths.conf has the catch-all exactly once, as its last rule line
+    FAIL HARNESS-144 AC-5: in GREEN the Write tool is refused on tests/fixtures/a.md as category test
+    FAIL blocks: HARNESS-144 AC-5: in GREEN a redirect into tests/fixtures/a.md is refused on that path
+    FAIL HARNESS-144 AC-6: the gate stamp keeps tests/fixtures/a.md as test and drops docs/notes.md
+    FAIL HARNESS-144 AC-2(b): a project rule directly above the last rule decides e2e/c.md (test/test, md/json)
+classify: 67 passed, 10 failed
+FAIL classify  did 67 units of work, below the floor of 77 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-144/.claude/state/mutations/.claude_harness_paths.conf.20261207T174254Z.261558.bak) ===
+```
+
+**DV-2 result** (as predicted: 55/22, the 12 arrival-passers among them, plus `a doc` and `stdin, one path per line`):
+
+```
+=== mutate: .claude/harness/paths.conf (1 line(s) changed by s#^vendor | \*\*/node_modules/\*\*$#weird | **/*.md\n&#) ===
+=== mutate: running bash scripts/selftest.sh classify ===
+    FAIL a doc
+    FAIL stdin, one path per line
+    FAIL HARNESS-144 AC-1: tests/fixtures/a.md classifies as test
+    FAIL HARNESS-144 AC-1: tests/unit/b.md classifies as test
+    FAIL HARNESS-144 AC-1: src/__tests__/c.md classifies as test
+    FAIL HARNESS-144 AC-1: lib/spec/d.md classifies as test
+    FAIL HARNESS-144 AC-1: packages/core/test/e.md classifies as test
+    FAIL HARNESS-144 AC-3: docs/notes.md classifies as docs
+    FAIL HARNESS-144 AC-3: docs/tests/e.md classifies as docs
+    FAIL HARNESS-144 AC-3: README.md classifies as docs
+    FAIL HARNESS-144 AC-3: NOTES.md classifies as docs
+    FAIL HARNESS-144 AC-3 control: src/d.md classifies as docs
+    FAIL HARNESS-144 AC-4: node_modules/pkg/test/readme.md classifies as vendor
+    FAIL HARNESS-144 AC-4: .claude/tests/fixtures/y.md classifies as harness
+    FAIL HARNESS-144 AC-4: scripts/README.md classifies as harness
+    FAIL HARNESS-144 AC-5: in GREEN the Write tool is refused on tests/fixtures/a.md as category test
+    FAIL HARNESS-144 AC-5 control: in GREEN the Write tool may still write docs/notes.md
+    FAIL allows: HARNESS-144 AC-5 control: in GREEN a redirect into docs/notes.md
+    FAIL HARNESS-144 AC-5: in RED the Write tool may write tests/fixtures/a.md
+    FAIL allows: HARNESS-144 AC-5: in RED a redirect into tests/fixtures/a.md
+    FAIL HARNESS-144 AC-6: the gate stamp keeps tests/fixtures/a.md as test and drops docs/notes.md
+    FAIL HARNESS-144 AC-2(b): a project rule directly above the last rule decides e2e/c.md (test/test, md/json)
+classify: 55 passed, 22 failed
+FAIL classify  did 55 units of work, below the floor of 77 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-144/.claude/state/mutations/.claude_harness_paths.conf.20261207T174331Z.266873.bak) ===
+```
+
+**DV-3 result** (no tracked file changes category; docs 169 = 168 + this story file):
+
+```
+=== mutate: .claude/harness/paths.conf (1 line(s) changed by s#^test | \*\*/tests/\*\*$#docs | **/*.md\n&#) ===
+=== mutate: command exited 0; restored (verified byte-for-byte against /d/adh-HARNESS-144/.claude/state/mutations/.claude_harness_paths.conf.20261207T174403Z.271370.bak) ===
+$ diff .claude/state/h144-census.defect .claude/state/h144-census.fixed; echo "diff exit: $?"
+diff exit: 0
+$ cut -f1 .claude/state/h144-census.fixed | sort | uniq -c
+    169 docs
+    273 harness
+      1 source
+```
+
+**DV-4 result** (all six `test` on the fixed file):
+
+```
+test	tests/fixtures/licenses/packages/british-and-notice/NOTICE.md
+test	tests/fixtures/licenses/packages/no-licence-file/README.md
+test	tests/fixtures/licenses/packages/none/README.md
+test	tests/fixtures/licenses/packages/with-licence/README.md
+test	tests/fixtures/reopen/consistent/reopen-benchmark.md
+test	tests/fixtures/worlds/README.md
+```
+
+`bash scripts/mutate.sh --check`: `mutate: no stranded mutation; nothing of a previous run is in the tree.`
 
 ## Amendments
 
