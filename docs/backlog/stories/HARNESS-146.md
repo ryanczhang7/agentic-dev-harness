@@ -910,10 +910,21 @@ selftest.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-07T23:03:30Z
+    commit: ae61c71 (working tree had uncommitted changes)
+    tree:   58a3bd98d5d558da4324779616fa7025d94c92eb
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -955,3 +966,23 @@ selftest.
   to GREEN and the assertions to RED, where HARNESS-143 gave RED the whole
   fix. If it is overruled, DV-1's owner becomes RED and C-5's "what is red"
   paragraph is rewritten with it.
+- GREEN, feature-developer, 2026-12-07 (declared `opus`; no override given).
+  `.claude/tests/_lib.sh`: `TRACE_PS4='+@xt@ '` and `traced_bash` added
+  before `trace_externals`, with header comments; `trace_externals`' `awk`
+  rewritten to C-1's rules 1-2 (`-v M="${TRACE_PS4#+}"`, the pinned line
+  `BEGIN { RE = "[+]+" M }`, every search `match(<text>, RE)`, plain POSIX
+  awk, the bash loop untouched) and its header extended; `trace_script` now
+  runs `traced_bash "$pre" "scripts/$s" "$@"` inside the same
+  `( cd "$fix" && ... > "$pre.out" )`. Nothing else in the file.
+  DV-1's expression, run through `sed` to stdout and `diff`ed, changes
+  exactly line 544 (the `RE` line). `.claude/harness/VERSION`: `origin/main`
+  read `164 (2026-12-07)` (HARNESS-145 merged as #235 after PLANNED), so
+  this story's bump is `165 (2026-12-07)`; the branch has not merged main
+  yet. Controls confirmed against the shipped instrument, all equal to RED's
+  table: R `1 awk/1 cut/1 sed/3 TOTAL`, T `2 tr/2 TOTAL`, the C-2 control
+  `1 cut/1 sed/1 tr/3 TOTAL`, `ctl.trace` exactly C-6's twelve lines (one
+  unmarked `+ PS4='+@xt@ '`, eleven marked). Results:
+  `bash scripts/attest.sh -- bash scripts/selftest.sh gates doctor mutate boundaries run-queue floors`
+  exit 0, 2311 s, log `.claude/state/attest-logs/20261207T222329Z.963.log`:
+  gates 1236/0, doctor 184/0, mutate 328/0, boundaries 751/0, run-queue
+  1021/0, floors 9/0. `check-sigpipe.sh`, `check-grep-count.sh`: 0 findings.
