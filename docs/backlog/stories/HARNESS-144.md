@@ -4,8 +4,8 @@ title: Markdown under a test path classifies as docs: move the **/*.md catch-all
 slug: markdown-under-a-test-path-classifies-as
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-144-markdown-catch-all-last
 depends_on: []      # none
 touches: [.claude/harness/paths.conf, scripts/refresh-harness.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -1027,6 +1027,50 @@ absolute paths.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+Round 1, 2026-12-07. Fresh `lead-po` on the DIFF-REVIEW row, planned `fable`,
+resolved Fable 5.2 (`claude-fable-5-2`); no override. Report pasted as returned,
+condensed only in layout.
+
+- **One move, no other rule touched.** C-2's rule-line diff prints only
+  `57d56 < docs | **/*.md` and `100a100 > docs | **/*.md`.
+- **Suites in a scratch export of `f7f5924`:** `classify: 77 passed, 0 failed`,
+  `refresh: 226 passed, 0 failed`.
+- **The comments tell the truth (measured):** `x.test.md`/`X.TEST.MD` -> test;
+  `Dockerfile.md`, `vite.config.md` -> config at the root only (`sub/Dockerfile.md`,
+  `src/vite.config.md` -> docs); `README.MD`, `CHANGELOG.md`, `TESTING.md`,
+  `spec.md` -> docs; `docs/x.test.md` -> docs; `.github/x.md`, `CLAUDE.md` ->
+  harness; `latest.md`, `test.md`, `tests.md` -> test (the accepted widening,
+  out of scope). With `test | e2e/**` appended BELOW the catch-all, `e2e/c.md`
+  is docs and `e2e/c.json` test: "a rule below it never decides a .md path" holds.
+- **No other place says "append".** Stack profiles, `stack-profiles` skill,
+  `plan-product.md`, the bootstrap reference say "the `test`/`config` section"
+  (above the catch-all); `README.md` gives no position. `refresh-harness.sh` was
+  the only one, and it is changed. `classify_stdin`, `gated_stdin`,
+  `check-boundaries.sh`, `proven-tree.sh`, `selftest-needed.sh` only ask for a
+  category; the classify golden corpus has only `docs/**` markdown.
+- **A consumer with an appended project block, simulated.** Keeping the old file:
+  the refreshed `classify` suite goes red on the ten DV-1 assertions, AC-2(a)
+  reporting their last rule. Taking the new file and appending by habit:
+  `e2e/c.md` stays docs and AC-2(a) catches it. Following the new instruction:
+  all pass. So a refresh to 162 does not go green until `paths.conf` is merged
+  the new way; worth one line in the PR description.
+- **A limit, not a finding:** a project keeping real documents in a directory an
+  upstream test rule claims (`spec/arch.md`, `test/README.md`) cannot reclaim them
+  from "directly above the last rule"; upstream winning on overlap was already
+  the rule under "append".
+
+No findings.
+
+Merge order (not a finding): HARNESS-143 also writes `162` to VERSION and edits
+`floors.conf`/`floors.test.sh`; whichever merges second merges `main` in, takes
+163, keeps both floor comments and re-runs its gates.
+
+Not checked by the reviewer: the full self-test (running in the worktree).
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1159,3 +1203,8 @@ absolute paths.
   `src/d.md` is `docs`, and the GREEN `docs/notes.md` Write and redirect are
   allowed - the handoff's "with fix" column, no divergence. AC-7's
   `append yours` count is 0. DV-1 to DV-4 not run (GATES owns them).
+- Self-test at GATES → REVIEW (2026-12-07): `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`,
+  `selftest: --changed — every suite: .claude/harness/paths.conf is copied into every fixture make_fixture builds`;
+  `exit: 0`, `last: 38 harness suite(s) passed.`, `duration: 2234s`, tree 63dcef7; `attest.sh check` fresh.
+- GATES (2026-12-07): GREEN's full gate run stands, tree 28ad1eb; not run again (0 ran, 7 unconfigured).
+- DIFF-REVIEW round 1: `Verdict: Ship.`, no findings (see `## Diff review`).
