@@ -4,8 +4,8 @@ title: GREEN closes on one full gate run, with nothing in front of it on that tr
 slug: green-closes-on-one-full-gate-run-with-n
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-147-green-closes-on-one-full-gate-run-with-n
 depends_on: []      # none. It shares procedure.md, complete-story.md, feature-developer.md, the floors files and VERSION with HARNESS-148 to 152: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -148,9 +148,20 @@ created, and to end with the full gate run,
 `bash scripts/attest.sh -- bash scripts/gates.sh`.") gains one clause after
 it, in the same paragraph:
 
-    It runs nothing in front of that run on the tree it closes: no
-    `bash scripts/gates.sh --fast`, and no whole-suite test command that a
-    configured gate runs word for word.
+    It runs nothing in front of that run on the tree it closes: no `--fast`
+    run, and no whole-suite test command that a configured gate runs word for
+    word.
+
+*Amended in RED (test-developer, 2026-12-08).* The sentence first read "no
+`bash scripts/gates.sh --fast`, and no whole-suite ...". A RED → GREEN region
+holding `gates.sh --fast` is exactly what `green_close_problems` reports as
+`.claude/commands/advance-story.md: RED → GREEN still checks --fast`
+(HARNESS-134 AC-6), and AC-6 here keeps that needle unchanged; so as written,
+C-2 and AC-6 could not both hold. The amended sentence names a bare `--fast`,
+which that guard does not read as a check. The attest suite pins both halves
+(describe "HARNESS-147 AC-6 ..."): the amended sentence leaves the guard
+silent, the original is reported. The guard's needle is the amended sentence,
+whole, and it must follow the attested full run inside the region.
 
 The sentence that follows today ("It runs the test command through
 `bash scripts/attest.sh --` as well unless that command is, word for word, a
@@ -162,6 +173,10 @@ check the record.**`, the sentence "GREEN runs the full gate run, and the
 test command unless a configured gate already runs it word for word." gains:
 "and nothing in front of the full run on the closing tree, `--fast`
 included." No `$1` is added or removed (HARNESS-150 owns those).
+*Clarified in RED:* the sentence's closing period becomes that comma, so it
+reads "... already runs it word for word, and nothing in front of the full run
+on the closing tree, `--fast` included." The guard's needle is the clause from
+"and nothing" to "included.", and it must be inside that bullet.
 
 **C-4. The `quick look` scan (AC-5).** Four files:
 `.claude/agents/feature-developer.md`, `.claude/harness/procedure.md`,
@@ -173,6 +188,17 @@ of that skill ("lets RED, and GREEN while it works, ask the ... question") is
 consistent with C-1 and may stay. Reword line 32 so that it says `--fast`
 closes RED and serves GREEN while the code is still changing.
 
+*Amended in RED (test-developer, 2026-12-08).* The words occur a third time:
+`quality-gates/SKILL.md` line 354, wrapped as "... because GREEN is where the
+source first exists and its quick looks / are `--fast`, so a path no required
+gate reads fails there ...". The scan reads the whole file, flattened, so AC-5
+needs that one reworded too. Reword it so it keeps its meaning (a `--fast` run
+in GREEN, made while the code is still changing, fails on an unclaimed path
+before the closing full run does) without the words, and without any of
+`green_close_problems`' FC_RES shapes - in particular not "GREEN ends with
+`--fast`" or "GREEN closes with `...--fast`" (HARNESS-134 AC-8 reads this
+file whole).
+
 **C-5. The guard.** It lives in `.claude/tests/attest.test.sh`, beside
 `fd_close_problem` (HARNESS-134 AC-5) and `green_close_problems` (AC-6 to
 AC-8), and follows their shape: one line `<path>: <reason>` per site at most,
@@ -182,6 +208,24 @@ for byte. Needles end where the code span ends, as `ATTEST_FULL` does, so
 `gates.sh --fast` cannot satisfy a needle for the full run.
 `FD_CLOSE_FAST_RE` and its reason `still closes GREEN with --fast` stay: a
 step that *ends* GREEN with `--fast` is still the older defect.
+
+*Amended in RED (test-developer, 2026-12-08): two guards, not one.* AC-1's
+control and AC-5's control are the same file, `feature-developer.md` as on
+`4986995`, and each must give exactly one line - a different one. A single
+guard printing one line per file cannot do both. So the suite has
+`front_run_problems <root>` (AC-1 to AC-4: one line per file at most, the
+first reason that applies; in `feature-developer.md` the order is "still
+offers --fast", then "does not say nothing runs", then "still runs the whole
+suite") and `quick_look_problems <root>` (AC-5: one line per file at most).
+Both must be silent over the real tree. The needles are C-1's step-8
+sentence, C-1's two step-4 sentences, C-2's sentence (as amended) and C-3's
+clause, each WHOLE and matched over the flattened text, so GREEN must write
+them byte for byte as this Contract quotes them (wrapping is free). C-1's
+step-8 sentence and C-2's sentence must come after the attested full run
+`bash scripts/attest.sh -- bash scripts/gates.sh` in the flattened list or
+region. Old shapes reported: "`--fast` is still there" or "may (still) run
+`...--fast`" anywhere in the list; "run the full suite" / "run the whole
+suite" anywhere in the list.
 
 **C-6. Oracle partition.** Every criterion is **mechanical**: pin the
 sentences and the reasons exactly. Nothing is oracle-free and nothing is
@@ -308,8 +352,28 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+One level: structural guards over prose (`tdd-cycle`, "grep for the shape" -
+nothing executes these sentences), in `.claude/tests/attest.test.sh`, in a new
+section after HARNESS-134's AC-8 block. Every criterion is mechanical (C-6):
+the sentences of C-1 to C-3 and the five reasons are pinned byte for byte.
+
+- `front_run_problems <root>` - AC-1, AC-2, AC-3, AC-4; one line per file at
+  most, first reason that applies.
+- `quick_look_problems <root>` - AC-5, over C-4's four files, whole and
+  flattened.
+- `fr_tree` - a compliant-by-construction tree (FD, procedure.md,
+  complete-story.md, quality-gates SKILL.md) carrying the near-misses.
+- The 4986995 texts are heredocs (`fd147.today`, `fd147.step4`,
+  `rg147.today`, `cs147.today`, `qg147.today`) copied out of the tree at
+  `acb53e9`, where those four files are byte-identical to `4986995`
+  (`git diff --stat 4986995 HEAD -- <the four files>` is empty).
+- AC-6: the existing HARNESS-134 assertions are untouched, needles included;
+  the one fixture line (gc_tree, RED → GREEN, "GREEN may still run `--fast`
+  for a quick look") now reads "It runs nothing in front of that run, not even
+  `--fast`." - still a bare-`--fast` near-miss for "RED → GREEN still checks
+  --fast". Five cross-guard assertions put C-1..C-3's sentences into
+  HARNESS-134's own fixtures and pin that its guards stay silent, with C-2's
+  unamended sentence as the control that fires.
 
 ## Handoff: RED -> GREEN
 
@@ -330,6 +394,207 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer (dispatched on `opus`; no override in the
+brief), 2026-12-08, worktree `D:/adh-HARNESS-147`, Windows host, local.
+Nothing committed.
+
+**Command.** `bash scripts/attest.sh -- bash scripts/selftest.sh attest`
+(a single suite; it does not queue). About 250 s locally.
+
+**Record of the run this handoff describes** (tree after every RED edit
+except this story file, which the hash does not cover):
+
+    command:  bash scripts/selftest.sh attest
+    tree:     a6ff1734c06c2ddb68c64d7b4433a02b6ba0ec11
+    exit:     1
+    duration: 247s
+    last:     1 of 1 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261208T163452Z.632581.log
+
+**Verbatim failure** (from that log):
+
+    HARNESS-147 AC-1..AC-5  the guards are silent on the real tree
+      FAIL HARNESS-147 AC-1..AC-4: front_run_problems over REPO_ROOT prints nothing
+           expected: 
+           actual:   .claude/agents/feature-developer.md: still offers --fast in front of the closing run
+           .claude/harness/procedure.md: RED → GREEN does not tell the dispatch that nothing runs in front of the closing run
+           .claude/commands/complete-story.md: does not say nothing runs in front of GREEN's closing run
+      FAIL HARNESS-147 AC-5: quick_look_problems over REPO_ROOT prints nothing
+           expected: 
+           actual:   .claude/agents/feature-developer.md: still offers GREEN a quick look with --fast
+           .claude/skills/quality-gates/SKILL.md: still offers GREEN a quick look with --fast
+
+    HARNESS-147 AC-1..AC-5  ...and on a tree compliant by construction, and fire once per regression
+
+    HARNESS-147 AC-6  C-1..C-3's sentences leave HARNESS-134's guards and needles standing
+    ...
+    attest: 258 passed, 2 failed
+    FAIL attest  did 258 units of work, below the floor of 260 in .claude/tests/floors.conf
+
+Why it is the right failure: the only two failing assertions are the
+real-tree ones, and each prints exactly the reasons the ACs pin, for exactly
+the files that still hold the old sentences (feature-developer's step-8 offer,
+procedure's RED → GREEN without C-2, complete-story's bullet without C-3, and
+`quick look` in feature-developer and quality-gates). Every fixture assertion
+- 29 new ones, all 229 old ones - passes, so the guards themselves work and
+every HARNESS-134 assertion still holds (AC-6). The floor line is the RED too:
+`selftest` counts passes, 258 < 260 until GREEN.
+
+**Unlike an import-failing RED, every assertion in the file ran.** The
+controls below are observed, not claimed: each is an assertion that passed in
+the run above.
+
+**Tests** (all in `.claude/tests/attest.test.sh`, new section after HARNESS-134
+AC-8's "a missing site is reported, once"):
+
+| Test | Asserts | AC |
+|---|---|---|
+| `front_run_problems over REPO_ROOT prints nothing` | real tree silent (RED now) | AC-1..4 |
+| `quick_look_problems over REPO_ROOT prints nothing` | real tree silent (RED now) | AC-5 |
+| `a compliant tree: front_run_problems silent` / `quick_look_problems silent` | fr_tree, near-misses included | AC-1..5 |
+| `AC-1 control: feature-developer.md as on 4986995 ...` | exactly `still offers --fast in front of the closing run` | AC-1 |
+| `AC-1 control: C-1's step-8 sentence removed` | exactly `does not say nothing runs in front of the closing run` | AC-1 |
+| `AC-1: C-1's step-8 sentence only BEFORE the attested full run` | same line | AC-1 |
+| `AC-1: the sentence naming the full run where it should name --fast` | same line (the span anchors) | AC-1 |
+| `AC-1: 4986995's offer put back beside C-1's sentence` | `still offers --fast ...` (DV-1's shape, on a fixture) | AC-1 |
+| `AC-1: "may still run ... --fast" in the list` | `still offers --fast ...` | AC-1 |
+| `AC-1: C-1's sentence wrapped at another place` | silent | AC-1 |
+| `AC-2 control: step 4 as on 4986995` | exactly `still runs the whole suite before the closing run` | AC-2 |
+| `AC-2: step 4 without its only-when sentence` | same line | AC-2 |
+| `AC-2: C-1's step 4 with an unconditional whole-suite run added` | same line | AC-2 |
+| `AC-3 control: procedure.md's RED → GREEN as on 4986995` | exactly AC-3's line | AC-3 |
+| `AC-3: C-2's sentence only in the NEXT region` / `only BEFORE the attested full run` | AC-3's line | AC-3 |
+| `AC-3: no RED → GREEN paragraph at all` | `has no \`**RED → GREEN.**\` paragraph` | AC-3 |
+| `AC-4 control: complete-story's bullet as on 4986995` | exactly AC-4's line | AC-4 |
+| `AC-4: C-3's clause only in ANOTHER bullet` | AC-4's line | AC-4 |
+| `AC-5 control: feature-developer.md as on 4986995` | exactly `<FD>: still offers GREEN a quick look with --fast` | AC-5 |
+| `AC-5 control: quality-gates/SKILL.md as on 4986995 (two occurrences)` | exactly one line for it | AC-5 |
+| `AC-5: procedure.md, upper case and plural` / `complete-story.md, wrapped across a line break` | AC-5's line | AC-5 |
+| `AC-5: a missing file` / `a missing feature-developer.md` | `file is missing`, once | AC-5, AC-1 |
+| `AC-6: C-2's sentence (as amended) in RED → GREEN` | green_close_problems silent | AC-6 |
+| `AC-6 control: C-2's sentence as first written` | `RED → GREEN still checks --fast` | AC-6 |
+| `AC-6: C-3's clause in complete-story's bullet` | green_close_problems silent | AC-6 |
+| `AC-6: C-1's sentences in feature-developer` | attest_problems silent | AC-6 |
+| `AC-6: FD_CLOSE_FAST_RE and its reason stand beside the new guard` | `still closes GREEN with --fast` | AC-6 |
+
+AC-6's other half is the unchanged 229 assertions: none edited, no needle
+moved. The one fixture line changed is gc_tree's RED → GREEN "GREEN may still
+run `--fast` for a quick look." -> "It runs nothing in front of that run, not
+even `--fast`." (a bare `--fast`, so still the near-miss for "RED → GREEN still
+checks --fast"), with the gc_tree header comment updated to say so.
+`good_tree`'s feature-developer fixture (attest_problems', line ~1121) still
+says "for a quick look"; AC-6 names one line only, and that fixture is read by
+no HARNESS-147 guard, so it was left.
+
+**Passed on arrival.** Every fixture assertion, by design: each runs a guard
+over a fixture, and the guards are test code. What earns them is that each
+reason is shown firing on a regression and silent on the compliant tree; the
+AC-6 silent ones are earned by their control (C-2 unamended fires). The two
+real-tree assertions are the ones watched to fail.
+
+**Controls - expected and measured** (measured = the assertion passed in the
+run above, so the guard printed exactly this):
+
+| Control | Expected (= measured) |
+|---|---|
+| FD as on 4986995, front_run_problems | `.claude/agents/feature-developer.md: still offers --fast in front of the closing run` |
+| FD without C-1's step-8 sentence | `.claude/agents/feature-developer.md: does not say nothing runs in front of the closing run` |
+| FD step 4 as on 4986995 | `.claude/agents/feature-developer.md: still runs the whole suite before the closing run` |
+| procedure RED → GREEN as on 4986995 | `.claude/harness/procedure.md: RED → GREEN does not tell the dispatch that nothing runs in front of the closing run` |
+| complete-story bullet as on 4986995 | `.claude/commands/complete-story.md: does not say nothing runs in front of GREEN's closing run` |
+| FD as on 4986995, quick_look_problems | `.claude/agents/feature-developer.md: still offers GREEN a quick look with --fast` |
+| quality-gates as on 4986995 | `.claude/skills/quality-gates/SKILL.md: still offers GREEN a quick look with --fast` |
+| C-2 unamended in gc_tree's RED → GREEN | `.claude/commands/advance-story.md: RED → GREEN still checks --fast` |
+
+GREEN's job here is only the real tree: after the edits, both real-tree
+assertions print nothing, and the 258 others still pass.
+
+**What GREEN must write (the pinned shape - fact, not suggestion).** The
+needles are whole sentences, matched over text whose lines are trimmed and
+joined by one space, so wrap freely but change no word, backtick or comma:
+
+- `feature-developer.md` `## Method`: C-1's step 4, both sentences, in this
+  order and adjacent: "When they pass, the next run is step 8's full gate
+  run, which runs the whole suite: you may have broken something the story
+  did not mention, and that run is where it shows. Run the whole-suite test
+  command yourself first only when `bash scripts/gates.sh --list` shows that
+  no configured gate runs it word for word." And C-1's step-8 sentence AFTER
+  `bash scripts/attest.sh -- bash scripts/gates.sh` in the list: "Run nothing
+  in front of that run on the tree it closes: not `bash scripts/gates.sh
+  --fast`, whose gates the full run judges, and not the whole-suite test
+  command when a configured gate runs it word for word." (Write the code span
+  unbroken: `bash scripts/gates.sh --fast`.) The list must no longer match
+  "`...--fast` is still there", "may (still) run `...--fast`", or "run the
+  full/whole suite".
+- `procedure.md` RED → GREEN region, AFTER the attested full run: C-2 as
+  AMENDED - "It runs nothing in front of that run on the tree it closes: no
+  `--fast` run, and no whole-suite test command that a configured gate runs
+  word for word." Do NOT write `bash scripts/gates.sh --fast` anywhere in that
+  region: HARNESS-134's guard reports it.
+- `complete-story.md`, inside the bullet beginning `- **The subagent runs
+  them; you check the record.**`: "and nothing in front of the full run on the
+  closing tree, `--fast` included." (C-3 as clarified.)
+- No `quick look`/`quick looks` in any case in the four files, including
+  quality-gates line 354, which C-4 originally missed (C-4 as amended). Keep
+  quality-gates clear of HARNESS-134's FC_RES shapes ("GREEN ends with
+  `--fast`", "RED and GREEN each end with", ...).
+
+Not constrained: the rest of C-1's step-8 second sentence ("`--fast` and
+`--gate <id>` are for a tree you are still changing." is C-1's wording but no
+needle reads it, provided it does not trip the offer regex); where in step 8
+the new sentence goes, as long as it follows the attested full run; the exact
+rewording of quality-gates lines 32 and 354; VERSION.
+
+**Files touched.** `.claude/tests/attest.test.sh` (new section, one fixture
+line, one comment), `.claude/tests/floors.conf` (attest 229 -> 260, comment),
+`.claude/tests/floors.test.sh` (attest 260), and this story: `## Contract`
+(C-2, C-3, C-4, C-5 amended in place, each with its reason), `## Test plan`,
+this section.
+
+**Contract amendments, in short.** C-2: the sentence names a bare `--fast`,
+because the original collides with HARNESS-134 AC-6's needle that this AC-6
+keeps. C-3: punctuation spelled out. C-4: quality-gates line 354 also holds
+"quick looks". C-5: two guards rather than one, because AC-1's and AC-5's
+controls are the same file with different single lines.
+
+**Other suites.** `bash scripts/selftest-needed.sh --suites` on this tree
+selects attest, floors, grep-count, shipped-docs, sigpipe (and lists host-load
+refresh run-lock run-queue selftest as not selected, fixture-only). Ran each
+with `bash scripts/selftest.sh <suite>` on the final RED tree, plus C-8's two
+readers of the changed text, all unchanged by RED:
+
+    floors: 9 passed, 0 failed
+    grep-count: 38 passed, 0 failed
+    sigpipe: 91 passed, 0 failed
+    shipped-docs: 27 passed, 0 failed
+    dispatch: 312 passed, 0 failed
+    procedure: 500 passed, 0 failed
+
+dispatch and procedure read the CURRENT text; RED cannot run them against
+GREEN's wording. GREEN should re-run both after editing (C-8): neither has a
+needle on the two replaced sentences (`grep` for "full suite", "quick look",
+"still there" found none in either), but they read the RED → GREEN block.
+
+**RED close: `bash scripts/attest.sh -- bash scripts/gates.sh --fast`.**
+
+    exit:     0
+    duration: 2s
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261208T165034Z.678590.log
+
+Every gate is unconfigured in this repository (BOOTSTRAPPED=no), so `--fast`
+has nothing to judge; the suite's verdict is the attest run above. No timeout
+budget applies: bash suite, no test-framework timeout, no GPU.
+
+**DV-1** is GATES's, as the story says: in RED the real file still holds the
+old sentence, so the mutation has nothing to put back. Not run here. Its
+fixture-level shape is pinned by `AC-1: 4986995's offer put back beside C-1's
+sentence`; if GREEN's wording differs, the `mutate.sh` expression in DV-1
+needs adjusting to the sentence as written. Note the guard reports AC-1's
+line (front_run_problems) and, separately, AC-5's line (quick_look_problems)
+for that mutation - both, one per guard - since the old sentence carries
+`quick look`.
 
 ## Regressions
 

@@ -1520,8 +1520,10 @@ green_close_problems() {
 }
 
 # gc_tree <root>   Every site compliant, by construction, with near-misses:
-#   * advance-story: PLANNED → RED checks --fast; RED → GREEN says GREEN "may
-#     still run `--fast`" (no `gates.sh --fast`); GREEN → GATES wraps a needle
+#   * advance-story: PLANNED → RED checks --fast; RED → GREEN names a bare
+#     `--fast` ("not even `--fast`", no `gates.sh --fast`; HARNESS-147 AC-6
+#     replaced "GREEN may still run `--fast` for a quick look", which that
+#     story makes non-compliant); GREEN → GATES wraps a needle
 #     over an indented continuation line, and names feature-developer only in
 #     the dispatch step.
 #   * complete-story: "RED ends with `bash scripts/gates.sh --fast`".
@@ -1543,7 +1545,7 @@ description: x
 
 **RED → GREEN.** Dispatch the feature-developer: it stages what it created
 with `git add` and ends with `bash scripts/attest.sh -- bash scripts/gates.sh`.
-GREEN may still run `--fast` for a quick look. When it returns, check
+It runs nothing in front of that run, not even `--fast`. When it returns, check
 `bash scripts/attest.sh check -- bash scripts/gates.sh`: `fresh`, `exit: 0`
 and the passing verdict line.
 
@@ -1857,6 +1859,469 @@ expect_gc "AC-8 control: quality-gates' covers paragraph as it is today: exactly
 
 R="$WORK/gc-gone"; rm -rf "$R"; gc_tree "$R"; rm -f "$R/$QG_SKILL"
 expect_gc "a missing site is reported, once" "$R" ".claude/skills/quality-gates/SKILL.md: file is missing"
+
+# ==============================================================================
+# HARNESS-147: GREEN closes on one full gate run, with nothing in front of it on
+# that tree.
+# ==============================================================================
+# Two guards of their own, beside fd_close_problem and green_close_problems and
+# in their shape: one line `<path>: <reason>` per site at most, the first reason
+# that applies, silent on a compliant tree, always returning 0.
+#
+#   front_run_problems <root>   AC-1, AC-2 (feature-developer's ## Method),
+#                               AC-3 (procedure.md's RED → GREEN region) and
+#                               AC-4 (complete-story's "subagent runs them"
+#                               bullet).
+#   quick_look_problems <root>  AC-5, over C-4's four files, whole.
+#
+# Two guards, not one, because the ACs name two controls over the SAME file:
+# feature-developer.md as on 4986995 gives exactly AC-1's line (AC-1) and
+# exactly AC-5's line (AC-5). One guard printing one line per file could not
+# satisfy both (Contract C-5 as amended in RED).
+#
+# The needles are C-1 to C-3's sentences, whole, matched against the text
+# flattened (flat_lines), so a sentence wrapped anywhere is still one sentence;
+# each ends at the end of its sentence, after the code span it holds, so
+# `gates.sh --fast` cannot stand in for anything (C-5). C-2's sentence is the
+# one amended in RED: it names a bare `--fast`, because a RED → GREEN region
+# holding `gates.sh --fast` is what green_close_problems reports as "RED →
+# GREEN still checks --fast" (HARNESS-134 AC-6, whose needle AC-6 here keeps).
+# The cross-guard assertions below pin that, with the unamended sentence as the
+# control.
+PROC=".claude/harness/procedure.md"
+FRONT_FD='Run nothing in front of that run on the tree it closes: not `bash scripts/gates.sh --fast`, whose gates the full run judges, and not the whole-suite test command when a configured gate runs it word for word.'
+STEP4_FD_1="When they pass, the next run is step 8's full gate run, which runs the whole suite: you may have broken something the story did not mention, and that run is where it shows."
+STEP4_FD_2='Run the whole-suite test command yourself first only when `bash scripts/gates.sh --list` shows that no configured gate runs it word for word.'
+FRONT_PROC='It runs nothing in front of that run on the tree it closes: no `--fast` run, and no whole-suite test command that a configured gate runs word for word.'
+FRONT_PROC_UNAMENDED='It runs nothing in front of that run on the tree it closes: no `bash scripts/gates.sh --fast`, and no whole-suite test command that a configured gate runs word for word.'
+FRONT_CS='and nothing in front of the full run on the closing tree, `--fast` included.'
+CS_BULLET='- **The subagent runs them; you check the record.**'
+# The offer of --fast along the way (AC-1's first reason). 4986995's shape is
+# "`--fast` is still there for a quick look along the way"; the second
+# alternative is the shape gc_tree held until this story ("GREEN may still run
+# `--fast`"). C-1's own "`--fast` and `--gate <id>` are for a tree you are
+# still changing" is neither.
+FD_OFFER_FAST_RE='`[^`]*--fast` is still there|[Mm]ay (still )?run `[^`]*--fast`'
+# The unconditional whole-suite run of step 4 as on 4986995 ("run the full
+# suite"). C-1's "which runs the whole suite" and "Run the whole-suite test
+# command" are not it.
+FD_FULL_SUITE_RE='[Rr]un the (full|whole) suite'
+# AC-5: the words, either case, singular or plural (the singular is a prefix
+# of the plural). Matched over the flattened file, so a line break between the
+# two words does not hide them.
+QL_RE='[Qq][Uu][Ii][Cc][Kk] [Ll][Oo][Oo][Kk]'
+
+# fd_front_problem   AC-1 and AC-2, over the loaded feature-developer's ML. At
+# most one line, the first that applies: the old offer (so the file as on
+# 4986995 is reported once, for it); C-1's step-8 sentence absent after the
+# attested full run; then step 4 - the old unconditional run, or C-1's two
+# step-4 sentences absent.
+fd_front_problem() {
+  local post
+  flat_lines "${ML[@]}"
+  if [[ $FL =~ $FD_OFFER_FAST_RE ]]; then
+    printf '%s: still offers --fast in front of the closing run\n' "$FD"; return 0
+  fi
+  post="${FL#*"$ATTEST_FULL"}"
+  case "$post" in
+    *"$FRONT_FD"*) ;;
+    *) printf '%s: does not say nothing runs in front of the closing run\n' "$FD"; return 0 ;;
+  esac
+  if [[ $FL =~ $FD_FULL_SUITE_RE ]]; then
+    printf '%s: still runs the whole suite before the closing run\n' "$FD"; return 0
+  fi
+  case "$FL" in
+    *"$STEP4_FD_1 $STEP4_FD_2"*) ;;
+    *) printf '%s: still runs the whole suite before the closing run\n' "$FD" ;;
+  esac
+  return 0
+}
+
+# front_run_problems <root>   AC-1 to AC-4. One line per file at most.
+front_run_problems() {
+  local root="$1" b found
+  # feature-developer.md ## Method (AC-1, AC-2).
+  if [ ! -f "$root/$FD" ]; then printf '%s: file is missing\n' "$FD"
+  else
+    load "$root/$FD"; method_list
+    if [ "$HAS_METHOD" = 0 ]; then printf '%s: has no `## Method` section\n' "$FD"
+    else fd_front_problem; fi
+  fi
+  # procedure.md, the RED → GREEN region, after the attested full run (AC-3).
+  # Read alone, not through procedure_view: the reason names this file.
+  if [ ! -f "$root/$PROC" ]; then printf '%s: file is missing\n' "$PROC"
+  else
+    load "$root/$PROC"; region_lines "**RED → GREEN.**"
+    if [ "$HAS_RL" = 0 ]; then printf '%s: has no `**RED → GREEN.**` paragraph\n' "$PROC"
+    else
+      flat_lines "${RL[@]}"
+      case "${FL#*"$ATTEST_FULL"}" in
+        *"$FRONT_PROC"*) ;;
+        *) printf '%s: RED → GREEN does not tell the dispatch that nothing runs in front of the closing run\n' "$PROC" ;;
+      esac
+    fi
+  fi
+  # complete-story.md, the one bullet (AC-4). A missing bullet says nothing,
+  # so it is the same line.
+  if [ ! -f "$root/$COMPLETE" ]; then printf '%s: file is missing\n' "$COMPLETE"
+  else
+    load "$root/$COMPLETE"; body_lines; blocks_of "${BODY[@]}"
+    found=0
+    for b in "${BL[@]}"; do
+      [ "${b:0:${#CS_BULLET}}" = "$CS_BULLET" ] || continue
+      case "$b" in *"$FRONT_CS"*) found=1 ;; esac
+    done
+    [ "$found" = 1 ] || printf "%s: does not say nothing runs in front of GREEN's closing run\n" "$COMPLETE"
+  fi
+  return 0
+}
+
+# quick_look_problems <root>   AC-5. One line per file at most.
+quick_look_problems() {
+  local root="$1" f
+  for f in "$FD" "$PROC" "$COMPLETE" "$QG_SKILL"; do
+    if [ ! -f "$root/$f" ]; then printf '%s: file is missing\n' "$f"; continue; fi
+    load "$root/$f"; flat_lines "${LN[@]}"
+    [[ $FL =~ $QL_RE ]] && printf '%s: still offers GREEN a quick look with --fast\n' "$f"
+  done
+  return 0
+}
+
+# fr_tree <root>   Every site compliant, by construction, with near-misses the
+# guards must NOT fire on:
+#   * feature-developer: C-1's step 4 ("runs the whole suite", "Run the
+#     whole-suite test command") and step 8 (`bash scripts/gates.sh --fast`
+#     inside the sentence, then "`--fast` and `--gate <id>` are for a tree you
+#     are still changing"); "look quickly" in step 3.
+#   * procedure: PLANNED → RED checks `gates.sh --fast`; GREEN → GATES after the
+#     region, so the region ends where it should.
+#   * complete-story: a first bullet naming `--fast`; the target bullet second,
+#     its clause wrapped across a line break.
+#   * quality-gates: "`--fast` closes RED and serves GREEN while the code is
+#     still changing" (C-4's rewording) and "quickly, look".
+# Nobody's contract beyond C-1 to C-3's pinned sentences; GREEN writes the real
+# files.
+fr_tree() {
+  local r="$1"
+  mkdir -p "$r/.claude/agents" "$r/.claude/commands" "$r/.claude/harness" "$r/.claude/skills/quality-gates"
+  cat > "$r/$FD" <<'FD147'
+---
+name: feature-developer
+---
+
+## Method
+
+1. Read the story.
+2. Write the simplest thing.
+3. Run the tests after each step; look quickly at what fails.
+4. When they pass, the next run is step 8's full gate run, which runs the
+   whole suite: you may have broken something the story did not mention, and
+   that run is where it shows. Run the whole-suite test command yourself first
+   only when `bash scripts/gates.sh --list` shows that no configured gate runs
+   it word for word.
+5. Confirm every control.
+6. Probe any gate you changed.
+7. Refactor.
+8. **Close GREEN with the full gate run.** First `git add` every file the story
+   created. Then run `bash scripts/attest.sh -- bash scripts/gates.sh` on the
+   final tree. Run nothing in front of that run on the tree it closes: not
+   `bash scripts/gates.sh --fast`, whose gates the full run judges, and not the
+   whole-suite test command when a configured gate runs it word for word.
+   `--fast` and `--gate <id>` are for a tree you are still changing.
+
+## Reuse before you write
+
+Nothing.
+FD147
+  cat > "$r/$PROC" <<'PR147'
+# Procedure
+
+**PLANNED → RED.** Dispatch the test-developer, then check
+`bash scripts/attest.sh check -- bash scripts/gates.sh --fast`.
+
+**RED → GREEN.** Set the phase, then dispatch the **feature-developer** and tell
+it to `git add` every file it created, and to end with the full gate run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`. It runs nothing in front of
+that run on the tree it closes: no `--fast` run, and no whole-suite test
+command that a configured gate runs word for word. It runs the test command
+through `bash scripts/attest.sh --` as well unless that command is a gate's.
+
+**GREEN → GATES.** Check the record.
+PR147
+  cat > "$r/$COMPLETE" <<'CS147'
+---
+description: y
+---
+
+- **RED ends with `bash scripts/gates.sh --fast`.** Not for a pass.
+- **The subagent runs them; you check the record.** RED runs the test command
+  and `--fast` through `bash scripts/attest.sh --`; GREEN runs the full gate
+  run, and the test command unless a configured gate already runs it word for
+  word, and nothing in front of the full run on the closing tree, `--fast`
+  included. When a dispatch returns, check the record.
+- **GATES → REVIEW opens with a review.**
+CS147
+  cat > "$r/$QG_SKILL" <<'QG147'
+---
+name: quality-gates
+---
+
+Prefer this to marking the gate `slow`, which also takes it out of the
+`--fast` runs: `--fast` closes RED and serves GREEN while the code is still
+changing. Read the log quickly, look for the first failure.
+QG147
+}
+
+# fr_regress <name> <file> <awk program>   An fr_tree with <file> rewritten.
+fr_regress() {
+  local r="$WORK/fr-$1"
+  rm -rf "${r:?}"; fr_tree "$r"
+  awk "$3" "$r/$2" > "$r/$2.new" && mv "$r/$2.new" "$r/$2"
+  printf '%s' "$r"
+}
+# fr_replace <name> <file> <content-file>   An fr_tree with <file> replaced whole.
+fr_replace() {
+  local r="$WORK/fr-$1"
+  rm -rf "${r:?}"; fr_tree "$r"
+  cp "$3" "$r/$2"
+  printf '%s' "$r"
+}
+expect_fr() { assert_eq "$1" "$3" "$(front_run_problems "$2")"; }
+expect_ql() { assert_eq "$1" "$3" "$(quick_look_problems "$2")"; }
+
+# The texts as they are on 4986995 (the commit this story was cut from), the
+# controls the ACs name. Kept here, not read from the tree or from git, because
+# GREEN changes the tree and a consumer's history does not hold that commit.
+# feature-developer's frontmatter is shortened and only its ## Method kept:
+# front_run_problems reads nothing else, and on 4986995 `quick look` occurs in
+# the file only at line 85, inside ## Method. quality-gates' two paragraphs
+# (lines 22-32 and 352-357) hold the only occurrences of the words in that
+# file on 4986995, lines 32 and 354: C-4 named only the first (amended in RED).
+cat > "$WORK/fd147.today" <<'FD147'
+---
+name: feature-developer
+---
+
+## Method
+
+1. Read the story and its `## Handoff: RED -> GREEN` section first. Then run the
+   tests yourself and see them fail. Do not start from the handoff's description
+   of the failure — start from the failure.
+2. Write the simplest thing that could make them pass. Resist building for
+   stories that have not been written yet; the backlog will come back to you.
+   "Simplest" has a method, and it is the next section, Reuse before you write:
+   look for what already exists before you write anything new.
+3. Run the tests after each meaningful step, not once at the end.
+4. When they pass, run the full suite — you may have broken something the story
+   did not mention.
+5. **Confirm every negative control value the handoff records.** You are the
+   first phase that can: in RED the suite failed at import, so not one
+   assertion in it had executed, controls included. Measure each control
+   against the shipped module and compare it with RED's number. "The control
+   test passes" is a weaker check — a control can pass while measuring
+   something else, and then every threshold calibrated against it is
+   decoration. Report any divergence in the story even when it is benign; RED
+   often measured a candidate implementation and you are measuring the real
+   one.
+6. If this story added or changed a gate, break what it guards, watch it fail,
+   paste that into `## Gate probes`, and revert the probe. A gate that has never
+   been observed to fail is not a gate.
+7. Refactor once green, with the tests as your safety net, if the code you just
+   wrote would embarrass you in review.
+8. **Close GREEN with the full gate run.** First `git add` every file the story
+   created: with an active story, `gates.sh` refuses to record while a gated
+   file is untracked. Then run `bash scripts/attest.sh -- bash scripts/gates.sh`
+   on the final tree. It is the same suite under instrumentation, plus lint,
+   types and the `slow` gates, and it is what catches a test that passes the
+   plain command and blows its timeout under the gate that judges it. Slower
+   here, slower again on CI. It records itself in `## Gate results`, and when
+   the tree does not move before GATES, GATES does not run it again. It may
+   wait in the machine-wide run queue; that is waiting, not hanging. Through
+   `attest.sh` the run is recorded against the tree it ran on, its output goes
+   to a log and only the tail is printed; the orchestrator checks that record
+   with `attest.sh check` instead of running it again, so report the record's
+   `exit:` and `last:` lines and the log path. Fix what it reports. Your test
+   command goes through `bash scripts/attest.sh -- <test command>` too, unless
+   `bash scripts/gates.sh --list` shows it is, word for word, the command of a
+   configured gate the full run runs (not `ondemand`, not unconfigured): then
+   the full run already ran it, and you name that gate in your report instead.
+   `--fast` is still there for a quick look along the way; it is not GREEN's
+   closing run.
+
+## Reuse before you write
+
+Nothing.
+FD147
+cat > "$WORK/fd147.step4" <<'FD147'
+4. When they pass, run the full suite — you may have broken something the story
+   did not mention.
+FD147
+cat > "$WORK/rg147.today" <<'RG147'
+**RED → GREEN.** Check the `## Handoff: RED -> GREEN` section is filled in; if
+it is not, the RED phase is not finished. Where the story has negative controls
+— the deliberately broken inputs a threshold has to reject — the handoff must
+carry their **expected values**, not just the fact that they exist: in RED the
+suite failed at import, so no assertion in the file ran and every control is an
+unverified claim. Set the phase, then dispatch the **feature-developer** subagent
+with the story path, the handoff, and the test command, and tell it to confirm
+each recorded control value against the shipped module, to `git add` every
+file it created, and to end with the full gate run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`. It runs the test command
+through `bash scripts/attest.sh --` as well unless that command is, word for
+word, a configured gate's command in `bash scripts/gates.sh --list` - then the
+full run already ran it, and it names the gate in its report. When it returns,
+read the files it wrote, then `bash scripts/attest.sh check -- bash scripts/gates.sh`:
+`fresh`, `exit: 0` and the log's `All required gates passed` line; and
+`bash scripts/attest.sh check -- <test command>` when it ran that too. Run a
+command yourself, directly, only when its answer is not `fresh`, and say in the
+story which it was; a `fresh` record still has to show `exit: 0` and a passing
+verdict.
+
+RG147
+cat > "$WORK/cs147.today" <<'CS147'
+---
+description: y
+---
+
+- **The subagent runs them; you check the record.** RED runs the test command
+  and `--fast` through `bash scripts/attest.sh --`; GREEN runs the full gate
+  run, and the test command unless a configured gate already runs it word for
+  word. When a dispatch
+  returns, `bash scripts/attest.sh check -- <the same words>` says whether that
+  run was made on the tree as it is now. For a dispatch's runs you run only
+  `check`, except the two runs GATES makes yours (below); run the command
+  itself, directly, only when the answer is not `fresh`, and say in the story
+  which it was; `fresh` says it ran
+  here, not that it passed, so read `exit:`, `last:` and the log it names.
+CS147
+cat > "$WORK/qg147.today" <<'QG147'
+---
+name: quality-gates
+---
+
+complement of `--gate <id>`: every gate a full run would run, minus the one it
+names. A workflow whose single gates job is creeping toward its timeout runs
+`bash scripts/gates.sh --skip integration` in one job and
+`bash scripts/gates.sh --gate integration` in another, and between them they
+run exactly what one full run did. Repeat it to leave out more
+(`--skip a --skip b`); it takes one id, never a comma list. An id `project.conf`
+does not declare is refused, exit 2, so a typo cannot quietly put the gate back
+in the first job. It refuses `--gate`, `--fast` and `--required`, and like them
+it is never recorded into a story: the record comes from a full local run.
+Prefer this to marking the gate `slow`, which also takes it out of the
+`--fast` runs that close RED and give GREEN its quick looks.
+
+
+With any `covers` line present and a story active, every run - `--fast`
+included, because GREEN is where the source first exists and its quick looks
+are `--fast`, so a path no required gate reads fails there, not first at the
+full run that closes the phase - takes the story's changed source paths, the diff against `main`
+committed or not, and matches them. A path only optional gates read **fails
+the run** and names the fix: `required_gates` in the story, or a `covers` line
+QG147
+
+describe "HARNESS-147 AC-1..AC-5  the guards are silent on the real tree"
+assert_eq "HARNESS-147 AC-1..AC-4: front_run_problems over REPO_ROOT prints nothing" "" "$(front_run_problems "$REPO_ROOT")"
+assert_eq "HARNESS-147 AC-5: quick_look_problems over REPO_ROOT prints nothing" "" "$(quick_look_problems "$REPO_ROOT")"
+
+describe "HARNESS-147 AC-1..AC-5  ...and on a tree compliant by construction, and fire once per regression"
+fr_tree "$WORK/fr-good"
+assert_eq "HARNESS-147: a compliant tree: front_run_problems silent (near-misses included)" "" "$(front_run_problems "$WORK/fr-good")"
+assert_eq "HARNESS-147: a compliant tree: quick_look_problems silent (near-misses included)" "" "$(quick_look_problems "$WORK/fr-good")"
+
+# AC-1.
+R="$(fr_replace fd-today "$FD" "$WORK/fd147.today")"
+expect_fr "HARNESS-147 AC-1 control: feature-developer.md as on 4986995 is reported with exactly one line" "$R" \
+  ".claude/agents/feature-developer.md: still offers --fast in front of the closing run"
+R="$(fr_regress fd-no-front "$FD" '/^   final tree\. Run nothing/ { print "   final tree."; skip = 1; next } skip && /^   `--fast` and/ { skip = 0 } !skip { print }')"
+expect_fr "HARNESS-147 AC-1 control: C-1's step-8 sentence removed" "$R" \
+  ".claude/agents/feature-developer.md: does not say nothing runs in front of the closing run"
+R="$(fr_regress fd-front-early "$FD" '/^   final tree\. Run nothing/ { print "   final tree."; skip = 1; next } skip && /^   `--fast` and/ { skip = 0 } !skip { print } /^3\. / { print "   Run nothing in front of that run on the tree it closes: not"; print "   `bash scripts/gates.sh --fast`, whose gates the full run judges, and not the"; print "   whole-suite test command when a configured gate runs it word for word." }')"
+expect_fr "HARNESS-147 AC-1: C-1's step-8 sentence only BEFORE the attested full run does not count" "$R" \
+  ".claude/agents/feature-developer.md: does not say nothing runs in front of the closing run"
+R="$(fr_regress fd-front-span "$FD" '{ sub(/^   `bash scripts\/gates\.sh --fast`, whose/, "   `bash scripts/gates.sh`, whose"); print }')"
+expect_fr "HARNESS-147 AC-1: the sentence naming the full run where it should name --fast is not C-1's" "$R" \
+  ".claude/agents/feature-developer.md: does not say nothing runs in front of the closing run"
+R="$(fr_regress fd-offer "$FD" '{ print } /^   `--fast` and `--gate <id>`/ { print "   `--fast` is still there for a quick look along the way; it is not GREEN'"'"'s"; print "   closing run." }')"
+expect_fr "HARNESS-147 AC-1: 4986995's offer put back beside C-1's sentence" "$R" \
+  ".claude/agents/feature-developer.md: still offers --fast in front of the closing run"
+R="$(fr_regress fd-may-run "$FD" '{ print } /^7\. / { print "   You may still run `bash scripts/gates.sh --fast` before closing." }')"
+expect_fr "HARNESS-147 AC-1: \"may still run \`... --fast\`\" in the list" "$R" \
+  ".claude/agents/feature-developer.md: still offers --fast in front of the closing run"
+R="$(fr_regress fd-front-wrap "$FD" '{ sub(/^   final tree\. Run nothing in front of that run on the tree it closes: not$/, "   final tree. Run nothing in front of that run on the tree it\n   closes: not") } { print }')"
+expect_fr "HARNESS-147 AC-1: C-1's sentence wrapped at another place is still found: silent" "$R" ""
+
+# AC-2.
+FD147_STEP4="$WORK/fd147.step4"
+R="$(fr_regress fd-step4-today "$FD" '/^4\. / { while ((getline l < "'"$FD147_STEP4"'") > 0) print l; skip = 1; next } skip && /^   / { next } { skip = 0; print }')"
+expect_fr "HARNESS-147 AC-2 control: step 4 as on 4986995 is reported with exactly one line" "$R" \
+  ".claude/agents/feature-developer.md: still runs the whole suite before the closing run"
+R="$(fr_regress fd-step4-uncond "$FD" '/^4\. / { print "4. When they pass, the next run is step 8'"'"'s full gate run, which runs the"; print "   whole suite: you may have broken something the story did not mention, and"; print "   that run is where it shows."; skip = 1; next } skip && /^   / { next } { skip = 0; print }')"
+expect_fr "HARNESS-147 AC-2: step 4 without its only-when-no-gate-runs-it sentence" "$R" \
+  ".claude/agents/feature-developer.md: still runs the whole suite before the closing run"
+R="$(fr_regress fd-step4-extra "$FD" '{ print } /^   it word for word\.$/ { print "   Then run the whole suite anyway." }')"
+expect_fr "HARNESS-147 AC-2: C-1's step 4 with an unconditional whole-suite run added" "$R" \
+  ".claude/agents/feature-developer.md: still runs the whole suite before the closing run"
+
+# AC-3.
+RG147_TODAY="$WORK/rg147.today"
+R="$(fr_regress rg-today "$PROC" '/^\*\*RED → GREEN\.\*\*/ { while ((getline l < "'"$RG147_TODAY"'") > 0) print l; skip = 1; next } skip && /^\*\*GREEN → GATES\.\*\*/ { skip = 0 } !skip { print }')"
+expect_fr "HARNESS-147 AC-3 control: procedure.md's RED → GREEN as on 4986995 is reported with exactly one line" "$R" \
+  ".claude/harness/procedure.md: RED → GREEN does not tell the dispatch that nothing runs in front of the closing run"
+R="$(fr_regress rg-next "$PROC" '/^`bash scripts\/attest\.sh -- bash scripts\/gates\.sh`\. It runs nothing in front of$/ { print "`bash scripts/attest.sh -- bash scripts/gates.sh`."; skip = 1; next } skip && /^command that a configured gate/ { skip = 0; print "It runs the test command"; next } !skip { print } /^\*\*GREEN → GATES\.\*\*/ { print "It runs nothing in front of that run on the tree it closes: no `--fast` run, and no whole-suite test command that a configured gate runs word for word." }')"
+expect_fr "HARNESS-147 AC-3: C-2's sentence only in the NEXT region" "$R" \
+  ".claude/harness/procedure.md: RED → GREEN does not tell the dispatch that nothing runs in front of the closing run"
+R="$(fr_regress rg-before "$PROC" '/^`bash scripts\/attest\.sh -- bash scripts\/gates\.sh`\. It runs nothing in front of$/ { print "`bash scripts/attest.sh -- bash scripts/gates.sh`."; skip = 1; next } skip && /^command that a configured gate/ { skip = 0; print "It runs the test command"; next } !skip { print } /^\*\*RED → GREEN\.\*\*/ { print "It runs nothing in front of that run on the tree it closes: no `--fast` run, and no whole-suite test command that a configured gate runs word for word." }')"
+expect_fr "HARNESS-147 AC-3: C-2's sentence only BEFORE the attested full run does not count" "$R" \
+  ".claude/harness/procedure.md: RED → GREEN does not tell the dispatch that nothing runs in front of the closing run"
+R="$(fr_regress rg-nopara "$PROC" '{ sub(/^\*\*RED → GREEN\.\*\*/, "**RED.**"); print }')"
+expect_fr "HARNESS-147 AC-3: no RED → GREEN paragraph at all" "$R" \
+  '.claude/harness/procedure.md: has no `**RED → GREEN.**` paragraph'
+
+# AC-4.
+R="$(fr_replace cs-today "$COMPLETE" "$WORK/cs147.today")"
+expect_fr "HARNESS-147 AC-4 control: complete-story's bullet as on 4986995 is reported with exactly one line" "$R" \
+  ".claude/commands/complete-story.md: does not say nothing runs in front of GREEN's closing run"
+R="$(fr_regress cs-other "$COMPLETE" '{ sub(/word, and nothing in front of the full run on the closing tree, `--fast`$/, "word.") } /^  included\. When a dispatch/ { print "  When a dispatch returns, check the record."; next } { print } /^- \*\*GATES → REVIEW/ { print "  GREEN runs the full gate run, and nothing in front of the full run on the closing tree, `--fast` included." }')"
+expect_fr "HARNESS-147 AC-4: C-3's clause only in ANOTHER bullet" "$R" \
+  ".claude/commands/complete-story.md: does not say nothing runs in front of GREEN's closing run"
+
+# AC-5.
+R="$(fr_replace ql-fd "$FD" "$WORK/fd147.today")"
+expect_ql "HARNESS-147 AC-5 control: feature-developer.md as on 4986995 is reported with exactly one line" "$R" \
+  ".claude/agents/feature-developer.md: still offers GREEN a quick look with --fast"
+R="$(fr_replace ql-qg "$QG_SKILL" "$WORK/qg147.today")"
+expect_ql "HARNESS-147 AC-5 control: quality-gates/SKILL.md as on 4986995 (two occurrences) is reported with exactly one line" "$R" \
+  ".claude/skills/quality-gates/SKILL.md: still offers GREEN a quick look with --fast"
+R="$(fr_regress ql-proc "$PROC" '{ print } /^\*\*GREEN → GATES\.\*\*/ { print "GREEN may take QUICK LOOKS along the way." }')"
+expect_ql "HARNESS-147 AC-5: procedure.md, upper case and plural" "$R" \
+  ".claude/harness/procedure.md: still offers GREEN a quick look with --fast"
+R="$(fr_regress ql-cs "$COMPLETE" '{ print } /^- \*\*GATES → REVIEW/ { print "  `--fast` is there for a quick"; print "  look." }')"
+expect_ql "HARNESS-147 AC-5: complete-story.md, the two words wrapped across a line break" "$R" \
+  ".claude/commands/complete-story.md: still offers GREEN a quick look with --fast"
+R="$WORK/fr-gone"; rm -rf "${R:?}"; fr_tree "$R"; rm -f "${R:?}/$QG_SKILL"
+expect_ql "HARNESS-147 AC-5: a missing file is reported, once" "$R" ".claude/skills/quality-gates/SKILL.md: file is missing"
+R="$WORK/fr-gone-fd"; rm -rf "${R:?}"; fr_tree "$R"; rm -f "${R:?}/$FD"
+expect_fr "HARNESS-147: a missing feature-developer.md is reported, once" "$R" ".claude/agents/feature-developer.md: file is missing"
+
+describe "HARNESS-147 AC-6  C-1..C-3's sentences leave HARNESS-134's guards and needles standing"
+# The HARNESS-134 guards over their own compliant fixtures, with this story's
+# sentences put where GREEN puts them. The silent ones pass on arrival - the
+# guards exist. What earns them is the control: C-2's sentence as first
+# written, naming `bash scripts/gates.sh --fast`, IS reported by
+# green_close_problems, which is why C-2 was amended in RED.
+R="$(gc_regress h147-rg "$ADVANCE" '{ print } /^with `git add` and ends with `bash scripts\/attest\.sh -- bash scripts\/gates\.sh`\.$/ { print "'"$FRONT_PROC"'" }')"
+expect_gc "HARNESS-147 AC-6: C-2's sentence (as amended) in RED → GREEN: green_close_problems stays silent" "$R" ""
+R="$(gc_regress h147-rg-unamended "$ADVANCE" '{ print } /^with `git add` and ends with `bash scripts\/attest\.sh -- bash scripts\/gates\.sh`\.$/ { print "'"$FRONT_PROC_UNAMENDED"'" }')"
+expect_gc "HARNESS-147 AC-6 control: C-2's sentence as first written (\`bash scripts/gates.sh --fast\`) IS reported" "$R" \
+  ".claude/commands/advance-story.md: RED → GREEN still checks --fast"
+R="$(gc_regress h147-cs "$COMPLETE" '{ print } /^- \*\*The subagent runs them; you check the record\.\*\*/ { print "  GREEN runs the full gate run, and nothing in front of the full run on the closing tree, `--fast` included." }')"
+expect_gc "HARNESS-147 AC-6: C-3's clause in complete-story's bullet: green_close_problems stays silent" "$R" ""
+R="$(regress h147-fd "$FD" '/^4\. / { print "4. '"$STEP4_FD_1"'"; print "   '"$STEP4_FD_2"'"; next } { print } /^   a quick look; it is/ { print "   '"$FRONT_FD"'" }')"
+assert_eq "HARNESS-147 AC-6: C-1's sentences in feature-developer: attest_problems (fd_close_problem) stays silent" "" "$(attest_problems "$R")"
+R="$(regress h147-fd-close "$FD" '{ print } /^7\. / { print "8. Run nothing in front of that run on the tree it closes, and end GREEN with `bash scripts/gates.sh --fast`." }')"
+expect_one "HARNESS-147 AC-6: FD_CLOSE_FAST_RE and its reason stand beside the new guard" "$R" \
+  ".claude/agents/feature-developer.md: still closes GREEN with --fast"
 
 # ==============================================================================
 describe "HARNESS-145  a bootstrapped consumer's CLAUDE.md is its own: the real-tree assertion stands down on it, and nothing else does"
