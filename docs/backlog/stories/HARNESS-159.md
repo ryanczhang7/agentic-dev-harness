@@ -406,9 +406,9 @@ name, below the table.
   acceptance criteria were not changed.
 - The spike's scripts are not committed. They were in the dispatch's
   scratch directory, which cleanup may remove; the document says where.
-- Put to the user in the spike's report, not decided here: whether the
-  GATES shapes that pass the same test (B, E, G in the document) should
-  be named too. HARNESS-160 is written for GREEN only.
+- The GATES shapes that pass the same test (B, E, G in the document) were
+  put to the user after the spike; on 2026-12-08 the user chose GREEN
+  only. HARNESS-160 stays written for GREEN only.
 - Orchestrator check before REVIEW: the rule's count for session
   `e902d1c0` re-run by hand with `grep` over `"type":"user"` lines gives
   17, as the document says. `selftest-needed.sh`: skip - no harness path

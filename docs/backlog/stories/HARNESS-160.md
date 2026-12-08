@@ -391,10 +391,10 @@ name, below the table.
   C-2 and the Context now name the shape and the signal. AC-6 is as it
   was. `depends_on` makes `phase.sh` refuse the start until HARNESS-159 is
   DONE.
-- **Open with the user: GATES.** The spike found the same signal in 99 of
-  100 unowed GATES rows with a developer running and in no owed row, and
-  did not name them. If the user wants them, AC-4 and C-1 change before
-  this story leaves PLANNED.
+- **GATES: decided by the user on 2026-12-08, GREEN only.** The spike
+  found the same signal in 99 of 100 unowed GATES rows with a developer
+  running and in no owed row; the user chose not to name them, so AC-4
+  (GATES blocks as today) stands.
 - **The saving.** 47 of the 190 blocks in the window had the shape with
   the signal, 7 of the 15 on release 152 or later. The audit's estimate
   was about 1.6 forced turns per story at most (HK2-6). Three of the 47
