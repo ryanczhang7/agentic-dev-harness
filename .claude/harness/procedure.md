@@ -170,7 +170,9 @@ unverified claim. Set the phase, then dispatch the **feature-developer** subagen
 with the story path, the handoff, and the test command, and tell it to confirm
 each recorded control value against the shipped module, to `git add` every
 file it created, and to end with the full gate run,
-`bash scripts/attest.sh -- bash scripts/gates.sh`. It runs the test command
+`bash scripts/attest.sh -- bash scripts/gates.sh`. It runs nothing in front of
+that run on the tree it closes: no `--fast` run, and no whole-suite test
+command that a configured gate runs word for word. It runs the test command
 through `bash scripts/attest.sh --` as well unless that command is, word for
 word, a configured gate's command in `bash scripts/gates.sh --list` - then the
 full run already ran it, and it names the gate in its report. When it returns,
