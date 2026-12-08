@@ -4,8 +4,8 @@ title: Find why every hook exited 127 in one worktree, and what the client does 
 slug: find-why-every-hook-exited-127-in-one-wo
 epic: 
 type: spike
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-161-find-why-every-hook-exited-127-in-one-wo
 depends_on: []      # none. HARNESS-162 and HARNESS-163 depend on this one
 touches: [docs/wiki/audits/hook-failures-2026-12-08.md, docs/backlog/stories/HARNESS-162.md, docs/backlog/stories/HARNESS-163.md]
