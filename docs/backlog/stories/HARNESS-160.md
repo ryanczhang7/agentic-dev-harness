@@ -38,8 +38,9 @@ now carry both:
 
 It was present in 47 of shape A's 49 blocks and in 0 of the 18 owed ones.
 GATES is not relaxed: the spike found GATES rows that pass the same test
-and did not name them, and put that to the user. If the user names them,
-that is a change to these criteria made while the story is still PLANNED.
+and did not name them, and put that to the user. **The user decided on
+2026-12-08: GREEN only.** GATES blocks as it does today (AC-4), and "the
+relaxed phase" in AC-6 is GREEN and no other.
 
 **What the hook does today.** `.claude/hooks/gate-reminder.sh` blocks a
 stop in GREEN or GATES when no gate run has been recorded since the story
@@ -57,7 +58,7 @@ doubt about the signal blocks (AC-3).
 
 **Per-call cost.** The Stop hook runs at the end of every turn. Outside
 GREEN and GATES it must start exactly the processes it starts today, and
-in the relaxed phase at most three more (AC-5).
+in the relaxed phase at most three more (AC-6).
 
 **The gate that fails if this story breaks:** every gate in this
 repository's `project.conf` has an empty command. The artifact is judged by
@@ -175,22 +176,264 @@ table's); each line is one test of AC-1.
   blocks.
 - GATES, the last run partial, nothing in flight: row 188.
 
-**C-3. Where the change goes.** In `block()`, beside the two existing
-"said rather than enforced" branches (`gate_run_in_flight`, HARNESS-118,
-and `OTHER_SESSION`), in their form: a function that returns 0 only when
-every fact checks out, and falls through to the block on any doubt. The
-phase test at the top of the hook stays first, so no other stop pays for
-the new read. The three block texts do not change.
+**C-3. Where the change goes, and its signatures.** All in
+`.claude/hooks/gate-reminder.sh`; `lib.sh` is not touched.
 
-**C-4. Baselines (settled).** `gate-reminder` floor 79 (`floors.conf` line
-49). Processes per stop, from the audit's trace (HK2-6): 3 with no story or
-in RED, 6 in GREEN or GATES, plus the tree hash when a full run stands. RED
-re-reads these with the suite's own counter on the baseline commit and
-pins what it measures.
+- **New function `developer_still_running`** - no arguments, defined
+  directly after `gate_run_in_flight` and in its form: returns 0 only when
+  every fact of C-1 checks out for at least one pair, 1 on any doubt. On 0
+  it has set two globals, as `gate_run_in_flight` sets `INFLIGHT_*`:
+  `DEV_ID` (the `<id>` of `agent-<id>.meta.json`, whole) and
+  `DEV_DESCRIPTION` (C-6). When several pairs qualify, the first in glob
+  order is named. It does **not** test the phase or the text itself: the
+  call site does (below), and AC-6's control depends on that - a variant
+  that calls it before the phase test must start processes.
+- **`block` gains an optional second argument:** `block <text> [<kind>]`.
+  The only kind is `before-phase`, passed by the one call that prints "The
+  last gate run for story ... happened before the story entered ${PHASE}"
+  (line 172 today). The other two calls (lines 135 and 179) pass one
+  argument, as now.
+- **The new branch is third in `block()`**, after the `gate_run_in_flight`
+  branch and the `OTHER_SESSION` branch and directly before the `printf`
+  that blocks, so both existing "said" branches keep their precedence and
+  their text:
 
-**C-5. Oracle partition.** Every criterion is **mechanical**: pin the JSON
-and the texts exactly. C-1, C-2 and the replay table are **settled** by
-HARNESS-159: read them out, do not re-classify.
+      if [ "$PHASE" = GREEN ] && [ "${2:-}" = before-phase ] && developer_still_running; then
+        warn "$1
+
+      <the sentence of C-6>"
+      fi
+
+- The phase test on line 39 stays where it is, first. The three block
+  texts do not change by a byte.
+- The new function is builtins and at most three external commands, with
+  no pipeline: `check-sigpipe.sh` and `check-grep-count.sh` judge this file
+  (`sigpipe.test.sh` also pins `stamp_value` as defined exactly once at
+  column 0; leave it so).
+
+**C-4. Baselines (measured on `ad7e725`, release 166, 2026-12-08, Git Bash
+on Windows, with `traced_bash` and `trace_externals` from
+`.claude/tests/_lib.sh` over the hook, `lib.sh` and `scripts/run-lock.sh`).**
+HARNESS-147 merged before this and changed neither number.
+
+- `gate-reminder` floor: 79, `floors.conf` line 49; the same number in
+  `floors.test.sh`'s `COUNTS` table, line 151. A raised floor is raised in
+  both, in one commit, with a comment block at the end of `floors.conf` in
+  the form of the ones there.
+- External processes per stop:
+
+  | State | Processes | Which |
+  |---|---|---|
+  | no story; PLANNED; RED; REVIEW; DONE | 3 | `cat`, `dirname`, `grep` |
+  | GREEN, no stamp (blocks, "at all") | 6 | + `dirname`, `git`, `awk` |
+  | GREEN, stamp older than the phase (blocks, "before") | 6 | the same |
+  | GATES, no stamp | 6 | the same |
+  | GATES, stamp older, `FULL=yes`, no `TREE` | 8 | + 2 `awk` |
+  | GATES, stamp older, `FULL=no` | 7 | + 1 `awk` |
+  | GATES, stamp newer, `FULL=no` (blocks, "partial") | 7 | + 1 `awk` |
+
+  RED re-measures on the baseline and pins what it measures; if a number
+  differs on Linux CI, RED pins per-state equality with a baseline copy of
+  the hook rather than a literal.
+- **What AC-6 binds, given GREEN only.** Exactly the baseline: no story,
+  PLANNED, RED, REVIEW, DONE (AC-6's words) **and every GATES state above**
+  (this Contract: the function is never reached in GATES). At most three
+  more: every GREEN state, signal present or in doubt. The count in GREEN
+  must not grow with the number of pairs in `subagents/`: one pair and
+  three pairs cost the same.
+- **AC-6's control runs in the suite.** It builds a variant of the hook in
+  a temporary directory beside a copy of `lib.sh`: the text of
+  `developer_still_running` (from its `name() {` line to the closing `}` at
+  column 0) and a call to it, inserted directly before the `case "$PHASE"`
+  line. With no story active and a signal-present fixture in the input's
+  `transcript_path`, the variant's count is greater than 3, and the
+  "exactly the baseline" assertion run over the variant fails. In RED the
+  function does not exist, so the variant equals the baseline and the
+  control is red; that is the RED.
+
+**C-5. How each fact is read (the semantics behind every number).** GREEN
+may reach the same answers another way inside C-4's bound; the answers
+are fixed.
+
+- **`transcript_path`,** in `phase-guard.sh`'s form (line 105):
+  `if json_plain transcript_path; then tp=$__json_plain; else
+  tp="$(json_get_string transcript_path || true)"; fi`. `json_plain` costs
+  no process and declines a value holding a backslash, so a Windows path
+  (`"C:\\Users\\..."`) costs the one `awk` of `json_get_string` and a POSIX
+  path costs none. Measured: Git Bash accepts the decoded `C:\Users\...`
+  form as it stands for `[ -d ]`, a glob, `read <` and `stat`; do not
+  rewrite the separators. Empty, or not ending in `.jsonl`, is a doubt.
+  The directory is `${tp%.jsonl}/subagents`; not a directory is a doubt.
+- **The meta file** is read with the `read` builtin, first line only. A
+  real one has **no trailing newline** (measured: `wc -l` gives 0), so
+  `read` returns non-zero with the line filled: `IFS= read -r meta < "$m"
+  || [ -n "$meta" ]`. It counts as readable JSON when that line, less a
+  trailing CR, begins with `{` and ends with `}`; anything else (empty,
+  a directory, more than one line, no braces) is a doubt. Condition 1 is
+  the literal `"agentType":"feature-developer"` in it. Condition 2 is that
+  the string `"finished"` occurs **nowhere** in it: measured over 2,039
+  local meta files, the 12 without `"finished":true` have no `finished`
+  key at all, so a `"finished": true` with a space, or a `false`, is a
+  doubt and blocks.
+- **"The story entered GREEN"** is the modification time of `$STATE_FILE`
+  (`.claude/state/current-story.env`, written by `phase.sh set`), in whole
+  seconds: the same file the hook already compares the stamp against with
+  `[ ! "$GATE_STAMP" -nt "$STATE_FILE" ]`. No other clock.
+- **Modification times** come from one `stat -c %Y -- "$STATE_FILE"
+  <every candidate .jsonl>`: one process for all of them, epoch seconds,
+  one per line in argument order. Not `date -r`, which takes one file per
+  process. Only a `.jsonl` that exists (`[ -f ]`) is passed; a missing one
+  is that pair's doubt. A non-zero status from `stat`, or a line count
+  other than the argument count, is a doubt for every pair (BSD `stat` has
+  no `-c`: stock macOS blocks as today).
+- **Now** is `printf -v now '%(%s)T' -1`, a builtin (bash 4.2 or later;
+  Git Bash here is 5.3). A result that is not all digits is a doubt.
+- **Condition 3:** `age = now - mtime` of the `.jsonl`; the signal needs
+  `0 <= age <= 60`. 60 is inclusive; a negative age is a doubt.
+- **Condition 4:** the `.jsonl`'s first line, read with `read`, holds
+  `"timestamp":"YYYY-MM-DDTHH:MM:SS` followed by `Z` or by `.` digits `Z`
+  (a real first record: `"timestamp":"2026-11-27T00:47:12.117Z"`, after
+  the prompt; an escaped `\"timestamp\":\"` inside the prompt does not
+  match the literal). Its first 19 characters are compared, as UTC whole
+  seconds, with the state file's time rendered by the builtin
+  `TZ=UTC0 printf -v s '%(%Y-%m-%dT%H:%M:%S)T' "$state_epoch"` (measured
+  equal to `date -u -r`). Compare as numbers with the non-digits removed,
+  not with `[[ > ]]`, which follows the locale. The signal needs the
+  record **strictly later**; the same second is a doubt (truncation: only
+  strictly later proves the record followed the phase change). No
+  timestamp, or one of another shape, is a doubt.
+- **Order, for the cost:** conditions 1 and 2 and the first line of each
+  `.jsonl` are read with builtins first; with no candidate left the
+  function returns 1 having started nothing but the possible `awk`. Then
+  one `stat`. That is at most 2 processes on Windows and 1 on Linux, inside
+  AC-6's 3.
+- **Fixtures, so the suite does not race the clock.** The existing cases
+  put the state file at 2021-01-01 (`phase_moved`); a first record "after"
+  can be any later date and the `.jsonl`'s own mtime is what must be
+  recent. Use a margin of 20 seconds or more on each side of 60 (for
+  example 30 and 120 seconds old), never 59 and 61. One pair of tests pins
+  the UTC conversion: the state file set to a known UTC instant, a first
+  record 30 seconds after it (said) and 30 seconds before it (blocks), the
+  hook run with `TZ=XXX6` in its environment so the pair discriminates on
+  a UTC CI runner too. One test sends `transcript_path` with JSON-escaped
+  slashes (`"\/tmp\/...\/s.jsonl"`), which is valid JSON on both platforms
+  and takes the `json_get_string` path. "Unreadable" in AC-3 is tested as
+  an empty meta file and as a meta path that is a directory: `chmod 000`
+  does not stop a read on Git Bash (measured) or for root.
+
+**C-6. The message of AC-2.** `warn` with the block's text, a blank line,
+and this one sentence, exactly:
+
+    Said rather than enforced: feature-developer ${DEV_ID} (${DEV_DESCRIPTION}) is still running in this session, launched after story ${STORY_ID} entered GREEN, and the record of its closing gate run lands in the story when it ends.
+
+`DEV_DESCRIPTION` is the meta's `"description":"` value up to the next
+`"`. With no such key, an empty value, or a backslash in the value, it is
+the two words `no description`. `warn` escapes it. The output is
+`{"continue":true,"systemMessage":"..."}` and holds no `decision`. AC-1
+and AC-2 compare the hook's whole output line with a literal written in
+the suite, not with text the suite takes from the hook.
+
+**C-7. The replay table, `.claude/tests/gate-reminder-blocks.tsv`.**
+Tab-separated, LF line ends, one header line and then 190 rows in the
+document's order:
+
+    row	phase	text	stamp	signal	class
+
+| Column | Values | From the document's full table |
+|---|---|---|
+| `row` | 1 to 190 | `#` |
+| `phase` | `GREEN`, `GATES` | `phase` |
+| `text` | `before`, `partial` | `text` |
+| `stamp` | `older`, `partial` | **not a column there; derived from `text`**: `before` gives `older`, `partial` gives `partial` |
+| `signal` | `present`, `stale`, `other`, `none` | `in flight at the stop`, by the rule below |
+| `class` | `owed`, `unowed` | `class`, first word (`O1`, `U2` dropped) |
+
+The `signal` rule, first match wins. `present`: an item "`<id>`
+feature-developer, launched Ns before, last record Ms before" with M of 60
+or less. `stale`: a `feature-developer` item with M over 60 or "unfinished,
+silent for"; **and rows 14, 15, 32, 43, 127 and 135**, whose table cell
+says "nothing" but which "The owed rows" says had `a9b887cc` unfinished
+and silent since 2026-11-28. `other`: an item for any other agent type.
+`none`: the rest ("nothing", or only a run the main session called).
+
+What the fixture is for each value, built in the `subagents/` directory of
+the `transcript_path` the suite sends, with no `run.lock`:
+
+| Value | Fixture |
+|---|---|
+| `stamp` `older` | a stamp older than the state file, `FULL=yes`, no `TREE=` line (the existing `stamp_run pass` then `phase_moved`) |
+| `stamp` `partial` | a stamp newer than the state file, `FULL=no` |
+| `signal` `present` | one unfinished `feature-developer` pair, `.jsonl` modified now, first record after the state file |
+| `signal` `stale` | the same pair with the `.jsonl` last modified long ago |
+| `signal` `other` | one unfinished `test-developer` pair, `.jsonl` modified now |
+| `signal` `none` | one `feature-developer` pair whose meta holds `"finished":true`, `.jsonl` modified now |
+
+Derived from the document at PLANNED with that rule, and the tallies the
+suite must find (13 lines, 190 rows):
+
+| Rows | phase | text | stamp | signal | class | hook |
+|---|---|---|---|---|---|---|
+| 51 | GREEN | before | older | present | unowed | says |
+| 16 | GREEN | before | older | none | unowed | blocks |
+| 2 | GREEN | before | older | other | unowed | blocks (36, 38) |
+| 2 | GREEN | before | older | stale | unowed | blocks (94, 95) |
+| 7 | GREEN | before | older | none | owed | blocks |
+| 2 | GREEN | before | older | stale | owed | blocks (15, 43) |
+| 97 | GATES | before | older | present | unowed | blocks |
+| 1 | GATES | before | older | stale | unowed | blocks (13) |
+| 1 | GATES | before | older | none | unowed | blocks |
+| 4 | GATES | before | older | none | owed | blocks |
+| 4 | GATES | before | older | stale | owed | blocks (14, 32, 127, 135) |
+| 2 | GATES | partial | partial | present | unowed | blocks |
+| 1 | GATES | partial | partial | none | owed | blocks (188) |
+
+So: 190 rows, 18 `owed`, 172 `unowed`, 51 said, 139 blocked, no `owed`
+row `present`. The 51 are shape A's 47 and shape C's 4.
+
+How the suite reads it. A function `replay_table <tsv>` does the whole
+check on the file it is given and reports each failure: the header; 190
+rows; every value one of those above; `stamp` agreeing with `text`; 18 and
+172; no `owed` row `present`; and each row's outcome - said if and only
+if `GREEN`, `before` and `present`, blocked otherwise, with the text its
+`text` column names. The four columns fix the fixture, so the hook is run
+**once per distinct `(phase, text, stamp, signal)`**, 9 states here, and
+each row is judged against its state's output: 190 runs of the same 9
+fixtures would be the same 9 tests. AC-5's control is `replay_table` on a
+copy with one `owed` row's class changed to `unowed`: it must fail, on
+the 18 and 172 (the row's outcome does not change, so the count is what
+catches it).
+
+**What the document cannot give, said plainly.** (1) There is no stamp
+column; it follows from the text. (2) Condition 4 per row: the table has
+"launched Ns before" but not when the story entered GREEN. The document
+says it held in all 49 of shape A and was **not checked** for shape C's 4
+rows; the fixture gives every `present` row a first record after the
+state file, so those 4 are said on the document's reading that they are
+"the same state a little later". (3) A never-finished agent is not in the
+per-row cell: `a9b887cc` is recovered from the prose for six owed rows,
+and `aef78194`, silent in "12 unowed rows", is not recoverable because the
+document does not number them. Those rows are `present`, `other` or
+`none` here; none of the three outcomes changes with a silent pair added.
+(4) `a9b887cc`'s agent type is not stated; `stale` treats it as a
+`feature-developer`, the case nearest to being said.
+
+**C-8. Oracle partition.** Every criterion is **mechanical**: pin the JSON
+and the texts exactly. C-1, C-2 and the replay table's classes are
+**settled** by HARNESS-159: read them out, do not re-classify. C-4's
+numbers and C-7's tallies are **measured** here and re-read by RED.
+
+**C-9. Callers of every changed signature.** One existing function
+changes: `block`, from `block <text>` to `block <text> [<kind>]`. Its
+callers, all in `.claude/hooks/gate-reminder.sh` (`grep -n 'block "'`):
+line 135 ("at all", unchanged), line 172 ("before", gains `before-phase`),
+line 179 ("partial", unchanged). No suite calls it: the suites run the
+hook as a process (`gate-reminder.test.sh`'s `hook`, `attest.test.sh`'s
+`hook134`, line 2370), and `sigpipe.test.sh` extracts only `stamp_value`.
+`warn`, `gate_run_in_flight`, `stamp_value` and `full_run_stands` keep
+their signatures. The hook's interface is its stdin, which gains one field
+it reads (`transcript_path`) and loses none: `settings.json` line 64 and
+`doctor.sh` line 122 name the file and need no change. **RED's handoff
+states that this list was checked against the tree as RED found it.**
 
 ## Deferred verifications
 
@@ -207,9 +450,38 @@ restore line.
 from HARNESS-159's table, rebuild each state by hand from its transcript
 (not from the `.tsv`), and run the real hook on it: the first **must**
 block and the second must be said. RED cannot run this: the hook is
-unchanged in RED. **Owner: GATES.** Paste both outputs. Not a mutation.
+unchanged in RED. **Owner: GATES.** Paste both outputs. Not a mutation. The rows: owed row
+185 (CAL-125, 2026-12-08T02:45:33Z, nothing in flight) and unowed row 190
+(CAL-121, 2026-12-08T15:47:55Z, developer `a637ac1a`), both session
+`e902d1c0`, a local session whose meta files carry `agentType` (the
+`ssh-*` mirrors do not). Real, copied: the developer's meta line with
+`"finished":true` taken out (its state at the stop), its `.jsonl`'s first
+record, and the time of the story's last `phase.sh set` before the block,
+put on the state file. Necessarily made up: the `.jsonl`'s modification
+time, set 1 second before the run, because the hook reads the clock. Say
+in the paste which was which. If row 190 blocks, the signal as C-5 reads
+it does not match a real file, and that goes back to RED.
 
-Budget (`rules.md`, "Mutation work per story"): DV-1 only.
+**DV-3. The files exist where the hook looks, on this runtime.** No real
+Stop input was captured, so every test here feeds the hook a
+`transcript_path` the suite made up. In the session that ran this story,
+`<its own transcript minus .jsonl>/subagents/` **must** hold the meta file
+of the GREEN developer it dispatched, one line, with
+`"agentType":"feature-developer"` and `"finished":true`, beside a `.jsonl`
+whose first line holds `"timestamp":"`. Found with `grep -l HARNESS-160`
+over `~/.claude/projects/*/*/subagents/agent-*.meta.json`. RED cannot run
+this: the developer has not been dispatched. **Owner: GATES** (the
+orchestrator, which is the session in question). Paste the meta line with
+the description left in and the `toolUseId` cut. If the file is missing,
+or has no `agentType`, the hook can never say on this runtime and blocks
+as today: no block is lost, but the story delivers nothing, and that goes
+to the user before REVIEW. What this does not show is that the Stop
+input's `transcript_path` names that session file; that rests on the
+runtime's documentation and on HARNESS-161's probe G, which captured the
+field on a `PreToolUse` input, and its failure is the same safe one.
+
+Budget (`rules.md`, "Mutation work per story"): DV-1 only. DV-2 and DV-3
+are not mutations.
 
 ## Amendments
 
@@ -270,8 +542,8 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED, the checklist (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; dispatched by the session running the story, and no override was stated in its brief. It pinned the Contract (C-3 to C-9), added DV-3 and ran `plan.sh write`.
 ## Out of scope
 
 - **Anything on outcome (A).** Then this story is deleted, not narrowed.
@@ -404,3 +676,33 @@ name, below the table.
   "in flight at the stop" column gives each developer's last-record age;
   the signal state is present when that is 60 seconds or less and the
   agent is a `feature-developer`.
+- **PLANNED, 2026-12-08 (the checklist, before RED).** No criterion
+  changed. The Context now says the user decided GREEN only. The
+  Contract gained: the function name, `block`'s second argument and
+  the branch's place (C-3); baselines re-measured on `ad7e725` after
+  HARNESS-147 - floor 79 on line 49 and 3 and 6 processes all hold,
+  and GATES is 6 to 8 by state (C-4); how each fact is read and why
+  (C-5); the AC-2 sentence (C-6); the `.tsv` format, the derivation
+  rule, the 13 tallies and what the document cannot give (C-7); the
+  callers of `block` (C-9). DV-2 names its rows; DV-3 is new.
+- **Readings pinned in the Contract rather than in the criteria,
+  reported to the orchestrator for the user:** AC-6 does not name
+  GATES, and C-4 holds it at the baseline; AC-3's "unreadable" is
+  an empty file or a directory, and "not JSON" is a first line
+  without `{` ... `}`; AC-5 runs the hook once per distinct state, 9,
+  not 190 times, and its control fails on the 18 and 172.
+- **The gate.** Every gate in `project.conf` is unconfigured
+  (`gates.sh --list`), so none can be put in `required_gates`. The
+  suite `gate-reminder` judges the artifact; CI runs every suite
+  (`gates.yml`, `bash scripts/selftest.sh`). `floors`, `attest` and
+  `sigpipe` also name the hook or the floors file. Every path this
+  story writes classifies as `harness`, so the phase lock permits
+  them in every phase: RED writing only the suite and the `.tsv`, and
+  GREEN only the hook, is kept by the agents, not by the lock.
+- No epic, so no done-when to check.
+- **The user approved the three readings the PLANNED checklist pinned,
+  2026-12-08, before RED:** AC-6 holds GATES at exactly the baseline
+  (C-4); AC-3's "unreadable or not JSON" is an empty meta file or a
+  directory, a first line not `{...}`, and any `"finished"` key is a
+  doubt (C-5); AC-5 runs the hook once per distinct state, 9 runs, and
+  judges all 190 rows against them (C-7). No criterion text changed.
