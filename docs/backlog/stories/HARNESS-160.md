@@ -555,6 +555,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED, the checklist (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; dispatched by the session running the story, and no override was stated in its brief. It pinned the Contract (C-3 to C-9), added DV-3 and ran `plan.sh write`.
+- RED (2026-12-08): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. The orchestrator checked both runs with `attest.sh check`: `fresh` for each, the suite `exit: 1` with 28 failures all of the "still blocks where it should say" kind, `--fast` `exit: 0` with every gate unconfigured.
 ## Out of scope
 
 - **Anything on outcome (A).** Then this story is deleted, not narrowed.
