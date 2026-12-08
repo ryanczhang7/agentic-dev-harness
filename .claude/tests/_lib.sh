@@ -477,17 +477,53 @@ disagreements() {
 # line_of <n> <file>   Line n of a file, for the trim controls.
 line_of() { awk -v n="$1" 'NR == n { print; exit }' "$2"; }
 
+# TRACE_PS4   The PS4 traced_bash gives a traced script (HARNESS-146). bash
+# repeats its FIRST character once per nesting level, so a record reads
+# `+@xt@ cmd`, `++@xt@ cmd`. The marker, `${TRACE_PS4#+}`, is the six bytes
+# `@xt@ `, chosen to occur in no traced command of this repository's scripts:
+# with it, trace_externals finds a record that did not start its own line.
+TRACE_PS4='+@xt@ '
+
+# traced_bash <out-prefix> <bash arguments...>   `bash -x <bash arguments...>`
+# with PS4 set to TRACE_PS4 and the trace (stderr) to <out-prefix>.trace.
+# stdin, stdout and the working directory are the caller's; the status is
+# bash's. PS4 goes in through BASH_ENV, from the one-line file
+# <out-prefix>.ps4, never through the environment: a root shell ignores an
+# inherited PS4. The file unsets BASH_ENV, so the traced script's own child
+# shells start as they would untraced. The file's own line is traced under the
+# old PS4, as `+ PS4='+@xt@ '`; trace_externals counts nothing in it.
+traced_bash() {
+  local pre="$1"; shift
+  printf "PS4='%s'; unset BASH_ENV\n" "$TRACE_PS4" > "$pre.ps4"
+  BASH_ENV="$pre.ps4" bash -x "$@" 2> "$pre.trace"
+}
+
 # trace_externals <trace> <script>...   AC-1's and AC-2's instrument. One
 # "<count> <name>" line per external command found in a `bash -x` trace, then
 # "<total> TOTAL".
 #
-# What it counts: every trace line (one or more `+`, then a space - the depth
-# marks subshells and command substitutions) whose FIRST WORD, after stripping
-# the quotes bash -x adds (`'['`), is a program on PATH and is neither a bash
+# What it counts: every trace record whose FIRST WORD, after stripping the
+# quotes bash -x adds (`'['`), is a program on PATH and is neither a bash
 # builtin or keyword nor a function defined in the named scripts. Pure
-# assignments (`+ kind=gate`) are skipped. One such line is one exec'd process:
+# assignments (`+ kind=gate`) are skipped. One record is one exec'd process:
 # bash -x traces each element of a pipeline, and each command substitution's
-# commands, on a line of its own.
+# commands, as a record of its own.
+#
+# What a record is (HARNESS-146). Several processes write one trace file, and
+# a record can land in the middle of another's line: a long record goes out in
+# more than one write(), at the 2048-byte stdio buffer, and another process's
+# record can arrive between them. So:
+#   1. In a trace taken with TRACE_PS4 (traced_bash), every occurrence of one
+#      or more `+` then the marker starts a record, WHEREVER it is in the line
+#      (the `+`s are the depth: subshells and command substitutions). It runs
+#      to the next occurrence or the end of the line.
+#   2. The text before a line's first marker, or a whole line with no marker,
+#      is a record only in the unmarked form, `+`s then a space at the START of
+#      the line: a `set -x` trace taken inside a suite's shell. Anything else
+#      there - the tail of a record cut by an intruder, a continuation line of
+#      a multi-line value - is a fragment and is not counted.
+# Known limit: a continuation line that itself begins with `+`s and a space is
+# counted, as it always was.
 #
 # What it does not count: forks that exec nothing (a `$(...)` whose body is all
 # builtins). The criteria are about external processes, which is what the
@@ -504,13 +540,35 @@ trace_externals() {
     case "$t" in *" builtin "*|*" keyword "*) continue ;; *" file "*) ;; *) continue ;; esac
     printf '%s %s\n' "$n" "$w"; total=$((total+n))
   done <<EOT
-$(awk '
-    /^\++ / {
-      sub(/^\++ /, "")
-      w = $1
-      if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=/) next
+$(awk -v M="${TRACE_PS4#+}" '
+    BEGIN { RE = "[+]+" M }
+    function record(s,   a, w) {
+      split(s, a)
+      w = a[1]
+      if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=/) return
       gsub(/^\047|\047$/, "", w)
       if (w != "") n[w]++
+    }
+    {
+      rest = $0
+      if (match(rest, RE)) {
+        head = substr(rest, 1, RSTART - 1)
+        rest = substr(rest, RSTART + RLENGTH)
+        marked = 1
+      } else {
+        head = rest
+        marked = 0
+      }
+      if (head ~ /^\++ /) { sub(/^\++ /, "", head); record(head) }
+      while (marked) {
+        if (match(rest, RE)) {
+          record(substr(rest, 1, RSTART - 1))
+          rest = substr(rest, RSTART + RLENGTH)
+        } else {
+          record(rest)
+          marked = 0
+        }
+      }
     }
     END { for (w in n) print n[w], w }' "$trace")
 EOT
@@ -522,15 +580,16 @@ EOT
 ext_count() { printf '%s\n' "$1" | awk -v w="$2" '$2 == w { print $1; f = 1 } END { if (!f) print 0 }'; }
 
 # trace_script <fixture> <out-prefix> <script> [args...]   Runs scripts/<script>
-# in the fixture under `bash -x`: the trace to <out-prefix>.trace, stdout to
-# <out-prefix>.out, the exit status to <out-prefix>.rc. Prints trace_externals'
-# table for it, not counting functions defined in that script or in the hooks'
-# lib.sh it may source. `-x` writes nothing to stdout, so <out-prefix>.out is
-# the script's ordinary output - except inside a subshell whose stderr the
-# script itself sends to stdout, as gates.sh does for a gate command.
+# in the fixture under traced_bash: the trace to <out-prefix>.trace (its PS4
+# file beside it, <out-prefix>.ps4), stdout to <out-prefix>.out, the exit
+# status to <out-prefix>.rc. Prints trace_externals' table for it, not counting
+# functions defined in that script or in the hooks' lib.sh it may source. `-x`
+# writes nothing to stdout, so <out-prefix>.out is the script's ordinary output
+# - except inside a subshell whose stderr the script itself sends to stdout, as
+# gates.sh does for a gate command.
 trace_script() {
   local fix="$1" pre="$2" s="$3"; shift 3
-  ( cd "$fix" && bash -x "scripts/$s" "$@" > "$pre.out" 2> "$pre.trace" )
+  ( cd "$fix" && traced_bash "$pre" "scripts/$s" "$@" > "$pre.out" )
   printf '%s\n' "$?" > "$pre.rc"
   trace_externals "$pre.trace" "$fix/scripts/$s" "$fix/.claude/hooks/lib.sh"
 }

@@ -1351,13 +1351,55 @@ printf 'x\n' | sed 's/x/y/' | cut -c1 >/dev/null
 v="$(printf 'ab' | tr a b)"
 f
 CTL
-bash -x "$_h24/ctl.sh" 2> "$_h24/ctl.trace" >/dev/null
+traced_bash "$_h24/ctl" "$_h24/ctl.sh" >/dev/null
 _ctl="$(trace_externals "$_h24/ctl.trace" "$_h24/ctl.sh")"
 assert_eq "the counter sees the one sed in a trace with one sed" "1" "$(ext_count "$_ctl" sed)"
 assert_eq "the counter sees the one cut in a trace with one cut" "1" "$(ext_count "$_ctl" cut)"
 assert_eq "a builtin (printf) is not counted as a process"       "0" "$(ext_count "$_ctl" printf)"
 assert_eq "a function the script defines is not counted"         "0" "$(ext_count "$_ctl" f)"
 assert_eq "and the total is exactly the three externals"         "3" "$(ext_count "$_ctl" TOTAL)"
+
+describe "HARNESS-146: the counter finds a record wherever it lands in a line"
+
+# Context item 3's shape: two processes writing one trace file, and one record
+# lands mid-line, 2048 bytes into another's longer record, whose tail follows on
+# the next line with no marker. Trace R is that shape built by hand (C-3): line 2
+# is `+@xt@ printf '%s\n' '` (21 bytes) plus 2027 x, so the awk record starts at
+# byte 2049; line 3 is the printf record's tail, a fragment whose first word is a
+# program on PATH. Trace T puts two records mid-line at two depths. Both are
+# counted with ctl.sh (which defines f) as the named script. The child-shell
+# script checks that a script traced through traced_bash starts its own shells
+# with no BASH_ENV, as it would untraced. Pinned values: C-3's table.
+_h146_x="$(awk 'BEGIN { while (n++ < 2027) printf "x" }')"
+{
+  printf '%s\n' "+ PS4='+@xt@ '"
+  printf '%s\n' "+@xt@ printf '%s\\n' '${_h146_x}+@xt@ awk '{ n++ } END { }'"
+  printf '%s\n' "cat xxxxxxxxxxxxxxxxxxxxxx'"
+  printf '%s\n' "++@xt@ sed s/a/b/"
+  printf '%s\n' "+@xt@ cut -c1"
+  printf '%s\n' "+@xt@ kind=gate"
+  printf '%s\n' "+@xt@ f"
+} > "$_h24/h146.r.trace"
+printf '%s\n' "+@xt@ printf '%s\\n' 'aa++@xt@ tr a b+@xt@ tr c d" > "$_h24/h146.t.trace"
+printf '%s\n' "bash -c 'printf \"%s\" \"\${BASH_ENV-unset}\"'" > "$_h24/h146.ch.sh"
+
+_h146_r="$(trace_externals "$_h24/h146.r.trace" "$_h24/ctl.sh")"
+_h146_t="$(trace_externals "$_h24/h146.t.trace" "$_h24/ctl.sh")"
+assert_eq "HARNESS-146 AC-1: a command whose trace record begins 2048 bytes into another record's line is counted once" \
+  "1" "$(ext_count "$_h146_r" awk)"
+assert_eq "HARNESS-146 AC-2: the fragment line after it (first word cat, a program on PATH) is not counted, and the total is the three externals" \
+  "0 3" "$(ext_count "$_h146_r" cat) $(ext_count "$_h146_r" TOTAL)"
+assert_eq "HARNESS-146 AC-2: the whole table is awk, cut and sed once each - no builtin, assignment, function or fragment" \
+  "$(printf '%s\n' '1 awk' '1 cut' '1 sed' '3 TOTAL')" "$(printf '%s\n' "$_h146_r" | LC_ALL=C sort)"
+assert_eq "HARNESS-146 AC-1: two records landing mid-line in one line, at two depths, are both counted" \
+  "2 2" "$(ext_count "$_h146_t" tr) $(ext_count "$_h146_t" TOTAL)"
+assert_eq "HARNESS-146 AC-3 (a): the control's trace has one unmarked line, the PS4 assignment itself, and eleven marked records" \
+  "1 1 11" "$(awk -v ps4="+ PS4='+@xt@ '" '
+    /^[+]+ / { u++; if ($0 == ps4) p++ }
+    /^[+]+@xt@ / { m++ }
+    END { print u + 0, p + 0, m + 0 }' "$_h24/ctl.trace")"
+assert_eq "HARNESS-146 AC-3 (b): a child shell a traced script starts sees no BASH_ENV" \
+  "unset" "$(traced_bash "$_h24/h146.ch" "$_h24/h146.ch.sh")"
 
 describe "HARNESS-024 fixtures: the padded copy is the same manifest, 100 lines longer"
 
