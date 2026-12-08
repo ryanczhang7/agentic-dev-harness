@@ -19,7 +19,7 @@ RED return and one re-review per diff-review round" (evidence CY2-5). The
 decision is settled and this story implements it. The audit's figures are
 evidence: the story does not depend on them (Contract C-6).
 
-**Today (main at `4986995`, release 165).** `procedure.md`, GATES → REVIEW
+**Today (main at `4986995`, release 165; unchanged at `ad7e725`, release 166, Contract C-0).** `procedure.md`, GATES → REVIEW
 step 1, routes each finding of a diff review by its label: "A `GATES`
 finding ... is made in GATES by a feature-developer dispatch; the tree has
 changed, so `bash scripts/gates.sh` runs again and these steps start over,
@@ -108,17 +108,44 @@ repository's `project.conf` has an empty command. The artifact is judged by
   starts the steps over with a review of the fix, a `RED` finding is a
   return to RED with a `## Regressions` entry, an `AMEND` finding goes to
   the user, and the story goes on only on `Verdict: Ship.`.
+- **AC-6** — Given a combined round, when the guard reads GATES → REVIEW
+  step 1, then the step names where the carried `GATES` findings are
+  recorded in the story: a line `Carried to GREEN:` in the return's
+  `## Regressions` entry, naming them by their numbers in `## Diff review`
+  (Contract C-1). And when the guard reads the RED → GREEN block of
+  `.claude/harness/procedure.md`, the block GREEN's dispatch is built from,
+  then it says to look for that line, read the findings it names from
+  `## Diff review`, and put them in the feature-developer's brief (Contract
+  C-10), so a fresh session running GREEN finds them. *Controls:* a fixture
+  whose step 1 says the combined round but not where the findings are
+  recorded gives exactly one line,
+  `.claude/harness/procedure.md: step 1 does not say where a combined round's GATES findings are recorded`;
+  and the RED → GREEN block as it is on `ad7e725` gives exactly one line,
+  `.claude/harness/procedure.md: RED → GREEN does not read the GATES findings a combined round carried`.
 
 ## Contract
 
 **Writes:** `.claude/harness/procedure.md`, `.claude/skills/diff-review/SKILL.md`, `.claude/tests/procedure.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason, and GREEN builds what
-the amended block says. The acceptance criteria are frozen; this section is
-not.
+the amended block says. The acceptance criteria are frozen once the story
+leaves PLANNED; this section is not.
+
+**C-0. The tree this was pinned against.** Written against `4986995`
+(release 165) and re-checked at PLANNED → RED against `ad7e725` (release
+166), after HARNESS-147, 159 and 161 merged. Between the two commits
+`procedure.md` changed in one hunk only, in the RED → GREEN block (two lines
+added near line 173), so GATES → REVIEW step 1 is byte for byte what it was
+and now sits at lines 306 to 340; the two sentences C-1 replaces are at
+lines 333 to 337. `diff-review/SKILL.md`, `procedure.test.sh` and
+`dispatch.test.sh` did not change at all. So "as it is on `4986995`" in
+AC-1 and AC-4 names the text the tree still holds, and the control is the
+real tree in RED. Nothing this story asks for is on `main` yet: none of the
+needles in C-4 occurs in step 1 or in the skill's output section today
+(checked with `grep -F`, zero hits each).
 
 **C-1. `procedure.md`, GATES → REVIEW step 1.** Two sentences are replaced
-and the rest of the step is untouched. Today:
+and the rest of the step is untouched. Today (lines 333 to 337):
 
     A `GATES` finding (a Must fix in the code) is made in GATES by a
     feature-developer dispatch; the tree has changed, so
@@ -126,7 +153,8 @@ and the rest of the step is untouched. Today:
     review of the fix. A `RED` finding, a test added or changed, is a return
     to RED, with a `## Regressions` entry.
 
-After (wording is RED's to sharpen; the clauses are not):
+After (wording is RED's to sharpen; the clauses, and the needles of C-4, are
+not):
 
     Take a report as one round: all of its `GATES` findings go in one
     feature-developer dispatch, and all of its `RED` findings in one return
@@ -138,21 +166,32 @@ After (wording is RED's to sharpen; the clauses are not):
     changed, is a return to RED, with a `## Regressions` entry. With both,
     the return to RED comes first and the `GATES` findings are not
     dispatched in GATES: paste them whole into the brief of the GREEN
-    dispatch that follows the return. That GREEN is never the no-op the
+    dispatch that follows the return, and record which they are where
+    that dispatch is built from: a line of its own in the return's
+    `## Regressions` entry, `Carried to GREEN: findings <n>, <m>`, the
+    numbers as `## Diff review` has them. That GREEN is never the no-op the
     return section allows, since it has fixes to make; it closes with the
     full gate run, and these steps then start over once, with one review of
     every fix.
 
-Both of today's sentences survive word for word inside the new text, so the
-needles other suites hold on them (`dispatch.test.sh` lines 684 to 687 and
-2212 on `4986995`, in fixtures written to be compliant) do not move.
+Today's second sentence survives word for word. The first does not: its
+subject becomes plural ("the `GATES` findings (each a Must fix in the code)
+are made in GATES by that dispatch"), and everything from "; the tree has
+changed" on is kept. That is safe because no suite holds a needle on the
+reworded words against the real tree (C-7). The words the step may **not**
+gain, because guards over the real step refuse them: `GATES row`,
+`one named suite`, `stops that run first`,
+`It comes before the self-test because`. The After text has none of them.
 `procedure.sh`'s nine marker lines are untouched. The paragraph about a fix
 routed while the self-test runs (step 2) is untouched: a combined round's
 RED return is the "two dispatches" case that paragraph already describes.
+"The full gate run" is GREEN's closing run as the RED → GREEN block now
+describes it (HARNESS-147), which GATES does not repeat while its record is
+fresh; step 1 names it and does not restate it.
 
-**C-2. `diff-review/SKILL.md`.** The route table is unchanged. One sentence
-is added directly after it, before "A Missing-test finding is `RED` by
-definition.":
+**C-2. `diff-review/SKILL.md`.** The route table (lines 110 to 114) is
+unchanged. Two sentences are added directly after it, in `## 4. Output`,
+before "A Missing-test finding is `RED` by definition." (line 116):
 
     A report that carries both `GATES` and `RED` findings is one round: the
     orchestrator takes the return to RED first and gives the `GATES`
@@ -160,24 +199,245 @@ definition.":
     routed by its own label.
 
 The reviewer's own work does not change: it labels each finding exactly as
-today and does not group them.
+today and does not group them. `## 5. What happens to a finding` is not
+edited.
 
 **C-3. PR feedback at REVIEW inherits this by reference.** The REVIEW → DONE
 block already says "You follow and check each label as GATES → REVIEW step 1
-says". It is not edited.
+says" (line 496). It is not edited.
 
-**C-4. The guard.** It extends `route_problems` in
-`.claude/tests/procedure.test.sh` (HARNESS-068 AC-2, HARNESS-101 AC-5), in its shape: one line
-`<path>: <reason>` per defect, silent on a compliant tree, a
-compliant-by-construction fixture and one regression per reason. The four
-reasons are those quoted in AC-1 to AC-4, byte for byte. It reads the
-procedure through `procedure_view` (HARNESS-136 C-6), as the suite's other
-guards do.
+**C-4. The guard.** A new function in `.claude/tests/procedure.test.sh`,
+`round_problems <root>`, beside `route_problems` (HARNESS-101 AC-5, defined
+at line 1871) and in its shape: one line `<path>: <reason>` per defect,
+silent on a compliant tree, always returns 0, a compliant-by-construction
+fixture and one regression per reason. It is the "route guard" the criteria
+name.
 
-**C-5. Oracle partition.** Every criterion is **mechanical**: pin the
-clauses and the reasons exactly.
+*Why a sibling and not more lines inside `route_problems`.* The existing
+compliant fixtures (`RT_STEP1_GOOD`, `RT_OUTPUT_GOOD`, lines 1927 to 2029)
+carry no combined-round clause and no route table, so new needles inside
+`route_problems` would add a line to the expected value of every existing
+case, which AC-5 forbids. It is the reason the suite itself gives at lines
+1792 to 1794 for keeping `route_problems` out of `procedure_problems`.
 
-**C-6. Baselines the story may read out, not re-derive** (audit CY2-5): 12
+It reads the procedure through `procedure_view` (HARNESS-136 C-6) and step 1
+through `gates_steps` and `rflat`, as `route_problems` does, so every needle
+is matched against the step's lines trimmed and joined by one space: a
+needle may span a line break in the file, and its backticks are part of it.
+
+The reasons, byte for byte, and what prints each:
+
+| Line | Printed when, in step 1 | Needles (all must be present) |
+|---|---|---|
+| R1: `.claude/harness/procedure.md: step 1 does not say a report with GATES and RED findings takes one RED return and one GREEN dispatch` | any needle is missing, or there is no step 1 | `one feature-developer dispatch` · `one return to RED` · `the return to RED comes first` · `not dispatched in GATES` · `brief of the GREEN dispatch` |
+| R2: `.claude/harness/procedure.md: step 1 does not keep one Regressions entry per RED finding` | R1 did not print, and any needle is missing | ``its own `## Regressions` entry`` · `the output that earns its test` |
+| R3: `.claude/harness/procedure.md: step 1 does not say the GREEN after a combined round is dispatched` | R1 did not print, and any needle is missing | `never the no-op` · `fixes to make` · `closes with the full gate run` |
+
+- R1 prints once however many of its needles are missing, and when it
+  prints R2 and R3 are not evaluated. That is what makes AC-1's control
+  "exactly one line": today's step has none of R1's, R2's or R3's needles.
+  R2 and R3 are independent of each other, so a step missing both gives two
+  lines, R2 then R3.
+- AC-2's first half ("all of a report's `GATES` findings go in one dispatch
+  and all of its `RED` findings in one return") is pinned by R1's first two
+  needles, not by R2. AC-2 gives one reason and its control drops only the
+  per-finding clause; R1's reason is the one whose words say "one RED
+  return and one ... dispatch".
+- ``its own `## Regressions` entry`` is the needle, not `` `## Regressions`
+  entry``: today's step already says the shorter one, so it could not fail.
+
+For the skill:
+
+| Line | Printed when | Needles (all must be present) |
+|---|---|---|
+| R4: `.claude/skills/diff-review/SKILL.md: does not say a report with GATES and RED findings is one round` | any needle is missing from the region, or the region is empty | `is one round` · `takes the return to RED first` · `GREEN dispatch that follows` · `routed by its own label` |
+
+The region is "the paragraph after the route table", read as: inside the
+section `h2_where '## *Output'` returns, the lines after the last line
+beginning `|` and before the first line indented by four spaces (the worked
+example), flattened by `rflat`. No output section, or no table in it, is an
+empty region and prints R4. The same words in
+`## 5. What happens to a finding` only do not count, and a fixture pins
+that.
+
+*The clauses step 1 keeps (AC-5).* AC-5 lists seven things step 1 goes on
+saying. Four have an existing assertion over the real tree, which stays as
+it is: a `Route` (`STEP1_NEEDLES`, `dispatch.test.sh` line 1914),
+`follows the label`, `bash scripts/classify.sh` and `DIFF-REVIEW row`
+(`ROUTE_FOLLOW`, line 1809) and `Verdict: Ship.` (`REVIEW_WORDS`, line
+122). Three have none today: nothing fails if the real step stops saying
+that a `GATES`-only round is made in GATES and starts over with a review of
+the fix, that a `RED` finding is a return to RED with a `## Regressions`
+entry, or that an `AMEND` finding goes to the user. So `round_problems`
+also requires these in step 1, each on its own, whether or not R1 printed
+(but not when there is no step 1), in the suite's existing line shape
+`rl_say "$ADVANCE" 'GATES → REVIEW step 1' "<needle>"`:
+
+- `made in GATES by`
+- `these steps start over, with a review of the fix`
+- ``is a return to RED, with a `## Regressions` entry``
+- `` `## Amendments` question for the user``
+
+All four are in today's step and in C-1's After text, so they print nothing
+over the real tree in RED or after GREEN. They are tests written against
+text that already exists: each is watched to fail in a fixture, and C-6
+says how one is earned against the real file.
+
+Output order: the skill's line, then R1 to R3, R5, the kept clauses in the
+order above, then R6. A missing file gives `<path>: file is missing` for that file
+and nothing else for it, as in `route_problems`.
+
+Fixtures, at least: compliant (silent); LF and CRLF read the same; step 1
+as it is today (R1 only); one regression per R1 needle (R1 only, once);
+AC-2's control (the combined round said, the per-finding clause dropped: R2
+only); AC-3's control (R3 only); R2 and R3 together (two lines, in order);
+the combined-round words in step 2 and not in step 1 (R1); each kept clause
+dropped (its one line); the skill as it is today (R4 only); the skill's
+words in section 5 only (R4); no table (R4); the fixture moved apart as
+HARNESS-136 moves the real files (silent); AC-6's two controls (R5 only;
+R6 only); `Carried to GREEN:` in step 2 and not in step 1 (R5); the RED →
+GREEN needles after the `**GREEN → GATES.**` marker only (R6).
+
+*AC-6's two lines.*
+
+| Line | Printed when | Needles (all must be present) |
+|---|---|---|
+| R5: `.claude/harness/procedure.md: step 1 does not say where a combined round's GATES findings are recorded` | in step 1, R1 did not print, and any needle is missing | `Carried to GREEN:` · ``return's `## Regressions` entry`` |
+| R6: `.claude/harness/procedure.md: RED → GREEN does not read the GATES findings a combined round carried` | in the RED → GREEN region, any needle is missing, or there is no such region | `Carried to GREEN:` · `` `## Diff review` `` · `feature-developer's brief` |
+
+R5 waits on R1 as R2 and R3 do, so a step that does not say the combined
+round at all still gives one line about step 1. R6 does not wait on
+anything: it reads another block. The RED → GREEN region is the text of
+`procedure_view` from the line beginning `**RED → GREEN.**` up to the line
+beginning `**GREEN → GATES.**`, flattened by `rflat`; both are among
+`procedure.sh`'s marker lines (`H136_MARKS`, `procedure.test.sh` line
+2188). So over the real tree in RED the guard prints three lines, one per
+site: R4 for the skill, R1 for step 1, R6 for RED → GREEN. "Exactly one
+line" in AC-1, AC-4 and AC-6 is the line for that criterion's site, and
+each has a fixture that isolates it.
+
+**C-5. Oracle partition.** Every criterion is **mechanical**: there is an
+exact expected output for each, and the guard and its fixtures live in a
+test path, so RED writes and runs all of them.
+
+- AC-1 and AC-4 over the real tree: the real-tree assertion
+  (`round_problems "$REPO_ROOT"` prints nothing) is **red in RED**, printing
+  exactly R4, R1 and R6, and nothing else. Those three lines are the right
+  failure, and they are also AC-1's, AC-4's and AC-6's controls observed on the real
+  tree.
+- AC-1 to AC-4 over fixtures, and AC-2's and AC-3's controls: pass in RED,
+  each regression having been seen to print its line.
+- AC-5: the suite's existing 500 assertions pass in RED and after GREEN with
+  no line of them changed (DV-2), plus the kept clauses above.
+
+Nothing here is a threshold, a measurement or a judgement of quality; no
+criterion needs a human or a baseline to decide it.
+
+**C-6. What RED's handoff must state.**
+
+- The command, `bash scripts/selftest.sh procedure`, and its red: the count
+  line, and the failing real-tree assertion showing exactly R4, R1 and R6.
+- That the caller list of C-7 was checked against the tree as RED found it,
+  with the commands run and what they printed. If the tree has moved, the
+  list is corrected in place, with the reason.
+- The kept clauses pass on arrival over the real tree. RED earns one of
+  them against the real file and pastes the output in the handoff:
+
+  `` bash scripts/mutate.sh .claude/harness/procedure.md 's/question for the user\. Go on/matter for later. Go on/' -- bash scripts/selftest.sh procedure ``
+
+  Expected: the real-tree assertion's output gains
+  ``.claude/commands/advance-story.md: GATES → REVIEW step 1 does not say `` `## Amendments` question for the user` ``
+  beside R4, R1 and R6, and `mutate.sh` reports the restore verified. One
+  mutation, not four: each kept clause is seen red in its own fixture, and
+  this one shows the guard is pointed at the real step.
+- The floor: `procedure` raised from 500 to the count the suite executes,
+  in `.claude/tests/floors.conf` (line 61) and in the `COUNTS` table of
+  `.claude/tests/floors.test.sh` (line 163), in the same commit, with the
+  note at the end of `floors.conf` in the form the earlier stories use. The
+  floor counts passes, so until GREEN lands the suite sits one below it, on
+  the real-tree assertion; that is the RED.
+
+**C-7. Callers and readers of what changes.** Checked at `ad7e725` with
+`grep -n -F` over `.claude/tests/`, `scripts/`, `.claude/harness/*.conf`
+and `.github/`.
+
+*Guards that read the real step 1, and must stay silent with no edit:*
+
+| Suite | Guard | Needles over the real step |
+|---|---|---|
+| `procedure.test.sh` | `procedure_problems` (line 348) | `REVIEW_WORDS` (line 122): `## Diff review`, `Must fix`, `bash scripts/gates.sh`, `Verdict: Ship.` |
+| `procedure.test.sh` | `route_problems` (line 1871) | `ROUTE_FOLLOW` (line 1809): `follows the label`, `bash scripts/classify.sh`, `DIFF-REVIEW row` |
+| `dispatch.test.sh` | `row_problems` (line 2074) | `STEP1_NEEDLES` (line 1914): `lead-po`, `DIFF-REVIEW row`, `bash scripts/plan.sh models`, `Route`, `bash scripts/classify.sh`; must not say `GATES row` (line 1915) |
+| `dispatch.test.sh` | `dispatch_problems` (line 524), its step 1 check at lines 462 to 472 | `step 2`, `before the review is dispatched`, `writes nothing in the worktree`, `in a copy outside the worktree`; must not say `It comes before the self-test because`, `one named suite`, `stops that run first` |
+
+C-1 keeps every "must say" and adds no "must not".
+
+*Copies of the old sentences in fixtures:* `dispatch.test.sh` lines 684 to
+689 and 2210 to 2214, and `procedure.test.sh` lines 593, 1972 and 2005.
+Each is a fixture's own text, read by the fixture's own guard and never
+compared with the real file, so none moves.
+
+*Readers of the skill:* `route_problems` (output section and section 5) and
+`row_problems` (`description:` and `## Who runs it`, `dispatch.test.sh`
+lines 2120 to 2134). Neither reads the paragraph after the table for
+anything but the route values, which the new sentences do not remove.
+
+*Nothing pins a line number* of `procedure.md`, `diff-review/SKILL.md` or
+`procedure.test.sh`: no hit for those names in `scripts/`,
+`.claude/harness/*.conf`, `.claude/tests/*.conf` or `.github/`. The eleven
+suites that read the procedure through `procedure_view` read it by marker
+and needle.
+
+*Guards that read the RED → GREEN block, and must stay silent with no
+edit:* `attest.test.sh`, three of them (the region read at lines 1460 and
+1954). They require the check of GREEN's full gate run, `exit: 0` and
+HARNESS-147's "nothing runs in front of the closing run" sentence, and
+refuse `gates.sh --fast` in the region and a region that "still re-runs
+the tests" (reason lines at 1281, 1467 to 1471 and 1960). C-10's sentence
+names no run and no test command. `dispatch.test.sh` and `story.test.sh`
+hold the block and the section table only in fixtures (lines 2194 and
+423). The section table at the top of `procedure.md` is not edited: its
+RED → GREEN row already has `Regressions`, and `## Diff review` is read
+only when the line is there.
+
+*Prose that describes the same routing and is not edited:*
+`complete-story.md`'s GATES → REVIEW bullet (lines 54 to 59) points at step
+1; the skill's section 5 bullet "is fixed in GATES" stays as the
+`GATES`-only case.
+
+**C-10. `procedure.md`, the RED → GREEN block.** One passage is added at
+the end of the block, after "a `fresh` record still has to show `exit: 0`
+and a passing verdict." and before `**GREEN → GATES.**` (wording is RED's
+to sharpen; the needles of R6 are not):
+
+    If the newest entry in `## Regressions` has a `Carried to GREEN:` line,
+    a diff review routed `GATES` findings to this GREEN. Read
+    `## Diff review` with `bash scripts/story.sh section $1 "Diff review"`
+    and paste the findings that line names, whole, into the
+    feature-developer's brief, beside the handoff. This GREEN is
+    dispatched even when the returned tests already pass.
+
+*Why `## Regressions`.* A combined round always has a return to RED, so it
+always has an `R-<n>` entry, which the orchestrator already writes a
+record line into; and `Regressions` is already in the RED → GREEN row of
+the section table, so the fresh session reads it without being told
+anything new. The findings themselves stay where the review put them, in
+`## Diff review`, and are not copied by hand. "The newest entry" matters
+because an earlier round's line stays in the story. A story with no
+`## Diff review` has no such line, and `story.sh section` is not asked
+(it exits 1 for a section that is not there).
+
+**C-8. The numbers.**
+
+- `procedure` floor: 500 today, and the suite executes exactly 500
+  (`procedure: 500 passed, 0 failed`, run at `ad7e725` on 2026-12-08). It
+  rises by the number of assertions RED adds, all unconditional; no other
+  floor moves. `attest` is 260 since HARNESS-147 and is not this story's.
+- `.claude/harness/VERSION`: `166 (2026-12-08)` today. GREEN bumps it to
+  `167` with the date of the change, because GREEN makes the harness change
+  `check-boundaries.sh` asks the bump for.
+
+**C-9. Baselines the story may read out, not re-derive** (audit CY2-5): 12
 of 38 A-window stories (32%) had a return to RED or a second review round;
 CAL-125's three rounds and two returns took 137 of its 301 minutes; the
 audit's estimate is 10 to 15 minutes per story on average. No criterion
@@ -188,21 +448,49 @@ files and transcripts in the next audit round (`## Notes`).
 
 **DV-1. The defect put back, against the real file.** With the combined-round
 clause of step 1 replaced, in `.claude/harness/procedure.md`, by words that
-send each finding round on its own, AC-1's assertion over the real tree
-**must** fail with the line
+send each finding round on its own, the real-tree assertion **must** fail,
+its output exactly the line
 `.claude/harness/procedure.md: step 1 does not say a report with GATES and RED findings takes one RED return and one GREEN dispatch`.
 RED cannot run this: in RED the clause does not exist yet, so the real-tree
-assertion is already red and the mutation would change nothing. It is also
-this story's probe against a real line of the tree, since the guard is a
-rule over the tree. **Owner: GATES.**
+assertion is already red and the mutation would change nothing. It is the
+story's "defect put back" mutation and also its probe against a real line
+of the tree, since the guard is a rule over the tree. **Owner: GATES.**
 
 `` bash scripts/mutate.sh .claude/harness/procedure.md 's/the return to RED comes first and the `GATES` findings are not/each finding goes round on its own and the `GATES` findings are/' -- bash scripts/selftest.sh procedure ``
 
-Adjust the expression to the sentence as GREEN wrote it. Paste the failing
-assertion and `mutate.sh`'s restore line here.
+Adjust the expression to the sentence as GREEN wrote it: `sed` works a line
+at a time, so it must match within one line of the file. Paste the failing
+assertion and `mutate.sh`'s restore line here. If the suite stays green
+under the mutation, the guard does not read the real step and the story is
+not done.
 
-Budget (`rules.md`, "Mutation work per story"): this one entry. No test in
-this story is written against text that already satisfies it.
+**DV-2. Nothing existing was edited to make room.** On the branch at GATES,
+
+`git diff --name-only main...HEAD -- .claude/tests` and
+`git diff --numstat main...HEAD -- .claude/tests/procedure.test.sh`
+
+**must** print, for the first, exactly `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh` and `.claude/tests/procedure.test.sh`, and
+for the second a deleted-lines count of `0`. A fourth test file, or a
+deleted line in `procedure.test.sh`, means an existing needle, fixture or
+expected line was changed, which AC-5 says does not happen; RED cannot run
+it because GREEN and GATES can still add commits. If RED had a reason to
+delete a line, the reason is in the Contract block it amended and this
+entry is read against it. **Owner: GATES.** Paste both outputs here.
+
+**DV-3. The other suites that read step 1 and the skill stay green
+unedited.** C-7 names them; `dispatch` is the one outside this story's own
+suite. The `--changed` self-test at GATES → REVIEW **must** select
+`dispatch` and `procedure` and pass, with `dispatch: 312 passed, 0 failed`
+or more. RED cannot run it: the prose it judges is GREEN's. **Owner:
+GATES**, as the run the procedure already makes there; the header line and
+the result go in `## Notes` as usual, and this entry points at them.
+
+Budget (`rules.md`, "Mutation work per story"): two mutations. DV-1 is the
+"defect put back" for the central claim and the real-line probe in one.
+C-6's is the one that earns the kept clauses, which pass on arrival; RED
+runs it, so it is not deferred. Nothing else is owed, and the handoff's
+fixtures are not re-earned one by one.
 
 ## Amendments
 
@@ -263,8 +551,9 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED re-check at advance (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched from `/advance-story` at PLANNED → RED with the checklist as its brief; no override was stated in the brief. It rewrote the Contract and the Deferred verifications against `ad7e725`. AC-1 to AC-5 are unchanged; it then added AC-6 on the user's decision, relayed by the orchestrator in the same dispatch.
+
 ## Out of scope
 
 - **How the reviewer labels findings.** The `diff-review` skill's method,
@@ -390,3 +679,26 @@ name, below the table.
 - Order: this story edits GATES → REVIEW step 1 of `procedure.md`;
   HARNESS-147 edits the RED → GREEN block and HARNESS-149 edits step 2. The
   three run one after another, in id order.
+- PLANNED re-check at advance (2026-12-08), against `ad7e725`, release 166,
+  after HARNESS-147, 159 and 161 merged. Not already delivered: step 1 and
+  the skill are byte for byte what they were at `4986995`, and none of
+  C-4's needles is in either. Contract rewritten: C-0 (the tree), C-1 (the
+  claim that both old sentences survive word for word was wrong for the
+  first), C-4 (a sibling guard `round_problems`, the needles per reason,
+  and the three clauses of AC-5 no assertion held), C-6 to C-8 (handoff,
+  callers, floor 500 and VERSION 166 to 167). DV-2 and DV-3 added.
+- Epic: `epic:` is empty, so there is no epic done-when to read these
+  criteria against. The story answers to audit
+  `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, decided item 5.
+- Gate: `bash scripts/gates.sh --list` shows every gate `<unconfigured>`,
+  so no gate reads these paths and `required_gates: []` is right. The
+  artifact is judged by `bash scripts/selftest.sh procedure`, which the
+  `--changed` run selects at GATES and CI runs on the PR
+  (`.github/workflows/gates.yml`, `selftest.sh --ci` and the full run).
+- Resolved (2026-12-08): the open question from the PLANNED re-check, where
+  the carried `GATES` findings of a combined round are written so a fresh
+  session at RED → GREEN finds them. User chose to add AC-6, 2026-12-08:
+  a `Carried to GREEN:` line in the return's `## Regressions` entry, which
+  the RED → GREEN block reads (Contract C-1, C-4 and C-10). Added in
+  PLANNED, so no `## Amendments` entry. AC-5 keeps the wider reading, the
+  kept-clause needles of C-4.
