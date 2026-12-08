@@ -75,7 +75,7 @@ and would be said too, which makes at most 51.
   through. And in the other 66 a gate run had already been called, which
   the hook reads from `run.lock` today; they are the seconds before the
   lock is written: 12 rows in nine days on the hooks that read it. This
-  is put to the user as a question in the spike's report.
+  was put to the user, who decided on 2026-12-08: GREEN only. GATES stays as it is.
 - **A gate run the main session itself started in the background** (shapes
   D and F, 19 rows) has no candidate signal: the block came 0 to 5 seconds
   after the call on every hook that reads `run.lock`, before the lock
