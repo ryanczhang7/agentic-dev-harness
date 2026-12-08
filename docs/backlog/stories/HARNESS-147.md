@@ -5,7 +5,7 @@ slug: green-closes-on-one-full-gate-run-with-n
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-147-green-closes-on-one-full-gate-run-with-n
 depends_on: []      # none. It shares procedure.md, complete-story.md, feature-developer.md, the floors files and VERSION with HARNESS-148 to 152: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -269,6 +269,25 @@ assertion and `mutate.sh`'s restore line here.
 Budget (`rules.md`, "Mutation work per story"): this one entry. The story
 writes no test against code that already passes it: every new assertion is
 red in RED because the sentences do not exist yet.
+
+**Result, GATES, 2026-12-08 (orchestrator, `claude-opus-5-5`).** Run as
+written, against GREEN's sentence at `feature-developer.md:88`:
+
+    $ bash scripts/mutate.sh .claude/agents/feature-developer.md 's/Run nothing in front of that run on the tree it closes: not/`--fast` is still there for a quick look along the way; not/' -- bash scripts/selftest.sh attest
+    === mutate: .claude/agents/feature-developer.md (1 line(s) changed by s/Run nothing in front of that run on the tree it closes: not/`--fast` is still there for a quick look along the way; not/) ===
+    === mutate: running bash scripts/selftest.sh attest ===
+      HARNESS-147 AC-1..AC-5  the guards are silent on the real tree
+        FAIL HARNESS-147 AC-1..AC-4: front_run_problems over REPO_ROOT prints nothing
+             expected: 
+             actual:   .claude/agents/feature-developer.md: still offers --fast in front of the closing run
+        FAIL HARNESS-147 AC-5: quick_look_problems over REPO_ROOT prints nothing
+             expected: 
+             actual:   .claude/agents/feature-developer.md: still offers GREEN a quick look with --fast
+    attest: 258 passed, 2 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-147/.claude/state/mutations/.claude_agents_feature-developer.md.20261208T170417Z.704680.bak) ===
+
+Both guards caught it, one line each, as RED predicted. No other assertion
+moved. `bash scripts/mutate.sh --check` afterwards: `no stranded mutation`.
 
 ## Amendments
 
@@ -638,8 +657,8 @@ for that mutation - both, one per guard - since the old sentence carries
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-08T17:00:26Z
-    commit: bddf796 (working tree had uncommitted changes)
+    run:    2026-12-08T17:07:57Z
+    commit: 5837528 (working tree had uncommitted changes)
     tree:   180cecb2f77dcc4d3ebda44b442cabe3fee0ad85
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -692,3 +711,9 @@ for that mutation - both, one per guard - since the old sentence carries
   `.claude/tests/floors.test.sh` and `.claude/harness/VERSION`, and several
   write `procedure.md`. They run one after another, in id order. That is a
   collision, declared in `touches:`, not a dependency.
+- GATES (2026-12-08): GREEN's full run stood on its tree. GATES then
+  reflowed one over-long line GREEN wrote in `quality-gates/SKILL.md`
+  (line 355, text unchanged), which moved the tree, so the full gates ran
+  again on the final tree: exit 0, `All required gates passed (0 ran, 7
+  unconfigured, 0 known)`, log `20261208T170754Z.714536`. DV-1 run and
+  pasted above.

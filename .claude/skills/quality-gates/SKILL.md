@@ -352,7 +352,8 @@ in `project.conf` said which paths a gate exercises. Now something does:
 
 With any `covers` line present and a story active, every run - `--fast`
 included, because GREEN is where the source first exists and a `--fast` run
-made there while the code is still changing reads the same manifest, so a path no required gate reads fails there, not first at the
+made there while the code is still changing reads the same manifest, so a
+path no required gate reads fails there, not first at the
 full run that closes the phase - takes the story's changed source paths, the diff against `main`
 committed or not, and matches them. A path only optional gates read **fails
 the run** and names the fix: `required_gates` in the story, or a `covers` line
