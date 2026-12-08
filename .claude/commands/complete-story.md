@@ -43,7 +43,8 @@ approval between phases is exactly when they get quietly reordered:
 - **The subagent runs them; you check the record.** RED runs the test command
   and `--fast` through `bash scripts/attest.sh --`; GREEN runs the full gate
   run, and the test command unless a configured gate already runs it word for
-  word. When a dispatch
+  word, and nothing in front of the full run on the closing tree, `--fast`
+  included. When a dispatch
   returns, `bash scripts/attest.sh check -- <the same words>` says whether that
   run was made on the tree as it is now. For a dispatch's runs you run only
   `check`, except the two runs GATES makes yours (below); run the command

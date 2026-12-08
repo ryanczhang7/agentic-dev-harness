@@ -5,7 +5,7 @@ slug: green-closes-on-one-full-gate-run-with-n
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-147-green-closes-on-one-full-gate-run-with-n
 depends_on: []      # none. It shares procedure.md, complete-story.md, feature-developer.md, the floors files and VERSION with HARNESS-148 to 152: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -636,10 +636,21 @@ for that mutation - both, one per guard - since the old sentence carries
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-08T17:00:26Z
+    commit: bddf796 (working tree had uncommitted changes)
+    tree:   180cecb2f77dcc4d3ebda44b442cabe3fee0ad85
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 

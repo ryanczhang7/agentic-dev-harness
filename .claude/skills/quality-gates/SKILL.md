@@ -29,7 +29,7 @@ does not declare is refused, exit 2, so a typo cannot quietly put the gate back
 in the first job. It refuses `--gate`, `--fast` and `--required`, and like them
 it is never recorded into a story: the record comes from a full local run.
 Prefer this to marking the gate `slow`, which also takes it out of the
-`--fast` runs that close RED and give GREEN its quick looks.
+`--fast` runs that close RED and serve GREEN while the code is still changing.
 
 Failures write their output to `.claude/state/gate-logs/<gate>.log`.
 
@@ -351,8 +351,8 @@ in `project.conf` said which paths a gate exercises. Now something does:
     covers | integration | src/render/**
 
 With any `covers` line present and a story active, every run - `--fast`
-included, because GREEN is where the source first exists and its quick looks
-are `--fast`, so a path no required gate reads fails there, not first at the
+included, because GREEN is where the source first exists and a `--fast` run
+made there while the code is still changing reads the same manifest, so a path no required gate reads fails there, not first at the
 full run that closes the phase - takes the story's changed source paths, the diff against `main`
 committed or not, and matches them. A path only optional gates read **fails
 the run** and names the fix: `required_gates` in the story, or a `covers` line
