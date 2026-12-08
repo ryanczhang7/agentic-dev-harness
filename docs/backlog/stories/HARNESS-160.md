@@ -4,8 +4,8 @@ title: The Stop hook says rather than blocks in the shape HARNESS-159 found was 
 slug: the-stop-hook-says-rather-than-blocks-in
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-160-the-stop-hook-says-rather-than-blocks-in
 depends_on: [HARNESS-159]      # true ordering: HARNESS-159 decides whether this story exists and which shape it relaxes. It shares the floors files and VERSION with the rest of the group: collisions, which touches: declares
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/gate-reminder-blocks.tsv, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -250,6 +250,17 @@ HARNESS-147 merged before this and changed neither number.
   "exactly the baseline" assertion run over the variant fails. In RED the
   function does not exist, so the variant equals the baseline and the
   control is red; that is the RED.
+  *Amended in RED (2026-12-08, test-developer):* "no story active" for the
+  control is a state file that exists and declares no story (empty, so
+  `load_state` gives `IDLE`), not an absent one, and the no-story baseline
+  is pinned at 3 for both. Reason: C-5 makes a missing state file a doubt,
+  and a function that tests `[ -f "$STATE_FILE" ]` before it reads
+  `transcript_path` is legal under C-5 but would start nothing with no
+  state file, so the control would stop discriminating for a reason that
+  has nothing to do with where the call sits. With the file present the
+  function has a clock to read and must reach its `stat`. The control's
+  input sends a POSIX `transcript_path`, so the `stat` is the cost it
+  measures, not `json_get_string`'s `awk`.
 
 **C-5. How each fact is read (the semantics behind every number).** GREEN
 may reach the same answers another way inside C-4's bound; the answers
@@ -559,8 +570,32 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+One level: the hook run as a process on a Stop input, exactly as the
+runtime runs it, in `.claude/tests/gate-reminder.test.sh` (the suite that
+already judges the hook). 79 new assertions in six describes appended
+before `summary`, every one unconditional; the 79 existing assertions are
+untouched. Inputs are fixture transcripts under `$TX` (a temp directory
+outside the fixture repository), built with C-1's real meta shape and C-5's
+rules: ages 30 s (fresh), 120 s (stale) and three days (silent), never
+59/61; the TZ pair under `TZ=XXX6`; an escaped-slash `transcript_path`;
+no `run.lock` anywhere in the HARNESS-160 block. Every AC-1, AC-2, AC-3 and
+AC-4 assertion compares the hook's **whole output line** with a literal
+written in the suite (C-6), not with text taken from the hook.
+
+| Describe | Assertions | AC | What |
+|---|---|---|---|
+| AC-1 | 6 | AC-1 | C-2's six owed cases, one each, whole-line block |
+| AC-2 | 13 | AC-2, C-3, C-5, C-6 | the said line; its control; three "no description" cases; glob order; escaped slashes; CRLF and LF meta endings; `...SSZ` timestamp; the UTC pair; the same second |
+| AC-3 | 33 | AC-3, C-5 | every AC-3 doubt blocks, each followed by its repaired fixture said (13 doubt/repair pairs), plus C-5's extra doubts (space or `false` after `"finished"`, a future mtime, no / escaped-only / other-shaped timestamp, a path not ending `.jsonl`) |
+| AC-4 | 4 | AC-4 | signal present in GATES (before, partial) and in GREEN "at all" all block; control said |
+| AC-5 | 7 | AC-5, C-7 | tallies = C-7's 13 lines; owed rows = C-2's 18; 9 states; `replay_table` over the real table (output and status); its flipped-copy control (status, and exactly the count line) |
+| AC-6 | 16 | AC-6, C-4 | traced counts: no story (absent and empty state file), PLANNED, RED, REVIEW, DONE exactly 3; GATES' four states exactly 6/8/7/7; GREEN's four states at most 9; one pair = three pairs; the variant control |
+
+The replay table `.claude/tests/gate-reminder-blocks.tsv` was read out of
+`docs/wiki/audits/stop-hook-blocks-2026-12-08.md`'s full table by C-7's
+rule (cells parsed by `|`, class first word, `signal` by first match, the
+six `a9b887cc` rows from the prose); its tallies came out equal to C-7's
+thirteen lines with no row re-classified.
 
 ## Handoff: RED -> GREEN
 
@@ -581,6 +616,229 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer, 2026-12-08, planned on `opus`, resolved
+Opus 5.5 (`claude-opus-5-5`); no override in the brief.
+
+**Command.** `bash scripts/selftest.sh gate-reminder` (about 3.5 minutes
+on the Windows host; CI runs every suite). Attested runs, this tree with
+the `.tsv` staged:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh gate-reminder    (exit 1)
+    tree:     adab7e09aae5bbd2ecb039158114dd8bee3accf3
+    last:     1 of 1 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261208T232019Z.1238253.log
+
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast              (exit 0)
+    tree:     adab7e09aae5bbd2ecb039158114dd8bee3accf3
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261208T232249Z.1244069.log
+
+`attest.sh check -- bash scripts/selftest.sh gate-reminder` reads `fresh`.
+`--fast`'s shape: lint, typecheck, unit and coverage UNCONFIGURED in this
+repository's `project.conf`, so it judges nothing here; the suite above is
+the judge. Also run: `bash scripts/selftest.sh floors` (`9 assertions
+executed, 9 declared`, passed), `bash scripts/check-sigpipe.sh` (0
+findings over 70 files) and `bash scripts/check-grep-count.sh
+.claude/tests/gate-reminder.test.sh` (0 findings). Timings are all from
+this Windows host, local; none from CI.
+
+**Files touched.** `.claude/tests/gate-reminder.test.sh` (79 assertions
+appended before `summary`, and one `trap` line re-set to also remove `$TX`;
+nothing existing edited), `.claude/tests/gate-reminder-blocks.tsv` (new,
+staged with `git add` so the attested tree holds it; not committed),
+`.claude/tests/floors.conf` (gate-reminder 79 -> 158, with a comment block
+at the end), `.claude/tests/floors.test.sh` (`COUNTS`: gate-reminder 158),
+this story (`## Contract` C-4 amended, `## Test plan`, this section). Not
+touched: `.claude/hooks/gate-reminder.sh`, `.claude/harness/VERSION`.
+
+**The failure, verbatim** (the FAIL lines of the log above; each is
+followed in the log by `expected: {"continue":true,"systemMessage":...` and
+`actual: {"decision":"block","reason":"The last gate run for story T-1
+happened before the story entered GREEN, ...`):
+
+    FAIL AC-2: GREEN, stamp older, a fresh unfinished feature-developer: said, naming it, and no decision
+    FAIL AC-2 (C-6): a meta with no description is said with '(no description)'
+    FAIL AC-2 (C-6): an empty description is said with '(no description)'
+    FAIL AC-2 (C-6): a description holding a backslash is said with '(no description)'
+    FAIL AC-2 (C-3): with two fresh developers, the first agent-<id> in glob order is named
+    FAIL AC-2 (C-5): a transcript_path sent with escaped slashes is read and said
+    FAIL AC-2 (C-5): a meta line ending CRLF is still one line of JSON, and said
+    FAIL AC-2 (C-5): a meta line with a trailing newline is said
+    FAIL AC-2 (C-5): a first record stamped ...SSZ with no fraction is said
+    FAIL AC-2 (C-5): TZ=XXX6, a first record 30 s after the phase change in UTC is said
+    FAIL AC-3 control: the meta holds "finished":true, repaired, is said
+    FAIL AC-3 control: the transcript last modified 120 s ago, repaired, is said
+    FAIL AC-3 control: the first record older than the phase change, repaired, is said
+    FAIL AC-3 control: the meta's agentType is test-developer, repaired, is said
+    FAIL AC-3 control: the meta has no agentType, repaired, is said
+    FAIL AC-3 control: an empty meta file, repaired, is said
+    FAIL AC-3 control: a meta path that is a directory, repaired, is said
+    FAIL AC-3 control: a meta line with no braces (not JSON), repaired, is said
+    FAIL AC-3 control: a meta of more than one line (not one line of JSON), repaired, is said
+    FAIL AC-3 control: the developer's transcript missing, repaired, is said
+    FAIL AC-3 control: an input with no transcript_path, repaired, is said
+    FAIL AC-3 control: a transcript_path whose subagents/ does not exist, repaired, is said
+    FAIL AC-3 control: an unfinished developer in another session's subagents/, repaired, is said
+    FAIL AC-4 control: the same subagent fixture in GREEN, stamp older than the phase, is said
+    FAIL AC-5: every owed row blocks, every GREEN before present row is said, every other row blocks
+             (51 lines: "row N (GREEN before older present unowed): want said, the hook gave blocked before")
+    FAIL AC-5: and replay_table exits 0 over the real table
+    FAIL AC-5 control: and it fails on the 18 and 172, and on nothing else
+             (the same 51 lines, then "count: 17 owed and 173 unowed, want 18 and 172")
+    FAIL AC-6 control: a variant that reads the signal before the phase test starts more than 3 with no story active, and the baseline assertion fails on it
+             the variant started exactly the baseline's 3 (developer_still_running extracted: 0 bytes)
+
+    gate-reminder: 130 passed, 28 failed
+    FAIL gate-reminder  did 130 units of work, below the floor of 158 in .claude/tests/floors.conf
+
+**Why it is the right failure.** All 28 are one fact: the hook has no
+signal reader, so every state that must be SAID still prints the "before"
+block (the 51 replay rows are exactly C-7's 51 `GREEN before older
+present`), and the AC-6 variant has no `developer_still_running` to insert,
+so it costs the baseline's 3. Nothing failed on a fixture, a parse error, a
+timeout or a missing file. All 79 pre-existing assertions pass. `gates.sh
+--fast`: every gate here is unconfigured, so it passes vacuously (shape
+recorded below); it is not the gate that judges this story.
+
+**Passing on arrival, and what earns them (130 = 79 old + 51 new).** Every
+new assertion that expects a BLOCK, or an exact baseline count, pins today's
+behaviour and passes now: AC-1's 6, AC-2's control and the two UTC/same-second
+blocks, AC-3's 20 doubt assertions, AC-4's 3 blocks, AC-5's tallies, owed
+list, 9 states and the control's non-zero status, AC-6's 15 count
+assertions. They are earned by **DV-1 (GATES)** - the relaxation made
+unconditional must turn them red - and, before that, by the scratch
+mutation table below. I did not run DV-1: the function does not exist in
+RED. **I decline DV-1, DV-2 and DV-3 in writing: none is runnable in RED;
+each is GATES'.**
+
+**Per-AC test names (the describes are `HARNESS-160 AC-n: ...`).**
+- AC-1: `AC-1: GREEN, no gate stamp, no subagents/ directory blocks with
+  the 'at all' text`; `... the only developer finished, blocks (rows 8,
+  29, 77, 91, 145, 158, 185)`; `... the only unfinished subagent silent for
+  days, blocks (rows 15, 43)`; `AC-1: GATES, stamp older, the tree moved,
+  nothing in flight, blocks (rows 14, 32, 116, 127, 134, 135, 149)`; `...
+  only a partial run called and no run.lock, blocks (row 19)`; `AC-1:
+  GATES, the last run partial, nothing in flight, blocks with the partial
+  text (row 188)`. Plus every pre-existing assertion, unchanged.
+- AC-2: the main said line; `AC-2 control: the same state with
+  "finished":true put back blocks`; C-6's three "(no description)"; C-3's
+  glob order; C-5's escaped slashes, CRLF, LF, `...SSZ`, the UTC pair and
+  the same second.
+- AC-3: `AC-3: <doubt> blocks` then `AC-3 control: <doubt>, repaired, is
+  said` for: finished; 120 s; first record older; agentType test-developer;
+  no agentType; empty meta; meta a directory; no braces; more than one
+  line; transcript missing; no transcript_path; no subagents/; another
+  session's. C-5 extras (doubt only): `"finished": true` with a space,
+  `"finished":false`, mtime 120 s in the future, no timestamp, only an
+  escaped timestamp, a timestamp of another shape, a path not ending
+  `.jsonl` (whose `subagents/` does exist).
+- AC-4: GATES before, GATES partial, GREEN "at all" with the signal, all
+  block; `AC-4 control: the same subagent fixture in GREEN, stamp older
+  than the phase, is said`.
+- AC-5: tallies, owed rows, 9 states, `replay_table` output and status,
+  control status and control output.
+- AC-6: exactly 3 for no story (no state file; an empty state file),
+  PLANNED, RED, REVIEW, DONE; exactly 6, 8, 7, 7 for GATES no stamp /
+  older FULL=yes no TREE / older FULL=no / newer FULL=no; at most 9 for
+  GREEN no stamp, said, said with an escaped path, finished (doubt); one
+  pair = three pairs; the variant control.
+
+**The shape the tests pin (stated as fact).** The suite runs the hook as a
+process; it imports nothing. What it constrains:
+- Input: `transcript_path` read from the Stop JSON, POSIX or with `\/`
+  escapes; no `cwd` is sent.
+- Output: the three block lines **byte for byte as today** (literals
+  `H160_BLOCK_ATALL`, `h160_block_before <PHASE>`, `H160_BLOCK_PARTIAL`),
+  and the said line exactly `{"continue":true,"systemMessage":"<before
+  GREEN text>\n\nSaid rather than enforced: feature-developer <id>
+  (<description>) is still running in this session, launched after story
+  T-1 entered GREEN, and the record of its closing gate run lands in the
+  story when it ends."}` - i.e. C-6, through `warn`.
+- `<id>` is the whole `<id>` of `agent-<id>.meta.json`; with two
+  qualifying pairs `a000...1` and `b000...2`, `a000...1` is named.
+- **`developer_still_running() {` must start a line at column 0, and its
+  body end at the first `}` at column 0**: AC-6's control extracts it with
+  `awk '/^developer_still_running\(\)[[:space:]]*\{/ ... /^}/'`. A one-line
+  definition or a different name makes the control fail.
+- The `case "$PHASE" in` line must stay a line starting at column 0 (the
+  variant inserts before it).
+- Process counts (C-4): exactly 3 outside GREEN/GATES, exactly 6/8/7/7 in
+  GATES, at most 9 in GREEN, equal for one and three pairs. A function
+  that runs in GATES fails four AC-6 assertions (M6 below).
+Not constrained: how the facts are read inside the function (C-5 says
+"GREEN may reach the same answers another way inside C-4's bound"),
+variable names other than the function's, its position in the file beyond
+being a column-0 definition, and the cost in GREEN up to 9.
+
+**Negative controls: expected values.** Measured outside the tree against a
+scratch candidate written to C-5 (a copy of `.claude/` and `scripts/` under
+the session scratchpad, the candidate function inserted after
+`gate_run_in_flight`, `block` given its `before-phase` argument and the
+branch of C-3; never in this tree, not handed over). With it the suite
+read `gate-reminder: 158 passed, 0 failed`, so every criterion as pinned is
+satisfiable. These are claims about a candidate until GREEN measures them
+against the shipped hook:
+
+| Control | Threshold | RED (measured, this tree) | Candidate (measured, scratch) |
+|---|---|---|---|
+| AC-2: "finished":true put back | whole block line | block (passes) | block |
+| AC-3: each doubt repaired | whole said line | block (13 red) | said, all 13 |
+| AC-4: GREEN, stamp older | whole said line | block (red) | said |
+| AC-5: row 8 flipped | output exactly `count: 17 owed and 173 unowed, want 18 and 172`, status 1 | 51 row lines + the count line, status 1 | the count line only, status 1 |
+| AC-6: variant, no story (empty state file) | TOTAL > 3 | 3 (`cat dirname grep`) | 4 (`+ stat`); 4 also with no state file |
+| AC-6: GREEN said | TOTAL <= 9 | 6 | 7 (`+ stat`) |
+| AC-6: GREEN said, escaped path | <= 9 | 6 | 8 (`+ stat`, `+ awk` of `json_get_string`) |
+| AC-6: GREEN finished (doubt) | <= 9 | 6 | 6 (no candidate, no `stat`) |
+| AC-6: one pair vs three | equal | 6 = 6 | 7 = 7 |
+| AC-6: baselines | exactly | 3; GATES 6/8/7/7; GREEN 6 - C-4's numbers, re-measured on this tree | same |
+
+**Mutation table (scratch candidate, one suite run each; the orchestrator
+will run its own).** Each row is a defect GREEN could ship, and the count of
+assertions it turns red:
+
+| # | Defect in the candidate | Red | Which |
+|---|---|---|---|
+| M1 | the function returns 0 always (DV-1's defect; `DEV_ID`/`DEV_DESCRIPTION` set so `set -u` does not kill the hook) | 55 | both pre-existing GREEN "before" blocks, AC-1's 2 GREEN cases, every AC-2/AC-3 assertion, AC-4 control, AC-5's 3, AC-6 control |
+| M2 | the `"finished"` test removed | 8 | AC-1 rows 8..185, AC-2 control, AC-3's 3 finished doubts, AC-5's 3 |
+| M3 | the 0..60 s age test removed | 6 | AC-1 rows 15/43, 120 s, future mtime, AC-5's 3 |
+| M4 | the state file rendered in local time (`TZ=UTC0` dropped) | 2 | UTC pair's block, the same second |
+| M5 | the agentType test removed | 5 | two agentType doubts, AC-5's 3 |
+| M6 | the `$PHASE = GREEN` test removed from the branch | 6 | AC-4 GATES before, AC-5's 3, AC-6 GATES older 8 and 7 |
+| M7 | the `before-phase` kind test removed | 1 | AC-4 GREEN "at all" |
+| M8 | `-gt` to `-ge` (same second accepted) | 1 | the same second |
+| M9 | the `{...}` shape test removed | 2 | no braces, more than one line |
+| M10 | the `.jsonl` suffix test removed | 1 | path not ending `.jsonl` |
+
+For DV-1 in GATES: an expression that only inserts `return 0` leaves
+`DEV_ID` unset, and the hook's `set -u` then kills `warn` - that turns the
+same assertions red for the wrong reason. Make the mutant set both globals
+before returning, as M1 did.
+
+**C-9 checked against the tree as RED found it** (`grep -n 'block "'` and
+`grep -rn gate-reminder` over `.claude` and `scripts`): `block` callers are
+lines 135, 172, 179 of the hook, as listed; no suite calls `block`;
+`attest.test.sh` runs the hook as `hook134` (line 2370, GATES only, so the
+new branch is never reached there); `sigpipe.test.sh` (line 1084) pins only
+`stamp_value`; `settings.json` line 64 and `doctor.sh` line 122 name the
+file. No caller missing from C-9.
+
+**Contract amended in place:** C-4's control bullet - "no story active"
+for the variant is an existing state file that declares no story, not an
+absent one; reason written beside it. No criterion is wrong; no claim
+otherwise.
+
+**Discovered, for GREEN.**
+- Git Bash 5.3 (cygwin) fails to parse `"$(...)"$'\r\n' "$(...)"` on one
+  line ("unexpected EOF while looking for matching `)'"); the suite holds
+  the CR in a variable. If the hook ever builds such a line, the same.
+- In bash 5.3, `"${TP//\//\\/}"` inside `$(...)` gives no backslash; the
+  suite uses a variable holding `\`.
+- The suite now takes about 3.5 minutes on this host (the baseline was not
+  timed; the replay alone is 18 hook runs, AC-6 17 traced runs); there is no per-suite timeout
+  in `selftest.sh`.
+- No real Stop input was captured; every `transcript_path` here is one the
+  suite made (DV-3 is GATES').
 
 ## Regressions
 
