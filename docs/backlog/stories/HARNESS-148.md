@@ -4,8 +4,8 @@ title: A diff-review round takes one RED return, one GREEN dispatch and one re-r
 slug: a-diff-review-round-takes-one-red-return
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-148-a-diff-review-round-takes-one-red-return
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 149 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/harness/procedure.md, .claude/skills/diff-review/SKILL.md, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -287,6 +287,17 @@ Output order: the skill's line, then R1 to R3, R5, the kept clauses in the
 order above, then R6. A missing file gives `<path>: file is missing` for that file
 and nothing else for it, as in `route_problems`.
 
+*RED amendment (2026-12-08), making the sentence above exact.* "A missing
+file" means the two files `route_problems` checks: `diff-review/SKILL.md`
+(then R4 is not evaluated) and `.claude/commands/advance-story.md` (then
+nothing is printed for the procedure: no R1 to R3, R5, kept clause or R6).
+A missing `.claude/harness/procedure.md` is **not** a missing file:
+`procedure_view` reads the command file alone, which is how every
+unsplit fixture is built, and over the real short command file that gives
+R1 (no step 1) and R6 (no RED → GREEN block), pinned by the `h136-short`
+case. Reason: the sentence did not say which file, and the procedure file
+cannot be required without making every unsplit fixture a missing file.
+
 Fixtures, at least: compliant (silent); LF and CRLF read the same; step 1
 as it is today (R1 only); one regression per R1 needle (R1 only, once);
 AC-2's control (the combined round said, the per-finding clause dropped: R2
@@ -383,10 +394,18 @@ lines 2120 to 2134). Neither reads the paragraph after the table for
 anything but the route values, which the new sentences do not remove.
 
 *Nothing pins a line number* of `procedure.md`, `diff-review/SKILL.md` or
-`procedure.test.sh`: no hit for those names in `scripts/`,
-`.claude/harness/*.conf`, `.claude/tests/*.conf` or `.github/`. The eleven
-suites that read the procedure through `procedure_view` read it by marker
-and needle.
+`procedure.test.sh`: no `<name>:<line>` or `line <n>` reference to them in
+`scripts/`, `.claude/harness/*.conf`, `.claude/tests/*.conf` or `.github/`.
+The eleven suites that read the procedure through `procedure_view` read it
+by marker and needle.
+
+*RED amendment (2026-12-08).* This said "no hit for those names", which is
+not what the tree holds: `procedure.md` is named by `scripts/doctor.sh`
+(133), `scripts/procedure.sh` (10, 29), `scripts/refresh-harness.sh` (309,
+438, 444), `.claude/harness/docs-shipped.conf` (24) and
+`.claude/tests/floors.conf` (1740). Every one names the file as a path to
+read, copy or ship, none a line in it, so the conclusion stands; the
+sentence now says what was checked.
 
 *Guards that read the RED → GREEN block, and must stay silent with no
 edit:* `attest.test.sh`, three of them (the region read at lines 1460 and
@@ -576,6 +595,30 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+One level: the harness suite `.claude/tests/procedure.test.sh`, the only
+instrument that addresses prose (`tdd-cycle`, "grep for the shape"). A new
+guard `round_problems <root>`, a sibling of `route_problems` (Contract
+C-4), appended as a new block just before `summary "procedure"`: 579 lines
+added, 0 deleted. It is run once over `$REPO_ROOT` (must be silent; red in
+RED) and over fixtures built compliant by construction with one thing
+regressed (each must print exactly its pinned line). 51 assertions, all
+unconditional, in nine describes:
+
+| Describe | Assertions | Covers |
+|---|---|---|
+| the real tree | 1 | AC-1..AC-6 over the real files (the RED) |
+| the fixture: compliant by construction | 7 | silent compliant; CRLF; a needle wrapped in each region; HARNESS-136 split (silent) and short command file alone (R1, R6); a missing skill / command file |
+| the three sites as they are today | 4 | AC-1, AC-4, AC-6 controls, verbatim text as on `ad7e725`: all three (R4, R1, R6), step 1 alone (R1), skill alone (R4), RED → GREEN alone (R6) |
+| step 1 says one round (R1) | 9 | AC-1, AC-2 first half: each R1 needle out (5, R1 once each), all out (R1 once), the words in step 2 only (R1), no step 1 (R1, no kept lines), R1 plus a kept clause (both lines) |
+| R2, R3, R5 | 11 | AC-2 control (R2), AC-3 control (R3), AC-6 step-1 control (R5), each R2/R3/R5 needle out (7), R2 and R3 together (two lines, in order) |
+| the clauses step 1 keeps | 4 | AC-5: each kept clause out gives its `rl_say` line |
+| the skill's paragraph (R4) | 9 | AC-4: each needle out (4), words in section 5 only, after the example only, before the table, no table, no output section |
+| RED → GREEN (R6) | 5 | AC-6: each needle out (3), needles after the `**GREEN → GATES.**` marker only, no RED → GREEN block |
+| the output order | 1 | C-4's order: R4, R2, R3, R5, the four kept clauses, R6 |
+
+AC-5's other half (nothing existing edited) is DV-2's `--numstat`, and the
+500 existing assertions passing unchanged in the same run.
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -595,6 +638,174 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer (RED, 2026-12-08). Dispatched as `opus`
+(the agent definition's `model:`); no override was given in the brief.
+
+**Command.** `bash scripts/selftest.sh procedure` (the only test command
+for this story; no configured gate runs it - `gates.sh --list` is all
+`<unconfigured>`).
+
+**The red, attested.** `bash scripts/attest.sh -- bash scripts/selftest.sh procedure`
+
+    last:     1 of 1 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261208T225241Z.1141369.log
+    tree:     d09a9357160c913b0f574c21902d08ec0c2f31d5   exit: 1   duration: 82s
+
+Verbatim from that log (the assertion's name is cut here; it is in the log):
+
+```
+  HARNESS-148 the real tree: one round per diff-review report
+    FAIL HARNESS-148 AC-1..AC-4, AC-6: round_problems over the real tree prints nothing: ...
+         expected: 
+         actual:   .claude/skills/diff-review/SKILL.md: does not say a report with GATES and RED findings is one round
+         .claude/harness/procedure.md: step 1 does not say a report with GATES and RED findings takes one RED return and one GREEN dispatch
+         .claude/harness/procedure.md: RED → GREEN does not read the GATES findings a combined round carried
+
+procedure: 550 passed, 1 failed
+FAIL procedure  did 550 units of work, below the floor of 551 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+```
+
+Why it is the right failure: exactly R4, R1 and R6 in C-4's order, one per
+site, which C-5 predicts; every fixture case passes (550 = the 500
+existing + 50 new), so each regression has been seen to print its line and
+the compliant fixture to be silent. The floor line is C-6's expected
+one-below: 551 executed, the floor counts passes.
+
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`:
+
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261208T225412Z.1148108.log
+
+Shape: every gate `UNCONFIGURED` (BOOTSTRAPPED=no), so no gate judges these
+tests; the harness suite is the judge, and CI runs it. Nothing timed out or
+tripped a lint rule. `bash scripts/check-sigpipe.sh` and
+`bash scripts/check-grep-count.sh`: 0 findings each. `bash scripts/selftest.sh floors`:
+`floors: 9 passed, 0 failed`, floor met - it passes, it does not fail as C-8
+might have predicted, because `floors.test.sh`'s `COUNTS` table and
+`floors.conf` moved together.
+
+**Files touched.**
+- `.claude/tests/procedure.test.sh` - the new block (579 added, 0 deleted)
+- `.claude/tests/floors.conf` - `procedure` 500 -> 551, and the note at the end
+- `.claude/tests/floors.test.sh` - `COUNTS`: `procedure 551`
+- this story: `## Test plan`, this handoff, two in-place Contract amendments
+  (C-4's missing-file sentence made exact; C-7's "no hit" sentence corrected)
+
+**What GREEN must write (the shape the tests pin).** No module is imported;
+the tests pin prose by needle. Stated as fact:
+- `.claude/harness/procedure.md`, GATES → REVIEW step 1 (the numbered step
+  `1.` after the line beginning `**GATES → REVIEW.**`, continued over
+  indented lines; read joined by one space, so wrapping is free) must
+  contain, byte for byte: `one feature-developer dispatch`,
+  `one return to RED`, `the return to RED comes first`,
+  `not dispatched in GATES`, `brief of the GREEN dispatch`,
+  ``its own `## Regressions` entry``, `the output that earns its test`,
+  `never the no-op`, `fixes to make`, `closes with the full gate run`,
+  `Carried to GREEN:`, ``return's `## Regressions` entry``, and keep
+  `made in GATES by`, `these steps start over, with a review of the fix`,
+  ``is a return to RED, with a `## Regressions` entry``,
+  ``` `## Amendments` question for the user```.
+- `.claude/harness/procedure.md`, between the line beginning
+  `**RED → GREEN.**` and the line beginning `**GREEN → GATES.**`:
+  `Carried to GREEN:`, `` `## Diff review` ``, `feature-developer's brief`
+  (straight apostrophe).
+- `.claude/skills/diff-review/SKILL.md`, in `## 4. Output`, after the last
+  line beginning `|` (the route table) and before the first line indented
+  four spaces (the worked example): `is one round`,
+  `takes the return to RED first`, `GREEN dispatch that follows`,
+  `routed by its own label`.
+- Checked, not assumed: C-1's After text, C-2's sentences and C-10's passage,
+  applied to copies of the three real files outside the worktree, make
+  `round_problems` silent (a driver sourcing the guard from the suite;
+  over the real tree the same driver printed R4, R1, R6). So the Contract's
+  wording as written is sufficient; GREEN may sharpen it within the needles.
+- Not constrained: wording around the needles, line wrapping, where in
+  step 1 the new sentences go, anything outside these three regions. Do not
+  add `GATES row`, `one named suite`, `stops that run first` or
+  `It comes before the self-test because` to step 1 (dispatch.test.sh
+  refuses them; C-1).
+- For DV-1 at GATES: its `sed` needs `the return to RED comes first and the
+  \`GATES\` findings are not` on ONE line of the file; in the preview built
+  from C-1's text it is. If GREEN wraps differently, adjust the expression.
+
+**Passed on arrival, and what earns them.** The four kept-clause needles
+(AC-5) pass over the real tree because today's step 1 already says them.
+Each is seen red in its own fixture (`kept-without-*`). One is earned
+against the real file, per C-6:
+
+```
+$ bash scripts/mutate.sh .claude/harness/procedure.md 's/question for the user\. Go on/matter for later. Go on/' -- bash scripts/selftest.sh procedure
+=== mutate: .claude/harness/procedure.md (1 line(s) changed by s/question for the user\. Go on/matter for later. Go on/) ===
+  338 -    criterion in question, is an `## Amendments` question for the user. Go on
+  338 +    criterion in question, is an `## Amendments` matter for later. Go on
+
+=== mutate: running bash scripts/selftest.sh procedure ===
+    FAIL HARNESS-148 AC-1..AC-4, AC-6: round_problems over the real tree prints nothing: ...
+         expected: 
+         actual:   .claude/skills/diff-review/SKILL.md: does not say a report with GATES and RED findings is one round
+         .claude/harness/procedure.md: step 1 does not say a report with GATES and RED findings takes one RED return and one GREEN dispatch
+         .claude/commands/advance-story.md: GATES → REVIEW step 1 does not say ``## Amendments` question for the user`
+         .claude/harness/procedure.md: RED → GREEN does not read the GATES findings a combined round carried
+
+procedure: 550 passed, 1 failed
+
+assertion floors: all 1 suite(s) met their declared floor (550 assertions executed, 500 declared).
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-148/.claude/state/mutations/.claude_harness_procedure.md.20261208T224901Z.1131051.bak) ===
+  338:    criterion in question, is an `## Amendments` question for the user. Go on
+```
+
+Exactly the predicted extra line, beside R4, R1 and R6; restore verified;
+`bash scripts/mutate.sh --check` afterwards: no stranded mutation. (The
+floor line reads 500 because that run started before the floor was
+raised.)
+
+**Controls (expected values; mechanical, so each is one exact line).** All
+were executed in RED and observed - unlike an import-failing suite, every
+fixture assertion here ran. GREEN cannot change them (they read fixtures),
+so there is nothing for GREEN to confirm beyond the suite going 551/0.
+
+| Control | Expected | Observed in RED |
+|---|---|---|
+| AC-1: step 1 as on `4986995` (verbatim) | R1 only | R1 only |
+| AC-2: per-finding clause dropped | R2 only | R2 only |
+| AC-3: GREEN-after sentence dropped | R3 only | R3 only |
+| AC-4: skill output as on `4986995` (verbatim) | R4 only | R4 only |
+| AC-6 (a): step 1 without where-recorded | R5 only | R5 only |
+| AC-6 (b): RED → GREEN as on `ad7e725` (verbatim) | R6 only | R6 only |
+| the real tree in RED | R4, R1, R6 | R4, R1, R6 |
+
+**C-7 re-checked against the tree as RED found it** (HEAD `7d170d3`,
+release 166). Commands and results:
+- `grep -n -E '^(STEP1_NEEDLES|row_problems|dispatch_problems)|^REVIEW_WORDS|^ROUTE_FOLLOW|^H136_MARKS=' .claude/tests/{dispatch,procedure}.test.sh`:
+  `dispatch_problems` 524, `STEP1_NEEDLES` 1914 (needles as listed),
+  `STEP1_NOT=('GATES row')` 1915, `row_problems` 2074, `REVIEW_WORDS` 122,
+  `ROUTE_FOLLOW` 1809, `H136_MARKS` 2188 in procedure.test.sh - as listed.
+- `grep -n -E 'It comes before the self-test because|one named suite|stops that run first' .claude/tests/dispatch.test.sh`:
+  `S3_STILL` 131, `S3_SUITE` 138, `S3_STOPS` 141 - the step 1 refusals as listed.
+- `attest.test.sh` RED → GREEN readers: `region_lines "**RED → GREEN.**"` at
+  1460 and 1954 (`load "$root/$PROC"` region at 1954), `RERUN='run the tests yourself'`
+  (843); C-10's passage contains none of the refused words.
+- `grep -rn -l -F -e procedure.md -e diff-review/SKILL.md scripts .claude/harness/*.conf .claude/tests/*.conf .github`:
+  five hits, none a line number - C-7's sentence corrected in place (amendment there).
+The list otherwise stands as written; the tree has not moved since `ad7e725`
+in any file C-7 names.
+
+**Deferred verifications.** DV-1 (defect put back against the real file),
+DV-2 (`git diff` name-only / numstat) and DV-3 (`--changed` self-test with
+`dispatch`) are declined in RED, owner GATES as the entries say: DV-1 needs
+the clause GREEN writes, and DV-2/DV-3 judge commits and prose not yet made.
+Not run here. For DV-2: at the end of RED `git diff --numstat` on
+`procedure.test.sh` is `579 0`.
+
+**Discovered.** Nothing that changes the approach. Timing: the suite took
+82 s locally (Windows host), most of it pre-existing cases; the new block is
+pure bash, no fork per needle except the one `awk` in `r4-no-table`.
 
 ## Regressions
 
@@ -702,3 +913,4 @@ name, below the table.
   the RED → GREEN block reads (Contract C-1, C-4 and C-10). Added in
   PLANNED, so no `## Amendments` entry. AC-5 keeps the wider reading, the
   kept-clause needles of C-4.
+- RED verified by the orchestrator, 2026-12-08: `attest.sh check` on `selftest.sh procedure` was `fresh`, exit 1, `procedure: 550 passed, 1 failed`, the one failure the real-tree assertion with the three pinned lines; `--fast` record `fresh`, exit 0 (every gate unconfigured). Not re-run.
