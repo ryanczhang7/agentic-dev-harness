@@ -4,8 +4,8 @@ title: Classify the Stop-hook blocks since 2026-11-30 as owed or unowed
 slug: classify-the-stop-hook-blocks-since-2026
 epic: 
 type: spike
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-159-classify-the-stop-hook-blocks-since-2026
 depends_on: []      # none. HARNESS-160 depends on this one
 touches: [docs/wiki/audits/stop-hook-blocks-2026-12-08.md, docs/backlog/stories/HARNESS-160.md]
