@@ -4,11 +4,11 @@ title: GREEN closes on one full gate run, with nothing in front of it on that tr
 slug: green-closes-on-one-full-gate-run-with-n
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-147-green-closes-on-one-full-gate-run-with-n
 depends_on: []      # none. It shares procedure.md, complete-story.md, feature-developer.md, the floors files and VERSION with HARNESS-148 to 152: collisions, which touches: declares. Run them one after another, in id order
-touches: [.claude/agents/feature-developer.md, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+touches: [.claude/agents/feature-developer.md, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, .claude/skills/tdd-cycle/reference/green-phase.md, .claude/hooks/gate-reminder.sh, README.md]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the attest suite, which CI runs in full on the PR
 ---
 
@@ -113,7 +113,7 @@ PR.
 
 ## Contract
 
-**Writes:** `.claude/agents/feature-developer.md`, `.claude/harness/procedure.md`, `.claude/commands/complete-story.md`, `.claude/skills/quality-gates/SKILL.md`, `.claude/tests/attest.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/agents/feature-developer.md`, `.claude/harness/procedure.md`, `.claude/commands/complete-story.md`, `.claude/skills/quality-gates/SKILL.md`, `.claude/tests/attest.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`, `.claude/skills/tdd-cycle/reference/green-phase.md`, `.claude/hooks/gate-reminder.sh`, `README.md` (the last three added by diff review round 1)
 
 RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen; this section is
@@ -653,13 +653,81 @@ for that mutation - both, one per guard - since the old sentence carries
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+Round 1, 2026-12-08. Dispatch: `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`). It changed no file; its
+experiments ran in a clone of `8103b8d` under the scratchpad, where `floors`,
+`dispatch`, `procedure`, `shipped-docs` and `attest` (260/260) all exited 0, and
+probes of both guards against mutated copies of the real files gave exactly the
+reason each criterion names.
+
+**Must fix**
+
+1. `.claude/skills/tdd-cycle/reference/green-phase.md:28` still said "When they
+   pass, run the whole suite. The story did not mention what you broke." - the
+   instruction AC-2 removed from step 4, in the GREEN-method page that
+   `feature-developer.md:11` tells the developer to load. No guard reads it.
+   Fix: replace the sentence with step 4's meaning, and add the path to
+   `touches:` and the Contract's `**Writes:**`. Route: GATES.
+
+**Should fix**
+
+2. `.claude/hooks/gate-reminder.sh:138` and `:175`: both Stop-hook block
+   messages named `bash scripts/gates.sh --fast` as GREEN's run, the wording
+   from before HARNESS-134. Fix: name the closing run,
+   `bash scripts/attest.sh -- bash scripts/gates.sh`; message text only, no
+   behaviour change, no test reads it. HARNESS-160 also writes this file.
+   Route: GATES.
+3. `README.md:234` still offered "quick looks in GREEN" for `--fast`, a fifth
+   file AC-5's scan does not read. Fix: reword to match `CLAUDE.md`. Route:
+   GATES.
+
+**Nice to have**
+
+4. `.claude/agents/feature-developer.md:52-56`/`:81-87`: with no configured
+   gate (this repository), step 4's own whole-suite run and step 8's attested
+   run can be the same suite on the same tree. Pre-existing; the fix would add
+   a sentence to step 4, against C-1's "nothing else in the file changes".
+   Route: GATES.
+
+Guard limits the reviewer confirmed by probe and did not raise, because the
+criteria set them: `front_run_problems` reads only the `## Method` list of
+`feature-developer.md`, and in `procedure.md` checks that the C-2 sentence is
+present, not that no contrary sentence sits beside it.
+
+Not checked by the reviewer: `check-boundaries.sh`, the full self-test.
+
+Verdict: fix 1 first.
+
+Disposition (orchestrator): 1, 2 and 3 are made in GATES by a
+feature-developer dispatch; all three paths classify `harness` or `docs`, so
+the GATES label stands. 4 is declined: it predates the story, the Contract's
+C-1 rules out the added sentence, and the cost is one duplicate run in a
+harness story, not a wrong result. HARNESS-160, which also writes
+`gate-reminder.sh`, starts from a main that already carries finding 2's two
+message lines.
+
+Round 2, 2026-12-08, the review of the fix. Dispatch: `lead-po` on the
+DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). In a
+clone of `8103b8d` with the fix applied: `gate-reminder` 79/79,
+`shipped-docs` 27/27, `attest` 260/260, `sigpipe` 91/91, `check-sigpipe.sh` 0
+findings. Findings 1-3 confirmed done; `touches:` and `**Writes:**` name the
+same eleven paths and `plan.sh conflicts` prints no DRIFT; the decline of 4
+judged sound. One nice-to-have, routed RED and left to HARNESS-160, which
+already declares the file: `.claude/tests/gate-reminder.test.sh:226` and `:438`
+still label a `--fast` run as what GREEN asks for; the assertions are right,
+only the labels lag the new message.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-08T17:07:57Z
-    commit: 5837528 (working tree had uncommitted changes)
-    tree:   180cecb2f77dcc4d3ebda44b442cabe3fee0ad85
+    run:    2026-12-08T18:41:05Z
+    commit: 8103b8d (working tree had uncommitted changes)
+    tree:   e322a28e8e30d13227fd2c277dead71d28377882
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -717,3 +785,7 @@ for that mutation - both, one per guard - since the old sentence carries
   again on the final tree: exit 0, `All required gates passed (0 ran, 7
   unconfigured, 0 known)`, log `20261208T170754Z.714536`. DV-1 run and
   pasted above.
+- GATES → REVIEW, 2026-12-08. Diff review round 1 routed three wording fixes to GATES (`green-phase.md`, `gate-reminder.sh`, `README.md`), made by a feature-developer dispatch; round 2 reviewed the fix: `Verdict: Ship.` The `--changed` self-test started before the fix was voided by it (`void: tree changed during the run`; 19 suites had passed on the old tree, 4,721 s). Full `bash scripts/gates.sh` re-ran on the fixed tree: exit 0. The self-test then re-ran on it:
+    selftest: --changed — 20 of 38 suite(s) selected: attest boundaries briefs dispatch doctor floors gate-reminder gates grep-count lib phase policy procedure reporting run-queue selftest-needed shipped-docs sigpipe story worktree
+    status: ok / exit: 0 / duration: 3578s
+    last: 20 harness suite(s) passed.

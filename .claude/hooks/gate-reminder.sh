@@ -134,8 +134,8 @@ stamp_value() { awk 'BEGIN { k = "^" ARGV[1] "="; ARGV[1] = "" } !h && $0 ~ k { 
 if [ ! -f "$GATE_STAMP" ]; then
   block "The gate suite has not been run for story ${STORY_ID} at all.
 
-  bash scripts/gates.sh          in GATES: the full run, recorded in the story
-  bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates
+  bash scripts/gates.sh                             in GATES: the full run, recorded in the story
+  bash scripts/attest.sh -- bash scripts/gates.sh   in GREEN: the one full run that closes it
 
 A phase does not close on the claim that the code is fine."
 fi
@@ -171,8 +171,8 @@ full_run_stands() {
 if [ ! "$GATE_STAMP" -nt "$STATE_FILE" ] && ! full_run_stands; then
   block "The last gate run for story ${STORY_ID} happened before the story entered ${PHASE}, so nothing has judged the code this phase produced. Run the gates:
 
-  bash scripts/gates.sh          in GATES: the full run, recorded in the story
-  bash scripts/gates.sh --fast   in GREEN: are the tests admissible to the gates"
+  bash scripts/gates.sh                             in GATES: the full run, recorded in the story
+  bash scripts/attest.sh -- bash scripts/gates.sh   in GREEN: the one full run that closes it"
 fi
 
 if [ "$PHASE" = "GATES" ] && [ "$(stamp_value FULL)" = "no" ]; then
