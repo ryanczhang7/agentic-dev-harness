@@ -103,6 +103,13 @@ land in that project. The ids refer to the Evidence section.
 14. **Proven-tree tolerates a base that moved only under `docs/`** (CI2-2).
     This is same-verdict only if no fantasy-world-builder gate reads
     `docs/`, which is unchecked.
+    **Declined at planning (2026-12-08).** The precondition is false:
+    - `src/core/camera/detail-bands.test.ts:104` reads `docs/wiki/architecture.md`;
+    - `src/core/export/svg-style.test.ts:84` reads `docs/wiki/design/map-palette.md`;
+    - `format` and `lint` run `biome` over the whole tree.
+
+    `covers` lines declare the source a gate exercises, not the files it reads,
+    and fantasy-world-builder has none.
 15. **A fresh session per story** (CY2-8). This is a habit rather than a
     harness change, worth an estimated 10-12% of tokens. One clean_calendar
     session carried 60 stories. The harness can only suggest it, for example
