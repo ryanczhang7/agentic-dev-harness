@@ -18,20 +18,28 @@ Audit `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, decided item 11
 (evidence CY2-2, HK2-6): the Stop hook says rather than blocks while the
 orchestrator waits on its own background dispatch in GREEN.
 
-**This story is conditional, and its planning is not finished.**
-HARNESS-159 classifies the blocks since 11-30 as owed or unowed and ends in
-one of two decisions:
+**This story was conditional; HARNESS-159 came out (B).** The spike
+(`docs/wiki/audits/stop-hook-blocks-2026-12-08.md`, `## Decided`) read
+190 blocks from 2026-11-30 to 2026-12-08T16:00Z: 172 unowed, 18 owed, 0
+undetermined. It named one shape and one signal, and the criteria below
+now carry both:
 
-- **(A) nothing is shown unowed.** This story is not started. That is an
-  acceptable end to item 11.
-- **(B) named shapes, each with a signal the hook can read** that was
-  present in every unowed block of the shape and in no owed one. This story
-  relaxes the hook for those shapes and no other.
+- **The shape (the document's shapes A and C):** the story is in GREEN,
+  the hook's text is "The last gate run for story <ID> happened before
+  the story entered GREEN", and a `feature-developer` subagent this
+  session launched in the background after the story entered GREEN has
+  not finished and is still writing.
+- **The signal ("a fresh unfinished developer"):** in
+  `<transcript_path minus .jsonl>/subagents/` there is an
+  `agent-<id>.meta.json` that says `"agentType":"feature-developer"` and
+  does not hold `"finished":true`, whose `agent-<id>.jsonl` was last
+  modified no more than 60 seconds ago and whose first record is
+  timestamped after the story entered GREEN.
 
-The criteria below are written for (B) and say "an unowed shape" and "its
-signal" where HARNESS-159 will supply names. Before this story leaves
-PLANNED, a planning dispatch reads them against HARNESS-159's `## Decided`
-and writes the names in. Until then they are a draft.
+It was present in 47 of shape A's 49 blocks and in 0 of the 18 owed ones.
+GATES is not relaxed: the spike found GATES rows that pass the same test
+and did not name them, and put that to the user. If the user names them,
+that is a change to these criteria made while the story is still PLANNED.
 
 **What the hook does today.** `.claude/hooks/gate-reminder.sh` blocks a
 stop in GREEN or GATES when no gate run has been recorded since the story
@@ -61,37 +69,47 @@ PR.
 - **AC-1 (every owed case still blocks)** — Given each owed case of
   Contract C-2, one test per case, when the hook runs, then it prints
   `{"decision":"block",...}` with the reason text it prints today, byte for
-  byte. The cases are at least: GREEN with no gate stamp and no signal;
-  GREEN with a stamp older than the phase and no signal; GATES with a stamp
-  older than the phase and a tree that moved; GATES with a partial run;
-  and every distinct owed shape in HARNESS-159's table. Every assertion the
-  `gate-reminder` suite has today (floor 79) still runs and passes
-  unchanged. *Control:* DV-1.
-- **AC-2 (an unowed shape is said, not blocked)** — Given a story in an
-  unowed shape with its signal present, when the hook runs, then it prints
+  byte. The cases are at least: GREEN with no gate stamp and no
+  `subagents/` directory; GREEN with a stamp older than the phase and no
+  unfinished developer; GREEN with a stamp older than the phase where the
+  only unfinished subagent stopped writing long ago; GATES with a stamp
+  older than the phase and a tree that moved; GATES with a partial run.
+  Every assertion the `gate-reminder` suite has today (floor 79) still
+  runs and passes unchanged. *Control:* DV-1.
+- **AC-2 (a fresh unfinished developer in GREEN is said, not blocked)** —
+  Given a story in GREEN whose stamp is older than the phase, and the
+  signal of Contract C-1 present (a `feature-developer` meta file without
+  `"finished":true`, its transcript modified within 60 seconds and begun
+  after the story entered GREEN), when the hook runs, then it prints
   `{"continue":true,"systemMessage":...}` and no `decision`, and the
-  message is the block's own text followed by one sentence naming what is
-  in flight and that its record lands in the story when it ends.
-  *Control:* the same state with the signal removed prints the block.
-- **AC-3 (any doubt blocks)** — Given a signal that is present but cannot
-  be trusted, when the hook runs, then it blocks exactly as today. One
-  test per doubt: the signal names a process that is no longer running;
-  it is older than the story's entry into the phase; it belongs to another
-  session or another tree; its file is unreadable or malformed; the helper
-  the hook needs to read it is missing. *Control:* each of those fixtures,
-  with the one doubt repaired, prints the message of AC-2.
-- **AC-4 (only the shapes HARNESS-159 named)** — Given the signal present
-  in any phase or text HARNESS-159 did not name as unowed, when the hook
-  runs, then it blocks as today. In particular GATES blocks as today unless
-  HARNESS-159 named a GATES shape. *Control:* the same fixture in a named
-  shape prints the message.
+  message is the block's own text followed by one sentence naming the
+  developer still running (its agent id and description) and that its
+  gate run's record lands in the story when it ends. *Control:* the same
+  state with the meta file's `"finished":true` put back prints the block.
+- **AC-3 (any doubt blocks)** — Given the state of AC-2 with one fact in
+  doubt, when the hook runs, then it blocks exactly as today. One test
+  per doubt: the meta file holds `"finished":true`; the transcript was
+  last modified more than 60 seconds ago; the transcript's first record
+  is older than the story's entry into GREEN; the meta file's `agentType`
+  is not `feature-developer`, or is absent; the meta file is unreadable
+  or is not JSON; the transcript file is missing; the hook's input
+  carries no `transcript_path`, or one whose `subagents/` directory does
+  not exist; the unfinished developer is in another session's
+  `subagents/` directory. *Control:* each of those fixtures, with the one
+  doubt repaired, prints the message of AC-2.
+- **AC-4 (GREEN's "before the phase" text and nothing else)** — Given the
+  signal present in GATES with either GATES text, or in GREEN with the
+  "has not been run ... at all" text, when the hook runs, then it blocks
+  as today. *Control:* the same subagent fixture in GREEN with a stamp
+  older than the phase prints the message.
 - **AC-5 (replay)** — Given `.claude/tests/gate-reminder-blocks.tsv`, one
   row per block HARNESS-159 classified (phase, text, stamp state, signal
-  state, class), when the suite builds each row's state as a fixture and
-  runs the hook, then every `owed` and `undetermined` row blocks and every
-  `unowed` row of a named shape is said. The row count equals HARNESS-159's
-  count. *Control:* a row whose class is flipped from `owed` to `unowed`
-  fails.
+  state, class), when the suite builds each row's state as a fixture with
+  no `run.lock` and runs the hook, then every `owed` row blocks, every
+  GREEN row whose signal state is present is said, and every other row
+  blocks. The row count is 190: 18 `owed`, 172 `unowed`, no
+  `undetermined`. No `owed` row has the signal present. *Control:* a row
+  whose class is flipped from `owed` to `unowed` fails.
 - **AC-6 (what it costs per stop)** — Given the hook traced with `set -x`,
   when no story is active, or the story is in PLANNED, RED, REVIEW or
   DONE, then it starts exactly the processes it starts on the baseline
@@ -107,17 +125,55 @@ RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen once the story
 leaves PLANNED; this section is not.
 
-**C-1. The shapes and signals.** To be written from HARNESS-159's
-`## Decided`, in its words, before RED. Candidates it is evaluating: a
-queued run of this tree (`.claude/state/run.queued` naming a running pid);
-a subagent of this session still writing its transcript. A marker the
-orchestrator writes to say it is waiting is not acceptable: the hook's
-header already records why a hook "cleared by prose it cannot read" was
-removed, and a hook cleared by a file an agent writes at will is the same
-thing.
+**C-1. The shape and the signal.** From HARNESS-159's `## Decided`, in
+its words. *Shape:* GREEN; the text "The last gate run for story <ID>
+happened before the story entered GREEN"; a background
+`feature-developer` of this session, launched after the story entered
+GREEN, not finished and still writing. *Signal:* in
+`<transcript_path minus .jsonl>/subagents/`, a pair
+`agent-<id>.meta.json` / `agent-<id>.jsonl` where (1) the meta says
+`"agentType":"feature-developer"`, (2) the meta does not hold
+`"finished":true`, (3) the `.jsonl` was last modified no more than 60
+seconds ago, (4) the `.jsonl`'s first record is timestamped after the
+story entered GREEN. One such pair is enough.
 
-**C-2. The owed cases.** To be written from HARNESS-159's table: one line
-per distinct owed shape, each becoming one test of AC-1.
+What the spike found about those files, which RED builds fixtures from:
+`"finished":true` is written into the meta when the agent ends (681 of
+684 local meta files have it; the 3 without were one running agent and
+two that never ended); the `.jsonl`'s modification time is the time of
+its last record; a real meta file is one line of JSON, for example
+`{"agentType":"feature-developer","isBuiltIn":false,"description":"CAL-121 GREEN: make tests pass","toolUseId":"toolu_...","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"model":"opus","pickedEffortModel":"claude-opus-5-5","finished":true}`;
+each transcript record carries `"timestamp":"<ISO UTC>"`. `transcript_path`
+comes from the hook's JSON input, beside the `stop_hook_active` the hook
+already reads. 60 seconds is a margin: the largest gap measured in a
+shape-A row was 9 seconds. Which time the hook takes as "the story
+entered GREEN" is the one it already compares the gate stamp against. No
+real Stop input was captured by the spike; RED says what it relied on.
+
+Not acceptable, as before: a marker the orchestrator writes to say it is
+waiting. The hook's header already records why a hook "cleared by prose
+it cannot read" was removed, and a hook cleared by a file an agent writes
+at will is the same thing. `run.queued` is not a signal either: a queued
+run already holds `run.lock`, which the hook reads today.
+
+**C-2. The owed cases.** From HARNESS-159's table (row numbers are that
+table's); each line is one test of AC-1.
+
+- GREEN, no gate stamp, no `subagents/` directory. No row in the window
+  (the "not run at all" text never fired); kept because it is the hook's
+  first block.
+- GREEN, stamp older than the phase, no unfinished developer: rows 8, 29,
+  77, 91, 145, 158, 185.
+- GREEN, stamp older than the phase, the only unfinished subagent silent
+  for days (`a9b887cc`, never finished): rows 15, 43.
+- GATES, stamp older than the phase, tree moved, nothing in flight: rows
+  14, 32, 116, 127, 134, 135, 149. Rows 116, 134 and 149 stopped with a
+  mutation active; the hook's state is the same.
+- GATES, stamp older than the phase, only a partial run called: row 19.
+  With that run's `run.lock` present the existing in-flight branch says,
+  with its partial-run sentence, and that is unchanged; with no lock it
+  blocks.
+- GATES, the last run partial, nothing in flight: row 188.
 
 **C-3. Where the change goes.** In `block()`, beside the two existing
 "said rather than enforced" branches (`gate_run_in_flight`, HARNESS-118,
@@ -328,9 +384,23 @@ name, below the table.
 ## Notes
 
 - Planned 2026-12-08 from the runtime audit, round 2, "careful" group.
-- **Do not start this story on these criteria as they stand.** They are a
-  draft until HARNESS-159's decision is written into them (its AC-5).
-  `depends_on` makes `phase.sh` refuse the start until HARNESS-159 is DONE.
-- The saving is small: about 1.6 forced turns per story at most (audit
-  HK2-6). If HARNESS-159 finds only a handful of unowed blocks, closing
-  this story unstarted is the better trade, and that is the user's call.
+- **The criteria were completed on 2026-12-08 from HARNESS-159's
+  `## Decided` (outcome B)**, by the spike's own `lead-po` dispatch
+  (planned on `fable`, resolved `claude-fable-5-2`), while this story was
+  PLANNED with no `## Amendments` entry. AC-1 to AC-5, Contract C-1 and
+  C-2 and the Context now name the shape and the signal. AC-6 is as it
+  was. `depends_on` makes `phase.sh` refuse the start until HARNESS-159 is
+  DONE.
+- **Open with the user: GATES.** The spike found the same signal in 99 of
+  100 unowed GATES rows with a developer running and in no owed row, and
+  did not name them. If the user wants them, AC-4 and C-1 change before
+  this story leaves PLANNED.
+- **The saving.** 47 of the 190 blocks in the window had the shape with
+  the signal, 7 of the 15 on release 152 or later. The audit's estimate
+  was about 1.6 forced turns per story at most (HK2-6). Three of the 47
+  forced turns ran a redundant `--fast`. Whether that is worth the story
+  is the user's call.
+- The replay table's rows come from the document's full table. Its
+  "in flight at the stop" column gives each developer's last-record age;
+  the signal state is present when that is 60 seconds or less and the
+  agent is a `feature-developer`.

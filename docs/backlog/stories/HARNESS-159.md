@@ -4,8 +4,8 @@ title: Classify the Stop-hook blocks since 2026-11-30 as owed or unowed
 slug: classify-the-stop-hook-blocks-since-2026
 epic: 
 type: spike
-status: todo
-phase: PLANNED
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-159-classify-the-stop-hook-blocks-since-2026
 depends_on: []      # none. HARNESS-160 depends on this one
 touches: [docs/wiki/audits/stop-hook-blocks-2026-12-08.md, docs/backlog/stories/HARNESS-160.md]
@@ -102,14 +102,27 @@ below are the method; the spike may amend one, in place, with a reason.
 
 **C-1. The extraction rule.** Files:
 `C:/Users/ryanc/.claude/projects/<project>/<session>.jsonl`, not the
-`subagents/` directories beneath them. A block is a line whose `"type"` is
-`"user"`, whose `"rowSource"` is `"hook"`, and whose message content
-begins `Stop hook feedback:` and holds one of the hook's three block
-texts. `api-request-blob` lines repeat the same text and are not counted.
-The time is the line's own timestamp; from 2026-11-30T00:00Z. Checked on
-one session while planning (`D--clean-calendar`, session `e902d1c0`): the
-`user` row and the `api-request-blob` copies are both there, so a plain
-`grep -c` over-counts. bash and awk only; no python.
+`subagents/` directories beneath them, and not the `agent-*.jsonl` files
+that the `ssh-*` project folders hold beside the session file. A block is
+a line whose `"type"` is `"user"` and whose message content begins
+`Stop hook feedback:` and holds one of the hook's three block texts.
+`api-request-blob` lines repeat the same text and are not counted. The
+time is the line's own timestamp; from 2026-11-30T00:00Z up to
+2026-12-08T16:00Z. Checked on one session while planning
+(`D--clean-calendar`, session `e902d1c0`): the `user` row and the
+`api-request-blob` copies are both there, so a plain `grep -c`
+over-counts. bash and awk only; no python.
+
+*Amended in place by the spike, 2026-12-08, three changes.* (1) The
+planned rule also required `"rowSource"` to be `"hook"`. Only client
+2.1.335 writes that field: 79 of the 190 rows have it and the 111 written
+by client 2.1.330 do not, so the requirement was dropped. Every row was
+checked instead against the session's `hook_blocking_error` attachments,
+and the counts agree in all six sessions. (2) Two `ssh-*` folders are
+mirrors of sessions run on another machine and keep subagent transcripts
+flat beside the session file, with no `subagents/` directory; those files
+are left out for the same reason the directories are. (3) The window has
+an end, because blocks kept arriving while the spike ran.
 
 **C-2. Owed, unowed, undetermined.**
 
@@ -118,10 +131,22 @@ one session while planning (`D--clean-calendar`, session `e902d1c0`): the
   without anything the forced turn did. For example, a background
   `feature-developer` dispatch still running whose brief ends with the
   full gate run, or a `gates.sh` of this tree waiting in the machine-wide
-  queue.
-- **Owed:** nothing was. The run the story's record carries for that phase
-  was started in or after the forced turn, by the forced turn.
+  queue. The run the hook asked for is a full `gates.sh` in GATES and any
+  `gates.sh` run in GREEN, completed before the story's next
+  `phase.sh set`.
+- **Owed:** nothing was. The run was made by the forced turn or an agent
+  it dispatched, or by a later turn.
 - **Undetermined:** the transcript does not show which. Counted as owed.
+
+*Amended in place by the spike, 2026-12-08.* The planned "owed" said the
+run "was started in or after the forced turn, by the forced turn". In 6
+of the 18 owed rows the forced turn ran nothing and a later turn did
+(three stopped with a mutation active, when `gates.sh` refuses to run),
+and in 2 it dispatched the agent that did. Those are owed and the planned
+sentence left them nowhere, so the test now sits on the unowed side:
+unowed only if the thing in flight made the run. "The run the hook asked
+for" is spelled out because GREEN's text asks for `--fast` and GATES'
+for the full run.
 
 For each block read: the tool calls before the stop that had not returned
 (an `Agent` call made in the background, a `Bash` call with
@@ -242,6 +267,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- Spike run (2026-12-08): `lead-po`, planned on `fable` (PLANNED row), resolved `claude-fable-5-2`, as the dispatch reports. Orchestrator: `/complete-story` on `claude-opus-5-5`.
 ## Out of scope
 
 - **Changing the hook.** HARNESS-160, and only on outcome (B).
@@ -365,3 +391,25 @@ name, below the table.
 - No deferred verification: a spike changes no code, so there is nothing to
   mutate. The control that shows the classification can come out the other
   way is AC-2's.
+- **Spike run 2026-12-08** by one `lead-po` dispatch, planned on `fable`,
+  resolved `claude-fable-5-2`. Outcome **(B)**: 190 blocks, 172 unowed,
+  18 owed, 0 undetermined; one shape named (GREEN, a background
+  `feature-developer` unfinished and written to within 60 seconds), its
+  signal in 47 of its 49 rows and in 0 owed rows. The document is
+  `docs/wiki/audits/stop-hook-blocks-2026-12-08.md`.
+- **Contract C-1 and C-2 were amended in place by the spike**, each with
+  its reason beside it and in the document. C-1: the `rowSource`
+  requirement dropped (only client 2.1.335 writes it; it would have
+  counted 79 of 190), the `ssh-*` folders' flat `agent-*.jsonl` files
+  left out, the window given an end at 2026-12-08T16:00Z. C-2: "owed" no
+  longer requires that the forced turn itself made the run. The
+  acceptance criteria were not changed.
+- The spike's scripts are not committed. They were in the dispatch's
+  scratch directory, which cleanup may remove; the document says where.
+- Put to the user in the spike's report, not decided here: whether the
+  GATES shapes that pass the same test (B, E, G in the document) should
+  be named too. HARNESS-160 is written for GREEN only.
+- Orchestrator check before REVIEW: the rule's count for session
+  `e902d1c0` re-run by hand with `grep` over `"type":"user"` lines gives
+  17, as the document says. `selftest-needed.sh`: skip - no harness path
+  among 3 changed paths; the full self-test runs in CI on the PR.
