@@ -4,8 +4,8 @@ title: The spawn counter counts a trace record wherever it lands in a line
 slug: the-spawn-counter-counts-a-trace-record
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-146-ac2-spawn-count-deterministic
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
