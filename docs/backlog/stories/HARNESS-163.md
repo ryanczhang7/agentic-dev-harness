@@ -365,3 +365,11 @@ name, below the table.
   here.
 - It shares `phase-guard.sh`, `doctor.sh` and their suites with
   HARNESS-162: a collision, which `touches:` declares. Run 162 first.
+- **HARNESS-161: confirmed as planned.**
+  - The hook input's `session_id` equals the `CLAUDE_CODE_SESSION_ID` a
+    Bash call sees in the same session, and a subagent carries the same
+    value, so the guard's stamp is findable from `phase.sh`.
+  - A 4.5-hour window with no command hook configured at all, which no
+    `onFailure` setting can see, is the case this story exists for.
+  - Evidence: `docs/wiki/audits/hook-failures-2026-12-08.md`, sections 2
+    and 4.

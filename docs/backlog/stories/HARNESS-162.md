@@ -374,3 +374,14 @@ name, below the table.
 - Chosen at planning, and the user's to overrule before RED: only the
   phase guard fails closed. A prompt hook that fails closed would make the
   failure impossible to miss and the session impossible to use.
+- **HARNESS-161: confirmed as planned.** On client 2.1.335,
+  `"onFailure": "block"` refused the call in all three failure modes, and
+  each twin without it let the call run.
+  - Carry into RED: when the guard cannot start, the model sees the
+    client's message (`[command hook N]: failed; blocking because onFailure
+    is "block"`), not the guard's.
+  - So the way out (restart the client, or `disableAllHooks` in
+    `.claude/settings.local.json`) has to be in the documentation and in
+    `doctor.sh`, not only in the guard's own refusals.
+  - Evidence: `docs/wiki/audits/hook-failures-2026-12-08.md`, sections 2
+    and 3.
