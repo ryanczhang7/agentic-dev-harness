@@ -4,8 +4,8 @@ title: GREEN closes on one full gate run, with nothing in front of it on that tr
 slug: green-closes-on-one-full-gate-run-with-n
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-147-green-closes-on-one-full-gate-run-with-n
 depends_on: []      # none. It shares procedure.md, complete-story.md, feature-developer.md, the floors files and VERSION with HARNESS-148 to 152: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/attest.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, .claude/skills/tdd-cycle/reference/green-phase.md, .claude/hooks/gate-reminder.sh, README.md]
@@ -789,3 +789,4 @@ Verdict: Ship.
     selftest: --changed — 20 of 38 suite(s) selected: attest boundaries briefs dispatch doctor floors gate-reminder gates grep-count lib phase policy procedure reporting run-queue selftest-needed shipped-docs sigpipe story worktree
     status: ok / exit: 0 / duration: 3578s
     last: 20 harness suite(s) passed.
+- CI on #240: gates run https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48170895690 - 38 harness suites passed, job 2m49s; boundaries 8 s. Merged 2026-12-08 as 27a49f2.
