@@ -4,7 +4,7 @@ title: Find why every hook exited 127 in one worktree, and what the client does 
 slug: find-why-every-hook-exited-127-in-one-wo
 epic: 
 type: spike
-status: todo
+status: in-review
 phase: PLANNED
 branch: story/HARNESS-161-find-why-every-hook-exited-127-in-one-wo
 depends_on: []      # none. HARNESS-162 and HARNESS-163 depend on this one
@@ -118,8 +118,9 @@ document; `check-boundaries.sh` judges the commit.
   redone under C-5, then the document states how many timed-out
   PreToolUse calls were followed by a normal tool result, out of how many
   sampled, and says plainly that the time a timed-out guard would have
-  needed is not in the evidence, because every duration is capped at the
-  timeout. It does not recommend a timeout value the evidence cannot
+  needed is not in the evidence, because a timed-out hook's recorded
+  duration is when the client gave up on it, not when it would have
+  finished. It does not recommend a timeout value the evidence cannot
   support.
 - **AC-6 (the two stories say the same thing)** — Given the findings,
   when the spike closes, then `## Decided` in the document says, for each
@@ -401,3 +402,18 @@ name, below the table.
   the main session file. They are leads for AC-1, which re-derives them.
 - The `claude` CLI is not on this machine's Git Bash PATH; the client is
   the desktop app. The probes of C-3 run in the orchestrating session.
+- **2026-12-08, the spike was run.** The transcript work was a `lead-po`
+  dispatch, resolved `claude-fable-5-2`. The probes and the write-up were
+  the orchestrator, `claude-opus-5-5`, with the user's permission for the
+  temporary hook entry.
+- **AC-5 changed while still PLANNED, so no `## Amendments` entry.** Its
+  premise "every duration is capped at the timeout" was false. The 118
+  timed-out calls recorded 15,075 to 150,629 ms against a 15,000 ms
+  timeout, so the record is when the client gave up, not a cap. The
+  criterion's demand is unchanged: say the needed time is not in the
+  evidence, and recommend no timeout value.
+- **C-3 amended in place**, as the Contract allows: the probe hooks filter
+  on their marker inside the command instead of using an `if` key. The
+  document gives the reason.
+- **Outcome:** HARNESS-162 `confirmed as planned`, HARNESS-163 `confirmed
+  as planned`. The cause is named, with its limits stated in the document.
