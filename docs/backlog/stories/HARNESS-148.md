@@ -5,7 +5,7 @@ slug: a-diff-review-round-takes-one-red-return
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-148-a-diff-review-round-takes-one-red-return
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 149 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/harness/procedure.md, .claude/skills/diff-review/SKILL.md, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -847,10 +847,21 @@ pure bash, no fork per needle except the one `awk` in `r4-no-table`.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-08T23:09:40Z
+    commit: 28669b9 (working tree had uncommitted changes)
+    tree:   d84eef0612dd8b9586113e6bea21b427de86ddf7
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -914,3 +925,4 @@ pure bash, no fork per needle except the one `awk` in `r4-no-table`.
   PLANNED, so no `## Amendments` entry. AC-5 keeps the wider reading, the
   kept-clause needles of C-4.
 - RED verified by the orchestrator, 2026-12-08: `attest.sh check` on `selftest.sh procedure` was `fresh`, exit 1, `procedure: 550 passed, 1 failed`, the one failure the real-tree assertion with the three pinned lines; `--fast` record `fresh`, exit 0 (every gate unconfigured). Not re-run.
+- GREEN verified by the orchestrator, 2026-12-08: `attest.sh check` `fresh`, exit 0 for both `selftest.sh procedure` (551/551) and the closing `gates.sh` (`All required gates passed`), same tree 28a402e. Not re-run. `dispatch` 312/312, run plainly by the feature-developer.
