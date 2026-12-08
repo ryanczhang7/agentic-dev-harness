@@ -5,7 +5,7 @@ slug: a-diff-review-round-takes-one-red-return
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-148-a-diff-review-round-takes-one-red-return
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 149 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/harness/procedure.md, .claude/skills/diff-review/SKILL.md, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -483,6 +483,19 @@ assertion and `mutate.sh`'s restore line here. If the suite stays green
 under the mutation, the guard does not read the real step and the story is
 not done.
 
+**DV-1 result (GATES, 2026-12-08): caught.** The expression matched procedure.md line 347 as written; exactly the AC-1 line went red, and the file was restored byte for byte.
+
+```
+=== mutate: .claude/harness/procedure.md (1 line(s) changed by s/the return to RED comes first and the `GATES` findings are not/each finding goes round on its own and the `GATES` findings are/) ===
+=== mutate: running bash scripts/selftest.sh procedure ===
+    FAIL HARNESS-148 AC-1..AC-4, AC-6: round_problems over the real tree prints nothing: [...]
+         actual:   .claude/harness/procedure.md: step 1 does not say a report with GATES and RED findings takes one RED return and one GREEN dispatch
+procedure: 550 passed, 1 failed
+FAIL procedure  did 550 units of work, below the floor of 551 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-148/.claude/state/mutations/.claude_harness_procedure.md.20261208T231723Z.1229959.bak) ===
+```
+
 **DV-2. Nothing existing was edited to make room.** On the branch at GATES,
 
 `git diff --name-only main...HEAD -- .claude/tests` and
@@ -496,6 +509,17 @@ expected line was changed, which AC-5 says does not happen; RED cannot run
 it because GREEN and GATES can still add commits. If RED had a reason to
 delete a line, the reason is in the Contract block it amended and this
 entry is read against it. **Owner: GATES.** Paste both outputs here.
+
+**DV-2 result (GATES, 2026-12-08): holds.** Three test files, zero deleted lines in `procedure.test.sh`.
+
+```
+$ git diff --name-only main...HEAD -- .claude/tests
+.claude/tests/floors.conf
+.claude/tests/floors.test.sh
+.claude/tests/procedure.test.sh
+$ git diff --numstat main...HEAD -- .claude/tests/procedure.test.sh
+579	0	.claude/tests/procedure.test.sh
+```
 
 **DV-3. The other suites that read step 1 and the skill stay green
 unedited.** C-7 names them; `dispatch` is the one outside this story's own
@@ -926,3 +950,4 @@ pure bash, no fork per needle except the one `awk` in `r4-no-table`.
   kept-clause needles of C-4.
 - RED verified by the orchestrator, 2026-12-08: `attest.sh check` on `selftest.sh procedure` was `fresh`, exit 1, `procedure: 550 passed, 1 failed`, the one failure the real-tree assertion with the three pinned lines; `--fast` record `fresh`, exit 0 (every gate unconfigured). Not re-run.
 - GREEN verified by the orchestrator, 2026-12-08: `attest.sh check` `fresh`, exit 0 for both `selftest.sh procedure` (551/551) and the closing `gates.sh` (`All required gates passed`), same tree 28a402e. Not re-run. `dispatch` 312/312, run plainly by the feature-developer.
+- GATES (2026-12-08): GREEN's full gate run stands, tree d84eef0612dd8b9586113e6bea21b427de86ddf7; not run again. DV-1 caught (exactly the AC-1 line), DV-2 holds; DV-3 is the --changed self-test at GATES → REVIEW. `mutate.sh --check` clean.
