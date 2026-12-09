@@ -5,7 +5,7 @@ slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -929,6 +929,282 @@ Nothing outside the script pins its usage text or the string `--floors`
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+
+### R-1 (the comparison step failing, and a floors file at real size)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-09, diff review round 1, finding 2
+- **Which tests, and what was wrong:** AC-3's "cannot compare" cases pin
+  four causes, and every fixture floors file is under 100 bytes. Nothing
+  fails when the line-reading `awk` itself fails, or when a floors file is
+  as large as the real one (130,888 bytes on this branch). Finding 1 shows
+  the cost: on Linux, past 131,072 bytes, the mode answers "no floor
+  changed" with every assertion green.
+- **How found:** diff review round 1, finding 2, reproduced on WSL Ubuntu
+  24.04 (gawk 5.2.1).
+- **What it asserts now:** two new cases at the end of the HARNESS-149 AC-3
+  describe in `.claude/tests/selftest-needed.test.sh`, 35 assertions, every
+  one unconditional.
+  (a) The stub is `$WORK/h149bin/awk`: it exits 126 when any argument holds
+  the text `floor`, and otherwise execs the real awk. It breaks only the
+  floor-reading step: `lib.sh` holds no `floor` anywhere, and no other awk
+  program the script runs before that step names it (the two that print the
+  result run only after it succeeds). The broader exit-2 stub of HARNESS-077
+  would fail `cannot load` or `classify_stdin` first and pass for the wrong
+  reason. **This binds GREEN:** the floor-reading awk program has to keep
+  naming the kind `floor` in its argument text (today `kind != "floor"`), or
+  the stub stops reaching it. Cases, in order:
+  `R-1 precondition: with the stub first on PATH, an awk program not naming
+  floor runs as awk`; `R-1 precondition: ... an awk program naming floor
+  exits 126`; `R-1 control: without the stub, this checkout's alpha 3 -> 5
+  names alpha and floors` (expect_suites, 8); `R-1: an awk that fails reading
+  the floor lines is cannot compare, never no floor changed [from root|
+  subdir]`: exits 1, stdout is empty, stderr is exactly one line, the line
+  begins `cannot compare: ` (`selftest-needed: --floors: cannot compare: `);
+  `R-1 control: under the same stub --suites answers as without it, so the
+  stub breaks only the floor reading [from root|subdir]`: exit 0, stdout
+  exactly `all`, one line, stderr exactly the `floors.conf is mapped by no
+  rule` line.
+  (b) `R-1 precondition: floors.conf is over 131,072 bytes at the merge base
+  and in the working tree` (a comment block of 1,000 lines of 146 bytes on
+  both sides, 146,018 bytes in all), then `R-1: a floors.conf over 131,072
+  bytes with alpha 3 -> 5 still names alpha and floors` (expect_suites, 8:
+  stdout `alpha`, `floors`, stderr the alpha line and the floors copy line).
+  The `selftest-needed` floor rises 1504 -> 1547 with R-2's 8, in
+  `.claude/tests/floors.conf` and `floors.test.sh`'s table.
+- **What earns it:** run by the second RED dispatch (test-developer,
+  resolved Opus 5.5, `claude-opus-5-5`), 2026-12-09, against
+  `scripts/selftest-needed.sh` as it stands before GREEN.
+  (a) is red against the current code on this Windows host: the stubbed
+  `--floors` run says `no floor changed`, so exactly the two "begins
+  `cannot compare: `" assertions fail (one per directory), and nothing else
+  in the suite does. Attested run, record
+  `last:     1 of 1 harness suite(s) FAILED.`, log
+  `.claude/state/attest-logs/20261209T182915Z.1774.log`, tree
+  `c05ede93105fea968a9089432f7f50833d6be4f0`, exit 1, 312 s:
+
+      $ bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed
+        HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage
+          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
+               expected: selftest-needed: --floors: cannot compare: 
+               actual:   selftest-needed: --floors: no floor changed
+          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
+               expected: selftest-needed: --floors: cannot compare: 
+               actual:   selftest-needed: --floors: no floor changed
+      ...
+      selftest-needed: 1545 passed, 2 failed
+      FAIL selftest-needed  did 1545 units of work, below the floor of 1547 in .claude/tests/floors.conf
+      assertion floors: 0 of 1 suite(s) met their declared floor.
+      1 of 1 harness suite(s) FAILED.
+
+  Executed 1545 + 2 = 1547, the new floor; the floors line fails only
+  because two of them are red.
+  (b) passes on arrival on this Windows host (it is green in the run
+  above), where an environment string of 1,000,000 bytes still reaches
+  awk. It is earned on Linux: WSL `Ubuntu-24.04` (kernel
+  6.18.58.1-microsoft-standard-WSL2, GNU Awk 5.2.1), a WSL-side `git clone`
+  of this branch's committed tip `e764a55`, the three working-tree test
+  files (`floors.conf`, `floors.test.sh`, `selftest-needed.test.sh`) copied
+  in with CRs stripped, and each of those plus `scripts/selftest-needed.sh`
+  checked with `cmp` against the worktree (all four identical), then
+  `bash scripts/selftest.sh selftest-needed`, exit 1. Both expect_suites
+  directories are red with `Argument list too long` and `no floor changed`,
+  and (a)'s two are red here too. The copy was removed afterwards.
+
+      $ bash scripts/selftest.sh selftest-needed     # WSL Ubuntu-24.04, pre-fix source
+          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
+               expected: selftest-needed: --floors: cannot compare: 
+               actual:   selftest-needed: --floors: no floor changed
+          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
+               expected: selftest-needed: --floors: cannot compare: 
+               actual:   selftest-needed: --floors: no floor changed
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: exits 0
+               expected: 0
+               actual:   1
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stdout is exactly the pinned list
+               expected: alpha
+               floors
+               actual:   
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stdout has exactly 2 line(s)
+               expected: 2
+               actual:   0
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stderr is exactly the pinned text
+               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+               actual:   /tmp/tmp.jvZIx4dPzf/scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
+               selftest-needed: --floors: no floor changed against main (merge-base caaf749)
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: exits 0
+               expected: 0
+               actual:   1
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stdout is exactly the pinned list
+               expected: alpha
+               floors
+               actual:   
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stdout has exactly 2 line(s)
+               expected: 2
+               actual:   0
+          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stderr is exactly the pinned text
+               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+               actual:   /tmp/tmp.jvZIx4dPzf/scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
+               selftest-needed: --floors: no floor changed against main (merge-base caaf749)
+      ...
+      selftest-needed: 1591 passed, 10 failed
+      assertion floors: all 1 suite(s) met their declared floor (1591 assertions executed, 1547 declared).
+      1 of 1 harness suite(s) FAILED.
+
+  The R-1(b) precondition (both sides over 131,072 bytes) passed there, so
+  the red is the size and not the fixture. Linux executed 1601 assertions
+  where Windows executed 1547; which cases account for the 54 was not
+  checked here (the floor is met on both). CI on ubuntu sees only the final, fixed
+  tree, so it can confirm (b) green and never this red; this WSL run is the
+  only red (b) has.
+
+### R-2 (each name once, across the two floors files)
+
+- **Adjudicated R-2:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-09, diff review round 1, finding 3
+- **Which test, and what was wrong:** C-1 says each suite is named once, but
+  no fixture puts the same suite in `floors.conf` and `project-floors.conf`,
+  so deleting the `case "$seen"` line leaves every assertion green.
+- **How found:** diff review round 1, finding 3.
+- **What it asserts now:** one new case at the end of the HARNESS-149 AC-2
+  describe, `R-2: alpha changed in floors.conf and added to
+  project-floors.conf is named once, with floors.conf's line alone`
+  (expect_suites, 8 assertions, from root and from `src/`): `floors.conf`
+  changes `alpha` 3 -> 5 and `project-floors.conf`, absent at the merge
+  base, is written with `floor | alpha | 5`. Exit 0, stdout exactly `alpha`,
+  `floors` (two lines), stderr exactly the `floors.conf 3 -> 5` line for
+  `alpha` and the floors copy line.
+- **What earns it:** it passes on arrival, so it is earned by putting the
+  defect back, in the run dispatch, with
+  `bash scripts/mutate.sh scripts/selftest-needed.sh '/\$fl_s "\*) continue ;; esac/d' -- bash scripts/selftest.sh selftest-needed`
+  (kept inline here so that no block stands in for the output before it is
+  pasted). The expression matches exactly one line of the file, line 221,
+  `      case "$seen" in *" $fl_s "*) continue ;; esac` (checked with
+  `sed -n '/.../='`, which prints `221` alone); line 230's
+  `case "$seen" in *" floors "*)` does not match. Expected red: the R-2
+  case's stdout becomes `alpha`, `alpha`, `floors` (3 lines) and stderr
+  gains `project-floors.conf none -> 5` for alpha, so its stdout, line-count
+  and stderr assertions fail from both directories.
+  Run by the second RED dispatch (test-developer, resolved Opus 5.5,
+  `claude-opus-5-5`), 2026-12-09, on this Windows host. Exactly as
+  expected: six R-2 assertions red (stdout list, line count, stderr, from
+  root and from `src/`); its exit-0 assertions stay green. R-1(a)'s two
+  "begins `cannot compare: `" assertions are red here as well, because the
+  source is pre-GREEN, not because of the mutation (they are red in the
+  unmutated run above). Restore verified by `mutate.sh`, and
+  `bash scripts/mutate.sh --check` afterwards printed `mutate: no stranded
+  mutation; nothing of a previous run is in the tree.`
+
+      === mutate: scripts/selftest-needed.sh (1 line(s) changed by /\$fl_s "\*) continue ;; esac/d) ===
+        221 -       case "$seen" in *" $fl_s "*) continue ;; esac
+
+      === mutate: running bash scripts/selftest.sh selftest-needed ===
+      ...
+        HARNESS-149 AC-2: project-floors.conf names its suite and never adds floors; a suite with no file names nothing
+          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stdout is exactly the pinned list
+               expected: alpha
+               floors
+               actual:   alpha
+               alpha
+               floors
+          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stdout has exactly 2 line(s)
+               expected: 2
+               actual:   3
+          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stderr is exactly the pinned text
+               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+               actual:   selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+               selftest-needed: --floors: alpha: .claude/tests/project-floors.conf none -> 5
+               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stdout is exactly the pinned list
+               expected: alpha
+               floors
+               actual:   alpha
+               alpha
+               floors
+          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stdout has exactly 2 line(s)
+               expected: 2
+               actual:   3
+          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stderr is exactly the pinned text
+               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+               actual:   selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+               selftest-needed: --floors: alpha: .claude/tests/project-floors.conf none -> 5
+               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+
+        HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage
+          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
+          ...
+          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
+      ...
+      selftest-needed: 1539 passed, 8 failed
+      FAIL selftest-needed  did 1539 units of work, below the floor of 1547 in .claude/tests/floors.conf
+
+      assertion floors: 0 of 1 suite(s) met their declared floor.
+      1 of 1 harness suite(s) FAILED.
+
+      === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-149/.claude/state/mutations/scripts_selftest-needed.sh.20261209T183440Z.56.bak) ===
+        221:       case "$seen" in *" $fl_s "*) continue ;; esac
+
+Carried to GREEN: round 1, findings 1
+
+## Diff review
+
+### Round 1 (2026-12-09)
+
+Dispatch: `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved
+Fable 5.2 (`claude-fable-5-2`), no override. It ran beside the attested
+`--changed` self-test on tree `e764a55` + the GATES → REVIEW Notes line, and
+changed no file. Report, pasted whole:
+
+Diff review, HARNESS-149, round 1. Resolved model: Fable 5.2 (`claude-fable-5-2`), with no override that I can see. I changed no file and wrote nothing in `D:/adh-HARNESS-149`. Experiments ran in the session scratchpad and in a throwaway clone under WSL's `/tmp`, since removed.
+
+**What this change does:** `scripts/selftest-needed.sh` gains a `--floors` mode. It compares the two floors files at the merge base with the working tree and prints the suites whose floor (the minimum assertion count a suite must execute) changed, plus `floors` when the change is in `floors.conf`. GATES → REVIEW step 2 in `procedure.md` now tells the orchestrator to run each named suite on its own before the long `--changed` run, so a wrong floor fails in minutes and not hours.
+
+Load assumed: `.claude/tests/floors.conf` as it stands and as it grows. It is 130,888 bytes on this branch and was 14,456 on 2026-10-04, 78,620 on 2026-11-12 and 102,207 on 2026-11-29. This story's own history comment added about 1 KB.
+
+**Must fix:**
+
+1. **On Linux the mode answers "no floor changed" once `floors.conf` passes about 131,000 bytes** (`scripts/selftest-needed.sh:199-218`)
+   - **What this is:** The step that hands both copies of a floors file to `awk`, as the environment variables `FL_BASE` and `FL_WORK`.
+   - **Problem:** Linux refuses to start a program when one environment string exceeds 131,072 bytes, and the file is 175 bytes short of that. The script does not check `awk`'s exit status, so the refusal reads as an empty result. I ran it in a Linux clone of this branch (WSL Ubuntu 24.04, gawk 5.2.1): as committed it names `floors` and `selftest-needed`; with `attest` raised 260 → 300 and one 300-byte comment line added (131,186 bytes) it prints
+     ```
+     scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
+     selftest-needed: --floors: no floor changed against origin/main (merge-base 7384ce0)
+     rc=1
+     ```
+     On this Windows host the same call works at 1,000,000 bytes per variable. At 4,000,000 `awk` starts, exits 0 and sees an empty variable.
+   - **Fix:** In `scripts/selftest-needed.sh`, pipe the two texts to `awk` on stdin with a separator line between them (`printf` is a shell builtin, so no size limit applies), and add `|| fallback "cannot read the floor lines of $fl_f"` to the `fl_changed=` assignment. The mode still writes nothing.
+   - **If we skip it:** After the next story that adds a floor comment, every Linux or WSL session and every Linux consumer gets a false "no floor changed" and skips the early run this story exists to add. The `--changed` run still catches the floor, hours later.
+   - **Route:** GATES
+
+**Should fix:**
+
+2. **No test fails when the line-reading step itself fails** (`.claude/tests/selftest-needed.test.sh`, HARNESS-149 AC-3 block)
+   - **What this is:** AC-3's "comparison cannot be made" cases; the suite pins four of them (no base, no merge base, not a checkout, unreadable blob).
+   - **Problem:** None covers `awk` failing or a floors file at real size; every fixture file is under 100 bytes. That is why finding 1 passed 1,504 assertions and DV-2, which ran on Windows.
+   - **Fix:** In `.claude/tests/selftest-needed.test.sh`, add two cases. One puts a stub `awk` that exits 126 first on `PATH` and expects exit 1, empty stdout and a `selftest-needed: --floors: cannot compare: ` line; this is red today on every host. The other is a fixture whose `floors.conf` carries a comment block over 131,072 bytes with `alpha` changed 3 → 5, and expects `alpha` and `floors`; this is red today on Linux CI only. Raise the `selftest-needed` floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` to match.
+   - **If we skip it:** Finding 1's fix has no test behind it, and the next change to how the text reaches `awk` can bring the silent wrong answer back.
+   - **Route:** RED
+
+3. **"Each name once" is not pinned across the two files** (`scripts/selftest-needed.sh:221-222`; `.claude/tests/selftest-needed.test.sh`, AC-2 block)
+   - **What this is:** The `seen` list that stops a suite named from `floors.conf` being named again from `project-floors.conf`; C-1 says "each once".
+   - **Problem:** No fixture puts the same suite in both files, so deleting the `case "$seen"` line leaves every assertion green. Example: `floors.conf` changes `alpha` 3 → 5 and `project-floors.conf` adds `floor | alpha | 5`; without the line, stdout carries `alpha` twice.
+   - **Fix:** One case in `.claude/tests/selftest-needed.test.sh` with that fixture, pinning stdout `alpha`, `floors` and the single `floors.conf` stderr line for `alpha`. Earn it by a mutation that removes the `seen` check. Raise the floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` in the same return.
+   - **If we skip it:** A regression there makes the orchestrator run the same suite twice, minutes each, with nothing red.
+   - **Route:** RED
+
+Not checked: the new suite under `mawk`, the default `awk` on `ubuntu-latest`. My Linux run had gawk, and the `--changed` run in the worktree was still going, so I read no result from it.
+
+Verdict: fix 1 first.
+
+**Orchestrator, round 1.** `classify.sh` gives `harness` for every path the
+three fixes name (`scripts/selftest-needed.sh`, `.claude/tests/selftest-needed.test.sh`,
+`floors.conf`, `floors.test.sh`), so the labels stand. All three are taken:
+findings 2 and 3 in one return to RED (R-1, R-2), finding 1 carried to the
+GREEN that follows it. The `--changed` run started before the review was left
+running; its record will not stand for the fixed tree.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1065,3 +1341,12 @@ Nothing outside the script pins its usage text or the string `--floors`
   (9/9), `selftest.sh selftest-needed` (`1504 passed, 0 failed`, 307 s) and
   `gates.sh` (`All required gates passed (0 ran, 7 unconfigured, 0 known)`,
   `## Gate results` tree `6305193`). No GATES dispatch: nothing failed.
+- GATES → REVIEW (2026-12-09): `--floors` named `floors` and `selftest-needed`
+  (C-8). Run on their own, one after another: `floors` - `1 harness suite(s)
+  passed.`; `selftest-needed` - `1 harness suite(s) passed.`
+- The `--changed` run started before review round 1 (attested, log
+  `attest-logs/20261209T181210Z.735.log`, 994 s) is `void`: the RED return
+  edited the tests under it. Its header was `18 of 38 suite(s) selected`; it
+  ended `1 of 18 harness suite(s) FAILED.`, the one failure being the new R-1(a)
+  case it picked up mid-run (`selftest-needed: 1545 passed, 2 failed`). Not a
+  verdict on anything; a new `--changed` run follows the fix.

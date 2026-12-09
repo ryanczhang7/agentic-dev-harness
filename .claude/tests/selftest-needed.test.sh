@@ -2124,6 +2124,19 @@ fl_write "$H149_PF" 'floor | project-mine | 4'
 expect_suites "AC-2: a fileless ghost in floors.conf beside a changed project-mine adds no floors: only printed names count" 0 \
   "project-mine" whole "$(fl_line project-mine "$H149_PF" 2 4)" --floors
 
+# R-2 (return to RED, diff review round 1, finding 3). C-1's "each once"
+# ACROSS the two files: alpha changed in floors.conf and added to
+# project-floors.conf is named once, on floors.conf's line, which comes first.
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5'
+fl_write "$H149_PF" 'floor | alpha | 5'
+expect_suites "R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+
 # ---------------------------------------------------------------------------
 describe "HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage"
 
@@ -2202,6 +2215,94 @@ for args in "--floors main extra" "--floors -x" "--floors --suites" "--suites --
   assert_eq "AC-3: \`$args\` prints nothing on stdout" 0 "$NOUT"
   assert_eq "AC-3: \`$args\` prints exactly the three-line usage text on stderr" "$H149_USAGE" "$ERR"
 done
+
+# R-1 (return to RED, diff review round 1, finding 2). Two causes the four
+# cases above do not reach: the step that READS the floor lines failing, and a
+# floors file at the real one's size (130,888 bytes on this branch).
+#
+# (a) THE STUB. An `awk` first on PATH that exits 126 when any argument holds
+# the text `floor`, and otherwise execs the real awk. Nothing else the script
+# runs in this mode passes awk that text: lib.sh holds no `floor` anywhere,
+# and no awk program in selftest-needed.sh mentions it but the floor-reading
+# one, which tests `kind != "floor"` (any reader of floor lines has to name
+# the kind), and the two that print its result, which run only after it has
+# succeeded. So the stub breaks that step and only that step before it: the
+# --suites control below runs every other awk under the same stub
+# and answers as AC-1's control does without it. The exit-2 stub of
+# HARNESS-077 AC-3(b) breaks every awk, which here would reach `cannot load`
+# or `classify_stdin` first and pass for the wrong reason. The script's own
+# process only: h149_stub_run puts the stub on PATH inside its subshell, and
+# the suite's own awk is untouched.
+H149_BIN="$WORK/h149bin"
+mkdir -p "$H149_BIN"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in *floor*) exit 126 ;; esac; done\nexec %q "$@"\n' \
+  "$(command -v awk)" > "$H149_BIN/awk"
+chmod +x "$H149_BIN/awk"
+
+# h149_stub_run <cwd> [args...]   es_run's captures (RC, OL, NOUT, OUTS, ERR,
+# ERR1), with H149_BIN first on PATH for the script's process alone.
+h149_stub_run() {
+  local cwd="$1" i; shift
+  ( cd "$cwd" && PATH="$H149_BIN:$PATH" GIT_CEILING_DIRECTORIES="$CEIL" bash "$SN" "$@" ) >"$WORK/o" 2>"$WORK/e"
+  RC=$?
+  OL=(); mapfile -t OL < "$WORK/o"
+  for i in "${!OL[@]}"; do OL[$i]="${OL[$i]%$'\r'}"; done
+  NOUT="${#OL[@]}"
+  OUTS=""; [ "$NOUT" -gt 0 ] && OUTS="$(printf '%s\n' "${OL[@]}")"
+  ERR=""; [ -s "$WORK/e" ] && ERR="$(cat "$WORK/e")"
+  ERR="${ERR//$'\r'/}"; ERR1="${ERR%%$'\n'*}"
+}
+
+assert_eq "R-1 precondition: with the stub first on PATH, an awk program not naming floor runs as awk" \
+  "through" "$(PATH="$H149_BIN:$PATH" awk 'BEGIN { print "through" }' 2>/dev/null)"
+assert_eq "R-1 precondition: with the stub first on PATH, an awk program naming floor exits 126" \
+  126 "$(PATH="$H149_BIN:$PATH" awk 'BEGIN { k = "floor" }' >/dev/null 2>&1; printf '%s' "$?")"
+
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5'
+expect_suites "R-1 control: without the stub, this checkout's alpha 3 -> 5 names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+H149_CC="${H149_PRE}cannot compare: "
+for where in root subdir; do
+  cwd="$d"; [ "$where" = subdir ] && cwd="$d/$SUBDIR"
+  h149_stub_run "$cwd" --floors
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: exits 1" 1 "$RC"
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: stdout is empty" 0 "$NOUT"
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: stderr is exactly one line" 1 "$(nlines "$ERR")"
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: the line begins \`cannot compare: \`" \
+    "$H149_CC" "${ERR1:0:${#H149_CC}}"
+done
+for where in root subdir; do
+  cwd="$d"; [ "$where" = subdir ] && cwd="$d/$SUBDIR"
+  h149_stub_run "$cwd" --suites
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: exits 0" 0 "$RC"
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: stdout is exactly all" "all" "$OUTS"
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: stdout has exactly 1 line" 1 "$NOUT"
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: stderr is exactly the pinned text" \
+    "${SUITES_ALL}$H115_F is mapped by no rule; defaulting to every suite" "$ERR"
+done
+
+# (b) A floors file past 131,072 bytes, on both sides: a comment block of
+# 1,000 lines of 146 bytes. Linux refuses to start a program one of whose
+# environment strings is longer than that (MAX_ARG_STRLEN), so a reader that
+# hands the text over in the environment answers "no floor changed" there.
+# Red only on Linux: on Windows the same call works, and this passes on
+# arrival (story, R-1).
+h149_big="$(awk 'BEGIN { s = sprintf("%138s", ""); gsub(/ /, "x", s); for (i = 0; i < 1000; i++) print "# h149 " s }')"
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4' "$h149_big"
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5' 'floor | beta | 4' "$h149_big"
+assert_eq "R-1 precondition: floors.conf is over 131,072 bytes at the merge base and in the working tree" "over:over" \
+  "$([ "$(gitc cat-file -s "main:$H115_F" 2>/dev/null || printf 0)" -gt 131072 ] && printf over || printf under):$([ "$(wc -c < "$d/$H115_F")" -gt 131072 ] && printf over || printf under)"
+expect_suites "R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
 
 # ---------------------------------------------------------------------------
 # AC-4: the 2026-12-05 failure, found by one suite. `alpha` is a stub suite

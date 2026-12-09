@@ -170,7 +170,7 @@ run-lock 230
 run-queue 1027
 security-audit 52
 selftest 538
-selftest-needed 1504
+selftest-needed 1547
 settings 70
 shipped-docs 27
 sigpipe 91
