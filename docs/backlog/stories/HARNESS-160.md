@@ -556,6 +556,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED, the checklist (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; dispatched by the session running the story, and no override was stated in its brief. It pinned the Contract (C-3 to C-9), added DV-3 and ran `plan.sh write`.
 - RED (2026-12-08): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. The orchestrator checked both runs with `attest.sh check`: `fresh` for each, the suite `exit: 1` with 28 failures all of the "still blocks where it should say" kind, `--fast` `exit: 0` with every gate unconfigured.
+- GREEN (2026-12-08): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh` with `exit: 0` for `selftest.sh gate-reminder` (158 passed) and for `gates.sh` (every gate unconfigured), on tree `168715c3`.
 ## Out of scope
 
 - **Anything on outcome (A).** Then this story is deleted, not narrowed.
@@ -976,3 +977,23 @@ otherwise.
   directory, a first line not `{...}`, and any `"finished"` key is a
   doubt (C-5); AC-5 runs the hook once per distinct state, 9 runs, and
   judges all 190 rows against them (C-7). No criterion text changed.
+- **One mutation from RED's table, run by the orchestrator after GREEN**
+  (M8: the first-record check `-gt` changed to `-ge`; predicted 1
+  assertion). It turned exactly that one red and the hook was restored:
+
+      $ bash scripts/mutate.sh .claude/hooks/gate-reminder.sh 's/.../-ge/' -- bash scripts/selftest.sh gate-reminder
+          FAIL AC-2 (C-5): a first record in the same second as the phase change is a doubt, and blocks
+      gate-reminder: 157 passed, 1 failed
+      === mutate: command exited 1; restored (verified byte-for-byte against .../.claude_hooks_gate-reminder.sh.20261209T013355Z.1443397.bak) ===
+        162:     if [ "$age" -ge 0 ] && [ "$age" -le 60 ] && [ "${stamps[i]}" -gt "$sn" ]; then
+
+- **Open: the AC-4 control can fail under host load.** GREEN's first,
+  unattested run (25 min, the machine busy with HARNESS-148's self-test)
+  failed `AC-4 control: the same subagent fixture in GREEN, stamp older
+  than the phase, is said` once (157/1); the attested run on the same code
+  passed it. The developer's reading, not yet verified: the fixture
+  `h160_good s160` sets the transcript 30 s old, and the hook runs between
+  it and the control can push it past 60 s on a loaded host. Not a code
+  defect as far as the evidence shows; whether it is a test defect (a
+  return to RED, adjudicated) is for the orchestrator and the user before
+  GATES.
