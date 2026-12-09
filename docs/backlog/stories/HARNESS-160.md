@@ -1280,3 +1280,8 @@ orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
   defect as far as the evidence shows; whether it is a test defect (a
   return to RED, adjudicated) is for the orchestrator and the user before
   GATES.
+- **Before the PR (from the session coordinating the group, 2026-12-09):**
+  HARNESS-148 merged as #241 and took release 167. At GATES, rebase onto
+  `origin/main`, bump `VERSION` to 168, and merge `floors.conf` /
+  `floors.test.sh` by hand, keeping both stories' floors; then the full
+  gates run again on the rebased tree.
