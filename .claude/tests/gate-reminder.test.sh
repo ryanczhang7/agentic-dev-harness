@@ -877,6 +877,13 @@ h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)" \
 h160_doubt "(C-5) a first record whose only timestamp is escaped inside the prompt" "$TP"
 h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)" '{"type":"user","timestamp":"2026-11-27 00:47:12"}' 30
 h160_doubt "(C-5) a first record whose timestamp has another shape" "$TP"
+# HARNESS-160 R-2 (diff review round 1, finding 2): C-5 reads only a stamp
+# ending Z or .digits Z, as UTC. One with an offset is a doubt; a reader that
+# took its first 19 characters would read 00:47:12+02:00 as 00:47:12Z.
+h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)" "$(h160_first 2026-11-27T00:47:12+02:00)" 30
+h160_doubt "(C-5) a first record stamped ...T00:47:12+02:00, an offset and not Z" "$TP"
+h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)" "$(h160_first 2026-11-27T00:47:12Z)" 30
+h160_repaired "(C-5) a first record stamped ...T00:47:12+02:00, an offset and not Z" "$TP"
 
 # (4) the agent type.
 h160_pair s160 "$H160_ID" "$(h160_meta test-developer no)" "$(h160_first)" 30
@@ -901,6 +908,18 @@ h160_good s160; h160_repaired "a meta line with no braces (not JSON)" "$TP"
 h160_pair s160 "$H160_ID" "{\"agentType\":\"feature-developer\","$'\n'"\"description\":\"$H160_DESC\"}" "$(h160_first)" 30
 h160_doubt "a meta of more than one line (not one line of JSON)" "$TP"
 h160_good s160; h160_repaired "a meta of more than one line (not one line of JSON)" "$TP"
+# HARNESS-160 R-2 (diff review round 1, finding 2): the first line a complete
+# {...} that would pass every other test on its own. The fixture above is
+# stopped by the brace test before the second-line test is reached; these are
+# stopped by the second-line test or by nothing.
+h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)"$'\n''{"finished":true}' "$(h160_first)" 30
+h160_doubt "(C-5) a meta whose first line is a complete {...} and whose second line is not empty" "$TP"
+h160_good s160; h160_repaired "(C-5) a meta whose first line is a complete {...} and whose second line is not empty" "$TP"
+# Finding 1: an empty second line is not the end of the file. Text on the
+# third line is still more than one line of JSON.
+h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)"$'\n\n''"finished":true}' "$(h160_first)" 30
+h160_doubt "(C-5) a meta whose first line is a complete {...}, the second empty, the third not" "$TP"
+h160_good s160; h160_repaired "(C-5) a meta whose first line is a complete {...}, the second empty, the third not" "$TP"
 
 # (6) the transcript file missing.
 h160_good s160; rm -f "$TX/s160/subagents/agent-$H160_ID.jsonl"

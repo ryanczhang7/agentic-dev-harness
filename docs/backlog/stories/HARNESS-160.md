@@ -1225,6 +1225,130 @@ orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
 - **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-09, diff review round 1, finding 2
 - Carried to GREEN: round 1, findings 1
 
+**R-2, RED (test-developer, resolved claude-opus-5-5, 2026-12-09).**
+
+*How it was found.* Diff review round 1, finding 2. In a copy of the tree,
+the reviewer deleted hook line 141 (the stamp must end `Z` or `.digits Z`)
+and then line 127 (the second-line check). Each deletion left the suite at
+`160 passed, 0 failed`. The existing "another shape" doubt is stopped first
+by line 140, the 19-character shape test. The existing "more than one line"
+doubt is stopped first by line 129, the brace test, because its first line
+is `{...,`. So no test reached either check. Finding 1 (a blank second line
+then text, said rather than blocked) is the third case, and the hook still
+has it.
+
+*What was missing, and what the suite asserts now.* No existing test
+changed. Three AC-3 doubts were added, all in
+`.claude/tests/gate-reminder.test.sh` and in the existing AC-3 shape. Each
+has a `h160_doubt` that expects AC-3's exact block line and an
+`h160_repaired` control that expects AC-2's exact said line. The pair is
+written on the line directly before each hook run (R-1's rule):
+
+- `AC-3: (C-5) a first record stamped ...T00:47:12+02:00, an offset and not
+  Z blocks`. The fixture is otherwise valid: a fresh, unfinished
+  feature-developer whose first 19 characters are after the 2021 phase
+  change. Its control has the same stamp with `Z`
+  (`2026-11-27T00:47:12Z`) and is said. It pins line 141.
+- `AC-3: (C-5) a meta whose first line is a complete {...} and whose second
+  line is not empty blocks`. Line 1 is the valid meta and line 2 is
+  `{"finished":true}`. Its control is `h160_good` and is said. It pins line
+  127.
+- `AC-3: (C-5) a meta whose first line is a complete {...}, the second
+  empty, the third not blocks`. Line 1 is the valid meta, line 2 is empty
+  and line 3 is `"finished":true}`. Its control is `h160_good` and is said.
+  This is finding 1. It is **red against today's hook**, and GREEN makes it
+  pass by reading the rest of the file (finding 1's fix).
+
+Floor: gate-reminder 160 -> 166 (`.claude/tests/floors.conf`, the floor
+line and a dated comment appended at the end; `.claude/tests/floors.test.sh`,
+the COUNTS table). HARNESS-148's procedure 551 is untouched. The floor counts
+*passing* assertions, so until GREEN lands finding 1 the suite also prints
+`did 165 units of work, below the floor of 166`. That clears when (c)
+passes.
+
+*What earns (a) and (b).* The hook exists, so both passed on their first
+run. Each was earned with one mutation of `.claude/hooks/gate-reminder.sh`
+through `scripts/mutate.sh`, run with `bash scripts/selftest.sh
+gate-reminder`, one at a time. Line numbers were confirmed by reading the
+hook first: 127 is `[ -z "${extra%$'\r'}" ] || continue` and 141 is the
+`case "$rest" in Z) ...` line. In both runs (c) is also red. It is red on
+the unchanged hook (below), so it is not caused by either mutation.
+
+Probe 1: line 141 deleted. (a) goes red, and nothing else does except (c).
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by 141d) ===
+  141 -     case "$rest" in Z) ;; .*Z) case "${rest:1:${#rest}-2}" in ''|*[!0-9]*) continue ;; esac ;; *) continue ;; esac
+=== mutate: running bash scripts/selftest.sh gate-reminder ===
+    FAIL AC-3: (C-5) a first record stamped ...T00:47:12+02:00, an offset and not Z blocks
+         expected: {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, ...
+         actual:   {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GREEN, ...
+    FAIL AC-3: (C-5) a meta whose first line is a complete {...}, the second empty, the third not blocks
+gate-reminder: 164 passed, 2 failed
+FAIL gate-reminder  did 164 units of work, below the floor of 166 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness-HARNESS-159/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T063925Z.1948196.bak) ===
+  141:     case "$rest" in Z) ;; .*Z) case "${rest:1:${#rest}-2}" in ''|*[!0-9]*) continue ;; esac ;; *) continue ;; esac
+```
+
+Probe 2: line 127 deleted. (b) goes red, and nothing else does except (c).
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by 127d) ===
+  127 -     [ -z "${extra%$'\r'}" ] || continue
+=== mutate: running bash scripts/selftest.sh gate-reminder ===
+    FAIL AC-3: (C-5) a meta whose first line is a complete {...} and whose second line is not empty blocks
+    FAIL AC-3: (C-5) a meta whose first line is a complete {...}, the second empty, the third not blocks
+gate-reminder: 164 passed, 2 failed
+FAIL gate-reminder  did 164 units of work, below the floor of 166 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness-HARNESS-159/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T064556Z.1982251.bak) ===
+  127:     [ -z "${extra%$'\r'}" ] || continue
+```
+
+Afterwards:
+
+    $ bash scripts/mutate.sh --check
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+    $ git diff --quiet -- .claude/hooks && echo hook-unchanged
+    hook-unchanged
+
+*The attested red for (c)*, with the hook unchanged. Exactly one assertion
+fails, and it is (c). The hook says where it should block:
+
+```
+$ bash scripts/attest.sh -- bash scripts/selftest.sh gate-reminder
+tree:     a13b091062db693ac0823a4a72b5125ef8ed89fc
+status:   ok
+exit:     1
+last:     1 of 1 harness suite(s) FAILED.
+log:      .claude/state/attest-logs/20261209T065119Z.2012574.log
+  HARNESS-160 AC-3: any doubt blocks, and each doubt repaired is said
+    FAIL AC-3: (C-5) a meta whose first line is a complete {...}, the second empty, the third not blocks
+         expected: {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, ...
+         actual:   {"continue":true,"systemMessage":"... Said rather than enforced: feature-developer a1b2c3d4e5f6a7b8c (T-1 GREEN: make the tests pass) is still running in this session, ..."}
+gate-reminder: 165 passed, 1 failed
+FAIL gate-reminder  did 165 units of work, below the floor of 166 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+```
+
+```
+$ bash scripts/attest.sh -- bash scripts/gates.sh --fast
+status:   ok
+exit:     0
+last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+log:      .claude/state/attest-logs/20261209T065419Z.2033767.log
+```
+
+(On this harness repo every gate is unconfigured, so `--fast` runs nothing.
+`selftest.sh` is what judges the suite.) `check-sigpipe.sh`: 0 findings.
+`check-grep-count.sh`: 0 findings.
+
+**Left for GREEN:** finding 1 only. The second read takes the rest of the
+file (`IFS= read -r -d '' extra`), and anything other than CR/LF in it is a
+doubt. After that, `gate-reminder: 166 passed, 0 failed` is expected, and
+the floor is met. The tests are frozen.
+
 ## Diff review
 
 ### Round 1 (2026-12-09)
