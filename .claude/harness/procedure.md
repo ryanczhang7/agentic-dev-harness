@@ -373,7 +373,20 @@ Then, **in this order**:
    and go on to step 3. A skipped run is deferred to CI, not lost: the full
    self-test still runs there, on the PR, or on the workflow's schedule
    where the step is `selftest.sh --ci`, which skips the upstream suites
-   on the same answer. On `run`,
+   on the same answer. On `run`, first ask
+   `bash scripts/selftest-needed.sh --floors`: it names the suites whose
+   floor line this story's diff changed, and `floors`, the suite that
+   checks the copied table, when the change is in `floors.conf`. Run each
+   suite it names on its own, `bash scripts/selftest.sh <suite>`, one after
+   another, each detached as the `--changed` run below is and each ended
+   before the next starts, and all of them before the `--changed` run
+   starts. A single suite does not wait in the machine queue, and it
+   enforces its own floor. Paste each run's last line into `## Notes`. A
+   suite that fails there would fail the `--changed` run too, much later:
+   it takes GATES' own routes now (the feature-developer, or RED if a test
+   is wrong), and you do not start the `--changed` run on that tree. When
+   `--floors` names none (exit 1), go straight on. The `--changed` run
+   still selects and runs these suites; nothing is taken out of it. Then
    `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` — the suites this
    story's diff can break, once, while the story is still at GATES.
    `selftest-needed.sh --suites` chooses them: a suite that mentions a

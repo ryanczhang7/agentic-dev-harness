@@ -5,7 +5,7 @@ slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -551,6 +551,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-149` on `7384ce0`. No override.
 - RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
+- GREEN (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 
 ## Out of scope
 
@@ -886,10 +887,21 @@ Nothing outside the script pins its usage text or the string `--floors`
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-09T17:44:21Z
+    commit: c38beae (working tree had uncommitted changes)
+    tree:   50f32f3c55d618f1c08bff780b18b6fc74bf7637
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -992,3 +1004,9 @@ Nothing outside the script pins its usage text or the string `--floors`
   failure read in `attest-logs/20261209T163714Z.17276.log` is `--floors` exiting 2
   with the usage (AC-1..4, C-1, C-2) or the AC-5 real-tree reason line. `--fast`
   exits 0 with every gate unconfigured, so it judges nothing here.
+- GREEN verified by the orchestrator with `attest.sh check` (both `fresh`, tree
+  `b1e66ef`, not re-run): `selftest.sh selftest-needed` exit 0, `1504 passed, 0
+  failed` (484 s); `gates.sh` exit 0, `All required gates passed` with every gate
+  unconfigured. No test file in the diff. C-8 checked: `--floors` here prints
+  `floors` and `selftest-needed`. Unattested by the developer: `procedure` 551/0,
+  `floors` 9/0.

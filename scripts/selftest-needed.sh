@@ -34,6 +34,27 @@
 # Known limit: a name holding a newline still splits into two paths that name
 # no file, and is misread.
 #
+# --- `--floors [base-ref]`: WHOSE FLOOR changed (HARNESS-149) ----------------
+#
+#   bash scripts/selftest-needed.sh --floors [base-ref]
+#
+#   stdout  the suites whose floor line in .claude/tests/floors.conf or
+#           .claude/tests/project-floors.conf differs between the merge base
+#           and the working tree, or was added, sorted, one per line; plus
+#           `floors` when a name came from floors.conf. A name is printed
+#           only when its .claude/tests/<name>.test.sh exists.
+#   exit 0  at least one name; stderr has one line per name, in stdout's order
+#   exit 1  no name, or the comparison cannot be made; one stderr line says
+#           which. This mode fails closed: it only decides whether an extra,
+#           earlier run happens, and the `--changed` run judges the same
+#           suites either way.
+#   exit 2  usage
+#
+# Lines are read as selftest.sh's load_floors reads them, so a change of
+# padding alone, or a CR, changes nothing. A removed line names nothing. A
+# floors file listed in the merge base's tree that cannot be read from it is
+# `cannot compare`, never an empty file. It reads; it writes nothing.
+#
 # --- `--suites [base-ref]`: WHICH suites (HARNESS-094) ------------------------
 #
 #   bash scripts/selftest-needed.sh --suites [base-ref]
@@ -95,15 +116,21 @@ set -uo pipefail
 usage() {
   printf 'usage: bash scripts/selftest-needed.sh [base-ref]\n' >&2
   printf '       bash scripts/selftest-needed.sh --suites [base-ref]\n' >&2
+  printf '       bash scripts/selftest-needed.sh --floors [base-ref]\n' >&2
   exit 2
 }
 MODE=run
-if [ "${1-}" = --suites ]; then MODE=suites; shift; fi
+if [ "${1-}" = --suites ]; then MODE=suites; shift
+elif [ "${1-}" = --floors ]; then MODE=floors; shift; fi
 [ "$#" -le 1 ] || usage
 case "${1-}" in -*) usage ;; esac
 
 D='—'
 fallback() {
+  if [ "$MODE" = floors ]; then
+    printf 'selftest-needed: --floors: cannot compare: %s\n' "$1" >&2
+    exit 1
+  fi
   if [ "$MODE" = suites ]; then
     printf 'selftest-needed: suites %s all: cannot compute the diff: %s; defaulting to every suite\n' "$D" "$1" >&2
     printf 'all\n'
@@ -149,6 +176,71 @@ fi
 mb="$(git merge-base "$base" HEAD 2>/dev/null)" && [ -n "$mb" ] \
   || fallback "no merge base with $base"
 short="$(git rev-parse --short "$mb" 2>/dev/null)"
+
+if [ "$MODE" = floors ]; then
+  # Each floors file at the merge base against the working tree. Absent on a
+  # side is empty; listed in the merge base's tree and unreadable is not, or
+  # every line would look added (C-2).
+  TAB=$(printf '\t')
+  recs=""; seen=" "; from_floors=0
+  for fl_f in .claude/tests/floors.conf .claude/tests/project-floors.conf; do
+    fl_base=""; fl_work=""
+    fl_ls="$(git ls-tree "$mb" -- "$fl_f" 2>/dev/null)" \
+      || fallback "cannot read $fl_f at merge-base $short"
+    if [ -n "$fl_ls" ]; then
+      fl_base="$(git cat-file blob "$mb:$fl_f" 2>/dev/null)" \
+        || fallback "cannot read $fl_f at merge-base $short"
+    fi
+    if [ -e "$fl_f" ]; then
+      fl_work="$(cat -- "$fl_f" 2>/dev/null)" || fallback "cannot read $fl_f in the working tree"
+    fi
+    # "<suite><TAB><old><TAB><new>" per changed or added floor line, read as
+    # selftest.sh's load_floors reads one: CR dropped, trimmed, `#` and blank
+    # lines skipped, the value everything after the second `|`, last wins.
+    fl_changed="$(FL_BASE="$fl_base" FL_WORK="$fl_work" awk '
+      function trim(s) { sub(/^[ \t\r\n\f\v]+/, "", s); sub(/[ \t\r\n\f\v]+$/, "", s); return s }
+      function parse(text, m,   n, l, i, line, k, kind, rest) {
+        n = split(text, l, "\n")
+        for (i = 1; i <= n; i++) {
+          line = l[i]; sub(/\r$/, "", line); line = trim(line)
+          if (line == "" || substr(line, 1, 1) == "#") continue
+          if ((k = index(line, "|")) == 0) continue
+          kind = trim(substr(line, 1, k - 1)); rest = substr(line, k + 1)
+          if ((k = index(rest, "|")) == 0) continue
+          if (kind != "floor") continue
+          m[trim(substr(rest, 1, k - 1))] = trim(substr(rest, k + 1))
+        }
+      }
+      BEGIN {
+        parse(ENVIRON["FL_BASE"], b); parse(ENVIRON["FL_WORK"], w)
+        for (s in w)
+          if (!(s in b) || b[s] != w[s]) print s "\t" ((s in b) ? b[s] : "none") "\t" w[s]
+      }')"
+    while IFS="$TAB" read -r fl_s fl_old fl_new; do
+      [ -n "$fl_s" ] && [ -f ".claude/tests/$fl_s.test.sh" ] || continue   # A-1
+      case "$seen" in *" $fl_s "*) continue ;; esac
+      seen="$seen$fl_s "
+      recs="$recs$fl_s$TAB$fl_f $fl_old -> $fl_new
+"
+      [ "$fl_f" = .claude/tests/floors.conf ] && from_floors=1
+    done <<<"$fl_changed"
+  done
+  # The floors suite checks its hand-copied table against floors.conf.
+  if [ "$from_floors" = 1 ] && [ -f .claude/tests/floors.test.sh ]; then
+    case "$seen" in *" floors "*) ;; *)
+      recs="${recs}floors$TAB.claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+" ;;
+    esac
+  fi
+  if [ -z "$recs" ]; then
+    printf 'selftest-needed: --floors: no floor changed against %s (merge-base %s)\n' "$base" "$short" >&2
+    exit 1
+  fi
+  sel="$(printf '%s' "$recs" | LC_ALL=C sort -t "$TAB" -k1,1)"
+  printf '%s\n' "$sel" | awk -F'\t' 'length($1) { print "selftest-needed: --floors: " $1 ": " substr($0, length($1) + 2) }' >&2
+  printf '%s\n' "$sel" | awk -F'\t' 'length($1) { print $1 }'
+  exit 0
+fi
 
 # --no-renames lists both sides of a rename; -z names every path as the
 # filesystem does, never C-quoted. The `tr` sits inside each substitution so
