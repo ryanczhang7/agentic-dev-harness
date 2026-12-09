@@ -921,6 +921,28 @@ h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)"$'\n\n''"finished":
 h160_doubt "(C-5) a meta whose first line is a complete {...}, the second empty, the third not" "$TP"
 h160_good s160; h160_repaired "(C-5) a meta whose first line is a complete {...}, the second empty, the third not" "$TP"
 
+# HARNESS-169: a NUL anywhere in the meta is a doubt. A bash string cannot
+# hold a NUL, so h160_pair writes the valid pair (30 s old) and h169_meta
+# then overwrites the meta alone with printf, the NUL written as \0 in the
+# FORMAT. Writing the meta does not move the transcript's clock.
+# h169_meta <printf format> [args...]
+h169_meta() {
+  local fmt="$1"; shift
+  h160_pair s160 "$H160_ID" "$(h160_meta feature-developer no)" "$(h160_first)" 30
+  # shellcheck disable=SC2059  # the format IS the fixture: it carries the \0
+  printf "$fmt" "$@" > "$TX/s160/subagents/agent-$H160_ID.meta.json"
+}
+H169_V="$(h160_meta feature-developer no)"
+h169_meta '%s\n\0"finished":true}' "$H169_V"
+h160_doubt "(HARNESS-169) a meta whose first line is a complete {...}, then LF, a NUL and text" "$TP"
+h160_good s160; h160_repaired "(HARNESS-169) a meta whose first line is a complete {...}, then LF, a NUL and text" "$TP"
+h169_meta '%s\0' "$H169_V"
+h160_doubt "(HARNESS-169) a meta that is a complete {...} followed by one NUL and no newline" "$TP"
+h160_good s160; h160_repaired "(HARNESS-169) a meta that is a complete {...} followed by one NUL and no newline" "$TP"
+h169_meta '%s\0}' "${H169_V%\}}"
+h160_doubt "(HARNESS-169) a meta with a NUL inside its first line, before the closing brace" "$TP"
+h160_good s160; h160_repaired "(HARNESS-169) a meta with a NUL inside its first line, before the closing brace" "$TP"
+
 # (6) the transcript file missing.
 h160_good s160; rm -f "$TX/s160/subagents/agent-$H160_ID.jsonl"
 h160_doubt "the developer's transcript missing" "$TP"

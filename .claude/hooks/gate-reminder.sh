@@ -119,7 +119,7 @@ gate_run_in_flight() {
 # Y's developer - nothing the runtime records ties a developer to a story
 # without trusting text an agent writes.
 developer_still_running() {
-  local tp dir m id meta extra j first t rest out line now s sn i age
+  local tp dir m id meta extra all j first t rest out line now s sn i age
   local -a files=() stamps=() ids=() descs=() mt=()
   if json_plain transcript_path; then tp=$__json_plain; else tp="$(json_get_string transcript_path || true)"; fi
   case "$tp" in *?.jsonl) ;; *) return 1 ;; esac
@@ -127,13 +127,14 @@ developer_still_running() {
   [ -d "$dir" ] || return 1
   for m in "$dir"/agent-*.meta.json; do
     [ -f "$m" ] || continue
-    meta=""; extra=""
-    # A real meta has no trailing newline, so read's status says nothing; the
-    # shape test below does. Everything after the first line is read to EOF
-    # (-d '' returns non-zero there, which is the ordinary case); anything in
-    # it but CR and LF is a doubt, and so is a NUL, which is where a zero
-    # status from that read means it stopped.
-    { IFS= read -r meta; IFS= read -r -d '' extra && extra+=x; } < "$m" 2>/dev/null
+    meta=""; extra=""; all=""
+    # The file is read whole, to a NUL or to end of file. A zero status means
+    # the read stopped at a NUL, wherever in the file it is, and that is a
+    # doubt; end of file, non-zero, is the ordinary case. The first line, up to
+    # the first LF, is the meta; the rest may hold only CR and LF, and anything
+    # else in it is a doubt. One trailing CR is dropped from the meta.
+    { IFS= read -r -d '' all && continue; } < "$m" 2>/dev/null
+    meta="${all%%$'\n'*}"; extra="${all:${#meta}}"
     extra="${extra//[$'\r\n']/}"
     [ -z "$extra" ] || continue
     meta="${meta%$'\r'}"
