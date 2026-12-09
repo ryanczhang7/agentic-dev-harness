@@ -4,8 +4,8 @@ title: The Stop hook says rather than blocks in the shape HARNESS-159 found was 
 slug: the-stop-hook-says-rather-than-blocks-in
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-160-the-stop-hook-says-rather-than-blocks-in
 depends_on: [HARNESS-159]      # true ordering: HARNESS-159 decides whether this story exists and which shape it relaxes. It shares the floors files and VERSION with the rest of the group: collisions, which touches: declares
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/gate-reminder-blocks.tsv, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1597,3 +1597,19 @@ Verdict: Ship.
   story without trusting text an agent writes. The same sentence goes in
   the hook's header, carried to GREEN with finding 1.
 - GATES (2026-12-09, after R-2): GREEN's full gate run stands, tree 9d5abaf2; not run again. DV-1 to DV-3 were run against the round-0 code; the round-1 fix only adds a doubt, which DV-1's mutation bypasses the same way.
+- Self-test at GATES → REVIEW (2026-12-09), after the round-1 fixes:
+  `selftest: --changed` again selected every suite (the `.tsv` is mapped
+  by no rule), so it was the full run.
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     9d5abaf2a3f9d2aa578f7d0d14b1cf3face5a342
+      exit:     0
+      duration: 2600s
+      last:     38 harness suite(s) passed.
+
+- **Diff review round 2 ended `Verdict: Ship.`; its two findings were not
+  fixed in this story.** Should-fix 1 (RED): the NUL doubt
+  (`&& extra+=x`) has no test that fails when it is removed; the hook is
+  correct today and no real meta holds a NUL. Nice-to-have 2 (GATES): a
+  NUL on the meta's first line is dropped by `read`, so it is not a doubt;
+  nothing can hide that way. Both are left open for a follow-up story.
