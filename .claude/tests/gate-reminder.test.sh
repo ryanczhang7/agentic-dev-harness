@@ -910,6 +910,9 @@ h160_good s160; h160_repaired "the developer's transcript missing" "$TP"
 # (7) no transcript_path; one whose subagents/ does not exist.
 h160_good s160
 h160_doubt "an input with no transcript_path" -
+# HARNESS-160 R-1: re-written so the control's pair is 30 s old at its run,
+# not 30 s plus however long the doubt's hook run took.
+h160_good s160
 h160_repaired "an input with no transcript_path" "$TP"
 printf '{}\n' > "$TX/nosub.jsonl"; rm -rf "$TX/nosub"
 h160_doubt "a transcript_path whose subagents/ does not exist" "$TX/nosub.jsonl"
@@ -928,17 +931,22 @@ h160_repaired "an unfinished developer in another session's subagents/" "$TP"
 # ---------------------------------------------------------------------------
 describe "HARNESS-160 AC-4: GREEN's before-phase text and nothing else"
 
-TP="$(h160_session s160)"; h160_good s160
-h160_gates_older
+# HARNESS-160 R-1: the pair is 30 s old when written and the hook's limit is
+# 60 s, so it is re-written immediately before every hook run below; written
+# once at the top, three hook runs and four fixture steps could age it past
+# 60 s on a loaded host and every assertion here would test a stale pair.
+TP="$(h160_session s160)"
+h160_gates_older; h160_good s160
 assert_eq "AC-4: the signal present in GATES, the before text, blocks" \
   "$H160_BLOCK_GATES" "$(h160_hook "$TP")"
-h160_gates_partial
+h160_gates_partial; h160_good s160
 assert_eq "AC-4: the signal present in GATES, the partial text, blocks" \
   "$H160_BLOCK_PARTIAL" "$(h160_hook "$TP")"
 set_phase "$FIX" GREEN; rm -f "$LOCK" "$STAMP"; touch -t 202101010000 "$STATE"
+h160_good s160
 assert_eq "AC-4: the signal present in GREEN with the 'at all' text (no stamp) blocks" \
   "$H160_BLOCK_ATALL" "$(h160_hook "$TP")"
-h160_green_older
+h160_green_older; h160_good s160
 assert_eq "AC-4 control: the same subagent fixture in GREEN, stamp older than the phase, is said" \
   "$H160_SAID" "$(h160_hook "$TP")"
 
@@ -1065,9 +1073,11 @@ describe "HARNESS-160 AC-6: what it costs per stop"
 
 # h160_count <prefix> <hook> <input>   trace_externals' table for the hook at
 # <hook> run on <input> in FIX, counting nothing defined in it, its lib.sh or
-# run-lock.sh (C-4's instrument).
+# run-lock.sh (C-4's instrument). The traced run's own stdout is kept in
+# $TX/<prefix>.out, so a cost labelled "said" can show it measured the said
+# path (HARNESS-160 R-1): the redirection is the calling shell's, not traced.
 h160_count() {
-  h160_input "$3" | CLAUDE_PROJECT_DIR="$FIX" traced_bash "$TX/$1" "$2" >/dev/null 2>&1
+  h160_input "$3" | CLAUDE_PROJECT_DIR="$FIX" traced_bash "$TX/$1" "$2" >"$TX/$1.out" 2>/dev/null
   trace_externals "$TX/$1.trace" "$2" "$(dirname "$2")/lib.sh" "$REPO_ROOT/scripts/run-lock.sh"
 }
 
@@ -1116,9 +1126,19 @@ h160_cost "AC-6 (C-4): GATES, stamp newer, FULL=no (the partial block), exactly 
 set_phase "$FIX" GREEN; rm -f "$LOCK" "$STAMP"; touch -t 202101010000 "$STATE"
 h160_cost "AC-6: GREEN, no stamp, the signal present: at most 6 + 3" atmost 9 c-green-nostamp
 h160_green_older
+# HARNESS-160 R-1: the pair written above is 30 s old and eleven traced runs
+# have passed since; past 60 s these would measure the block path under a
+# "said" label. Re-write it immediately before each traced run, and assert
+# that the traced run itself said rather than blocked.
+h160_good cost
 h160_cost "AC-6: GREEN, stamp older, the signal present (said): at most 6 + 3" atmost 9 c-green-said
+assert_eq "AC-6: the traced run counted as 'the signal present (said)' was said" \
+  "$H160_SAID" "$(cat "$TX/c-green-said.out")"
 TP_SAVE="$TP"; TP="$(h160_esc "$TP")"
+h160_good cost
 h160_cost "AC-6: GREEN, stamp older, the signal present, transcript_path escaped: at most 6 + 3" atmost 9 c-green-escaped
+assert_eq "AC-6: the traced run counted as 'transcript_path escaped' was said" \
+  "$H160_SAID" "$(cat "$TX/c-green-escaped.out")"
 TP="$TP_SAVE"
 h160_pair cost "$H160_ID" "$(h160_meta feature-developer yes)" "$(h160_first)" 30
 h160_cost "AC-6: GREEN, stamp older, the signal in doubt (finished): at most 6 + 3" atmost 9 c-green-doubt

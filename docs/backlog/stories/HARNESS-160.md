@@ -5,7 +5,7 @@ slug: the-stop-hook-says-rather-than-blocks-in
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-160-the-stop-hook-says-rather-than-blocks-in
 depends_on: [HARNESS-159]      # true ordering: HARNESS-159 decides whether this story exists and which shape it relaxes. It shares the floors files and VERSION with the rest of the group: collisions, which touches: declares
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/gate-reminder-blocks.tsv, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -977,6 +977,178 @@ the probe that earns each (the implementation exists, so each corrected
 assertion needs one mutation through `scripts/mutate.sh` - for the AC-4
 control, one that makes `developer_still_running` return 1 and turns it
 red), and whether GREEN was a no-op.
+
+**R-1, RED (test-developer, resolved claude-opus-5-5, 2026-12-08).**
+
+*How it was found.* The GREEN feature-developer's unattested run on a loaded
+host failed the AC-4 control once; the adjudication above reproduced the
+window with the unchanged hook and upheld the claim that the test is wrong.
+
+*Which tests, what they asserted, what was wrong, and what they assert now.*
+All in `.claude/tests/gate-reminder.test.sh`. The fix is the same throughout:
+the fixture re-writes the 30 s pair (`h160_good`) immediately before the hook
+run that claims "the signal present". No assertion's expected value, no
+age, no tolerance and no count changed. The hook was not touched.
+
+- `AC-4 control: the same subagent fixture in GREEN, stamp older than the
+  phase, is said`. It asserted, and still asserts, that the hook's whole
+  output is AC-2's said line. What was wrong: its pair was written before
+  three hook runs and four fixture steps, so it was 30 s plus all of that
+  old. Now `h160_good s160` follows `h160_green_older`, directly before the
+  hook run.
+- `AC-3 control: an input with no transcript_path, repaired, is said`. Same
+  assertion as before. What was wrong: one doubt hook run sat between its
+  `h160_good` and its own run. Now `h160_good s160` is re-run between the
+  doubt and the control.
+- The three AC-4 block assertions, `the signal present in GATES, the before
+  text`, `... the partial text` and `... in GREEN with the 'at all' text (no
+  stamp)`. Each still asserts the exact block line. What was wrong: they
+  claim a signal that is present, but the one pair written at the top of the
+  block aged through each earlier run. A stale pair also blocks, so they
+  would still pass and test nothing. Now each fixture step (`h160_gates_older`,
+  `h160_gates_partial`, the GREEN no-stamp setup) is followed by
+  `h160_good s160` before its hook run. In the first, `h160_good` used to
+  come before `h160_gates_older` and now comes after it. `stamp_run`'s
+  `find $FIX` does not reach `$TX`, so moving it changes nothing else.
+- `AC-6: GREEN, stamp older, the signal present (said): at most 6 + 3` and
+  `... transcript_path escaped: at most 6 + 3`. Same `atmost 9`. What was
+  wrong: their pair was written before eleven traced runs, and `atmost 9`
+  holds on the block path too, so a stale pair passed silently under a
+  "said" label. Now `h160_good cost` runs directly before each traced run.
+  `h160_count` keeps the traced run's stdout in `$TX/<prefix>.out` instead
+  of `/dev/null`. The redirection belongs to the calling shell and is not
+  traced, so the counts do not change. **Two new assertions** follow,
+  `AC-6: the traced run counted as 'the signal present (said)' was said` and
+  `AC-6: the traced run counted as 'transcript_path escaped' was said`. Each
+  asserts that that traced run's own output equals `$H160_SAID`.
+
+Floor: gate-reminder 158 -> 160 (`.claude/tests/floors.conf`, line 49 and
+a dated comment at the end; `.claude/tests/floors.test.sh`, the COUNTS
+table). Unchanged hook, local Windows host: `gate-reminder: 160 passed, 0
+failed`.
+
+Out of remit and left as it was: `AC-6: GREEN, no stamp, the signal present:
+at most 6 + 3` (c-green-nostamp) also runs well after the pair is written.
+It is a block expectation either way and its count holds on both paths, so a
+stale pair cannot turn it red. It can only measure a different path than its
+label says. The adjudication did not list it.
+
+*What earns them.* The hook exists, so every corrected assertion passed on its
+first run. Three mutations of `.claude/hooks/gate-reminder.sh`, each through
+`scripts/mutate.sh` and run with `bash scripts/selftest.sh gate-reminder`, one
+at a time. FAIL lines, summary and restore are pasted below; the expected and
+actual JSON is cut except where it shows which path was taken.
+`bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation;
+nothing of a previous run is in the tree.`
+
+Probe (a): `developer_still_running` returns 1 at once, so the hook never says.
+The AC-4 control, the AC-3 no-transcript_path control and both new AC-6
+said-path assertions go red. The two AC-6 cost assertions stay green, which
+shows that the count alone could not tell the paths apart. The other reds are
+every "said" case in the suite, plus AC-6's variant control, which copies the
+function body:
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/^developer_still_running() {$/developer_still_running() { return 1/) ===
+  114 - developer_still_running() {
+  114 + developer_still_running() { return 1
+    FAIL AC-2: GREEN, stamp older, a fresh unfinished feature-developer: said, naming it, and no decision
+    FAIL AC-2 (C-6): a meta with no description is said with '(no description)'
+    FAIL AC-2 (C-6): an empty description is said with '(no description)'
+    FAIL AC-2 (C-6): a description holding a backslash is said with '(no description)'
+    FAIL AC-2 (C-3): with two fresh developers, the first agent-<id> in glob order is named
+    FAIL AC-2 (C-5): a transcript_path sent with escaped slashes is read and said
+    FAIL AC-2 (C-5): a meta line ending CRLF is still one line of JSON, and said
+    FAIL AC-2 (C-5): a meta line with a trailing newline is said
+    FAIL AC-2 (C-5): a first record stamped ...SSZ with no fraction is said
+    FAIL AC-2 (C-5): TZ=XXX6, a first record 30 s after the phase change in UTC is said
+    FAIL AC-3 control: the meta holds "finished":true, repaired, is said
+    FAIL AC-3 control: the transcript last modified 120 s ago, repaired, is said
+    FAIL AC-3 control: the first record older than the phase change, repaired, is said
+    FAIL AC-3 control: the meta's agentType is test-developer, repaired, is said
+    FAIL AC-3 control: the meta has no agentType, repaired, is said
+    FAIL AC-3 control: an empty meta file, repaired, is said
+    FAIL AC-3 control: a meta path that is a directory, repaired, is said
+    FAIL AC-3 control: a meta line with no braces (not JSON), repaired, is said
+    FAIL AC-3 control: a meta of more than one line (not one line of JSON), repaired, is said
+    FAIL AC-3 control: the developer's transcript missing, repaired, is said
+    FAIL AC-3 control: an input with no transcript_path, repaired, is said
+    FAIL AC-3 control: a transcript_path whose subagents/ does not exist, repaired, is said
+    FAIL AC-3 control: an unfinished developer in another session's subagents/, repaired, is said
+    FAIL AC-4 control: the same subagent fixture in GREEN, stamp older than the phase, is said
+         expected: {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GREEN, ...
+         actual:   {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, ...
+    FAIL AC-5: every owed row blocks, every GREEN before present row is said, every other row blocks
+    FAIL AC-5: and replay_table exits 0 over the real table
+    FAIL AC-5 control: and it fails on the 18 and 172, and on nothing else
+    FAIL AC-6: the traced run counted as 'the signal present (said)' was said
+         expected: {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GREEN, ...
+         actual:   {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, ...
+    FAIL AC-6: the traced run counted as 'transcript_path escaped' was said
+         expected: {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GREEN, ...
+         actual:   {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, ...
+    FAIL AC-6 control: a variant that reads the signal before the phase test starts more than 3 with no story active, and the baseline assertion fails on it
+gate-reminder: 130 passed, 30 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness-HARNESS-159/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T030925Z.1579443.bak) ===
+  114: developer_still_running() {
+```
+
+Probe (b): the phase test `[ "$PHASE" = GREEN ] &&` is dropped from
+`block()`. Of the three AC-4 block assertions, only the GATES before-text one
+goes red. That is correct and not a gap: the partial and "at all" texts are
+not `before-phase`, so the text test still stops them. Probe (c) covers
+those two.
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/\[ "\$PHASE" = GREEN \] && //) ===
+  188 -   if [ "$PHASE" = GREEN ] && [ "${2:-}" = before-phase ] && developer_still_running; then
+  188 +   if [ "${2:-}" = before-phase ] && developer_still_running; then
+    FAIL AC-4: the signal present in GATES, the before text, blocks
+         expected: {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GATES, ...
+         actual:   {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GATES, ...
+    FAIL AC-5: every owed row blocks, every GREEN before present row is said, every other row blocks
+    FAIL AC-5: and replay_table exits 0 over the real table
+    FAIL AC-5 control: and it fails on the 18 and 172, and on nothing else
+    FAIL AC-6 (C-4): GATES, stamp older, FULL=yes, no TREE, exactly the baseline's 8
+    FAIL AC-6 (C-4): GATES, stamp older, FULL=no, exactly the baseline's 7
+gate-reminder: 154 passed, 6 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness-HARNESS-159/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T031445Z.1591736.bak) ===
+  188:   if [ "$PHASE" = GREEN ] && [ "${2:-}" = before-phase ] && developer_still_running; then
+```
+
+Probe (c): both the phase test and the text test are dropped, so the signal
+alone decides. All three AC-4 block assertions go red, each with
+`"continue":true` where the block line was expected. That shows the pair is
+fresh, so the signal really is present at each of the three runs: a stale
+pair would have blocked here and passed.
+
+```
+=== mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/\[ "\$PHASE" = GREEN \] \&\& \[ "\${2:-}" = before-phase \] \&\& //) ===
+  188 -   if [ "$PHASE" = GREEN ] && [ "${2:-}" = before-phase ] && developer_still_running; then
+  188 +   if developer_still_running; then
+    FAIL AC-4: the signal present in GATES, the before text, blocks
+         expected: {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GATES, ...
+         actual:   {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GATES, ...
+    FAIL AC-4: the signal present in GATES, the partial text, blocks
+         expected: {"decision":"block","reason":"The last gate run for story T-1 was a partial one - ...
+         actual:   {"continue":true,"systemMessage":"The last gate run for story T-1 was a partial one - ...
+    FAIL AC-4: the signal present in GREEN with the 'at all' text (no stamp) blocks
+         expected: {"decision":"block","reason":"The gate suite has not been run for story T-1 at all. ...
+         actual:   {"continue":true,"systemMessage":"The gate suite has not been run for story T-1 at all. ...
+    FAIL AC-5: every owed row blocks, every GREEN before present row is said, every other row blocks
+    FAIL AC-5: and replay_table exits 0 over the real table
+    FAIL AC-5 control: and it fails on the 18 and 172, and on nothing else
+    FAIL AC-6 (C-4): GATES, no stamp, exactly the baseline's 6
+    FAIL AC-6 (C-4): GATES, stamp older, FULL=yes, no TREE, exactly the baseline's 8
+    FAIL AC-6 (C-4): GATES, stamp older, FULL=no, exactly the baseline's 7
+    FAIL AC-6 (C-4): GATES, stamp newer, FULL=no (the partial block), exactly the baseline's 7
+gate-reminder: 150 passed, 10 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness-HARNESS-159/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T032016Z.1600809.bak) ===
+  188:   if [ "$PHASE" = GREEN ] && [ "${2:-}" = before-phase ] && developer_still_running; then
+```
+
+Final runs on this tree, with the hook unchanged: see the attest records in the
+orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
 
 ## Gate results
 
