@@ -457,6 +457,29 @@ scripts/mutate.sh .claude/hooks/gate-reminder.sh '<expression>' -- bash
 scripts/selftest.sh gate-reminder`. Paste the failing assertions and the
 restore line.
 
+**DV-1 result (GATES, 2026-12-09, orchestrator).** Mutation: the first
+line of `developer_still_running` made `{ DEV_ID=mutant;
+DEV_DESCRIPTION=mutant; return 0` (the names set, so `set -u` does not
+kill `warn` for the wrong reason). 57 of 160 red. Every GREEN owed case
+of AC-1 went red (rows 8, 29, 77, 91, 145, 158, 185; rows 15, 43), and so
+did AC-5's replay (owed rows said). AC-1's GATES owed cases stayed green,
+as they must: the branch is reached only in GREEN with the before-phase
+text, so this mutation cannot reach them; AC-4 and AC-6 pin that half.
+Restored, verified byte for byte; `mutate.sh --check` clean.
+
+    $ bash scripts/mutate.sh .claude/hooks/gate-reminder.sh 's/^developer_still_running() {$/developer_still_running() { DEV_ID=mutant; DEV_DESCRIPTION=mutant; return 0/' -- bash scripts/selftest.sh gate-reminder
+        FAIL AC-1: GREEN, stamp older than the phase, the only developer finished, blocks (rows 8, 29, 77, 91, 145, 158, 185)
+        FAIL AC-1: GREEN, stamp older, the only unfinished subagent silent for days, blocks (rows 15, 43)
+        FAIL AC-2 control: the same state with "finished":true put back blocks
+        FAIL AC-3: the meta holds "finished":true blocks
+        FAIL AC-3: the transcript last modified 120 s ago blocks
+        FAIL AC-5: every owed row blocks, every GREEN before present row is said, every other row blocks
+        FAIL AC-5: and replay_table exits 0 over the real table
+        (... 50 more FAIL lines, every "said" case naming `mutant`; full log kept locally)
+    gate-reminder: 103 passed, 57 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .../.claude_hooks_gate-reminder.sh.20261209T033155Z.1622111.bak) ===
+      114: developer_still_running() {
+
 **DV-2. A real block, replayed.** Take one `owed` and one `unowed` block
 from HARNESS-159's table, rebuild each state by hand from its transcript
 (not from the `.tsv`), and run the real hook on it: the first **must**
@@ -472,6 +495,29 @@ put on the state file. Necessarily made up: the `.jsonl`'s modification
 time, set 1 second before the run, because the hook reads the clock. Say
 in the paste which was which. If row 190 blocks, the signal as C-5 reads
 it does not match a real file, and that goes back to RED.
+
+**DV-2 result (GATES, 2026-12-09, orchestrator).** Both rebuilt from
+session `e902d1c0` (`D--clean-calendar`) into a `make_fixture` repo, GREEN,
+a passing full stamp older than the state file, no `run.lock`. REAL,
+copied: each meta line (row 190's with `,"finished":true` taken out, its
+state at the stop; row 185's developer `a90efc8f`, the latest
+`feature-developer` before that stop, finished at 01:16:45Z, kept as is),
+each `.jsonl`'s first record, and the state file's time = the transcript
+time of the story's last `phase.sh set` before the block (CAL-125 GREEN
+02:45:09Z; CAL-121 GREEN 15:47:42Z). Row 185's `.jsonl` mtime is its real
+one. MADE UP: row 190's `.jsonl` mtime, set 1 s before the run. Row 185
+blocks; row 190 is said, naming the real developer. A first run while
+DV-1's mutant was in the tree said for both and was discarded.
+
+    == row 185 (owed, CAL-125, block 2026-12-08T02:45:33Z)
+    state mtime (UTC): 2026-12-08T02:45:09Z; meta: {"agentType":"feature-developer",...,"description":"CAL-125 GATES: diff review finding 2",...,"finished":true}
+    first record: "timestamp":"2026-12-08T01:15:57.377Z"; jsonl mtime (UTC): 2026-12-08T01:16:45Z
+    {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, ...
+    == row 190 (unowed, CAL-121, block 2026-12-08T15:47:55Z)
+    state mtime (UTC): 2026-12-08T15:47:42Z; meta: {"agentType":"feature-developer",...,"description":"CAL-121 GREEN return 3 (R-3 fix)",...,"pickedEffortModel":"claude-opus-5-5"}
+    first record: "timestamp":"2026-12-08T15:47:52.796Z"; jsonl mtime (UTC): 2026-12-09T03:38:22Z
+    {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GREEN, ...
+    Said rather than enforced: feature-developer a637ac1a157f2d511 (CAL-121 GREEN return 3 (R-3 fix)) is still running in this session, launched after story T-1 entered GREEN, and the record of its closing gate run lands in the story when it ends.
 
 **DV-3. The files exist where the hook looks, on this runtime.** No real
 Stop input was captured, so every test here feeds the hook a
@@ -490,6 +536,17 @@ to the user before REVIEW. What this does not show is that the Stop
 input's `transcript_path` names that session file; that rests on the
 runtime's documentation and on HARNESS-161's probe G, which captured the
 field on a `PreToolUse` input, and its failure is the same safe one.
+
+**DV-3 result (GATES, 2026-12-09, orchestrator).** Holds. This session's
+own directory (`D--agentic-dev-harness-HARNESS-159/049bd074-.../subagents/`)
+holds the GREEN developer's meta, one line, `agentType` and `finished`
+present, beside a `.jsonl` whose first line carries `"timestamp":"`
+(`toolUseId` cut):
+
+    $ grep -l HARNESS-160 ~/.claude/projects/*/*/subagents/agent-*.meta.json
+    D--agentic-dev-harness-HARNESS-159/049bd074-87d3-4d68-ba50-9cf341c7032c/subagents/agent-a1414459e6f6683f9.meta.json
+    {"agentType":"feature-developer","isBuiltIn":false,"description":"HARNESS-160 GREEN implementation","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"model":"opus","pickedEffortModel":"claude-opus-5-5","finished":true}
+    "timestamp":"2026-12-08T23:38:48.389Z"
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 only. DV-2 and DV-3
 are not mutations.
