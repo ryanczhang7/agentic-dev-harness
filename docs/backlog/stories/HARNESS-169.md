@@ -4,8 +4,8 @@ title: A NUL anywhere in a subagent meta is a doubt for the Stop hook
 slug: a-nul-anywhere-in-a-subagent-meta-is-a-d
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-169-a-nul-anywhere-in-a-subagent-meta-is-a-d
 depends_on: [HARNESS-160]      # true ordering: HARNESS-160 built developer_still_running and the AC-3 block this story extends; its diff review round 2 left the two findings this story closes
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -782,3 +782,4 @@ Verdict: Ship.
       last:     9 harness suite(s) passed.
 
 - Diff review round 1 ended `Verdict: Ship.` Its one Nice-to-have (`meta=""; extra=""` are dead initialisations; C-2's form) is left as listed: the line is the contract's shape, and changing it would re-open GATES for no behaviour.
+- REVIEW → DONE (2026-12-09): PR #243 merged as e8c0bc6, no review feedback. CI timings read from the first run: `gates` 2m57s (full self-test, `38 harness suite(s) passed`, 10171 assertions; `gate-reminder: 172 passed, 0 failed`) against `timeout-minutes: 45`; `boundaries` 5s. Nothing near a limit.
