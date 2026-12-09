@@ -5,7 +5,7 @@ slug: a-nul-anywhere-in-a-subagent-meta-is-a-d
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-169-a-nul-anywhere-in-a-subagent-meta-is-a-d
 depends_on: [HARNESS-160]      # true ordering: HARNESS-160 built developer_still_running and the AC-3 block this story extends; its diff review round 2 left the two findings this story closes
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -296,6 +296,21 @@ closing `}` and the existing `'{'*'}'` test declines it. AC-3 is red
 against the old code, which is where it was watched to fail (C-6). Paste
 the `FAIL` lines, the summary line and the restore line.
 
+*Run by GREEN (feature-developer), 2026-12-09, Windows host, local, on this
+story's tree with C-2's read in place (written as C-2 gives it, so the
+expression ran unchanged), the suite run alone. Measured as predicted:
+`170 passed, 2 failed`, the AC-1 and AC-2 doubts; AC-3's doubt stayed
+green.*
+
+    === mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/ all && continue; }/ all; }/) ===
+      136 -     { IFS= read -r -d '' all && continue; } < "$m" 2>/dev/null
+      136 +     { IFS= read -r -d '' all; } < "$m" 2>/dev/null
+    === mutate: running bash .claude/tests/gate-reminder.test.sh ===
+        FAIL AC-3: (HARNESS-169) a meta whose first line is a complete {...}, then LF, a NUL and text blocks
+        FAIL AC-3: (HARNESS-169) a meta that is a complete {...} followed by one NUL and no newline blocks
+    gate-reminder: 170 passed, 2 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-169/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T173456Z.16020.bak) ===
+
 **DV-3. The rest-of-file check, rewritten, is still pinned.** One mutation
 beyond the required two. GREEN rewrites the lines that two HARNESS-160 R-2
 assertions pin (a complete first line with a non-empty second line; the
@@ -316,6 +331,22 @@ second empty, the third not". "a meta of more than one line" stays green
 (its first line has no closing brace), and so does AC-1's doubt (the status
 stops it: DV-2). Paste the `FAIL` lines, the summary line and the restore
 line.
+
+*Run by GREEN (feature-developer), 2026-12-09, Windows host, local, on this
+story's tree with C-2's read in place (written as C-2 gives it, so the
+expression ran unchanged), the suite run alone. Measured as predicted:
+`170 passed, 2 failed`, exactly the two R-2 doubts.*
+
+    === mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/^    \[ -z "\$extra" \] || continue$/    :/) ===
+      139 -     [ -z "$extra" ] || continue
+      139 +     :
+    === mutate: running bash .claude/tests/gate-reminder.test.sh ===
+        FAIL AC-3: (C-5) a meta whose first line is a complete {...} and whose second line is not empty blocks
+        FAIL AC-3: (C-5) a meta whose first line is a complete {...}, the second empty, the third not blocks
+    gate-reminder: 170 passed, 2 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-169/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T173741Z.27447.bak) ===
+    $ bash scripts/mutate.sh --check
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
 
 Not owed, and not to be added: earning the three controls (each is the
 already-earned `H160_SAID` case of HARNESS-160 AC-2), re-running
@@ -383,6 +414,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. It created the story, wrote Context, the criteria, the Contract, the deferred verifications and Out of scope, measured C-6 and the three DV predictions in copies outside the worktree, and ran `plan.sh write`.
 - RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Wrote C-5's six assertions, the floor raise to 172, DV-1 (169/3, as predicted), Test plan and Handoff. Its test-command record went stale when it then wrote the story and floors comment; the orchestrator re-ran `bash .claude/tests/gate-reminder.test.sh` directly on the final RED tree (see `## Notes`).
+- GREEN (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. C-2 as written, 172/0, DV-2 and DV-3 as predicted, full gate run recorded.
 
 ## Out of scope
 
@@ -578,10 +610,21 @@ mutation the same one.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-09T17:40:42Z
+    commit: 9307980 (working tree had uncommitted changes)
+    tree:   e8759c94fab38b6fc0c52f05dbd7e61645bb2ca1
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -653,3 +696,5 @@ mutation the same one.
   makes `phase.sh set` refuse until the branch holds that commit.
 
 - RED verification (2026-12-09, orchestrator): `attest.sh check` on the test command said `stale` (the dispatch wrote the story and the floors comment after its run), so the orchestrator ran `bash .claude/tests/gate-reminder.test.sh` directly on the final RED tree: `gate-reminder: 170 passed, 2 failed`, the two being the AC-2 and AC-3 doubts, as C-6 predicts. `--fast` was fresh: 0 gates ran, 5 unconfigured (this repository has no configured gates; the suite is judged by `selftest.sh`).
+
+- GREEN (2026-12-09, feature-developer, resolved model claude-opus-5-5): the hook's read is C-2 as written, the comment rewritten per C-3, `all` added to the `local` list; builtins and parameter expansion only (C-4). VERSION 168 -> 169 (C-8). The test command, alone, via `attest.sh`: `gate-reminder: 172 passed, 0 failed` (log `.claude/state/attest-logs/20261209T173311Z.3602.log`); `floors: 9 passed, 0 failed` (log `.claude/state/attest-logs/20261209T173447Z.15138.log`). Controls confirmed against the shipped hook: the three HARNESS-169 doubts block and the three controls are said (all six among the 172 passed; the suite prints only failures), matching the handoff's "Predicted after GREEN" column with no divergence. The HARNESS-134 R-1 GATES flake did not appear on the solo runs. DV-2 and DV-3 measured as predicted, results under `## Deferred verifications`. No gate added or changed, so no `## Gate probes` entry.
