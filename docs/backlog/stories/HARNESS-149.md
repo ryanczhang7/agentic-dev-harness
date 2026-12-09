@@ -601,6 +601,7 @@ name, below the table.
 - DIFF-REVIEW round 1 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
 - DIFF-REVIEW round 2 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
 - GATES (round 2 finding 1, 2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), edits only. No override.
+- DIFF-REVIEW round 3 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
 
 ## Out of scope
 
@@ -1252,6 +1253,44 @@ taken, in GATES: one line, and the cost it removes grows faster than a file
 that grows every story. The `--changed` run on `f336be4` is left running;
 its record will not stand for the fixed tree. Round 3 reviews the one line.
 
+
+### Round 3 (2026-12-09)
+
+Dispatch: `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved
+Fable 5.2 (`claude-fable-5-2`), no override. Review of the round-2 fix,
+`f336be4..64f4ada`, beside the attested `--changed` run on `ce3230d`.
+Report, pasted whole:
+
+Diff review, HARNESS-149, round 3 (review of the round-2 fix, `f336be4..64f4ada`). Resolved model: Fable 5.2 (`claude-fable-5-2`), with no override that I can see. I changed no file in `D:/adh-HARNESS-149` or `D:/agentic-dev-harness`, started no gates or self-test run there, and changed no git config. `git status` is clean in both after my runs.
+
+**What this change does:** `scripts/selftest-needed.sh --floors` now sets and exports `LC_ALL=C` (the plain byte-wise locale) as the first statement of its block. That makes bash's per-line prefixing of the floors file fast on Linux bash 5.2, and makes the `awk` it starts read bytes too.
+
+Load assumed: `.claude/tests/floors.conf` as it stands (131,622 bytes) and at four times that size (562,020 bytes).
+
+What I checked, in a throwaway clone at `64f4ada` under WSL Ubuntu 24.04 `/tmp` (bash 5.2.21, gawk and mawk), since removed, plus a read of `scripts/selftest-needed.sh:129-254`:
+
+- **Round 2's finding 1 is closed.** Timings for one `--floors` run against the clone's `origin/main`:
+
+  | Caller's locale | `f336be4` | `64f4ada` |
+  |---|---|---|
+  | `LANG=C.UTF-8` | 5.164 s | 0.052 s |
+  | `LC_ALL=C.UTF-8` (the export has to override it) | 4.855 s | 0.063 s |
+  | `LANG=C.UTF-8`, file four times its size | 58.330 s | 0.118 s |
+
+- **Nothing after the block is affected.** Every path out of it exits: `fallback` exits 1 in floors mode (`:130-133`), "no floor changed" exits 1 (`:248`), and the block ends in `exit 0` (`:253`). The export sits after the last shared code (the merge-base lookup), and the other two modes never reach it.
+- **Output is unchanged on the real tree.** Stdout and stderr are byte-identical between `f336be4` and `64f4ada` in all three rows above. Both name `floors`, `gate-reminder` and `selftest-needed`.
+- **Output on non-ASCII input is unchanged, bar one improvement.** I used a `project-floors.conf` with suite names `café`, `é`, an invalid byte (`bad\xff`) and no-break spaces around a name and a value.
+  - Stdout is byte-identical old to new, under gawk and under mawk.
+  - The `selftest-needed:` stderr lines are byte-identical too.
+  - The one difference: under gawk in a UTF-8 locale the old code also printed three `awk: ... warning: Invalid multibyte data detected` lines on stderr. The exported version prints none.
+  - The round-2 reviewer's bare `LC_ALL=C` keeps those warnings and is no faster (0.048 s against 0.052 s), so the export is the better form.
+  - The `awk` trim uses an explicit character list and `length`/`substr` are used consistently within one process, so no result depends on the locale.
+- **The suite passes in the clone:** `selftest-needed: 1601 passed, 0 failed` under gawk, and the same under mawk.
+
+Not checked: bash 3.2 (macOS), which I could not run. The `en_US.UTF-8` locale is not installed in that WSL image, so the UTF-8 rows are `C.UTF-8` only. The self-test running in the worktree is not mine and I read no result from it.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1419,3 +1458,15 @@ its record will not stand for the fixed tree. Round 3 reviews the one line.
 - GATES → REVIEW, round 3 (2026-12-09): `--floors` named `floors` and
   `selftest-needed`; on their own, one after another: `floors` - `1 harness
   suite(s) passed.`; `selftest-needed` - `1 harness suite(s) passed.`
+- Self-test at GATES → REVIEW, round 3 (2026-12-09), on the final tree:
+  `selftest: --changed — 18 of 38 suite(s) selected: attest boundaries dispatch
+  doctor floors grep-count lib phase policy procedure reporting run-queue selftest
+  selftest-needed shipped-docs sigpipe story worktree`
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     e442d4a9870a42a4c62456c64270fde2b89eaa40
+      exit:     0
+      duration: 842s
+      last:     18 harness suite(s) passed.
+
+  Round 3 of the diff review: `Verdict: Ship.`
