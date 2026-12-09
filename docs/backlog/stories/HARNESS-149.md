@@ -933,9 +933,9 @@ Nothing outside the script pins its usage text or the string `--floors`
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T17:44:21Z
-    commit: c38beae (working tree had uncommitted changes)
-    tree:   50f32f3c55d618f1c08bff780b18b6fc74bf7637
+    run:    2026-12-09T18:04:58Z
+    commit: 0de5193
+    tree:   6305193b2c641433f183bda98325528d4489d3b8
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1060,3 +1060,8 @@ Nothing outside the script pins its usage text or the string `--floors`
   kept, both floors kept (`gate-reminder 166`, `selftest-needed 1504`, the
   table copy matching). The tree moved, so GREEN's gate run no longer stands;
   the full gates and the `selftest-needed` and `floors` suites run again on it.
+- GATES (2026-12-09): on the merged tree (attest tree `c0e0757`), the orchestrator
+  ran, each through `attest.sh`, each `fresh` and exit 0: `selftest.sh floors`
+  (9/9), `selftest.sh selftest-needed` (`1504 passed, 0 failed`, 307 s) and
+  `gates.sh` (`All required gates passed (0 ran, 7 unconfigured, 0 known)`,
+  `## Gate results` tree `6305193`). No GATES dispatch: nothing failed.
