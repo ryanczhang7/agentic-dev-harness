@@ -1224,9 +1224,9 @@ orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T03:30:11Z
-    commit: ac68900
-    tree:   de050bae3476e52a6d5c5eaa1d5f78c6d7e6e119
+    run:    2026-12-09T03:39:08Z
+    commit: 8ea79e4
+    tree:   fbb1c84a42d13d1451c3bff08338b021d77e3b3a
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1342,3 +1342,7 @@ orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
   `origin/main`, bump `VERSION` to 168, and merge `floors.conf` /
   `floors.test.sh` by hand, keeping both stories' floors; then the full
   gates run again on the rebased tree.
+- GATES (2026-12-09): on the tree rebased onto release 167 (`000eecba`),
+  the orchestrator ran the full gates (`exit: 0`, every gate
+  unconfigured), `selftest.sh gate-reminder` (160 passed) and
+  `selftest.sh floors`, each through `attest.sh`, each `fresh`.
