@@ -5,7 +5,7 @@ slug: the-stop-hook-says-rather-than-blocks-in
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-160-the-stop-hook-says-rather-than-blocks-in
 depends_on: [HARNESS-159]      # true ordering: HARNESS-159 decides whether this story exists and which shape it relaxes. It shares the floors files and VERSION with the rest of the group: collisions, which touches: declares
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/gate-reminder-blocks.tsv, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1149,6 +1149,19 @@ gate-reminder: 150 passed, 10 failed
 
 Final runs on this tree, with the hook unchanged: see the attest records in the
 orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
+
+- **GREEN after R-1 was a no-op, verified by the orchestrator.** The hook
+  and VERSION are untouched since GREEN's commit, and the corrected suite
+  passes against them (attested, `fresh`):
+
+      $ git diff --quiet 5281a8f -- .claude/hooks .claude/harness/VERSION && echo hook-unchanged
+      hook-unchanged
+      $ bash scripts/attest.sh check -- bash scripts/selftest.sh gate-reminder
+      exit:     0
+      last:     1 harness suite(s) passed.
+      fresh
+
+  The full gate run that closes GREEN follows, through `attest.sh`.
 
 ## Gate results
 
