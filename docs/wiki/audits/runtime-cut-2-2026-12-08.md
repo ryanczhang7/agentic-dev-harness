@@ -36,8 +36,8 @@ as its own story, tests first, with the measured saving as an acceptance
 criterion. Items 1 to 3 are consumer `project.conf` and workflow changes and
 land in that project. The ids refer to the Evidence section.
 
-**Approved:** item 6, by the user on 2026-12-09 (HARNESS-149). The other
-items are still proposed.
+**Approved:** item 6, by the user on 2026-12-09 (HARNESS-149); item 7, by the
+user on 2026-12-09 (HARNESS-150). The other items are still proposed.
 
 **Consumer gates and CI, one line each**
 1. **Declare `repeated-by | unit | coverage` in all four consumers**

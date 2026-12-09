@@ -5,11 +5,11 @@ argument-hint: <story-id>
 allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bash(bash scripts/attest.sh check:*), Bash(bash scripts/attest.sh -- bash scripts/gates.sh:*), Bash(bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(bash scripts/check-boundaries.sh:*), Bash(bash scripts/selftest.sh:*), Bash(bash scripts/selftest-needed.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh:*), Bash(SELFTEST_JOBS=4 bash scripts/selftest.sh --changed:*), Bash(bash scripts/ci-local.sh:*), Bash(bash scripts/task.sh:*), Bash(bash scripts/story.sh:*), Bash(bash scripts/run-status.sh:*), Bash(bash scripts/procedure.sh:*), Bash(git:*), Read, Grep, Glob, Edit, Write, Task
 ---
 
-Story: $1
+Story: $ARGUMENTS[0]
 
 Current harness state:
 !`bash scripts/phase.sh show`
-!`bash scripts/procedure.sh $1 --parts phase,returns,rules`
+!`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase,returns,rules`
 
 Act as the **lead-po** orchestrator and run this story through every phase to
 REVIEW without stopping for approval between phases. Follow exactly the same
@@ -17,12 +17,12 @@ per-phase procedure as `/advance-story` — the phases, the dispatches, the
 verification and the rules are identical. That procedure's block for the
 current phase is printed above, and on entering each later phase, after
 `bash scripts/phase.sh set`, you read its block with
-`bash scripts/procedure.sh $1 --parts phase`. The only difference is that you
+`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase`. The only difference is that you
 keep going. That includes how the story is read: never the whole file, but its
 frontmatter and the sections each phase needs, per the table
-`bash scripts/procedure.sh $1 --parts head` prints, with
-`bash scripts/story.sh section $1 <name>`. A block not shown above is
-`bash scripts/procedure.sh $1 --parts <PHASE>` (on a return to RED, the
+`bash scripts/procedure.sh $ARGUMENTS[0] --parts head` prints, with
+`bash scripts/story.sh section $ARGUMENTS[0] <name>`. A block not shown above is
+`bash scripts/procedure.sh $ARGUMENTS[0] --parts <PHASE>` (on a return to RED, the
 test-developer brief is in `PLANNED`).
 
 Two steps in that procedure are ordered for a reason, and running without
@@ -53,7 +53,7 @@ approval between phases is exactly when they get quietly reordered:
   here, not that it passed, so read `exit:`, `last:` and the log it names.
 - **GATES → REVIEW opens with a review of the diff and its callers**, by the
   `diff-review` skill on a fresh `lead-po` dispatch on the DIFF-REVIEW row,
-  its model read from `bash scripts/plan.sh models $1`, and goes on only on
+  its model read from `bash scripts/plan.sh models $ARGUMENTS[0]`, and goes on only on
   `Verdict: Ship.`; each finding carries a `Route` label that you follow and
   check with `bash scripts/classify.sh`, never choose, as step 1 of
   advance-story's GATES → REVIEW says. `bash scripts/selftest-needed.sh` decides whether
@@ -155,6 +155,6 @@ an assertion that it passed.
 
 At the end, report: the PR link, every acceptance criterion with the test that
 covers it, the full gate summary, anything you deliberately left out, and what
-to run next: the output of `bash scripts/plan.sh after $1`, relayed as printed.
+to run next: the output of `bash scripts/plan.sh after $ARGUMENTS[0]`, relayed as printed.
 The story is at REVIEW by then, so it appears under `In flight:`. Report as
 `rules.md`, "Reporting to the user" says.
