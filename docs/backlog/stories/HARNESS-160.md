@@ -880,6 +880,104 @@ otherwise.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (the AC-4 control's fixture ages past 60 s on a slow host)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-08, UPHELD: with the unchanged hook and the suite's own fixture helpers, the pair `h160_good` writes (transcript mtime = now - 30 s) is said when the hook runs at once and blocks when 35 s pass first, and the AC-4 block puts three hook runs and four fixture rewrites between `h160_good` and its control - 10.5 s on this host in one run, about 27 s of the 30 s budget in a second run minutes later.
+
+**The claim, and the verdict.** The GREEN feature-developer reported that
+`AC-4 control: the same subagent fixture in GREEN, stamp older than the phase,
+is said` (`.claude/tests/gate-reminder.test.sh`, line 942) failed once in an
+unattested run on a loaded host and passed in the attested run on the same
+code, and that the test, not the hook, is at fault. Upheld. The hook is
+correct under C-1 and C-5 (`age <= 60`); the test lets wall-clock time into a
+fixture whose margin C-5 fixes at "20 seconds or more on each side of 60".
+
+**The window, from the test's code.** Line 931 calls `h160_good s160`, which
+sets the transcript's mtime to `date +%s` minus 30. Nothing re-touches it
+(the transcripts live in `$TX`, which `stamp_run`'s `find $FIX` does not
+reach). Before the control's hook run at line 943 come, in order:
+`h160_gates_older` (`set_phase`, `stamp_run` = a `find -exec touch` over the
+fixture, `phase_moved`), hook run 1 (GATES, before text), `h160_gates_partial`,
+hook run 2 (GATES, partial text), `set_phase` + `rm` + `touch`, hook run 3
+(GREEN, no stamp), `h160_green_older`. The control therefore passes only if
+all of that takes 30 s or less: the margin the contract asks for is spent on
+three unrelated hook runs. The interval depends on nothing but process-start
+cost on the host (each hook run is a bash that sources `lib.sh` and starts
+git; each `stamp_run` a `find` plus `touch`), which on this machine moves
+with the other sessions' load.
+
+**The reproduction** (the adjudicator's own script, in the scratchpad: the
+suite's setup and `h160_*` helpers extracted unchanged, then a sequence of
+its own; neither the claimant's probe nor the full suite was run). Part A
+holds everything fixed but elapsed time: `h160_good`, `sleep <d>`,
+`h160_green_older`, the hook. Part B is the AC-4 block's sequence, lines
+931-943, timed, with no delay added:
+
+```
+A delay=0s  transcript age at hook run=30s  hook: SAID
+A delay=20s  transcript age at hook run=51s  hook: SAID
+A delay=35s  transcript age at hook run=67s  hook: BLOCK-before-GREEN
+B AC-4 window: h160_good -> control's hook start = 10.5s; transcript age=39s; control hook took 0.5s; hook: SAID
+```
+
+The same steps timed one at a time a few minutes later, same host, same
+code, nothing inserted (hook runs took 0.5 s in the run above and 6 to 7 s
+here):
+
+```
+files in FIX: 43
+h160_gates_older: 2.6s  hook(GATES before): 6.3s
+h160_gates_partial: 2.4s  hook(GATES partial): 5.7s
+set_phase GREEN: 0.7s
+h160_green_older: 3.4s  hook(GREEN): 6.9s
+```
+
+Summed over the AC-4 window (three hook runs, the three fixture steps and
+the `set_phase`), that is about 27 s against a budget of 30 s. The
+claimant's one red run needs no more than that to be explained, and a
+correct hook produces it.
+
+**Which assertions share the hazard.** Every "said" expectation whose fresh
+pair is not written immediately before its own hook run:
+
+- line 942, the AC-4 control: three hook runs and four fixture rewrites
+  after `h160_good` (line 931). The one observed to fail.
+- line 913, `AC-3 control: an input with no transcript_path, repaired, is
+  said`: one hook run (line 912) between `h160_good` (line 911) and the
+  control. Same shape, one hook run of exposure instead of three; it fails
+  when that single run takes more than 30 s.
+- lines 1119 and 1121, `AC-6: GREEN, stamp older, the signal present (said)`
+  and `... transcript_path escaped`: their pair is written at line 1094, and
+  eleven traced hook runs (lines 1097-1117) come first. These cannot go red
+  from it - `atmost 9` holds on the block path too - so the hazard is
+  silent: once the pair is older than 60 s they measure the block path
+  while their labels say "said". The traces were not timed here; whether
+  they are already past 60 s in an ordinary run is not known.
+
+Not affected: every other "said" assertion in AC-2, AC-3 and AC-5 writes its
+pair (`h160_good` or `h160_pair ... 30`) on the line before its hook run, so
+its exposure is one process start. The stale cases (120 s, three days) only
+get staler. The future case (line 865, -120 s) needs 120 s to drift into
+range. The `"finished":true`, wrong-type and other-session blocks do not
+read the age.
+
+**What a correct test does.** Re-establish the fresh pair immediately before
+each "said" hook run: `h160_good s160` after `h160_green_older` and before
+line 942's hook; `h160_good s160` between lines 912 and 913; `h160_good
+cost` before each of lines 1119 and 1121 (and for those two, an assertion
+or control that the traced run took the said path, since the count alone
+cannot tell). The three AC-4 block assertions before the control want the
+same care in the other direction: they claim "the signal present", so the
+pair should be fresh when each of them runs, or they too drift into testing
+a stale pair. No assertion is weakened, no age or tolerance changes, and
+the hook is not touched.
+
+**Left for the test-developer (RED):** what each corrected test asserts now,
+the probe that earns each (the implementation exists, so each corrected
+assertion needs one mutation through `scripts/mutate.sh` - for the AC-4
+control, one that makes `developer_still_running` return 1 and turns it
+red), and whether GREEN was a no-op.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
