@@ -2837,4 +2837,583 @@ printf '# lead-po\n\n## Orchestrating\n\nSee advance-story.\n\n## Elsewhere\n\n`
 assert_eq "AC-6 fixture: lead-po naming the script outside \`## Orchestrating\` is reported" \
   "$LEADPO: its \`## Orchestrating\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
 
+
+# ===========================================================================
+# HARNESS-148: a diff-review round takes one RED return, one GREEN dispatch
+# and one re-review.
+#
+# A report carrying both `GATES` and `RED` findings used to be two rounds: the
+# GATES fixes made in GATES, the gates re-run and the review re-dispatched,
+# then a return to RED, a GREEN, the gates and the review all over again. The
+# story makes it one round (Contract C-1, C-2, C-10): the return to RED first,
+# the `GATES` findings carried into the GREEN dispatch that follows it, named
+# on a `Carried to GREEN:` line in the return's `## Regressions` entry, which
+# the RED → GREEN block reads.
+#
+# `round_problems <root>` is a sibling of route_problems, for the reason given
+# there: its needles inside route_problems would add a line to the expected
+# value of every HARNESS-101 case, which AC-5 forbids. Same shape (C-4): one
+# line `<path>: <reason>` per defect, silent on a compliant tree, always 0.
+#
+# THE ORACLE (C-5) is mechanical: six reason lines read out of C-4 byte for
+# byte (RD_R1..RD_R6) and four kept clauses in route_problems' own line shape.
+# Every needle is matched against its region's lines trimmed and joined by one
+# space (rflat), so a needle may wrap in the file and its backticks are part
+# of it. R1 prints once however many of its needles are missing, and while it
+# prints R2, R3 and R5 are not evaluated; the kept clauses are, unless there
+# is no step 1. Output order: R4, R1, R2, R3, R5, the kept clauses, R6.
+#
+# The "today" fixtures carry the three sites VERBATIM as they are at ad7e725
+# (step 1 and the skill byte for byte what they were at 4986995, C-0): never
+# refreshed from the tree, so they stay the controls after GREEN rewrites it.
+#
+# Every case runs unconditionally, so the executed count is the same in RED
+# and in GREEN; in RED only the real-tree assertion is red (C-5).
+
+RD_PROC=".claude/harness/procedure.md"
+RD_R1="$RD_PROC: step 1 does not say a report with GATES and RED findings takes one RED return and one GREEN dispatch"
+RD_R2="$RD_PROC: step 1 does not keep one Regressions entry per RED finding"
+RD_R3="$RD_PROC: step 1 does not say the GREEN after a combined round is dispatched"
+RD_R4="$SKILL: does not say a report with GATES and RED findings is one round"
+RD_R5="$RD_PROC: step 1 does not say where a combined round's GATES findings are recorded"
+RD_R6="$RD_PROC: RED → GREEN does not read the GATES findings a combined round carried"
+RD_N1=('one feature-developer dispatch' 'one return to RED' 'the return to RED comes first' 'not dispatched in GATES' 'brief of the GREEN dispatch')
+RD_N2=('its own `## Regressions` entry' 'the output that earns its test')
+RD_N3=('never the no-op' 'fixes to make' 'closes with the full gate run')
+RD_N4=('is one round' 'takes the return to RED first' 'GREEN dispatch that follows' 'routed by its own label')
+RD_N5=('Carried to GREEN:' 'return'"'"'s `## Regressions` entry')
+RD_N6=('Carried to GREEN:' '`## Diff review`' 'feature-developer'"'"'s brief')
+# C-4, "the clauses step 1 keeps": AC-5's three with no assertion before this
+# story, and the AMEND clause. Printed with rl_say, under the command file's
+# name, as route_problems prints its step 1 lines.
+RD_KEEP=('made in GATES by' 'these steps start over, with a review of the fix' 'is a return to RED, with a `## Regressions` entry' '`## Amendments` question for the user')
+RD_RG_START='**RED → GREEN.**'
+RD_RG_END='**GREEN → GATES.**'
+
+# rd_all <text> <needle>...   Succeeds when <text> contains every needle.
+rd_all() {
+  local t="$1" w; shift
+  for w in "$@"; do case "$t" in *"$w"*) ;; *) return 1 ;; esac; done
+  return 0
+}
+
+# rd_after_table   RG := the lines of SEC after its last line beginning `|`,
+# up to (not including) the first non-blank line indented by four spaces: the
+# paragraph after the route table, stopping at the worked example. No line
+# beginning `|` leaves RG empty.
+rd_after_table() {
+  local i last=-1 l; local -a xs
+  RG=""
+  mapfile -t xs <<<"$SEC"
+  for i in "${!xs[@]}"; do [ "${xs[$i]:0:1}" = "|" ] && last=$i; done
+  [ "$last" -ge 0 ] || return 0
+  for ((i = last + 1; i < ${#xs[@]}; i++)); do
+    l="${xs[$i]}"
+    if [ "${l:0:4}" = "    " ] && ! blank "$l"; then break; fi
+    RG="$RG"$'\n'"$l"
+  done
+  return 0
+}
+
+# rd_red_green   RG := the loaded lines from the first beginning
+# `**RED → GREEN.**` up to (not including) the next beginning
+# `**GREEN → GATES.**`, or EOF. No such line leaves RG empty.
+rd_red_green() {
+  local l on=0
+  RG=""
+  for l in "${LN[@]}"; do
+    if [ "$on" = 0 ]; then
+      [ "${l:0:${#RD_RG_START}}" = "$RD_RG_START" ] && { on=1; RG="$l"; }
+      continue
+    fi
+    [ "${l:0:${#RD_RG_END}}" = "$RD_RG_END" ] && break
+    RG="$RG"$'\n'"$l"
+  done
+  return 0
+}
+
+# round_problems <root>   Silent when compliant. Always returns 0.
+round_problems() {
+  local root="$1" w k k1
+  if [ ! -f "$root/$SKILL" ]; then
+    printf '%s: file is missing\n' "$SKILL"
+  else
+    load "$root/$SKILL"
+    h2_where '## *Output'
+    RG=""
+    [ "$HAS_SEC" = 1 ] && rd_after_table
+    rflat "$RG"
+    rd_all "$F" "${RD_N4[@]}" || printf '%s\n' "$RD_R4"
+  fi
+  if [ ! -f "$root/$ADVANCE" ]; then
+    printf '%s: file is missing\n' "$ADVANCE"
+    return 0
+  fi
+  load <(procedure_view "$root")
+  gates_steps
+  k1=-1
+  for k in "${!SN[@]}"; do [ "${SN[$k]}" = 1 ] && { k1=$k; break; }; done
+  if [ "$k1" = "-1" ]; then
+    printf '%s\n' "$RD_R1"
+  else
+    rflat "${ST[$k1]}"
+    if ! rd_all "$F" "${RD_N1[@]}"; then
+      printf '%s\n' "$RD_R1"
+    else
+      rd_all "$F" "${RD_N2[@]}" || printf '%s\n' "$RD_R2"
+      rd_all "$F" "${RD_N3[@]}" || printf '%s\n' "$RD_R3"
+      rd_all "$F" "${RD_N5[@]}" || printf '%s\n' "$RD_R5"
+    fi
+    for w in "${RD_KEEP[@]}"; do
+      case "$F" in *"$w"*) ;; *) rl_say "$ADVANCE" 'GATES → REVIEW step 1' "$w"; printf '\n' ;; esac
+    done
+  fi
+  rd_red_green
+  rflat "$RG"
+  rd_all "$F" "${RD_N6[@]}" || printf '%s\n' "$RD_R6"
+  return 0
+}
+
+# --- HARNESS-148: a compliant fixture, by construction -----------------------
+# Each needle sits inside one line of the piece that must carry it, so a case
+# can take one out with a substitution. The text after each region carries
+# every needle again, so a region that ran on would be seen.
+
+RD_OUT_GOOD="$(cat <<'EOF'
+## 4. Output
+
+Number findings across all groups. Every finding ends with a route:
+
+| Route | When | What the orchestrator then does |
+|---|---|---|
+| `GATES` | the fix is in production code | dispatches a feature-developer in GATES |
+| `RED` | a test has to be added or changed | sets the phase back to RED |
+
+A report that carries both `GATES` and `RED` findings is one round: the
+orchestrator takes the return to RED first and gives the `GATES` findings
+to the GREEN dispatch that follows it. Each finding is still routed by its own label.
+
+A Missing-test finding is `RED` by definition.
+
+    2. **A refused write is reported as success** (`scripts/sync.sh:40-52`)
+       - **If we skip it:** CI reads an empty stamp.
+       - **Route:** GATES
+EOF
+)"
+# After the example, still inside the output section: the four needles.
+RD_OUT_AFTER='After the example: is one round; takes the return to RED first; the GREEN dispatch that follows; routed by its own label.'
+RD_WHAT="$(cat <<'EOF'
+## 5. What happens to a finding
+
+A report with both labels is one round:
+the orchestrator takes the return to RED first,
+then the GREEN dispatch that follows; each is routed by its own label.
+EOF
+)"
+# The paragraph RD_OUT_GOOD carries after the table, as three lines.
+RD_PARA_1='A report that carries both `GATES` and `RED` findings is one round: the'
+RD_PARA_2='orchestrator takes the return to RED first and gives the `GATES` findings'
+RD_PARA_3='to the GREEN dispatch that follows it. Each finding is still routed by its own label.'
+
+# write_rd_skill <dir> <output-section> [<after-example>] [<what-section>]
+write_rd_skill() {
+  [ -d "$1/.claude/skills/diff-review" ] || mkdir -p "$1/.claude/skills/diff-review"
+  printf -- '---\nname: diff-review\ndescription: Review a diff.\n---\n\n# Diff review\n\n%s\n\n%s\n\n%s\n' \
+    "$2" "${3-$RD_OUT_AFTER}" "${4-$RD_WHAT}" > "$1/$SKILL"
+}
+
+RD_STEP1_GOOD="$(cat <<'EOF'
+1. Review the diff with the `diff-review` skill. Take a report as one round:
+   its `GATES` findings go in one feature-developer dispatch, and its `RED`
+   findings in one return to RED, each with its own `## Regressions` entry
+   and the output that earns its test. With no `RED` finding, the `GATES`
+   findings are made in GATES by that dispatch; the tree has changed, so
+   these steps start over, with a review of the fix. A `RED` finding
+   is a return to RED, with a `## Regressions` entry. With both,
+   the return to RED comes first and the `GATES` findings are
+   not dispatched in GATES: paste them into the brief of the GREEN dispatch
+   that follows, and write `Carried to GREEN: findings 2, 5` in the
+   return's `## Regressions` entry. That GREEN is never the no-op the
+   return section allows, since it has fixes to make; it closes with the full gate run.
+   An `AMEND` finding is an `## Amendments` question for the user.
+EOF
+)"
+# Step 1 saying only the clauses it keeps: no combined round at all.
+RD_STEP1_KEPT_ONLY="$(cat <<'EOF'
+1. Review the diff with the `diff-review` skill. A `GATES` finding is
+   made in GATES by a feature-developer dispatch; the tree has changed, so
+   these steps start over, with a review of the fix. A `RED` finding
+   is a return to RED, with a `## Regressions` entry.
+   An `AMEND` finding is an `## Amendments` question for the user.
+EOF
+)"
+# Step 2 carries every step 1 needle, so step 1 may not run on into it.
+RD_STEP2="2. Then the self-test: $(IFS=';'; printf '%s' "${RD_N1[*]};${RD_N2[*]};${RD_N3[*]};${RD_N5[*]};${RD_KEEP[*]}")."
+
+RD_RG_GOOD="$(cat <<'EOF'
+**RED → GREEN.** Check the handoff, then dispatch the feature-developer.
+If the newest entry in `## Regressions` has a `Carried to GREEN:` line,
+read `## Diff review` with `bash scripts/story.sh section $1 "Diff review"`
+and paste the findings it names, whole, into the
+feature-developer's brief, beside the handoff.
+EOF
+)"
+# The next block carries R6's needles, so the region may not run on into it.
+RD_GG='**GREEN → GATES.** Set the phase. A `Carried to GREEN:` line, `## Diff review`, the feature-developer'"'"'s brief.'
+
+# write_rd_advance <dir> <step1> [<red-green-block>]
+write_rd_advance() {
+  [ -d "$1/.claude/commands" ] || mkdir -p "$1/.claude/commands"
+  {
+    printf -- '---\ndescription: Move one story forward\n---\n\n'
+    printf '%s\n\n%s\n\n' "${3-$RD_RG_GOOD}" "$RD_GG"
+    printf '%s Only when every required gate passes.\n\nThen, **in this order**:\n\n' "$PARA_START"
+    printf '%s\n%s\n3. `bash scripts/phase.sh set $1 REVIEW`\n\n' "$2" "$RD_STEP2"
+    printf '**REVIEW → DONE.** Only once the PR is merged.\n'
+  } > "$1/$ADVANCE"
+}
+
+rd_case() { # <name>   d := a new compliant HARNESS-148 fixture.
+  d="$WORK/round-$1"
+  [ -e "$d" ] && rm -rf "${d:?}"
+  mkdir -p "$d/.claude/commands" "$d/.claude/skills/diff-review"
+  write_rd_skill "$d" "$RD_OUT_GOOD"
+  write_rd_advance "$d" "$RD_STEP1_GOOD"
+}
+
+# --- the three sites VERBATIM as on ad7e725: the controls --------------------
+RD_STEP1_TODAY="$(cat <<'EOF'
+
+1. Start step 2's self-test before the review is dispatched: ask
+   `bash scripts/selftest-needed.sh`, and on `run` start the run as step 2
+   says, so the review runs beside it. On `skip` there is nothing to start.
+   Then review the story's diff and its callers with the `diff-review` skill.
+   Dispatch a **fresh** `lead-po` on the DIFF-REVIEW row of `models.conf`,
+   with the model that `bash scripts/plan.sh models $1` prints for that row -
+   read it there, so a story planned before the row existed still gets it,
+   unless the story's `## Model guidance` records a departure for that row,
+   which outranks the policy file. It changes no file and
+   returns its report. Its brief says a self-test may be running in this
+   worktree, so the reviewer writes nothing in the worktree, not even a
+   scratch file (an untracked file outside `docs/` and the ignored paths
+   moves the work hash and voids that run's record), starts no
+   `gates.sh` or `selftest.sh` run in it, and makes any experiment
+   in a copy outside the worktree. Paste that report into a `## Diff review` section of
+   the story, directly above `## Gate results`, and record the model the
+   dispatch resolved to. Every finding carries a `Route` label, `GATES`,
+   `RED` or `AMEND`, and the orchestrator follows the label; it does not
+   choose the route. Before acting on one, run `bash scripts/classify.sh` on
+   each path the finding's Fix names and read each category against the
+   phase table in `rules.md`: a `GATES` label whose fix names a `test` path,
+   a `RED` label whose fix names only `source` or `config` paths, or an
+   `AMEND` label with no `AC-<n>`, cannot be followed, and goes back to a
+   fresh dispatch on the DIFF-REVIEW row, with the classification pasted, to
+   be relabelled - never relabelled by you. Where the paths classify as
+   `harness` the lock permits both phases and the check passes; the label
+   decides. A `GATES` finding (a Must fix in the code) is made in GATES by a
+   feature-developer dispatch; the tree has changed, so
+   `bash scripts/gates.sh` runs again and these steps start over, with a
+   review of the fix. A `RED` finding, a test added or changed, is a return
+   to RED, with a `## Regressions` entry. An `AMEND` finding, an acceptance
+   criterion in question, is an `## Amendments` question for the user. Go on
+   only once the report's last line is `Verdict: Ship.`. A fix the review
+   routes while the self-test runs leaves that run running; step 2 says how.
+EOF
+)"
+RD_RG_TODAY="$(cat <<'EOF'
+**RED → GREEN.** Check the `## Handoff: RED -> GREEN` section is filled in; if
+it is not, the RED phase is not finished. Where the story has negative controls
+— the deliberately broken inputs a threshold has to reject — the handoff must
+carry their **expected values**, not just the fact that they exist: in RED the
+suite failed at import, so no assertion in the file ran and every control is an
+unverified claim. Set the phase, then dispatch the **feature-developer** subagent
+with the story path, the handoff, and the test command, and tell it to confirm
+each recorded control value against the shipped module, to `git add` every
+file it created, and to end with the full gate run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`. It runs nothing in front of
+that run on the tree it closes: no `--fast` run, and no whole-suite test
+command that a configured gate runs word for word. It runs the test command
+through `bash scripts/attest.sh --` as well unless that command is, word for
+word, a configured gate's command in `bash scripts/gates.sh --list` - then the
+full run already ran it, and it names the gate in its report. When it returns,
+read the files it wrote, then `bash scripts/attest.sh check -- bash scripts/gates.sh`:
+`fresh`, `exit: 0` and the log's `All required gates passed` line; and
+`bash scripts/attest.sh check -- <test command>` when it ran that too. Run a
+command yourself, directly, only when its answer is not `fresh`, and say in the
+story which it was; a `fresh` record still has to show `exit: 0` and a passing
+verdict.
+EOF
+)"
+RD_OUT_TODAY="$(cat <<'EOF'
+## 4. Output
+
+Short sentences, everyday words. Explain a technical term the first time it
+appears; the reader may never have seen this code.
+
+Start with `What this change does:` in two or three sentences.
+
+Then the findings, in three groups, skipping any group that is empty:
+
+- **Must fix:** a bug, a security hole, data loss, or something that breaks at
+  the stated load.
+- **Should fix:** a behaviour with no test that fails when it breaks, a real
+  slowdown, duplication, code that should not exist.
+- **Nice to have:** a small speed-up, a shorter form.
+
+Number findings across all groups, so the orchestrator can say "fix 2 and 5".
+Every finding has five parts: four of explanation, each one or two short
+sentences, and a fifth, `**Route:**`, that says where the fix is made. The
+route is exactly one of three values, with nothing after it on the line, and a
+Nice-to-have carries one too:
+
+| Route | When | What the orchestrator then does |
+|---|---|---|
+| `GATES` | the fix is in production code or config | dispatches a feature-developer in GATES; the gates run again and the GATES → REVIEW steps start over |
+| `RED` | a test has to be added or changed | sets the phase back to RED, with a `## Regressions` entry |
+| `AMEND` | an acceptance criterion is in question; the finding names it as `AC-<n>` | stops and puts it to the user; the outcome goes under `## Amendments` |
+
+A Missing-test finding is `RED` by definition. Name in **Fix:** every path the
+fix touches: the orchestrator checks the label against those paths.
+
+    2. **A refused write is reported as success** (`scripts/sync.sh:40-52`)
+       - **What this is:** The step that copies the story's gate stamp into the branch.
+       - **Problem:** It ignores the copy's exit status, so a full disk leaves an
+         empty stamp and the script still prints `synced`.
+       - **Fix:** Exit non-zero when the copy fails, in `scripts/sync.sh`. One
+         line; nothing else changes.
+       - **If we skip it:** CI reads an empty stamp and refuses the PR, with nothing
+         pointing at the cause.
+       - **Route:** GATES
+
+End with exactly one verdict line, last:
+EOF
+)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 the real tree: one round per diff-review report"
+
+assert_eq "HARNESS-148 AC-1..AC-4, AC-6: round_problems over the real tree prints nothing: diff-review's paragraph after the route table says a report with \`GATES\` and \`RED\` findings \`is one round\`, the orchestrator \`takes the return to RED first\`, the \`GREEN dispatch that follows\` gets the \`GATES\` findings and each is \`routed by its own label\`; GATES → REVIEW step 1 says \`one feature-developer dispatch\`, \`one return to RED\`, \`the return to RED comes first\`, \`not dispatched in GATES\`, \`brief of the GREEN dispatch\`, each \`RED\` finding with \`its own \`## Regressions\` entry\` and \`the output that earns its test\`, the GREEN after it \`never the no-op\` with \`fixes to make\` and \`closes with the full gate run\`, and the findings recorded on a \`Carried to GREEN:\` line in the \`return's \`## Regressions\` entry\`; the RED → GREEN block reads that line and \`## Diff review\` into the \`feature-developer's brief\`; and (AC-5) step 1 still says a \`GATES\` finding is \`made in GATES by\` a dispatch and \`these steps start over, with a review of the fix\`, a \`RED\` finding \`is a return to RED, with a \`## Regressions\` entry\`, and an \`AMEND\` finding is an \`## Amendments\` question for the user" \
+  "" "$(round_problems "$REPO_ROOT")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 the fixture: compliant by construction"
+
+rd_case compliant
+assert_eq "HARNESS-148: the compliant fixture is silent" "" "$(round_problems "$d")"
+
+rd_case crlf
+for f in "$SKILL" "$ADVANCE"; do
+  c="$(cat "$d/$f")"; printf '%s\r\n' "${c//$'\n'/$'\r\n'}" > "$d/$f"
+done
+assert_eq "HARNESS-148: a CRLF checkout reads the same as an LF one: silent" "" "$(round_problems "$d")"
+
+rd_case wrapped
+nl=$'\n'
+write_rd_advance "$d" "${RD_STEP1_GOOD//'the return to RED comes first'/"the return to RED${nl}   comes first"}" \
+  "${RD_RG_GOOD//"feature-developer's brief"/"feature-developer's${nl}brief"}"
+write_rd_skill "$d" "${RD_OUT_GOOD//'is one round'/"is one${nl}round"}"
+assert_eq "HARNESS-148: a needle wrapped over a line break in each region still counts: silent" "" "$(round_problems "$d")"
+
+rd_case h136-split
+h136_split "$d"
+assert_eq "HARNESS-148: the fixture moved apart as HARNESS-136 moves the real files (short command file, procedure file) is still silent" \
+  "" "$(round_problems "$d")"
+rd_case h136-short
+h136_split "$d"; rm -f "$d/$PROC"
+assert_eq "HARNESS-148 control: the short command file alone has no step 1 and no RED → GREEN block: R1 and R6, and no kept-clause lines" \
+  "$RD_R1
+$RD_R6" "$(round_problems "$d")"
+
+for f in "$SKILL" "$ADVANCE"; do
+  rd_case "missing-${f##*/}"
+  rm -f "${d:?}/${f:?}"
+  assert_eq "HARNESS-148: a missing $f gives only \`file is missing\` for it" \
+    "$f: file is missing" "$(round_problems "$d")"
+done
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 AC-1, AC-4, AC-6: the three sites as they are today"
+
+rd_case today-all
+write_rd_skill "$d" "$RD_OUT_TODAY"
+write_rd_advance "$d" "$RD_STEP1_TODAY" "$RD_RG_TODAY"
+assert_eq "HARNESS-148 control: all three sites as on ad7e725 give exactly three lines, one per site, in order: the skill, step 1, RED → GREEN" \
+  "$RD_R4
+$RD_R1
+$RD_R6" "$(round_problems "$d")"
+
+rd_case today-step1
+write_rd_advance "$d" "$RD_STEP1_TODAY"
+assert_eq "HARNESS-148 AC-1 control: step 1 as on 4986995 gives exactly R1 (its kept clauses all hold)" \
+  "$RD_R1" "$(round_problems "$d")"
+
+rd_case today-skill
+write_rd_skill "$d" "$RD_OUT_TODAY"
+assert_eq "HARNESS-148 AC-4 control: the skill's output section as on 4986995 gives exactly R4" \
+  "$RD_R4" "$(round_problems "$d")"
+
+rd_case today-red-green
+write_rd_advance "$d" "$RD_STEP1_GOOD" "$RD_RG_TODAY"
+assert_eq "HARNESS-148 AC-6 control: the RED → GREEN block as on ad7e725 gives exactly R6" \
+  "$RD_R6" "$(round_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 AC-1, AC-2: step 1 says one round (R1)"
+
+for w in "${RD_N1[@]}"; do
+  rd_case "r1-without-${w//[^a-zA-Z]/_}"
+  write_rd_advance "$d" "${RD_STEP1_GOOD//"$w"/elsewhere}"
+  assert_eq "HARNESS-148: step 1 without \`$w\` gives exactly R1, once" \
+    "$RD_R1" "$(round_problems "$d")"
+done
+
+rd_case r1-without-all
+s="$RD_STEP1_GOOD"; for w in "${RD_N1[@]}"; do s="${s//"$w"/elsewhere}"; done
+write_rd_advance "$d" "$s"
+assert_eq "HARNESS-148: step 1 without every R1 needle still gives R1 once" \
+  "$RD_R1" "$(round_problems "$d")"
+
+rd_case r1-in-step2-only
+write_rd_advance "$d" "$RD_STEP1_KEPT_ONLY"
+assert_eq "HARNESS-148: the combined-round words in step 2 and not in step 1 give exactly R1 (R2, R3, R5 wait on it)" \
+  "$RD_R1" "$(round_problems "$d")"
+
+rd_case r1-no-step1
+write_rd_advance "$d" "${RD_STEP1_GOOD/#1. /- }"
+assert_eq "HARNESS-148: no step numbered 1 gives exactly R1, and no kept-clause line" \
+  "$RD_R1" "$(round_problems "$d")"
+
+rd_case r1-and-kept
+s="${RD_STEP1_GOOD//'the return to RED comes first'/elsewhere}"
+write_rd_advance "$d" "${s//'`## Amendments` question for the user'/matter for later}"
+assert_eq "HARNESS-148: a kept clause is checked whether or not R1 printed: R1, then the kept-clause line" \
+  "$RD_R1
+$(rl_say "$ADVANCE" 'GATES → REVIEW step 1' '`## Amendments` question for the user')" "$(round_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 AC-2, AC-3, AC-6: one Regressions entry per RED finding (R2), the GREEN dispatched (R3), where the findings are recorded (R5)"
+
+rd_case ac2-control
+s="${RD_STEP1_GOOD//'each with its own `## Regressions` entry'/all together}"
+write_rd_advance "$d" "${s//'and the output that earns its test'/and nothing else}"
+assert_eq "HARNESS-148 AC-2 control: the combined round said, the per-finding \`## Regressions\` clause dropped, gives exactly R2" \
+  "$RD_R2" "$(round_problems "$d")"
+
+rd_case ac3-control
+s="${RD_STEP1_GOOD//'That GREEN is never the no-op the'/Then}"
+write_rd_advance "$d" "${s//'return section allows, since it has fixes to make; it closes with the full gate run.'/carry on.}"
+assert_eq "HARNESS-148 AC-3 control: step 1 without the sentence about the GREEN that follows gives exactly R3" \
+  "$RD_R3" "$(round_problems "$d")"
+
+rd_case ac6-control-step1
+s="${RD_STEP1_GOOD//'that follows, and write `Carried to GREEN: findings 2, 5` in the'/that follows.}"
+write_rd_advance "$d" "${s//"return's \`## Regressions\` entry. "/}"
+assert_eq "HARNESS-148 AC-6 control: step 1 saying the combined round but not where its findings are recorded gives exactly R5 (step 2 carries \`Carried to GREEN:\` and does not count)" \
+  "$RD_R5" "$(round_problems "$d")"
+
+# rd_one_each <expected-line> <needle>...   One case per needle: step 1
+# without it gives exactly <expected-line>.
+rd_one_each() {
+  local e="$1" w; shift
+  for w in "$@"; do
+    rd_case "one-${w//[^a-zA-Z]/_}"
+    write_rd_advance "$d" "${RD_STEP1_GOOD//"$w"/elsewhere}"
+    assert_eq "HARNESS-148: step 1 without \`$w\` gives exactly its one line" \
+      "$e" "$(round_problems "$d")"
+  done
+}
+rd_one_each "$RD_R2" "${RD_N2[@]}"
+rd_one_each "$RD_R3" "${RD_N3[@]}"
+rd_one_each "$RD_R5" "${RD_N5[@]}"
+
+rd_case r2-and-r3
+s="${RD_STEP1_GOOD//'the output that earns its test'/elsewhere}"
+write_rd_advance "$d" "${s//'fixes to make'/elsewhere}"
+assert_eq "HARNESS-148: R2 and R3 are independent: a step missing both gives two lines, R2 then R3" \
+  "$RD_R2
+$RD_R3" "$(round_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 AC-5: the clauses step 1 keeps"
+
+for w in "${RD_KEEP[@]}"; do
+  rd_case "kept-without-${w//[^a-zA-Z]/_}"
+  write_rd_advance "$d" "${RD_STEP1_GOOD//"$w"/elsewhere}"
+  assert_eq "HARNESS-148 AC-5: step 1 without \`$w\` gives exactly its one line" \
+    "$(rl_say "$ADVANCE" 'GATES → REVIEW step 1' "$w")" "$(round_problems "$d")"
+done
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 AC-4: the skill's paragraph after the route table (R4)"
+
+for w in "${RD_N4[@]}"; do
+  rd_case "r4-without-${w//[^a-zA-Z]/_}"
+  write_rd_skill "$d" "${RD_OUT_GOOD//"$w"/elsewhere}"
+  assert_eq "HARNESS-148 AC-4: the paragraph without \`$w\` gives exactly R4 (after the example and section 5 carry it)" \
+    "$RD_R4" "$(round_problems "$d")"
+done
+
+rd_case r4-section5-only
+o="${RD_OUT_GOOD//"$RD_PARA_1"$'\n'"$RD_PARA_2"$'\n'"$RD_PARA_3"/}"
+write_rd_skill "$d" "$o" ""
+assert_eq "HARNESS-148 AC-4: the words in \`## 5. What happens to a finding\` only give exactly R4" \
+  "$RD_R4" "$(round_problems "$d")"
+
+rd_case r4-after-example-only
+write_rd_skill "$d" "$o"
+assert_eq "HARNESS-148 AC-4: the words after the worked example only (still the output section) give exactly R4" \
+  "$RD_R4" "$(round_problems "$d")"
+
+rd_case r4-before-table
+write_rd_skill "$d" "${o//'Every finding ends with a route:'/"$RD_PARA_1"$'\n'"$RD_PARA_2"$'\n'"$RD_PARA_3"}"
+assert_eq "HARNESS-148 AC-4: the paragraph before the route table, not after it, gives exactly R4" \
+  "$RD_R4" "$(round_problems "$d")"
+
+rd_case r4-no-table
+o="$(printf '%s\n' "$RD_OUT_GOOD" | awk '!/^\|/')"
+write_rd_skill "$d" "$o"
+assert_eq "HARNESS-148 AC-4: an output section with no table is an empty region: exactly R4" \
+  "$RD_R4" "$(round_problems "$d")"
+
+rd_case r4-no-output
+write_rd_skill "$d" "${RD_OUT_GOOD//'## 4. Output'/'## 4. What to write'}"
+assert_eq "HARNESS-148 AC-4: no \`## \` heading ending \`Output\` gives exactly R4 (the later sections do not stand in)" \
+  "$RD_R4" "$(round_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148 AC-6: the RED → GREEN block reads the carried findings (R6)"
+
+for w in "${RD_N6[@]}"; do
+  rd_case "r6-without-${w//[^a-zA-Z]/_}"
+  write_rd_advance "$d" "$RD_STEP1_GOOD" "${RD_RG_GOOD//"$w"/elsewhere}"
+  assert_eq "HARNESS-148 AC-6: RED → GREEN without \`$w\` gives exactly R6 (GREEN → GATES carries it)" \
+    "$RD_R6" "$(round_problems "$d")"
+done
+
+rd_case r6-after-marker-only
+write_rd_advance "$d" "$RD_STEP1_GOOD" '**RED → GREEN.** Check the handoff, then dispatch the feature-developer.'
+assert_eq "HARNESS-148 AC-6: the RED → GREEN needles after the \`**GREEN → GATES.**\` marker only give exactly R6" \
+  "$RD_R6" "$(round_problems "$d")"
+
+rd_case r6-no-block
+write_rd_advance "$d" "$RD_STEP1_GOOD" "${RD_RG_GOOD//"$RD_RG_START"/'**RED, then GREEN.**'}"
+assert_eq "HARNESS-148 AC-6: no line beginning \`**RED → GREEN.**\` gives exactly R6" \
+  "$RD_R6" "$(round_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-148: the output order"
+
+rd_case order
+s="$RD_STEP1_GOOD"
+for w in 'the output that earns its test' 'fixes to make' 'Carried to GREEN:' "${RD_KEEP[@]}"; do s="${s//"$w"/elsewhere}"; done
+write_rd_skill "$d" "$RD_OUT_TODAY"
+write_rd_advance "$d" "$s" "$RD_RG_TODAY"
+assert_eq "HARNESS-148: every line at once prints R4, R2, R3, R5, the four kept clauses in C-4's order, then R6" \
+  "$RD_R4
+$RD_R2
+$RD_R3
+$RD_R5
+$(for w in "${RD_KEEP[@]}"; do rl_say "$ADVANCE" 'GATES → REVIEW step 1' "$w"; printf '\n'; done)
+$RD_R6" "$(round_problems "$d")"
+
 summary "procedure"

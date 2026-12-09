@@ -183,6 +183,14 @@ command yourself, directly, only when its answer is not `fresh`, and say in the
 story which it was; a `fresh` record still has to show `exit: 0` and a passing
 verdict.
 
+If any entry of the latest return in `## Regressions` has a
+`Carried to GREEN:` line (read every entry of that return, not only the
+newest), a diff review routed `GATES` findings to this GREEN. Read
+`## Diff review` with `bash scripts/story.sh section $1 "Diff review"` and
+paste the findings that line names, from the round it names, whole, into
+the feature-developer's brief, beside the handoff.
+This GREEN is dispatched even when the returned tests already pass.
+
 **GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
 only when that record no longer describes the tree. In this order:
 
@@ -330,11 +338,27 @@ Then, **in this order**:
    fresh dispatch on the DIFF-REVIEW row, with the classification pasted, to
    be relabelled - never relabelled by you. Where the paths classify as
    `harness` the lock permits both phases and the check passes; the label
-   decides. A `GATES` finding (a Must fix in the code) is made in GATES by a
-   feature-developer dispatch; the tree has changed, so
-   `bash scripts/gates.sh` runs again and these steps start over, with a
-   review of the fix. A `RED` finding, a test added or changed, is a return
-   to RED, with a `## Regressions` entry. An `AMEND` finding, an acceptance
+   decides. Take a report as one round: all of its `GATES` findings go in one
+   feature-developer dispatch, and all of its `RED` findings in one return
+   to RED, each `RED` finding with its own `## Regressions` entry and the
+   output that earns its test. With no `RED` finding, the `GATES` findings
+   (each a Must fix in the code) are made in GATES by that dispatch; the
+   tree has changed, so `bash scripts/gates.sh` runs again and these steps
+   start over, with a review of the fix. A `RED` finding, a test added or
+   changed, is a return to RED, with a `## Regressions` entry. With both,
+   the return to RED comes first and the `GATES` findings are not
+   dispatched in GATES: paste them whole into the brief of the GREEN
+   dispatch that follows the return, and record which they are where
+   that dispatch is built from: a line of its own in the return's
+   `## Regressions` entry, the last one when the return has several:
+   `Carried to GREEN: round <r>, findings <n>, <m>`, numbered as that
+   round of `## Diff review` has them. Those `GATES` findings are the ones
+   being fixed: not a Nice-to-have, not a Should-fix you decline. With none
+   being fixed, no `Carried to GREEN:` line is written and the return is
+   an ordinary one. A GREEN that carries findings is never the no-op the
+   return section allows, since it has fixes to make; it closes with the
+   full gate run, and these steps then start over once, with one review of
+   every fix. An `AMEND` finding, an acceptance
    criterion in question, is an `## Amendments` question for the user. Go on
    only once the report's last line is `Verdict: Ship.`. A fix the review
    routes while the self-test runs leaves that run running; step 2 says how.
@@ -493,7 +517,9 @@ feedback, the story id and its
 `Acceptance criteria` and `Contract` sections; it reads each item against the
 contract, changes no file, and labels each item that needs a change with a
 `Route`, `GATES`, `RED` or `AMEND`, exactly as the `diff-review` skill defines
-them. You follow and check each label as GATES → REVIEW step 1 says - ask
+them. Paste its report into `## Diff review` as a further round, so its
+findings have numbers a `Carried to GREEN:` line can name. You follow and
+check each label as GATES → REVIEW step 1 says - ask
 `bash scripts/classify.sh` about each path its fix names, and send a label
 you cannot follow back to a fresh REVIEW-row dispatch to be relabelled -
 then leave REVIEW deliberately, with `bash scripts/phase.sh set $1 GATES` or
