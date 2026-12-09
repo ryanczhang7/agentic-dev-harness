@@ -5,7 +5,7 @@ slug: the-story-commands-name-their-first-argu
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-150-the-story-commands-name-their-first-argu
 depends_on: []      # none. It shares complete-story.md, procedure.test.sh, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -375,6 +375,22 @@ the tree that AC-3's new rule over the tree owes. **Owner: GATES.**
 RED's handoff predicts how many assertions this turns red and names them;
 the orchestrator compares the count. Paste the failing assertions and
 `mutate.sh`'s restore line here, as a fenced block.
+
+**Result (GATES, 2026-12-09): caught, as RED predicted** (2 red,
+`583 passed, 2 failed`; predicted 2, the same two):
+
+```
+=== mutate: .claude/commands/advance-story.md (1 line(s) changed by s/procedure\.sh \$ARGUMENTS\[0\]/procedure.sh $1/) ===
+  14 - !`bash scripts/procedure.sh $ARGUMENTS[0]`
+  14 + !`bash scripts/procedure.sh $1`
+    FAIL AC-4 h136_cmd_problems over the real advance-story.md prints nothing: ...
+         actual:   .claude/commands/advance-story.md: its body does not carry `!`bash scripts/procedure.sh $ARGUMENTS[0]`` exactly once
+    FAIL HARNESS-150 AC-3: h150_arg_problems over the real tree prints nothing: ...
+         actual:   .claude/commands/advance-story.md: names an argument by position ($1), which the client counts from 0
+procedure: 583 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-150/.claude/state/mutations/.claude_commands_advance-story.md.20261209T221316Z.1787.bak) ===
+  14: !`bash scripts/procedure.sh $ARGUMENTS[0]`
+```
 
 **DV-2. What the client does with the new line.** This is the audit's
 saving, and it can come out either way. A slash command is read from the
