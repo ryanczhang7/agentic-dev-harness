@@ -1054,3 +1054,9 @@ Nothing outside the script pins its usage text or the string `--floors`
   unconfigured. No test file in the diff. C-8 checked: `--floors` here prints
   `floors` and `selftest-needed`. Unattested by the developer: `procedure` 551/0,
   `floors` 9/0.
+- GATES (2026-12-09): merged `origin/main` (`b8d6f18`, release 168 from
+  HARNESS-160); HARNESS-169 holds 169 on its branch, so this story takes 170.
+  `floors.conf` conflicted only in the history comments; both stories' entries
+  kept, both floors kept (`gate-reminder 166`, `selftest-needed 1504`, the
+  table copy matching). The tree moved, so GREEN's gate run no longer stands;
+  the full gates and the `selftest-needed` and `floors` suites run again on it.
