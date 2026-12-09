@@ -938,7 +938,7 @@ Nothing outside the script pins its usage text or the string `--floors`
 
 ### R-1 (the comparison step failing, and a floors file at real size)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-09, diff review round 1, finding 2
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-09, diff review round 1, finding 2
 - **Which tests, and what was wrong:** AC-3's "cannot compare" cases pin
   four causes, and every fixture floors file is under 100 bytes. Nothing
   fails when the line-reading `awk` itself fails, or when a floors file is
@@ -1067,7 +1067,7 @@ Nothing outside the script pins its usage text or the string `--floors`
 
 ### R-2 (each name once, across the two floors files)
 
-- **Adjudicated R-2:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-09, diff review round 1, finding 3
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-09, diff review round 1, finding 3
 - **Which test, and what was wrong:** C-1 says each suite is named once, but
   no fixture puts the same suite in `floors.conf` and `project-floors.conf`,
   so deleting the `case "$seen"` line leaves every assertion green.
