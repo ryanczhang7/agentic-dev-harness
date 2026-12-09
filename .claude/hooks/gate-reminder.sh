@@ -111,6 +111,13 @@ gate_run_in_flight() {
 # first; with a candidate left, ONE stat for every file (and the awk of
 # json_get_string for a transcript_path a plain read declines). No pipeline.
 # It tests neither the phase nor the text: the call site in block() does.
+#
+# A limit accepted on 2026-12-09 (diff review round 1, finding 3): one session
+# orchestrating two worktrees can have story Y's fresh feature-developer
+# satisfy this for story X; X's block is then deferred to the first stop after
+# Y's developer ends or goes quiet for 60 s, never lost, and the message names
+# Y's developer - nothing the runtime records ties a developer to a story
+# without trusting text an agent writes.
 developer_still_running() {
   local tp dir m id meta extra j first t rest out line now s sn i age
   local -a files=() stamps=() ids=() descs=() mt=()
@@ -122,9 +129,13 @@ developer_still_running() {
     [ -f "$m" ] || continue
     meta=""; extra=""
     # A real meta has no trailing newline, so read's status says nothing; the
-    # shape test below does. A second line is a doubt.
-    { IFS= read -r meta; IFS= read -r extra; } < "$m" 2>/dev/null
-    [ -z "${extra%$'\r'}" ] || continue
+    # shape test below does. Everything after the first line is read to EOF
+    # (-d '' returns non-zero there, which is the ordinary case); anything in
+    # it but CR and LF is a doubt, and so is a NUL, which is where a zero
+    # status from that read means it stopped.
+    { IFS= read -r meta; IFS= read -r -d '' extra && extra+=x; } < "$m" 2>/dev/null
+    extra="${extra//[$'\r\n']/}"
+    [ -z "$extra" ] || continue
     meta="${meta%$'\r'}"
     case "$meta" in '{'*'}') ;; *) continue ;; esac
     case "$meta" in *'"agentType":"feature-developer"'*) ;; *) continue ;; esac

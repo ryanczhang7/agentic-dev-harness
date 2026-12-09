@@ -614,6 +614,8 @@ name, below the table.
 - PLANNED, the checklist (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; dispatched by the session running the story, and no override was stated in its brief. It pinned the Contract (C-3 to C-9), added DV-3 and ran `plan.sh write`.
 - RED (2026-12-08): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. The orchestrator checked both runs with `attest.sh check`: `fresh` for each, the suite `exit: 1` with 28 failures all of the "still blocks where it should say" kind, `--fast` `exit: 0` with every gate unconfigured.
 - GREEN (2026-12-08): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh` with `exit: 0` for `selftest.sh gate-reminder` (158 passed) and for `gates.sh` (every gate unconfigured), on tree `168715c3`.
+- GREEN after R-2 (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; carried diff review round 1, finding 1, and the finding-3 limit sentence. Orchestrator check: `fresh`, `exit: 0` for `selftest.sh gate-reminder` (166 passed) and `gates.sh`, tree `9d5abaf2`; test files untouched.
+- DIFF-REVIEW round 1 (2026-12-09): `lead-po`, planned on `fable`, resolved `claude-fable-5-2`, as the dispatch reports.
 ## Out of scope
 
 - **Anything on outcome (A).** Then this story is deleted, not narrowed.
@@ -1411,9 +1413,9 @@ Verdict: fix 1 and 2 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T03:39:08Z
-    commit: 8ea79e4
-    tree:   fbb1c84a42d13d1451c3bff08338b021d77e3b3a
+    run:    2026-12-09T07:05:03Z
+    commit: dce01b0 (working tree had uncommitted changes)
+    tree:   9af45eb1cef821c3c6c414b347e1d74ba1bb0b93
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
