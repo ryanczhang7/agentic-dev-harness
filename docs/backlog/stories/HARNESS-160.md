@@ -616,6 +616,7 @@ name, below the table.
 - GREEN (2026-12-08): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh` with `exit: 0` for `selftest.sh gate-reminder` (158 passed) and for `gates.sh` (every gate unconfigured), on tree `168715c3`.
 - GREEN after R-2 (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; carried diff review round 1, finding 1, and the finding-3 limit sentence. Orchestrator check: `fresh`, `exit: 0` for `selftest.sh gate-reminder` (166 passed) and `gates.sh`, tree `9d5abaf2`; test files untouched.
 - DIFF-REVIEW round 1 (2026-12-09): `lead-po`, planned on `fable`, resolved `claude-fable-5-2`, as the dispatch reports.
+- DIFF-REVIEW round 2 (2026-12-09): `lead-po`, planned on `fable`, resolved `claude-fable-5-2`, as the dispatch reports.
 ## Out of scope
 
 - **Anything on outcome (A).** Then this story is deleted, not narrowed.
@@ -1408,6 +1409,47 @@ hook timeout on a loaded host (one pair 3-5 s); 370 finished pairs cost
 nothing; locally 12 unfinished metas in 2,039; not made a finding.
 
 Verdict: fix 1 and 2 first.
+
+### Round 2 (2026-12-09)
+
+Fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved
+`claude-fable-5-2`, as the dispatch reports. It wrote nothing in the
+worktree; experiments ran in `git archive HEAD` copies outside it. It
+reviewed the round-1 fixes (`5a39c82..HEAD`).
+
+**Should fix:**
+
+1. **The NUL doubt has no test that fails when it is removed**
+   (`gate-reminder.sh:136`, `gate-reminder.test.sh:911-922`). With
+   `&& extra+=x` deleted in a copy the suite stayed `166 passed, 0 failed`;
+   a meta of the valid line, LF, NUL, `"finished":true}` would then be
+   said. *Fix:* one AC-3 doubt with that meta (appended by `printf`) and
+   its control; floor 168; earned by deleting `&& extra+=x` through
+   `mutate.sh`. *If skipped:* correct today; a later edit can reopen it
+   unnoticed; no real meta holds a NUL. **Route: RED.**
+
+**Nice to have:**
+
+2. **A NUL on the first line is not a doubt** (`gate-reminder.sh:132-136`).
+   Bash drops NULs from what `read` stores, so the valid line followed by
+   one NUL and no newline is said. Nothing can hide that way: text after
+   the NUL joins the line and is still tested. *Fix:* one `read -r -d ''`
+   of the whole file, status 0 a doubt, split at the first newline; or
+   narrow the comment. **Route: GATES.**
+
+Found sound, by running: finding 1's hole is closed (with the old second
+read put back, exactly the "second empty, the third not" test went red,
+165/1); through the real hook, meta+CRLF, +LF, +three CRLFs still said;
+CRLF-CRLF-text, text on a fifth line with no newline, LF-NUL, LF-NUL-text,
+LF-LF-NUL-LF, LF-tab all block; `[$'\r\n']` behaves under C, C.UTF-8 and
+en_US.UTF-8; a BOM, empty file, blank first line are doubts; one case moved
+from blocked to said (valid line, LF, bare CRs only - no text, not a
+finding); AC-6 holds (builtins only); the new tests assert what their
+names say. Not a finding: 3 MB of newlines after the first line took 11
+min on a loaded host (a real meta is ~300 bytes on one line). Not checked:
+Linux bash; a real Stop input; DV-1..3 not re-run.
+
+Verdict: Ship.
 
 ## Gate results
 
