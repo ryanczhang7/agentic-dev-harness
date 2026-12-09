@@ -4,8 +4,8 @@ title: A diff-review round takes one RED return, one GREEN dispatch and one re-r
 slug: a-diff-review-round-takes-one-red-return
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-148-a-diff-review-round-takes-one-red-return
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 149 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/harness/procedure.md, .claude/skills/diff-review/SKILL.md, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -144,6 +144,8 @@ real tree in RED. Nothing this story asks for is on `main` yet: none of the
 needles in C-4 occurs in step 1 or in the skill's output section today
 (checked with `grep -F`, zero hits each).
 
+*C-1 below, superseded in part by diff review round 1, findings 1-3 (2026-12-08): the line is written in the last entry of the return, reads `Carried to GREEN: round <r>, findings <n>, <m>`, and carries only the `GATES` findings being fixed; with none, no line and an ordinary return. The quoted text below is what RED and GREEN built from; the tree holds the corrected wording.*
+
 **C-1. `procedure.md`, GATES → REVIEW step 1.** Two sentences are replaced
 and the rest of the step is untouched. Today (lines 333 to 337):
 
@@ -201,6 +203,8 @@ before "A Missing-test finding is `RED` by definition." (line 116):
 The reviewer's own work does not change: it labels each finding exactly as
 today and does not group them. `## 5. What happens to a finding` is not
 edited.
+
+*C-3 below, superseded in part by diff review round 1, finding 2 (2026-12-08): the REVIEW → DONE block is edited after all, by one sentence: the REVIEW-row report is pasted into `## Diff review` as a further round, so its findings have numbers a `Carried to GREEN:` line can name.*
 
 **C-3. PR feedback at REVIEW inherits this by reference.** The REVIEW → DONE
 block already says "You follow and check each label as GATES → REVIEW step 1
@@ -424,6 +428,8 @@ only when the line is there.
 1; the skill's section 5 bullet "is fixed in GATES" stays as the
 `GATES`-only case.
 
+*C-10 below, superseded in part by diff review round 1, findings 1-2 (2026-12-08): the passage reads every entry of the latest return, not only the newest, and takes the findings from the round the line names.*
+
 **C-10. `procedure.md`, the RED → GREEN block.** One passage is added at
 the end of the block, after "a `fresh` record still has to show `exit: 0`
 and a passing verdict." and before `**GREEN → GATES.**` (wording is RED's
@@ -528,6 +534,13 @@ suite. The `--changed` self-test at GATES → REVIEW **must** select
 or more. RED cannot run it: the prose it judges is GREEN's. **Owner:
 GATES**, as the run the procedure already makes there; the header line and
 the result go in `## Notes` as usual, and this entry points at them.
+
+**DV-3 result (GATES → REVIEW, 2026-12-08): holds.** The `--changed` run on the final tree selected `dispatch` and `procedure` and passed; the header and result are in `## Notes`:
+
+```
+dispatch: 312 passed, 0 failed
+procedure: 551 passed, 0 failed
+```
 
 Budget (`rules.md`, "Mutation work per story"): two mutations. DV-1 is the
 "defect put back" for the central claim and the real-line probe in one.
@@ -869,12 +882,80 @@ pure bash, no fork per needle except the one `awk` in `r4-no-table`.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+Round 1, 2026-12-08. Dispatch: `lead-po` on the DIFF-REVIEW row, planned
+`fable`, resolved Fable 5.2 (`claude-fable-5-2`). Reviewed
+`origin/main...9d437b3`; nothing written in the worktree. Checked that
+`procedure.sh` substitutes `$1` in the new `story.sh section $1 "Diff review"`,
+that the RED → GREEN block is shown in phase RED, and, in a scratch copy, that
+the suite gives 551/0 and goes to 550/1 with `Carried to GREEN:` reworded in the
+real RED → GREEN passage.
+
+**Must fix**
+
+1. `.claude/harness/procedure.md:186` and `:349-352`: with two `RED` findings
+   the return has two `## Regressions` entries; step 1 writes the
+   `Carried to GREEN:` line in "the return's entry" (singular) while RED →
+   GREEN reads only "the newest entry", so the line can sit in R-1 and be
+   missed in R-2 (also when an upheld frozen-test claim adds a newer entry).
+   Fix: writer and reader agree (the last entry of the return / every entry of
+   the latest return). Route: GATES.
+
+**Should fix**
+
+2. `.claude/harness/procedure.md:186-190`, `:351-353`, `:513-517`: finding
+   numbers restart in every round, and REVIEW-row PR feedback is never pasted
+   into `## Diff review`, so `findings <n>` can point at an old, fixed finding.
+   Fix: `Carried to GREEN: round <r>, findings <n>, <m>`, RED → GREEN reads
+   that round, and the REVIEW-row report is pasted into `## Diff review` as a
+   further round. Route: GATES.
+3. `.claude/harness/procedure.md:345-356`: "With both" carries "the `GATES`
+   findings" unqualified, so a `GATES` Nice-to-have (or a declined Should-fix)
+   would force a GREEN dispatch. Fix: only the findings being fixed are
+   carried; with none, no `Carried to GREEN:` line and an ordinary return.
+   Route: GATES.
+
+Not checked by the reviewer: `dispatch`, `attest`, `floors` (the `--changed`
+run judges them).
+
+Verdict: fix 1 first.
+
+Disposition (orchestrator): all three name only `procedure.md`, which
+classifies `harness`, so the GATES label stands; all three are made in GATES by
+one feature-developer dispatch, with the needles of `round_problems` and DV-1's
+one-line clause kept.
+
+Round 2, 2026-12-08, the review of the fix. Dispatch: `lead-po` on the
+DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). In
+scratch copies with the fix: `procedure` 551/0, `dispatch` 312/0, `attest`
+passed, floors met. Findings 1-3 of round 1 judged closed. Three new:
+
+1. Should fix, `procedure.md:186-191`, `:352-358`: a second return taken
+   before the carrying GREEN closes (an upheld frozen-test claim) starts a new
+   "latest return" without the line, so a carried finding can be skipped.
+   Fix: such a return copies the line into its own entry. Route: GATES.
+2. Should fix, the story's Contract C-1, C-3, C-10 still quote the pre-fix
+   wording. Fix: a dated superseded note under each, quoted blocks kept; no AC
+   changes (AC-6 still holds). Route: GATES.
+3. Nice to have, `procedure.md:520-521`: REVIEW-row items may come back
+   unnumbered; say "numbered in the order the report gives them". Route: GATES.
+
+Verdict: Ship.
+
+Disposition (orchestrator): 2 is made (a note under C-1, C-3 and C-10; a
+`docs/` change only). 1 is declined: it needs a carried round, an interrupted
+GREEN and an upheld frozen-test claim at once, and the diff review that always
+follows would report the missed finding again, at the cost of one round, never
+an unreviewed change. 3 is declined as a Nice to have: the orchestrator numbers
+the items in report order, which is what the sentence would say.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-08T23:09:40Z
-    commit: 28669b9 (working tree had uncommitted changes)
+    run:    2026-12-09T01:32:51Z
+    commit: 9d437b3 (working tree had uncommitted changes)
     tree:   d84eef0612dd8b9586113e6bea21b427de86ddf7
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -951,3 +1032,7 @@ pure bash, no fork per needle except the one `awk` in `r4-no-table`.
 - RED verified by the orchestrator, 2026-12-08: `attest.sh check` on `selftest.sh procedure` was `fresh`, exit 1, `procedure: 550 passed, 1 failed`, the one failure the real-tree assertion with the three pinned lines; `--fast` record `fresh`, exit 0 (every gate unconfigured). Not re-run.
 - GREEN verified by the orchestrator, 2026-12-08: `attest.sh check` `fresh`, exit 0 for both `selftest.sh procedure` (551/551) and the closing `gates.sh` (`All required gates passed`), same tree 28a402e. Not re-run. `dispatch` 312/312, run plainly by the feature-developer.
 - GATES (2026-12-08): GREEN's full gate run stands, tree d84eef0612dd8b9586113e6bea21b427de86ddf7; not run again. DV-1 caught (exactly the AC-1 line), DV-2 holds; DV-3 is the --changed self-test at GATES → REVIEW. `mutate.sh --check` clean.
+- GATES → REVIEW, 2026-12-09. Diff review round 1 routed three GATES fixes to `procedure.md`, made by one feature-developer dispatch; round 2: `Verdict: Ship.`, one Should-fix made (Contract notes), one declined, one Nice to have declined, reasons under `## Diff review`. The `--changed` run started before the fix was voided by it (`void: tree changed during the run`, 17 suites passed on the old tree, 6,835 s). Full `bash scripts/gates.sh` re-ran on the fixed tree: exit 0. The self-test then re-ran on it:
+    selftest: --changed — 17 of 38 suite(s) selected: attest boundaries dispatch doctor floors grep-count lib phase policy procedure reporting run-queue selftest-needed shipped-docs sigpipe story worktree
+    status: ok / exit: 0 / duration: 6169s
+    last: 17 harness suite(s) passed.

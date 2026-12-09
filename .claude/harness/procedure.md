@@ -183,10 +183,12 @@ command yourself, directly, only when its answer is not `fresh`, and say in the
 story which it was; a `fresh` record still has to show `exit: 0` and a passing
 verdict.
 
-If the newest entry in `## Regressions` has a `Carried to GREEN:` line, a
-diff review routed `GATES` findings to this GREEN. Read `## Diff review` with
-`bash scripts/story.sh section $1 "Diff review"` and paste the findings that
-line names, whole, into the feature-developer's brief, beside the handoff.
+If any entry of the latest return in `## Regressions` has a
+`Carried to GREEN:` line (read every entry of that return, not only the
+newest), a diff review routed `GATES` findings to this GREEN. Read
+`## Diff review` with `bash scripts/story.sh section $1 "Diff review"` and
+paste the findings that line names, from the round it names, whole, into
+the feature-developer's brief, beside the handoff.
 This GREEN is dispatched even when the returned tests already pass.
 
 **GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
@@ -348,8 +350,12 @@ Then, **in this order**:
    dispatched in GATES: paste them whole into the brief of the GREEN
    dispatch that follows the return, and record which they are where
    that dispatch is built from: a line of its own in the return's
-   `## Regressions` entry, `Carried to GREEN: findings <n>, <m>`, the
-   numbers as `## Diff review` has them. That GREEN is never the no-op the
+   `## Regressions` entry, the last one when the return has several:
+   `Carried to GREEN: round <r>, findings <n>, <m>`, numbered as that
+   round of `## Diff review` has them. Those `GATES` findings are the ones
+   being fixed: not a Nice-to-have, not a Should-fix you decline. With none
+   being fixed, no `Carried to GREEN:` line is written and the return is
+   an ordinary one. A GREEN that carries findings is never the no-op the
    return section allows, since it has fixes to make; it closes with the
    full gate run, and these steps then start over once, with one review of
    every fix. An `AMEND` finding, an acceptance
@@ -511,7 +517,9 @@ feedback, the story id and its
 `Acceptance criteria` and `Contract` sections; it reads each item against the
 contract, changes no file, and labels each item that needs a change with a
 `Route`, `GATES`, `RED` or `AMEND`, exactly as the `diff-review` skill defines
-them. You follow and check each label as GATES → REVIEW step 1 says - ask
+them. Paste its report into `## Diff review` as a further round, so its
+findings have numbers a `Carried to GREEN:` line can name. You follow and
+check each label as GATES → REVIEW step 1 says - ask
 `bash scripts/classify.sh` about each path its fix names, and send a label
 you cannot follow back to a fresh REVIEW-row dispatch to be relabelled -
 then leave REVIEW deliberately, with `bash scripts/phase.sh set $1 GATES` or
