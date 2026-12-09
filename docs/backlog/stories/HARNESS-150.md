@@ -815,9 +815,9 @@ changes none of their files.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T22:12:26Z
-    commit: 6309b40 (working tree had uncommitted changes)
-    tree:   65631e65991dcdc198d272a2ba3d033665134e77
+    run:    2026-12-09T22:14:30Z
+    commit: f4bd360
+    tree:   717794d2c9572392006d80e4a081a6b2e70d42d1
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -970,3 +970,8 @@ changes none of their files.
   unconfigured. The word diff is exactly ten `$1` -> `$ARGUMENTS[0]` tokens
   over the two command files and nothing else; no test file in the diff.
   Unattested by the developer: `story` 100/0, `dispatch` 312/0.
+- GATES (2026-12-09): DV-1 caught exactly the two assertions RED predicted.
+  Release 171 (main is at 170; no other worktree claims 171). The VERSION
+  bump moved the tree, so the full gates ran again, attested: `fresh`, exit 0,
+  `All required gates passed (0 ran, 7 unconfigured, 0 known)`. DV-2 waits on
+  the user's session in this worktree.
