@@ -4,8 +4,8 @@ title: A NUL anywhere in a subagent meta is a doubt for the Stop hook
 slug: a-nul-anywhere-in-a-subagent-meta-is-a-d
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-169-a-nul-anywhere-in-a-subagent-meta-is-a-d
 depends_on: [HARNESS-160]      # true ordering: HARNESS-160 built developer_still_running and the AC-3 block this story extends; its diff review round 2 left the two findings this story closes
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -258,6 +258,23 @@ The expression matches exactly one line of the hook at 450c997. Predicted:
 AC-3 doubts, red already in RED (C-6). Paste the three `FAIL` lines, the
 summary line and `mutate.sh`'s restore line here, as an indented block.
 
+*Run by RED (test-developer), 2026-12-09, Windows host, local, on this
+story's tree with the six assertions of C-5 in place, the suite run alone.
+Measured as predicted: `169 passed, 3 failed`, AC-1's doubt newly red, no
+other assertion changed. `bash scripts/mutate.sh --check` afterwards: clean.*
+
+    === mutate: .claude/hooks/gate-reminder.sh (1 line(s) changed by s/ && extra+=x; }/; }/) ===
+      136 -     { IFS= read -r meta; IFS= read -r -d '' extra && extra+=x; } < "$m" 2>/dev/null
+      136 +     { IFS= read -r meta; IFS= read -r -d '' extra; } < "$m" 2>/dev/null
+    === mutate: running bash .claude/tests/gate-reminder.test.sh ===
+        FAIL AC-3: (HARNESS-169) a meta whose first line is a complete {...}, then LF, a NUL and text blocks
+        FAIL AC-3: (HARNESS-169) a meta that is a complete {...} followed by one NUL and no newline blocks
+        FAIL AC-3: (HARNESS-169) a meta with a NUL inside its first line, before the closing brace blocks
+    gate-reminder: 169 passed, 3 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-169/.claude/state/mutations/.claude_hooks_gate-reminder.sh.20261209T172839Z.103.bak) ===
+    $ bash scripts/mutate.sh --check
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+
 **DV-2. The defect put back: a NUL stops being a doubt in the NEW code.**
 With the zero status of the whole-file read no longer a doubt (the
 `&& continue` of C-2 removed, the read kept), the hook **must** say where
@@ -365,6 +382,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. It created the story, wrote Context, the criteria, the Contract, the deferred verifications and Out of scope, measured C-6 and the three DV predictions in copies outside the worktree, and ran `plan.sh write`.
+- RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Wrote C-5's six assertions, the floor raise to 172, DV-1 (169/3, as predicted), Test plan and Handoff. Its test-command record went stale when it then wrote the story and floors comment; the orchestrator re-ran `bash .claude/tests/gate-reminder.test.sh` directly on the final RED tree (see `## Notes`).
 
 ## Out of scope
 
@@ -391,10 +409,116 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All six are integration tests through the real hook, in
+`.claude/tests/gate-reminder.test.sh`, inside `describe "HARNESS-160 AC-3:
+any doubt blocks, and each doubt repaired is said"`, section `# (5)`, after
+the pair "the second empty, the third not" and before `# (6)` (C-5). Each
+compares the hook's whole output with an existing literal (`H160_BLOCK_GREEN`
+for a doubt, `H160_SAID` for a control); no new needle. A helper
+`h169_meta <printf format> [args...]` writes the valid 30 s pair with
+`h160_pair`, then overwrites only the meta with `printf`, the NUL as `\0` in
+the format. `H169_V` is `$(h160_meta feature-developer no)`.
+
+| Assertion | Meta bytes | AC | RED |
+|---|---|---|---|
+| `AC-3: (HARNESS-169) a meta whose first line is a complete {...}, then LF, a NUL and text blocks` | V, LF, NUL, `"finished":true}` | AC-1 | green on arrival; earned by DV-1 |
+| `AC-3 control: ... then LF, a NUL and text, repaired, is said` | V | AC-1 control | green |
+| `AC-3: (HARNESS-169) a meta that is a complete {...} followed by one NUL and no newline blocks` | V, NUL | AC-2 | **red** |
+| `AC-3 control: ... followed by one NUL and no newline, repaired, is said` | V | AC-2 control | green |
+| `AC-3: (HARNESS-169) a meta with a NUL inside its first line, before the closing brace blocks` | V minus `}`, NUL, `}` | AC-3 | **red** |
+| `AC-3 control: ... before the closing brace, repaired, is said` | V | AC-3 control | green |
+
+AC-4: the 166 existing assertions are untouched (diff adds lines only); the
+floor goes to 172 in `floors.conf` line 49 and in `floors.test.sh`'s COUNTS
+heredoc, with a dated paragraph at the end of `floors.conf` (C-7). The fixture
+bytes were checked outside the suite with `od -c` on a stand-in V
+(`{"a":1}`): `{"a":1}\n\0"finished":true}`, `{"a":1}\0`, `{"a":1\0}`.
 
 ## Handoff: RED -> GREEN
+
+**Command:** `bash .claude/tests/gate-reminder.test.sh` (run it alone; see
+the note at the end).
+
+**Measured in RED** (Windows host, local, the suite run alone, against the
+unchanged hook), via `bash scripts/attest.sh --`:
+
+- `last: gate-reminder: 170 passed, 2 failed` - log
+  `.claude/state/attest-logs/20261209T172535Z.71416.log`. Exactly C-6.
+- `last: floors: 9 passed, 0 failed` - log
+  `.claude/state/attest-logs/20261209T172723Z.61.log`.
+- `last: All required gates passed (0 ran, 5 unconfigured, 0 known).` - log
+  `.claude/state/attest-logs/20261209T172732Z.58.log` (`gates.sh --fast`).
+  This repository's project.conf is not bootstrapped, so no gate ran; nothing
+  in it judges the suite differently from the test command. The suite's other
+  judge is `selftest.sh` (the same command). `check-sigpipe.sh` and
+  `check-grep-count.sh` over the tree: 0 findings each.
+
+**Verbatim failure (from the log):**
+
+    HARNESS-160 AC-3: any doubt blocks, and each doubt repaired is said
+      FAIL AC-3: (HARNESS-169) a meta that is a complete {...} followed by one NUL and no newline blocks
+           expected: {"decision":"block","reason":"The last gate run for story T-1 happened before the story entered GREEN, so nothing has judged the code this phase produced. Run the gates:\n\n  bash scripts/gates.sh                             in GATES: the full run, recorded in the story\n  bash scripts/attest.sh -- bash scripts/gates.sh   in GREEN: the one full run that closes it"}
+           actual:   {"continue":true,"systemMessage":"The last gate run for story T-1 happened before the story entered GREEN, so nothing has judged the code this phase produced. Run the gates:\n\n  bash scripts/gates.sh                             in GATES: the full run, recorded in the story\n  bash scripts/attest.sh -- bash scripts/gates.sh   in GREEN: the one full run that closes it\n\nSaid rather than enforced: feature-developer a1b2c3d4e5f6a7b8c (T-1 GREEN: make the tests pass) is still running in this session, launched after story T-1 entered GREEN, and the record of its closing gate run lands in the story when it ends."}
+      FAIL AC-3: (HARNESS-169) a meta with a NUL inside its first line, before the closing brace blocks
+           expected: {"decision":"block",...same block line...}
+           actual:   {"continue":true,"systemMessage":...same said line...}
+    gate-reminder: 170 passed, 2 failed
+
+**Why it is the right failure.** Both reds print the whole said line where
+the whole block line is expected - the defect itself: today's
+`IFS= read -r meta` drops the NUL silently (bash cannot hold it) and, with no
+LF in the file, the second read finds nothing, so the meta reads as the valid
+line and the developer as running. Each red's control, the same pair with the
+meta rewritten as V alone, passes, so nothing but the NUL distinguishes the
+fixture from a said case. Not an error, not a timeout, not a fixture fault.
+
+**Files touched:** `.claude/tests/gate-reminder.test.sh` (helper + six
+assertions), `.claude/tests/floors.conf` (line 49 166 -> 172; paragraph at
+end), `.claude/tests/floors.test.sh` (COUNTS `gate-reminder 172`), this
+story (DV-1 result, Test plan, Handoff). Hook and VERSION untouched.
+
+**Shape pinned.** No function, name or signature: the tests drive the hook
+as a process with a Stop input and compare its whole stdout. What they pin is
+behaviour: any NUL anywhere in `agent-<id>.meta.json` makes that meta "not
+running" (block). What they do NOT pin: the exact form of the read (C-2's is
+the planned shape; C-4 forbids a new process), variable names, the comment
+wording (C-3).
+
+**Passed on arrival:** the AC-1 doubt and all three controls. AC-1's doubt
+is earned by DV-1 (above, in `## Deferred verifications`): deleting
+`&& extra+=x` turned exactly it red, 169/3. The controls are the
+already-earned `H160_SAID` case of HARNESS-160 AC-2 (not owed, per DV block).
+
+**Controls - expected values** (all ran in RED, unlike an import-failing
+suite: the hook exists, so these are measured, not claimed):
+
+| Case | Expected | Measured in RED (old hook) | Predicted after GREEN |
+|---|---|---|---|
+| AC-1 doubt | block | block (pass) | block |
+| AC-2 doubt | block | **said (fail)** | block |
+| AC-3 doubt | block | **said (fail)** | block |
+| each of 3 controls | said | said (pass) | said |
+| DV-1 (old hook, `&& extra+=x` deleted) | 169/3, AC-1 newly red | 169/3, the three HARNESS-169 doubts | n/a: the line is gone after GREEN |
+
+**Declined to GREEN, in these words: RED cannot run DV-2 or DV-3**, because
+each mutates a line of C-2's new read that does not exist until GREEN writes
+it. Predictions (from PLANNED, not re-measured by RED):
+
+- **DV-2** (`s/ all && continue; }/ all; }/`): `170 passed, 2 failed`, the
+  AC-1 and AC-2 doubts; AC-3's doubt stays green (the read stops at the NUL,
+  the meta loses its `}` and the `'{'*'}'` test declines it).
+- **DV-3** (`s/^    \[ -z "\$extra" \] || continue$/    :/`):
+  `170 passed, 2 failed`, the two HARNESS-160 R-2 doubts "(C-5) ... second
+  line is not empty" and "(C-5) ... the second empty, the third not".
+
+**After GREEN:** `gate-reminder: 172 passed, 0 failed`.
+
+**Notes for GREEN.** The suite takes about 96 s locally. Run it alone: the
+PLANNED note says an unrelated HARNESS-134 R-1 GATES case sometimes failed
+when several gate-reminder runs ran at once on this host. RED's run was
+alone and did not see it. If the expression for DV-2/DV-3 does not match
+your restated line, `mutate.sh` refuses a no-op; follow the line, keep the
+mutation the same one.
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
      to the Feature Developer, whose context is fresh. Must contain:
@@ -528,3 +652,4 @@ name, below the table.
   `origin/main` is at b8d6f18, the DONE commit. `depends_on: [HARNESS-160]`
   makes `phase.sh set` refuse until the branch holds that commit.
 
+- RED verification (2026-12-09, orchestrator): `attest.sh check` on the test command said `stale` (the dispatch wrote the story and the floors comment after its run), so the orchestrator ran `bash .claude/tests/gate-reminder.test.sh` directly on the final RED tree: `gate-reminder: 170 passed, 2 failed`, the two being the AC-2 and AC-3 doubts, as C-6 predicts. `--fast` was fresh: 0 gates ran, 5 unconfigured (this repository has no configured gates; the suite is judged by `selftest.sh`).
