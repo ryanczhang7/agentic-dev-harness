@@ -5,7 +5,7 @@ slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -596,6 +596,9 @@ name, below the table.
 - PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-149` on `7384ce0`. No override.
 - RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 - GREEN (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
+- RED (R-1, R-2, 2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), two dispatches (edits, then runs). No override.
+- GREEN (after R-1/R-2, 2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), carrying round 1 finding 1. No override.
+- DIFF-REVIEW round 1 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
 
 ## Out of scope
 
@@ -1209,9 +1212,9 @@ running; its record will not stand for the fixed tree.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T18:04:58Z
-    commit: 0de5193
-    tree:   6305193b2c641433f183bda98325528d4489d3b8
+    run:    2026-12-09T18:51:46Z
+    commit: 42ed791 (working tree had uncommitted changes)
+    tree:   67d15398e87c2d0ffbf9b6817db0e5b09d40e9da
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1350,3 +1353,10 @@ running; its record will not stand for the fixed tree.
   ended `1 of 18 harness suite(s) FAILED.`, the one failure being the new R-1(a)
   case it picked up mid-run (`selftest-needed: 1545 passed, 2 failed`). Not a
   verdict on anything; a new `--changed` run follows the fix.
+- GREEN after R-1/R-2 verified by the orchestrator with `attest.sh check`
+  (both `fresh`, tree `404dcb2`, not re-run): `selftest.sh selftest-needed`
+  exit 0, `1547 passed, 0 failed`; `gates.sh` exit 0, `All required gates
+  passed`. The developer also ran the suite in a WSL Ubuntu 24.04 clone (gawk
+  5.2.1) with the fix: `selftest-needed: 1601 passed, 0 failed` - R-1(b), red
+  there before the fix, passes. Linux executes 54 more assertions than Windows
+  (1601 vs 1547); cause not looked into; the floor holds on both.

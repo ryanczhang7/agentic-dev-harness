@@ -181,7 +181,8 @@ if [ "$MODE" = floors ]; then
   # Each floors file at the merge base against the working tree. Absent on a
   # side is empty; listed in the merge base's tree and unreadable is not, or
   # every line would look added (C-2).
-  TAB=$(printf '\t')
+  TAB=$(printf '\t'); NL='
+'
   recs=""; seen=" "; from_floors=0
   for fl_f in .claude/tests/floors.conf .claude/tests/project-floors.conf; do
     fl_base=""; fl_work=""
@@ -197,25 +198,33 @@ if [ "$MODE" = floors ]; then
     # "<suite><TAB><old><TAB><new>" per changed or added floor line, read as
     # selftest.sh's load_floors reads one: CR dropped, trimmed, `#` and blank
     # lines skipped, the value everything after the second `|`, last wins.
-    fl_changed="$(FL_BASE="$fl_base" FL_WORK="$fl_work" awk '
+    # Both texts go to awk on stdin, never in its environment or arguments:
+    # Linux refuses to start a program given one string over 131,072 bytes,
+    # and the real floors.conf is close to that. No separator line is needed,
+    # so none can be forged by the file: every line carries its side as a
+    # one-character prefix, `b` for the merge base and `w` for the working
+    # tree, put on by parameter expansion (no program, no size limit). Each
+    # side sends at least one line, so an awk that read nothing, or failed,
+    # is `cannot compare`, never "no floor changed".
+    fl_changed="$({ printf 'b%s\nw%s\n' "${fl_base//$NL/${NL}b}" "${fl_work//$NL/${NL}w}"; } 2>/dev/null | awk '
       function trim(s) { sub(/^[ \t\r\n\f\v]+/, "", s); sub(/[ \t\r\n\f\v]+$/, "", s); return s }
-      function parse(text, m,   n, l, i, line, k, kind, rest) {
-        n = split(text, l, "\n")
-        for (i = 1; i <= n; i++) {
-          line = l[i]; sub(/\r$/, "", line); line = trim(line)
-          if (line == "" || substr(line, 1, 1) == "#") continue
-          if ((k = index(line, "|")) == 0) continue
-          kind = trim(substr(line, 1, k - 1)); rest = substr(line, k + 1)
-          if ((k = index(rest, "|")) == 0) continue
-          if (kind != "floor") continue
-          m[trim(substr(rest, 1, k - 1))] = trim(substr(rest, k + 1))
-        }
+      {
+        side = substr($0, 1, 1); line = substr($0, 2)
+        if (side == "b") nb++; else if (side == "w") nw++; else { bad = 1; exit }
+        sub(/\r$/, "", line); line = trim(line)
+        if (line == "" || substr(line, 1, 1) == "#") next
+        if ((k = index(line, "|")) == 0) next
+        kind = trim(substr(line, 1, k - 1)); rest = substr(line, k + 1)
+        if ((k = index(rest, "|")) == 0) next
+        if (kind != "floor") next
+        if (side == "b") b[trim(substr(rest, 1, k - 1))] = trim(substr(rest, k + 1))
+        else w[trim(substr(rest, 1, k - 1))] = trim(substr(rest, k + 1))
       }
-      BEGIN {
-        parse(ENVIRON["FL_BASE"], b); parse(ENVIRON["FL_WORK"], w)
+      END {
+        if (bad || !nb || !nw) exit 3
         for (s in w)
           if (!(s in b) || b[s] != w[s]) print s "\t" ((s in b) ? b[s] : "none") "\t" w[s]
-      }')"
+      }')" || fallback "cannot read the floor lines of $fl_f"
     while IFS="$TAB" read -r fl_s fl_old fl_new; do
       [ -n "$fl_s" ] && [ -f ".claude/tests/$fl_s.test.sh" ] || continue   # A-1
       case "$seen" in *" $fl_s "*) continue ;; esac
