@@ -4,8 +4,8 @@ title: A NUL anywhere in a subagent meta is a doubt for the Stop hook
 slug: a-nul-anywhere-in-a-subagent-meta-is-a-d
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-169-a-nul-anywhere-in-a-subagent-meta-is-a-d
 depends_on: [HARNESS-160]      # true ordering: HARNESS-160 built developer_still_running and the AC-3 block this story extends; its diff review round 2 left the two findings this story closes
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -415,6 +415,7 @@ name, below the table.
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. It created the story, wrote Context, the criteria, the Contract, the deferred verifications and Out of scope, measured C-6 and the three DV predictions in copies outside the worktree, and ran `plan.sh write`.
 - RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Wrote C-5's six assertions, the floor raise to 172, DV-1 (169/3, as predicted), Test plan and Handoff. Its test-command record went stale when it then wrote the story and floors comment; the orchestrator re-ran `bash .claude/tests/gate-reminder.test.sh` directly on the final RED tree (see `## Notes`).
 - GREEN (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. C-2 as written, 172/0, DV-2 and DV-3 as predicted, full gate run recorded.
+- DIFF-REVIEW (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Round 1, `Verdict: Ship.`
 
 ## Out of scope
 
@@ -608,6 +609,79 @@ mutation the same one.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-09, fresh `lead-po` on the DIFF-REVIEW row; ran as Fable 5.2, `claude-fable-5-2`; reviewed `git diff origin/main...HEAD` at 77fe01a, base b8d6f18, which is also the remote's `main` today)
+
+What this change does: The Stop hook decides whether a GREEN developer is
+still running by reading a small file the runtime writes for each subagent
+(its "meta"). It used to read that file in two steps, and a NUL byte on the
+first line was silently dropped, so a damaged file could pass as a good one.
+Now the file is read once, whole: a NUL anywhere means "in doubt", and the
+hook blocks as it did before. Six assertions and the suite's floor (166 to
+172) go with it, and the release number moves to 169.
+
+What I checked, by running, in `git archive HEAD` copies and scratch files
+outside the worktree:
+
+- **Old read against new read, 33 byte sequences, four locales** (`LC_ALL`
+  unset, `C`, `C.UTF-8`, `en_US.UTF-8`; bash 5.3.15). The two reads were
+  lifted out as written and their verdict and the meta they keep compared
+  byte for byte. 30 agree in every locale: the valid line alone, with LF,
+  CRLF, a lone CR, several LFs, CRLF CRLF, LF CR; text after one or two
+  blank lines; a space or a tab after the LF; an empty file; a lone LF; a
+  leading LF or CRLF; CR CR LF; LF NUL; LF NUL text; a description with
+  two-, three-byte and symbol characters; invalid UTF-8 (`\xff\xfe`, a cut
+  `\xc3`, a cut `\xe6\x97`) inside the line, after it, and before an LF;
+  `\x01` and `\x7f`. Exactly 3 differ, and they are the story's three: a NUL
+  ending the first line, a NUL before the closing brace, and a NUL as the
+  very first byte. All three were "said" and are now a doubt. A directory as
+  the path is a doubt under both.
+- **Locale and `${#meta}` / `${all:${#meta}}`.** Length and offset are both
+  counted in the same unit by the same shell, so they agree with each other
+  in every locale tried, including on invalid bytes; no case split a
+  character or left a stray byte in the rest.
+- **The real files.** 2457 real `agent-*.meta.json` files under this
+  machine's `~/.claude/projects`: old and new agree on every one, none is a
+  doubt under the new read, the longest is 352 characters.
+- **`continue` inside the redirected group.** 1500 files holding a NUL in one
+  loop: every one skipped, 5 descriptors open afterwards, none leaked.
+- **No new process per stop (HARNESS-160 AC-6, C-4).** Read by eye: the new
+  lines are `read`, `continue` and parameter expansion; no command
+  substitution, pipeline or subshell. The AC-6 cost assertions pass
+  unchanged.
+- **The suite, once, in the copy:** `gate-reminder: 172 passed, 0 failed`
+  (1 m 33 s). The test diff is 22 added lines and no changed one, so the 166
+  earlier assertions are as they were; both floors files say 172.
+- **The new assertions against their names.** Each fixture's bytes are what
+  its label says (C-5's table), each compares the whole output line with a
+  literal the suite already held, and each control re-writes the good pair
+  first. DV-1, DV-2 and DV-3 in `## Deferred verifications` show the doubts
+  go red when the behaviour they name is taken away. The said cases for a
+  trailing LF and for CRLF (HARNESS-160, lines 814 and 817 of the suite) pin
+  the split and the dropped CR.
+- **Size.** A 600 KB single-line meta takes 2.5 s to read the new way against
+  0.4 s the old way. Not a finding at the load this repository has: the
+  runtime's metas are a few hundred bytes.
+
+**Nice to have:**
+
+1. **Two initialisations nothing reads** (`.claude/hooks/gate-reminder.sh:130`)
+   - **What this is:** The line `meta=""; extra=""; all=""` at the top of the
+     loop over meta files.
+   - **Problem:** `meta` and `extra` are both assigned on line 137 on every
+     path that goes on to use them, so only `all=""` does anything (it covers
+     a redirect that fails). Case: any meta file at all; delete the two and
+     no output changes.
+   - **Fix:** Shorten the line to `all=""`, in
+     `.claude/hooks/gate-reminder.sh`. C-2 gives the longer form, so this is
+     a restatement the contract allows, not a correction.
+   - **If we skip it:** Nothing breaks. Two assignments per meta file that a
+     reader has to work out are unused.
+   - **Route:** GATES
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -698,3 +772,13 @@ mutation the same one.
 - RED verification (2026-12-09, orchestrator): `attest.sh check` on the test command said `stale` (the dispatch wrote the story and the floors comment after its run), so the orchestrator ran `bash .claude/tests/gate-reminder.test.sh` directly on the final RED tree: `gate-reminder: 170 passed, 2 failed`, the two being the AC-2 and AC-3 doubts, as C-6 predicts. `--fast` was fresh: 0 gates ran, 5 unconfigured (this repository has no configured gates; the suite is judged by `selftest.sh`).
 
 - GREEN (2026-12-09, feature-developer, resolved model claude-opus-5-5): the hook's read is C-2 as written, the comment rewritten per C-3, `all` added to the `local` list; builtins and parameter expansion only (C-4). VERSION 168 -> 169 (C-8). The test command, alone, via `attest.sh`: `gate-reminder: 172 passed, 0 failed` (log `.claude/state/attest-logs/20261209T173311Z.3602.log`); `floors: 9 passed, 0 failed` (log `.claude/state/attest-logs/20261209T173447Z.15138.log`). Controls confirmed against the shipped hook: the three HARNESS-169 doubts block and the three controls are said (all six among the 172 passed; the suite prints only failures), matching the handoff's "Predicted after GREEN" column with no divergence. The HARNESS-134 R-1 GATES flake did not appear on the solo runs. DV-2 and DV-3 measured as predicted, results under `## Deferred verifications`. No gate added or changed, so no `## Gate probes` entry.
+- GATES (2026-12-09): GREEN's full gate run stands (`attest.sh check` fresh on tree ac32a985, exit 0; no gate is configured in this repository); not run again. No Deferred verification is owned by GATES; `mutate.sh --check` clean.
+- Self-test at GATES → REVIEW (2026-12-09): `selftest-needed: run`, 9 of 38 suites selected; run beside the diff review.
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     ac32a985acd37d1652de3845a557fd887824a71e
+      exit:     0
+      duration: 163s
+      last:     9 harness suite(s) passed.
+
+- Diff review round 1 ended `Verdict: Ship.` Its one Nice-to-have (`meta=""; extra=""` are dead initialisations; C-2's form) is left as listed: the line is the contract's shape, and changing it would re-open GATES for no behaviour.
