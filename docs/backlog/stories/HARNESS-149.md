@@ -4,8 +4,8 @@ title: A harness story runs each suite whose floor it changed before the --chang
 slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -550,6 +550,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-149` on `7384ce0`. No override.
+- RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 
 ## Out of scope
 
@@ -581,8 +582,58 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All new tests are five new describes appended to
+`.claude/tests/selftest-needed.test.sh`, directly before `summary`. No
+existing assertion, helper or fixture line was edited. Level: integration -
+the fixture's own copy of `scripts/selftest-needed.sh` run in a real git
+checkout (`new_fixture` = `make_project_fixture`), from the root and from
+`src/` (`expect_suites`, 4 assertions per directory: exit status, stdout
+whole, stdout line count, stderr whole). AC-4 also runs the fixture's copy of
+`scripts/selftest.sh`. AC-5 is a `<path>: <reason>` guard over a root
+(`floors_step_problems`), over the real tree and over throwaway roots.
+
+Oracles as C-5 partitions them: AC-1..AC-3 and AC-5 mechanical (pinned
+whole), AC-4 settled (selftest.sh's floor line read out). The two floors file
+paths are never spelled whole in the suite (`$H115_F`, `$H131_FT`,
+`$H149_PF` are two halves each), so HARNESS-115's "holds the whole path on no
+line" pins and HARNESS-131 AC-2's selection stay true.
+
+| AC | Case (describe `HARNESS-149 AC-n`) | Pinned | Assertions |
+|---|---|---|---|
+| AC-1 | committed alpha 3 -> 5 | stdout `alpha`,`floors`; stderr alpha line + floors copy line | 8 |
+| AC-1 | staged alpha 3 -> 5 | same | 8 |
+| AC-1 | unstaged alpha 3 -> 5 | same | 8 |
+| AC-1 | beta 4 -> 6 and alpha 3 -> 2 in reverse file order, gamma unchanged | sorted `alpha`,`beta`,`floors`, gamma not named | 8 |
+| AC-1 (+control) | gamma line ADDED (`none -> 2`) beside alpha re-padded, beta CRLF-ended, a commented `# floor \| delta \| 99`, delta unchanged | stdout `floors`,`gamma` only | 8 |
+| AC-1 control | padding-only change of two lines | exit 1, empty, `no floor changed against main (merge-base <short>)` | 8 |
+| AC-1 | no floors suite in the tree | stdout `alpha` only, no copy line | 8 |
+| C-2 | floors file absent at merge base | `none -> 3`, not a failure | 8 |
+| C-2 | suite repeated in one file: first line changed / last line changed | nothing / `3 -> 9` | 16 |
+| C-2 | a line removed / a value `five` | nothing / `3 -> five` | 16 |
+| AC-3 control | run/skip and `--suites` on the committed-change checkout | the unchanged run line; `all` with the R5 reason | 16 |
+| AC-2 | project-mine 2 -> 4 in project-floors.conf | `project-mine` only, no `floors` | 8 |
+| AC-2 | project-mine and alpha both changed | `alpha`,`floors`,`project-mine` (united, sorted) | 8 |
+| AC-2 | `ghost` line added, no `ghost.test.sh` | exit 1, no floor changed | 8 |
+| AC-2 | ghost in floors.conf + project-mine changed | `project-mine` only - `floors` needs a PRINTED name from floors.conf | 8 |
+| AC-3 | no change; a source-only change | exit 1, no-floor-changed line | 16 |
+| AC-3 / C-1 | `--floors release` vs `--floors` | alpha named against release; nothing against main | 16 |
+| AC-3 | no origin/main or main | `cannot compare: no origin/main or main to compare against` | 8 |
+| AC-3 control | run/skip on that checkout | its unchanged fallback run line | 6 |
+| AC-3 | unrelated main | `cannot compare: no merge base with main` | 8 |
+| AC-3 | not a git checkout | `cannot compare: not a git checkout` | 8 |
+| AC-3 | merge-base blob of floors.conf deleted from `.git/objects` (+1 precondition) | `cannot compare: cannot read <floors.conf> at merge-base <short>` | 9 |
+| AC-3 | `--floors main extra`, `--floors -x`, `--floors --suites`, `--suites --floors`, `main --floors` | exit 2, stdout empty, stderr exactly the three-line usage | 15 |
+| AC-4 | alpha (3 assertions) floor 3 -> 5 | `--floors` names `alpha`; `selftest.sh alpha` exits non-zero and prints `FAIL alpha  did 3 units of work, below the floor of 5 in <floors.conf>` exactly once | 10 |
+| AC-4 control | 3 -> padded 3 | `--floors` names nothing | 8 |
+| AC-4 control | 2 -> 3 | `alpha` named; `selftest.sh alpha` exits 0, last line `1 harness suite(s) passed.` | 10 |
+| AC-5 | real tree | `floors_step_problems "$REPO_ROOT"` prints nothing | 1 |
+| AC-5 | compliant fixtures: C-3's passage as wrapped; one-line passage; same with CRLF | nothing | 3 |
+| AC-5 control | step 2 as on 7384ce0 (lines 365-378) | exactly reason 1 | 1 |
+| AC-5 control | the whole passage only after the `--changed` span | exactly reason 2 | 1 |
+| AC-5 | step 2 head not found | exactly reason 1 | 1 |
+| AC-5 | compliant step with N1, N2, N3, N4, N5 each removed alone | exactly reason 1, five times | 5 |
+
+Total 270 (AC-1 112, AC-2 32, AC-3 86, AC-4 28, AC-5 12).
 
 ## Handoff: RED -> GREEN
 
@@ -603,6 +654,197 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Dispatch: test-developer, declared `model: opus`; resolved model Opus 5.5
+(`claude-opus-5-5`), no override.
+
+**Command.** `bash scripts/selftest.sh selftest-needed` (attested:
+`bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed`).
+
+**Record of the RED run** (Windows host, local, 2,907 s):
+
+    command:  bash scripts/selftest.sh selftest-needed
+    tree:     f38527cfe34ed10fe1ec620df9c19a4485dd7d1a
+    status:   ok
+    exit:     1
+    duration: 2907s
+    last:     1 of 1 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261209T163714Z.17276.log
+
+Verbatim excerpt from that log:
+
+    HARNESS-149 AC-1: --floors names each suite whose floor line changed, committed, staged or in the working tree
+      FAIL AC-1: a COMMITTED change of alpha's floor names alpha and floors [from root]: exits 0
+           expected: 0
+           actual:   2
+      FAIL AC-1: a COMMITTED change of alpha's floor names alpha and floors [from root]: stdout is exactly the pinned list
+           expected: alpha
+           floors
+           actual:
+      FAIL AC-1: a COMMITTED change of alpha's floor names alpha and floors [from root]: stderr is exactly the pinned text
+           expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+           selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+           actual:   usage: bash scripts/selftest-needed.sh [base-ref]
+                  bash scripts/selftest-needed.sh --suites [base-ref]
+    ...
+      FAIL AC-3: a floors file in the merge base's tree that cannot be read from it: ... [from root]: stderr is exactly the pinned text
+           expected: selftest-needed: --floors: cannot compare: cannot read .claude/tests/floors.conf at merge-base 5a50081
+           actual:   usage: bash scripts/selftest-needed.sh [base-ref]
+    ...
+      FAIL AC-3: `--floors main extra` prints exactly the three-line usage text on stderr
+           expected: usage: bash scripts/selftest-needed.sh [base-ref]
+                  bash scripts/selftest-needed.sh --suites [base-ref]
+                  bash scripts/selftest-needed.sh --floors [base-ref]
+    ...
+    HARNESS-149 AC-5: step 2 runs the suites whose floor changed, one after another, before the --changed run
+      FAIL AC-5: over the real tree, floors_step_problems prints nothing
+           expected:
+           actual:   .claude/harness/procedure.md: step 2 does not run the suites whose floor changed before the --changed run
+
+    selftest-needed: 1330 passed, 174 failed
+    FAIL selftest-needed  did 1330 units of work, below the floor of 1504 in .claude/tests/floors.conf
+
+**Why it is the right failure.** Every red assertion is the `--floors` mode
+being absent (`--floors` is today a `-`-prefixed argument: exit 2, empty
+stdout, the two-line usage) or the step-2 passage being absent from the real
+procedure. 1330 = 1234 existing assertions, all passing, plus 96 new ones
+that pass on arrival by design. No syntax, fixture or precondition failure:
+the unreadable-blob precondition passed. 1330 + 174 = 1504.
+
+**`bash scripts/attest.sh -- bash scripts/gates.sh --fast`:** `last: All
+required gates passed (0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261209T172559Z.73352.log`. Every gate in this
+repository is unconfigured, so nothing here judges the tests; the judging
+run is the self-test. Also run: `bash scripts/selftest.sh floors` gives
+`floors: 9 passed, 0 failed`, so the table copy matches. `check-sigpipe.sh`
+and `check-grep-count.sh` give 0 findings over 70 files.
+
+**Files touched.** `.claude/tests/selftest-needed.test.sh` (five new
+describes before `summary`, with no line deleted: `git diff` shows only
+additions), `.claude/tests/floors.conf` (`selftest-needed` 1234 -> 1504 and a
+history entry), `.claude/tests/floors.test.sh` (table `selftest-needed 1504`),
+and this story (`## Test plan`, this section). VERSION was not bumped.
+
+**The floor derivation.** 270 new unconditional assertions (the per-case table
+in `## Test plan`: AC-1 112, AC-2 32, AC-3 86, AC-4 28, AC-5 12), counted by
+hand, and the same figure measured twice. (1) The new blocks run alone,
+after the suite's first 226 assertions, gave `322 passed, 174 failed`:
+496 - 226 = 270. (2) The attested whole-suite run gave 1330 + 174 = 1504 =
+1234 + 270. selftest.sh counts *passed* assertions, so RED sits at 1330,
+below the floor. That is this RED. GREEN's run must show
+`selftest-needed: 1504 passed, 0 failed`.
+
+**What each test pins** is the table in `## Test plan`, one row per case
+with its AC. Exact lines are as in C-1. The two floors-file paths are always
+built from halves (`$H115_F`, `$H131_FT`, `$H149_PF`). The output prints them
+whole, and the source does not.
+
+**The interface the tests pin (stated as fact).**
+
+- `bash scripts/selftest-needed.sh --floors [base-ref]`, run as the fixture's
+  copy (`$d/scripts/selftest-needed.sh`) from the fixture root and from
+  `src/`.
+- stdout: the names, sorted (LC_ALL=C), one per line, with nothing else.
+- exit 0 stderr: exactly one line per name, in stdout's order. Each is
+  `selftest-needed: --floors: <suite>: <file> <old> -> <new>`, where `<file>`
+  is `.claude/tests/floors.conf` or `.claude/tests/project-floors.conf`,
+  `<old>` is the trimmed value at the merge base or `none`, and `<new>` is
+  the trimmed value in the working tree. The added `floors` name has the line
+  `selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf`.
+  **No header line and no other stderr line.**
+- exit 1, nothing changed: stderr exactly one line,
+  `selftest-needed: --floors: no floor changed against <base> (merge-base <short>)`,
+  where `<short>` is `git rev-parse --short <base>`'s output. In every fixture
+  the merge base is the base itself.
+- exit 1, no comparison: stderr exactly one line, `selftest-needed: --floors:
+  cannot compare: <reason>`. The reasons pinned are `no origin/main or main
+  to compare against`, `no merge base with main`, `not a git checkout`, and
+  `cannot read .claude/tests/floors.conf at merge-base <short>`. These are
+  whole lines: C-1 and C-2 give each reason's exact text, so this is stricter
+  than C-5's "prefix" but within the contract.
+- exit 2: stdout empty and stderr **exactly** the three lines
+  `usage: bash scripts/selftest-needed.sh [base-ref]` /
+  `       bash scripts/selftest-needed.sh --suites [base-ref]` /
+  `       bash scripts/selftest-needed.sh --floors [base-ref]`. The usage
+  function is shared, so the two existing lines must keep their exact text.
+- AC-5: `floors_step_problems` is defined **in the test file**. GREEN writes
+  no guard, only the passage in `procedure.md`. The guard needs step 2
+  (from the line that is exactly `` 2. `bash scripts/selftest-needed.sh` — it
+  answers `run` (exit 0) when the `` to the next `3. `, joined) to hold N1 to N5
+  of C-4 as fixed substrings, with the first N1 before the first CHG. The
+  C-3 passage as written in the Contract satisfies it: the test's
+  "wrapped" fixture is that passage verbatim.
+
+**What the tests do NOT constrain:** the git plumbing that reads the
+merge-base blob, the implementation's parsing code (only its results), the
+header comment's wording (C-1's prohibitions on three strings are pinned by
+existing HARNESS-126 assertions, not new ones), and the passage's wording
+outside N1 to N5 and CHG.
+
+**Passed on arrival (96), and what earns them:**
+
+- Empty-stdout and zero-line pins on exit-1 cases (48). They are paired in
+  every call with exit and stderr assertions that are red now.
+- Usage cases: exit 2 and empty stdout (10). These are today's behaviour,
+  and the stderr pin beside them is red.
+- AC-3 controls: run/skip and `--suites` unchanged on the same checkouts
+  (22). They pass by design; earning them exhaustively is
+  `/audit-mutations`' work (story budget paragraph).
+- The unreadable-blob precondition (1).
+- AC-4's single-suite runs (4). This is existing selftest.sh behaviour, earned
+  by HARNESS-020 and the `selftest` suite (budget paragraph).
+- AC-5's fixture assertions (11). The guard is test code and has no
+  production half to mutate. Its discrimination is shown by the two controls
+  and the five per-phrase regressions, each giving exactly the reason it
+  claims, against compliant fixtures that give nothing. These were run in
+  RED, not merely claimed. The one real-tree assertion is red for the
+  ordinary reason.
+
+**Negative controls: expected values, all observed in this RED run** (they
+are fixtures, not the missing module):
+
+| Control | Expected | Measured in RED |
+|---|---|---|
+| step 2 as on 7384ce0 (lines 365-378) | exactly reason 1 | exactly reason 1 (pass) |
+| passage only after the `--changed` span | exactly reason 2 | exactly reason 2 (pass) |
+| each of N1..N5 removed | exactly reason 1, x5 | x5 (pass) |
+| compliant: wrapped / one-line / CRLF | nothing | nothing (pass) |
+| padding-only change, 3 -> padded 3 (AC-1, AC-4) | exit 1, no floor changed | exit 2, usage (red, as expected) |
+
+GREEN confirms the `--floors` controls when the mode exists.
+
+**Deferred verifications.** DV-1, DV-2 and DV-3 are GATES-owned and **declined
+here: I cannot run them in RED.** There is no `--floors` mode to mutate, and
+the real step 2 has no passage to break. None was claimed.
+
+**Callers list, checked against the tree.** I ran
+`git grep -n 'selftest-needed\.sh' -- . ':!docs/backlog' ':!docs/wiki/audits' ':!.claude/tests/floors.conf' ':!.claude/tests/selftest-needed.test.sh'`
+on this branch. Every row of the Contract's table is present at its stated
+lines. Some lines it lists differ:
+
+- `procedure.test.sh`'s `needed_before` is at line 338, not 337 (337 is its
+  comment).
+- `selftest.test.sh` also names the script at 2054 and 2333, both comments.
+- `procedure.test.sh` and `dispatch.test.sh` name it on many more lines,
+  which are fixture text and comments inside the ranges the table gives.
+
+Nothing outside the script pins its usage text or the string `--floors`
+(`git grep 'usage: bash scripts/selftest-needed\|--floors'`: only
+`scripts/selftest-needed.sh:96`). No caller changes.
+
+**For GREEN.**
+
+- Every stderr line in this mode is pinned **whole**. Do not add a header
+  line as `--suites` does.
+- In the CRLF/padding control, the working tree's `beta` line ends in `\r`
+  and must read as unchanged, so drop the CR before trimming (`load_floors`
+  does).
+- The unreadable-blob fixture leaves the merge base's commit and tree
+  readable and only the blob missing. `git merge-base` and
+  `git rev-parse --short` still succeed there, so the read itself has to
+  fail closed.
+- C-8: once GREEN lands, this story's own `--floors` should name `floors`
+  and `selftest-needed`.
 
 ## Regressions
 
@@ -745,3 +987,8 @@ name, below the table.
   PO decision 1 (no measured-saving criterion; AC-4 stands in) accepted;
   PO decision 2 (the review starts after the floor suites) accepted; and
   audit item 6 approved, recorded under the audit's `## Decided`.
+- RED verified by the orchestrator with `attest.sh check` (both `fresh`, tree
+  `f38527c`, not re-run): the suite exits 1 with 1330 passed, 174 failed; every
+  failure read in `attest-logs/20261209T163714Z.17276.log` is `--floors` exiting 2
+  with the usage (AC-1..4, C-1, C-2) or the AC-5 real-tree reason line. `--fast`
+  exits 0 with every gate unconfigured, so it judges nothing here.
