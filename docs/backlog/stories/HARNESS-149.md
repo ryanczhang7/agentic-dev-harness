@@ -599,6 +599,8 @@ name, below the table.
 - RED (R-1, R-2, 2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), two dispatches (edits, then runs). No override.
 - GREEN (after R-1/R-2, 2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), carrying round 1 finding 1. No override.
 - DIFF-REVIEW round 1 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
+- DIFF-REVIEW round 2 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
+- GATES (round 2 finding 1, 2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), edits only. No override.
 
 ## Out of scope
 
@@ -1208,6 +1210,48 @@ findings 2 and 3 in one return to RED (R-1, R-2), finding 1 carried to the
 GREEN that follows it. The `--changed` run started before the review was left
 running; its record will not stand for the fixed tree.
 
+
+### Round 2 (2026-12-09)
+
+Dispatch: `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved
+Fable 5.2 (`claude-fable-5-2`), no override. Review of the round-1 fix,
+`e764a55..f336be4`, beside the attested `--changed` run on `f336be4` +
+Notes. Report, pasted whole:
+
+Diff review, HARNESS-149, round 2 (review of the round-1 fix, `e764a55..f336be4`). Resolved model: Fable 5.2 (`claude-fable-5-2`), with no override that I can see. I changed no file in `D:/adh-HARNESS-149` and started no gates or self-test run there.
+
+**What this change does:** `scripts/selftest-needed.sh --floors` now sends both copies of a floors file to `awk` on standard input, each line prefixed `b` (merge base) or `w` (working tree). It no longer passes them in environment variables, which Linux caps at 131,072 bytes per string. A failing `awk` now answers `cannot compare`, where before it answered "no floor changed". Three new test cases pin the failing `awk`, a floors file over 131,072 bytes, and one name across both floors files; the `selftest-needed` floor rises 1504 → 1547.
+
+Load assumed: `.claude/tests/floors.conf` as it stands and as it grows. It is 131,622 bytes at `f336be4`, up from 102,207 on 2026-11-29.
+
+**Round 1's findings are closed.** All runs below were in a throwaway clone at `f336be4` on WSL Ubuntu 24.04 (bash 5.2.21), plus the two code versions side by side on this Windows host.
+- **Finding 1 (size limit):** closed. On Linux the round-1 code still prints `Argument list too long` and "no floor changed" on this tree. The fix names `floors`, `gate-reminder` and `selftest-needed` against the clone's `main`.
+- **Finding 2 (no test for a failing reader):** closed. An `awk` killed mid-read gives exit 1 and `cannot compare: cannot read the floor lines of .claude/tests/floors.conf`. A missing `awk` and one that stops after 10 bytes both reach the fallback.
+- **Finding 3 (each name once):** closed. The R-2 case is there, and its pasted mutation shows the six assertions going red.
+- **Round 1's "not checked: mawk":** now checked. The suite as committed passes with `mawk` first on `PATH`: 1601 passed, 0 failed, floor met (1547 declared).
+- **Same answers as before:** old and new reading code agree on 16 input pairs here (empty sides, CRLF, lines starting with `b` or `w`, `%`, `&`, backslashes, the real file). On Linux they differ only on the three pairs that use the real file, where the old code fails on size.
+
+**Should fix:**
+
+1. **On Linux the fix makes each `--floors` run take about 4.6 seconds, and the cost grows faster than the file** (`scripts/selftest-needed.sh:209`)
+   - **What this is:** The two `${fl_base//$NL/${NL}b}` expansions, which put the side letter on every line inside bash.
+   - **Problem:** In a UTF-8 locale, bash 5.2 does this replacement very slowly on a large string. Measured on WSL (`C.UTF-8`) with the real file: 2.7 s per expansion, 8.9 s for the file doubled, about 50 s for it four times over. The whole run is 4.6 s, against 0.04 s for the round-1 code and 0.06 s under `LC_ALL=C`. Git Bash here (bash 5.3) takes 0.02 s, so this host does not show it.
+   - **Fix:** In `scripts/selftest-needed.sh`, add a line `LC_ALL=C` directly under `if [ "$MODE" = floors ]; then`. The block always exits, so nothing after it is affected. I tried it in the Linux clone: the run takes 0.054 s, stdout and stderr are byte-identical to the fix's, and the suite still passes (1601 passed, 0 failed).
+   - **If we skip it:** Nothing is wrong today. Linux and WSL sessions pay about 5 s per run now and, on these measurements, over a minute and a half once the file is four times its size. The file grew 29 KB in the last ten days.
+   - **Route:** GATES
+
+Not checked: bash 3.2 (macOS), where I could not run the new expansion or time it. The self-test running in the worktree is not mine and I read no result from it.
+
+One thing for the orchestrator outside the review: my first two WSL commands ran in the wrong directory and left an untracked `t2.sh` in `D:/agentic-dev-harness` (the main checkout, not the worktree) and `~/m` in WSL. I removed both. `git status` in the main checkout is clean again, and the worktree shows only your own uncommitted story-file edit.
+
+Verdict: Ship.
+
+**Orchestrator, round 2.** `classify.sh` gives `harness` for
+`scripts/selftest-needed.sh`, so the label stands. Finding 1 (Should fix) is
+taken, in GATES: one line, and the cost it removes grows faster than a file
+that grows every story. The `--changed` run on `f336be4` is left running;
+its record will not stand for the fixed tree. Round 3 reviews the one line.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1361,3 +1405,12 @@ running; its record will not stand for the fixed tree.
   there before the fix, passes. Linux executes 54 more assertions than Windows
   (1601 vs 1547); cause not looked into; the floor holds on both.
 - GATES (2026-12-09, after R-1/R-2): GREEN's full gate run stands, tree `404dcb2`; not run again.
+- GATES → REVIEW, round 2 (2026-12-09): `--floors` named `floors` and
+  `selftest-needed`; run on their own, one after another: `floors` - `1 harness
+  suite(s) passed.`; `selftest-needed` - `1 harness suite(s) passed.`
+- The `--changed` run on `f336be4` (log `attest-logs/20261209T185755Z.1675.log`,
+  852 s, `18 of 38` selected as before) ended `18 harness suite(s) passed.`, exit
+  0, and is `void`: round 2's one-line fix (`export LC_ALL=C` in the floors
+  block, finding 1) was staged under it. The developer exported it rather than
+  the reviewer's bare assignment, so the child `awk` runs in C as bash does
+  (checked: a bare assignment leaves the child in the caller's locale).

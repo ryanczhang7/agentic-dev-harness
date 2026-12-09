@@ -178,6 +178,8 @@ mb="$(git merge-base "$base" HEAD 2>/dev/null)" && [ -n "$mb" ] \
 short="$(git rev-parse --short "$mb" 2>/dev/null)"
 
 if [ "$MODE" = floors ]; then
+  # bash 5.2's ${x//$NL/...} below is seconds-slow on a large string in a UTF-8 locale.
+  export LC_ALL=C
   # Each floors file at the merge base against the working tree. Absent on a
   # side is empty; listed in the merge base's tree and unreadable is not, or
   # every line would look added (C-2).
