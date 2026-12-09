@@ -988,19 +988,19 @@ Nothing outside the script pins its usage text or the string `--floors`
   `.claude/state/attest-logs/20261209T182915Z.1774.log`, tree
   `c05ede93105fea968a9089432f7f50833d6be4f0`, exit 1, 312 s:
 
-      $ bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed
-        HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage
-          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
-               expected: selftest-needed: --floors: cannot compare: 
-               actual:   selftest-needed: --floors: no floor changed
-          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
-               expected: selftest-needed: --floors: cannot compare: 
-               actual:   selftest-needed: --floors: no floor changed
-      ...
-      selftest-needed: 1545 passed, 2 failed
-      FAIL selftest-needed  did 1545 units of work, below the floor of 1547 in .claude/tests/floors.conf
-      assertion floors: 0 of 1 suite(s) met their declared floor.
-      1 of 1 harness suite(s) FAILED.
+    $ bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed
+      HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage
+        FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
+             expected: selftest-needed: --floors: cannot compare: 
+             actual:   selftest-needed: --floors: no floor changed
+        FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
+             expected: selftest-needed: --floors: cannot compare: 
+             actual:   selftest-needed: --floors: no floor changed
+    ...
+    selftest-needed: 1545 passed, 2 failed
+    FAIL selftest-needed  did 1545 units of work, below the floor of 1547 in .claude/tests/floors.conf
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
 
   Executed 1545 + 2 = 1547, the new floor; the floors line fails only
   because two of them are red.
@@ -1016,47 +1016,47 @@ Nothing outside the script pins its usage text or the string `--floors`
   directories are red with `Argument list too long` and `no floor changed`,
   and (a)'s two are red here too. The copy was removed afterwards.
 
-      $ bash scripts/selftest.sh selftest-needed     # WSL Ubuntu-24.04, pre-fix source
-          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
-               expected: selftest-needed: --floors: cannot compare: 
-               actual:   selftest-needed: --floors: no floor changed
-          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
-               expected: selftest-needed: --floors: cannot compare: 
-               actual:   selftest-needed: --floors: no floor changed
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: exits 0
-               expected: 0
-               actual:   1
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stdout is exactly the pinned list
-               expected: alpha
-               floors
-               actual:   
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stdout has exactly 2 line(s)
-               expected: 2
-               actual:   0
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stderr is exactly the pinned text
-               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
-               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
-               actual:   /tmp/tmp.jvZIx4dPzf/scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
-               selftest-needed: --floors: no floor changed against main (merge-base caaf749)
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: exits 0
-               expected: 0
-               actual:   1
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stdout is exactly the pinned list
-               expected: alpha
-               floors
-               actual:   
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stdout has exactly 2 line(s)
-               expected: 2
-               actual:   0
-          FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stderr is exactly the pinned text
-               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
-               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
-               actual:   /tmp/tmp.jvZIx4dPzf/scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
-               selftest-needed: --floors: no floor changed against main (merge-base caaf749)
-      ...
-      selftest-needed: 1591 passed, 10 failed
-      assertion floors: all 1 suite(s) met their declared floor (1591 assertions executed, 1547 declared).
-      1 of 1 harness suite(s) FAILED.
+    $ bash scripts/selftest.sh selftest-needed     # WSL Ubuntu-24.04, pre-fix source
+        FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
+             expected: selftest-needed: --floors: cannot compare: 
+             actual:   selftest-needed: --floors: no floor changed
+        FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
+             expected: selftest-needed: --floors: cannot compare: 
+             actual:   selftest-needed: --floors: no floor changed
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: exits 0
+             expected: 0
+             actual:   1
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stdout is exactly the pinned list
+             expected: alpha
+             floors
+             actual:   
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stdout has exactly 2 line(s)
+             expected: 2
+             actual:   0
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from root]: stderr is exactly the pinned text
+             expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+             selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+             actual:   /tmp/tmp.jvZIx4dPzf/scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
+             selftest-needed: --floors: no floor changed against main (merge-base caaf749)
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: exits 0
+             expected: 0
+             actual:   1
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stdout is exactly the pinned list
+             expected: alpha
+             floors
+             actual:   
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stdout has exactly 2 line(s)
+             expected: 2
+             actual:   0
+        FAIL R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors [from subdir]: stderr is exactly the pinned text
+             expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+             selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+             actual:   /tmp/tmp.jvZIx4dPzf/scripts/selftest-needed.sh: line 218: /usr/bin/awk: Argument list too long
+             selftest-needed: --floors: no floor changed against main (merge-base caaf749)
+    ...
+    selftest-needed: 1591 passed, 10 failed
+    assertion floors: all 1 suite(s) met their declared floor (1591 assertions executed, 1547 declared).
+    1 of 1 harness suite(s) FAILED.
 
   The R-1(b) precondition (both sides over 131,072 bytes) passed there, so
   the red is the size and not the fixture. Linux executed 1601 assertions
@@ -1101,56 +1101,56 @@ Nothing outside the script pins its usage text or the string `--floors`
   `bash scripts/mutate.sh --check` afterwards printed `mutate: no stranded
   mutation; nothing of a previous run is in the tree.`
 
-      === mutate: scripts/selftest-needed.sh (1 line(s) changed by /\$fl_s "\*) continue ;; esac/d) ===
-        221 -       case "$seen" in *" $fl_s "*) continue ;; esac
+    === mutate: scripts/selftest-needed.sh (1 line(s) changed by /\$fl_s "\*) continue ;; esac/d) ===
+      221 -       case "$seen" in *" $fl_s "*) continue ;; esac
 
-      === mutate: running bash scripts/selftest.sh selftest-needed ===
-      ...
-        HARNESS-149 AC-2: project-floors.conf names its suite and never adds floors; a suite with no file names nothing
-          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stdout is exactly the pinned list
-               expected: alpha
-               floors
-               actual:   alpha
-               alpha
-               floors
-          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stdout has exactly 2 line(s)
-               expected: 2
-               actual:   3
-          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stderr is exactly the pinned text
-               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
-               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
-               actual:   selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
-               selftest-needed: --floors: alpha: .claude/tests/project-floors.conf none -> 5
-               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
-          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stdout is exactly the pinned list
-               expected: alpha
-               floors
-               actual:   alpha
-               alpha
-               floors
-          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stdout has exactly 2 line(s)
-               expected: 2
-               actual:   3
-          FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stderr is exactly the pinned text
-               expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
-               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
-               actual:   selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
-               selftest-needed: --floors: alpha: .claude/tests/project-floors.conf none -> 5
-               selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+    === mutate: running bash scripts/selftest.sh selftest-needed ===
+    ...
+      HARNESS-149 AC-2: project-floors.conf names its suite and never adds floors; a suite with no file names nothing
+        FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stdout is exactly the pinned list
+             expected: alpha
+             floors
+             actual:   alpha
+             alpha
+             floors
+        FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stdout has exactly 2 line(s)
+             expected: 2
+             actual:   3
+        FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from root]: stderr is exactly the pinned text
+             expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+             selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+             actual:   selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+             selftest-needed: --floors: alpha: .claude/tests/project-floors.conf none -> 5
+             selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+        FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stdout is exactly the pinned list
+             expected: alpha
+             floors
+             actual:   alpha
+             alpha
+             floors
+        FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stdout has exactly 2 line(s)
+             expected: 2
+             actual:   3
+        FAIL R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone [from subdir]: stderr is exactly the pinned text
+             expected: selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+             selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+             actual:   selftest-needed: --floors: alpha: .claude/tests/floors.conf 3 -> 5
+             selftest-needed: --floors: alpha: .claude/tests/project-floors.conf none -> 5
+             selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
 
-        HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage
-          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
-          ...
-          FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
-      ...
-      selftest-needed: 1539 passed, 8 failed
-      FAIL selftest-needed  did 1539 units of work, below the floor of 1547 in .claude/tests/floors.conf
+      HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage
+        FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from root]: the line begins `cannot compare: `
+        ...
+        FAIL R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from subdir]: the line begins `cannot compare: `
+    ...
+    selftest-needed: 1539 passed, 8 failed
+    FAIL selftest-needed  did 1539 units of work, below the floor of 1547 in .claude/tests/floors.conf
 
-      assertion floors: 0 of 1 suite(s) met their declared floor.
-      1 of 1 harness suite(s) FAILED.
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
 
-      === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-149/.claude/state/mutations/scripts_selftest-needed.sh.20261209T183440Z.56.bak) ===
-        221:       case "$seen" in *" $fl_s "*) continue ;; esac
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-149/.claude/state/mutations/scripts_selftest-needed.sh.20261209T183440Z.56.bak) ===
+      221:       case "$seen" in *" $fl_s "*) continue ;; esac
 
 Carried to GREEN: round 1, findings 1
 
