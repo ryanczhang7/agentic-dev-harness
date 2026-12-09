@@ -4,8 +4,8 @@ title: The story commands name their first argument with a placeholder the clien
 slug: the-story-commands-name-their-first-argu
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-150-the-story-commands-name-their-first-argu
 depends_on: []      # none. It shares complete-story.md, procedure.test.sh, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -480,6 +480,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-150` on `cad3ff1`. No override.
+- RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 ## Out of scope
 
 - **Trimming `complete-story.md`'s body.** The audit's CX-4 is about the
@@ -512,10 +513,230 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Level: shell guards over the two command files, in `.claude/tests/procedure.test.sh`
+(new block `HARNESS-150`, after HARNESS-136's AC-6 and before HARNESS-148) and
+`.claude/tests/reporting.test.sh`. The artefact is prose read by a client, so a
+guard over its lines is the only instrument a suite has (`tdd-cycle`, "code no
+machine you have can execute"); the client's behaviour is DV-2's. Every
+criterion is mechanical (C-8): the placeholder, the two `Story:`/`!` lines,
+AC-2's six spans and count of 8, and AC-3's two reason lines are read out of
+the criteria into variables (`H150_STORY`, `H150_ARG`, `H150_COUNT`,
+`H150_SPANS`, `H150_POS_TAIL`, `H150_EVERY`), never re-derived.
+
+| AC | Where it is asserted |
+|---|---|
+| AC-1 `!` procedure line, `phase.sh show` once, frontmatter, no marker, body <= 1,200 | `h136_cmd_problems` over the real file, `H136_PROC_LINE` moved to `$ARGUMENTS[0]` (C-3). Red in RED on the procedure-line clause alone. |
+| AC-1 `Story: $ARGUMENTS[0]` once | `h150_placeholder_problems` over the real tree |
+| AC-1 / AC-2 no `$1` | `h150_arg_problems` over the real tree printing nothing |
+| AC-2 `!` line once, first span | `h136_ac6_problems` over the real tree, `H136_CS_LINE` / `H136_CS_SPAN` moved |
+| AC-2 `Story:` line, count 8, six spans | `h150_placeholder_problems` over the real tree |
+| AC-2 last paragraph names `bash scripts/plan.sh after $ARGUMENTS[0]` | `reporting.test.sh` real-tree `reporting_problems`, `NEXT_TABLE` row moved (C-3) |
+| AC-3 | `h150_arg_problems`: real tree, AC-3's three controls, 9 more fixture cases |
+| AC-4 | no new assertion (C-5); HARNESS-136 AC-1..3 and the `procedure_view` needles (`STEP_BACK`, reporting's advance-story row) are untouched and pass |
+
+Controls (all built from fixtures, all pass in RED, all must pass after GREEN):
+the real files "as before this story" (`h150_old`: every `$ARGUMENTS[0]` in the
+real files turned into `$1`) give AC-3's `($1)` line for each file, fail
+`h136_cmd_problems` on the procedure line only, fail `h136_ac6_problems` on the
+`!` line and the span only, and fail `h150_placeholder_problems` on both
+`Story:` lines, the count (0 of 8) and each of the six spans. A compliant
+fixture built by construction (`h150_good`, never copied from the real tree)
+is silent for all three guards; each AC-3 / placeholder case changes one thing
+in it.
 
 ## Handoff: RED -> GREEN
+
+Written by the test-developer (RED dispatch, resolved model: Opus 5.5,
+`claude-opus-5-5`; the definition's `model: opus`, no override), 2026-12-09.
+
+**Commands** (run one after the other; procedure took 50-60 s here):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh procedure
+    bash scripts/attest.sh -- bash scripts/selftest.sh reporting
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+Records, all on tree `25e4415f5f3837193752a19e6d08dec4b686075a` (`attest.sh check` says `fresh` for each):
+
+    procedure : last: 1 of 1 harness suite(s) FAILED.   log: .claude/state/attest-logs/20261209T215357Z.1168.log   (exit 1, 50 s)
+    reporting : last: 1 of 1 harness suite(s) FAILED.   log: .claude/state/attest-logs/20261209T215458Z.1379.log   (exit 1)
+    gates --fast : last: All required gates passed (0 ran, 5 unconfigured, 0 known).   log: .claude/state/attest-logs/20261209T215510Z.327.log
+
+(reporting was attested twice in a row by mistake, same tree; the record is the
+second run, `20261209T215458Z.1379.log`, identical result.) `gates --fast` has
+nothing to judge here: every gate in this repository's `project.conf` is
+unconfigured (Context). `check-sigpipe.sh`: 70 files, 0 findings;
+`check-grep-count.sh`: 70 files, 0 findings.
+
+**The failure, verbatim from the procedure log** (exactly C-6's picture: four
+real-tree assertions, nothing else red):
+
+    FAIL AC-4 h136_cmd_problems over the real advance-story.md prints nothing: a655175's frontmatter plus `Bash(bash scripts/procedure.sh:*)`, the two `!` lines once each, no marker line, a body of at most 1,200 bytes
+         expected: 
+         actual:   .claude/commands/advance-story.md: its body does not carry `!`bash scripts/procedure.sh $ARGUMENTS[0]`` exactly once
+    FAIL AC-6 h136_ac6_problems over the real tree prints nothing: complete-story permits `Bash(bash scripts/procedure.sh:*)`, carries `!`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase,returns,rules`` once and says to read each phase's block with `bash scripts/procedure.sh $ARGUMENTS[0] --parts phase` after `bash scripts/phase.sh set`; lead-po's `## Orchestrating` names `bash scripts/procedure.sh`
+         expected: 
+         actual:   .claude/commands/complete-story.md: its body does not carry `!`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase,returns,rules`` exactly once
+         .claude/commands/complete-story.md: does not say to read each phase's block with `bash scripts/procedure.sh $ARGUMENTS[0] --parts phase` on entering it, after `bash scripts/phase.sh set`
+    FAIL HARNESS-150 AC-3: h150_arg_problems over the real tree prints nothing: neither command file names an argument by position ($1 is the client's second word) or passes every word typed
+         expected: 
+         actual:   .claude/commands/advance-story.md: names an argument by position ($1), which the client counts from 0
+         .claude/commands/complete-story.md: names an argument by position ($1), which the client counts from 0
+    FAIL HARNESS-150 AC-1, AC-2: h150_placeholder_problems over the real tree prints nothing: `Story: $ARGUMENTS[0]` once in each body, complete-story holds `$ARGUMENTS[0]` exactly 8 times and carries each of AC-2's six spans
+         expected: 
+         actual:   .claude/commands/advance-story.md: its body does not carry `Story: $ARGUMENTS[0]` exactly once
+         .claude/commands/complete-story.md: its body does not carry `Story: $ARGUMENTS[0]` exactly once
+         .claude/commands/complete-story.md: holds `$ARGUMENTS[0]` 0 times, wants exactly 8
+         .claude/commands/complete-story.md: does not carry the span `bash scripts/procedure.sh $ARGUMENTS[0] --parts phase`
+         .claude/commands/complete-story.md: does not carry the span `bash scripts/procedure.sh $ARGUMENTS[0] --parts head`
+         .claude/commands/complete-story.md: does not carry the span `bash scripts/story.sh section $ARGUMENTS[0] <name>`
+         .claude/commands/complete-story.md: does not carry the span `bash scripts/procedure.sh $ARGUMENTS[0] --parts <PHASE>`
+         .claude/commands/complete-story.md: does not carry the span `bash scripts/plan.sh models $ARGUMENTS[0]`
+         .claude/commands/complete-story.md: does not carry the span `bash scripts/plan.sh after $ARGUMENTS[0]`
+    procedure: 581 passed, 4 failed
+    FAIL procedure  did 581 units of work, below the floor of 585 in .claude/tests/floors.conf
+
+and from the reporting log:
+
+    FAIL reporting_problems over the real tree prints nothing: every site that speaks to the user carries the reporting rule
+         expected: 
+         actual:   .claude/commands/complete-story.md: its last paragraph does not name `bash scripts/plan.sh after $ARGUMENTS[0]`
+    reporting: 30 passed, 1 failed
+    FAIL reporting  did 30 units of work, below the floor of 31 in .claude/tests/floors.conf
+
+Why it is the right failure: every red line names a `$1` site of C-2's table
+still in the real files (the procedure line, the `!` line and span, both
+`Story:` lines, the six spans, the last paragraph), and nothing else is red:
+no syntax error, no fixture error, every control passes.
+
+**What GREEN does** is exactly Contract C-2 and nothing else: each `$1` in the
+two command files becomes `$ARGUMENTS[0]` (2 sites in `advance-story.md`, 8 in
+`complete-story.md`), no reflow, no frontmatter change; VERSION at GATES.
+Verified on a scratch clone (outside this worktree, thrown away): the RED base
+plus these test files plus `sed 's/\$1/$ARGUMENTS[0]/g'` over the two command
+files gave `procedure: 585 passed, 0 failed` and `reporting: 31 passed, 0
+failed`; `advance-story.md` became 959 bytes (body 166, as C-2 says). There is
+no other `$` followed by a digit in either file, so the global substitution and
+C-2's ten sites are the same change.
+
+**Shape the tests pin** (no module is imported; the "interface" is lines):
+
+- `.claude/commands/advance-story.md` body: the whole line `Story: $ARGUMENTS[0]`
+  once, `` !`bash scripts/phase.sh show` `` once, `` !`bash scripts/procedure.sh $ARGUMENTS[0]` ``
+  once; no `$<digit>` anywhere; no `$ARGUMENTS` not followed by `[`;
+  frontmatter unchanged (`h136_fm_ok`).
+- `.claude/commands/complete-story.md`: the whole line `Story: $ARGUMENTS[0]`
+  once in the body; `` !`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase,returns,rules` ``
+  once as a line; `$ARGUMENTS[0]` exactly 8 times by occurrence; each of the six
+  spans on one line, backticks included; the span
+  `` `bash scripts/procedure.sh $ARGUMENTS[0] --parts phase` `` in the same
+  paragraph as `bash scripts/phase.sh set`; the last paragraph naming
+  `bash scripts/plan.sh after $ARGUMENTS[0]`; no `$<digit>`, no bare `$ARGUMENTS`.
+- Not constrained: anything else in either file; the other six command files.
+
+**Each test, one line** (procedure.test.sh, HARNESS-150 block unless noted):
+
+| Test | Asserts | AC |
+|---|---|---|
+| HARNESS-136 AC-4 real-tree (moved needle) | real advance-story carries `!`...procedure.sh $ARGUMENTS[0]`` once etc. | AC-1 |
+| HARNESS-136 AC-6 real-tree (moved needles) | real complete-story carries the `!` line once and the first span after `phase.sh set` | AC-2 |
+| HARNESS-136 AC-4 / AC-5 / AC-6 fixtures with `H136_SHORT_BODY` and the AC-6 compliant file (moved) | compliant fixtures still silent with the new needles | AC-1, AC-2 |
+| real tree: `h150_arg_problems` prints nothing | no `$<digit>`, no bare `$ARGUMENTS` in either file | AC-1, AC-2, AC-3 |
+| real tree: `h150_placeholder_problems` prints nothing | both `Story:` lines, count 8, six spans | AC-1, AC-2 |
+| controls: before-story files, arg guard | `($1)` line each, advance first | AC-3 control |
+| controls: before-story advance, `h136_cmd_problems` | procedure-line clause only | AC-1 control |
+| controls: before-story complete, `h136_ac6_problems` | `!` line and span only | AC-2 control |
+| controls: before-story files, placeholder guard | 2 Story lines, count 0, six spans, in that order | AC-1, AC-2 control |
+| compliant fixture x3 | silent for both h150 guards and `h136_cmd_problems` | fixture validity |
+| every-word | `!` line with `$ARGUMENTS` gives the second reason only | AC-3 control |
+| dollar-zero | `Story: $0` gives the first reason only, `($0)` | AC-3 control |
+| many | `$1` x3 and `$2` x1 give one line, `($1)` | AC-3 |
+| first-wins | `$2` before `$1` gives `($2)` | AC-3 (first occurrence) |
+| digits | `$10` gives `($10)` | AC-3 / C-4 |
+| both | both reasons, position line first even though `$ARGUMENTS` comes first | AC-3 |
+| eol | `$ARGUMENTS` at end of line is the every-word reason | C-4 |
+| index-one | `$ARGUMENTS[1]` not reported | C-4 |
+| frontmatter | `$1` in the frontmatter is reported | C-4 |
+| two-files | advance's lines, in reason order, before complete's | AC-3 / C-4 |
+| missing | `file is missing` once; the other file still read | C-4 |
+| other-commands | a `$1` in another command file is not read | C-4 |
+| story-twice / story-not-whole / story-in-frontmatter | the `Story:` line must be whole, once, in the body | AC-1, AC-2 |
+| count-nine / count-two-on-a-line | count is exact and by occurrence | AC-2 |
+| span-0 .. span-5 | each span missing alone, count kept at 8, reported alone | AC-2 |
+| span-placeholder-lost | count 7 and that span, in order | AC-2 |
+| missing-both | `file is missing` per file, nothing else | C-4 |
+| reporting.test.sh real tree (moved `NEXT_TABLE` row) | complete-story's last paragraph names `bash scripts/plan.sh after $ARGUMENTS[0]` | AC-2 |
+| reporting.test.sh `ac4-needle-earlier` (moved) | that needle only in an earlier paragraph is reported | AC-2 |
+
+**Passed on arrival.** No assertion over the real tree passes on arrival: the
+four in procedure and the one in reporting are all red. Every fixture case and
+control passes in RED by design (C-5, C-6); they read only files the suite
+builds, and the before-story controls read the real files through a
+transformation that in RED is the identity. No real-tree assertion this story
+adds is green, so nothing is owed a mutation of its own (`rules.md`, "Mutation
+work per story").
+
+**Negative controls, expected values** (no threshold: every value is an exact
+line set; measured in RED by the suite itself, since nothing here fails at
+import, and again after a simulated GREEN on the scratch clone):
+
+| Control | Expected | Measured in RED | Measured on simulated GREEN |
+|---|---|---|---|
+| before-story files, `h150_arg_problems` | 2 lines, `($1)` each | 2 lines, pass | pass |
+| before-story advance, `h136_cmd_problems` | 1 line (procedure line) | pass | pass |
+| before-story complete, `h136_ac6_problems` | 2 lines (`!` line, span) | pass | pass |
+| before-story files, `h150_placeholder_problems` | 9 lines (2 Story, count 0, 6 spans) | pass | pass |
+| `!` line with `$ARGUMENTS` | 1 line, every-word | pass | pass |
+| `Story: $0` | 1 line, `($0)` | pass | pass |
+
+**DV-1 and DV-2: declined, both GATES-owned.** RED cannot run DV-1: the real
+file still holds `$1`, so the mutation `s/procedure\.sh \$ARGUMENTS\[0\]/procedure.sh $1/`
+matches nothing (mutate.sh would refuse it). RED cannot run DV-2: a suite
+cannot type a slash command into a client. **DV-1 prediction: 2 assertions
+red**, `procedure: 583 passed, 2 failed`: (1) HARNESS-136 AC-4's real-tree
+`h136_cmd_problems`, one line, `.claude/commands/advance-story.md: its body does not carry `` `!`bash scripts/procedure.sh $ARGUMENTS[0]`` `` exactly once`;
+(2) HARNESS-150 AC-3's real-tree `h150_arg_problems`, exactly
+`.claude/commands/advance-story.md: names an argument by position ($1), which the client counts from 0`.
+Not red: `h150_placeholder_problems` (the `Story:` line keeps
+`$ARGUMENTS[0]`; advance-story has no count clause) and every before-story
+control (the transformation turns the remaining `$ARGUMENTS[0]` into `$1` and
+gives the same file). I ran that mutation on the scratch clone after the
+simulated GREEN, not on this tree: `procedure: 583 passed, 2 failed`, those
+two. That is a prediction for GATES to confirm, not DV-1's evidence.
+
+**Floors.** `procedure` 551 -> 585 in `.claude/tests/floors.conf` and in
+`floors.test.sh`'s `COUNTS`. Derived: the RED base measured on a clean clone,
+`procedure: 551 passed, 0 failed`; this tree executes 585 (`581 passed, 4
+failed`), 34 new unconditional assertions (real tree 2, before-story controls
+4, compliant fixture 3, AC-3 cases 12, placeholder cases 13); the simulated
+GREEN passed all 585. `reporting` stays 31: two needles moved, no assertion
+added (base `31 passed, 0 failed`, RED `30 passed, 1 failed`). selftest counts
+passes, so both suites sit below their floors until GREEN; that is the RED.
+The history comment is at the end of `floors.conf`.
+
+**Callers (C-3) re-checked on this tree.** `grep -rn -F 'Story: $1' .claude/tests/`
+and `grep -rnE 'scripts/[a-z-]+\.sh[^`]*\$1' .claude/tests/`. Everything C-3's
+*Moves* table names was moved and nothing else. Every remaining hit is either in
+C-3's *Stays* table (procedure-text lines in procedure/dispatch/story suites and
+the boundaries fixture, `H136_OLD`, `R154_BULLET`, the fixture headers,
+`refresh.test.sh:1357`) or a hit the table does not list because it is not a
+placeholder at all: a shell function's own `"$1"` (`run-queue.test.sh:503,
+1872, 2535-2536`, `boundaries.test.sh:374, 582`, `sigpipe.test.sh:954`,
+`gates.test.sh:2680`, `plan.test.sh:2453`, `security-audit.test.sh:495`,
+`proven-tree.test.sh:203, 505`, `selftest-needed.test.sh:286, 388`), procedure
+text in `dispatch.test.sh:1316, 1384` (`phase.sh set \$1 REVIEW`, read from
+procedure.md), and the label of `procedure.test.sh` HARNESS-136 AC-3
+(`as \`bash scripts/procedure.sh \$1 --parts ...\` runs when \$1 expands to
+nothing`), which describes procedure.sh's fail-open case and reads no file.
+Line numbers in `procedure.test.sh` after 2196 moved by this story's edits.
+Not re-run here: the other 11 suites the planning run cleared; this story
+changes none of their files.
+
+**Files touched:** `.claude/tests/procedure.test.sh`, `.claude/tests/reporting.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, this story
+(`## Test plan`, this section). Not touched: the two command files, VERSION,
+`procedure.md`, `procedure.sh`. Nothing committed.
+
+**For GREEN.** Nothing changes the approach. The contract was not amended.
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
      to the Feature Developer, whose context is fresh. Must contain:
@@ -706,3 +927,11 @@ name, below the table.
   unfilled, and that `$ARGUMENTS[0]` will both name the right word and let
   the line run inline. DV-2 at GATES still checks it on the real command.
   The scratch command was deleted afterwards.
+- RED verified by the orchestrator with `attest.sh check` (all three `fresh`,
+  tree `25e4415`, not re-run): `selftest.sh procedure` exit 1, `581 passed, 4
+  failed` - the four real-tree assertions C-6 names (`h136_cmd_problems`,
+  `h136_ac6_problems`, `h150_arg_problems`, `h150_placeholder_problems`);
+  `selftest.sh reporting` exit 1, `30 passed, 1 failed` - the real-tree
+  `reporting_problems` on `plan.sh after $ARGUMENTS[0]`; `gates.sh --fast`
+  exit 0 with every gate unconfigured. The lines the diff removes from the two
+  suites are exactly C-3's moves, nothing else.

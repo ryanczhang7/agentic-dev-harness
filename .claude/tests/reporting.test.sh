@@ -55,10 +55,13 @@ EXEMPT_NEEDLES='## Handoff
 docs/wiki/audits/'
 
 # The next-action table, `<command>|<needle>[|<needle>...]`. Quoted delimiter:
-# `$1` is a literal two characters here, as it is in the command files.
+# `$1` and `$ARGUMENTS[0]` are literal text here, as they are in the files read.
+# HARNESS-150: complete-story names its first argument `$ARGUMENTS[0]`; the
+# advance-story row keeps `$1`, because its last paragraph is procedure.md's
+# (read through procedure_view), where procedure.sh fills `$1` with the id.
 NEXT_TABLE="$(cat <<'TABLE'
 advance-story|bash scripts/plan.sh $1|bash scripts/plan.sh after $1
-complete-story|bash scripts/plan.sh after $1
+complete-story|bash scripts/plan.sh after $ARGUMENTS[0]
 plan-story|bash scripts/plan.sh <id>
 status|bash scripts/phase.sh board
 audit-mutations|bash scripts/plan.sh after
@@ -576,10 +579,10 @@ describe "AC-4  every command's last paragraph carries the reference and its nex
 
 d="$(fresh_case ac4-needle-earlier)"
 F="$d/$CMD_DIR/complete-story.md"
-drop "$F" 'bash scripts/plan.sh after $1'
-subst "$F" 'An earlier paragraph.' 'An earlier paragraph, `bash scripts/plan.sh after $1`.'
+drop "$F" 'bash scripts/plan.sh after $ARGUMENTS[0]'
+subst "$F" 'An earlier paragraph.' 'An earlier paragraph, `bash scripts/plan.sh after $ARGUMENTS[0]`.'
 assert_eq "a needle only in an earlier paragraph is reported" \
-  "$CMD_DIR/complete-story.md: its last paragraph does not name \`bash scripts/plan.sh after \$1\`" \
+  "$CMD_DIR/complete-story.md: its last paragraph does not name \`bash scripts/plan.sh after \$ARGUMENTS[0]\`" \
   "$(reporting_problems "$d")"
 
 d="$(fresh_case ac4-reference-earlier)"

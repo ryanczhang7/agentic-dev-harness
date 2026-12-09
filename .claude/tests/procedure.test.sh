@@ -2192,10 +2192,12 @@ H136_MARKS_J="$(IFS='|'; printf '%s' "${H136_MARKS[*]}")"
 H136_PHASES=(PLANNED RED GREEN GATES REVIEW)
 H136_OPEN='procedure: printing every block: '
 # C-4's two command lines and complete-story's (AC-4, AC-6), whole lines.
+# HARNESS-150 (Contract C-3) moves the three that name the story to
+# `$ARGUMENTS[0]`: the client counts `$N` from 0, so `$1` was the second word.
 H136_SHOW_LINE='!`bash scripts/phase.sh show`'
-H136_PROC_LINE='!`bash scripts/procedure.sh $1`'
-H136_CS_LINE='!`bash scripts/procedure.sh $1 --parts phase,returns,rules`'
-H136_CS_SPAN='`bash scripts/procedure.sh $1 --parts phase`'
+H136_PROC_LINE='!`bash scripts/procedure.sh $ARGUMENTS[0]`'
+H136_CS_LINE='!`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase,returns,rules`'
+H136_CS_SPAN='`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase`'
 H136_CS_SET='bash scripts/phase.sh set'
 
 # The frontmatter of advance-story.md on a655175 (release 155), read out
@@ -2209,15 +2211,16 @@ allowed-tools: Bash(bash scripts/phase.sh:*), Bash(bash scripts/gates.sh:*), Bas
 ---
 EOF
 )"
-# C-4's body, which the AC-5 fixtures below use as the short command file.
+# C-4's body, which the AC-5 fixtures below use as the short command file;
+# HARNESS-150 (C-3) names the story in it as `$ARGUMENTS[0]`.
 H136_SHORT_BODY="$(cat <<'EOF'
-Story: $1
+Story: $ARGUMENTS[0]
 
 Current harness state:
 !`bash scripts/phase.sh show`
 
 The procedure for the phase this story is in:
-!`bash scripts/procedure.sh $1`
+!`bash scripts/procedure.sh $ARGUMENTS[0]`
 EOF
 )"
 
@@ -2825,10 +2828,10 @@ $COMPLETE: its body does not carry \`$H136_CS_LINE\` exactly once
 $COMPLETE: does not say to read each phase's block with $H136_CS_SPAN on entering it, after \`$H136_CS_SET\`
 $LEADPO: its \`## Orchestrating\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
 d="$WORK/h136-ac6-new"; mkdir -p "$d/.claude/commands" "$d/.claude/agents"
-{ printf -- '---\ndescription: x\nallowed-tools: Read, %s\n---\n\nStory: $1\n\n%s\n%s\n\n' "$TOOL_PROC" "$H136_SHOW_LINE" "$H136_CS_LINE"
+{ printf -- '---\ndescription: x\nallowed-tools: Read, %s\n---\n\nStory: $ARGUMENTS[0]\n\n%s\n%s\n\n' "$TOOL_PROC" "$H136_SHOW_LINE" "$H136_CS_LINE"
   printf 'Follow exactly the same per-phase procedure as `/advance-story`. On entering\n'
   printf 'each later phase, after `bash scripts/phase.sh set`, read its block with\n'
-  printf '`bash scripts/procedure.sh $1\n--parts phase`.\n'; } > "$d/$COMPLETE"
+  printf '`bash scripts/procedure.sh $ARGUMENTS[0]\n--parts phase`.\n'; } > "$d/$COMPLETE"
 printf '# lead-po\n\n## Orchestrating\n\nThe procedure lives in %s; `bash scripts/procedure.sh <id>`\nprints it.\n\n## Next\n' \
   "$PROC" > "$d/$LEADPO"
 assert_eq "AC-6 fixture: complete-story and lead-po as C-4 and C-5 word them, the span wrapped, are silent" \
@@ -2836,6 +2839,313 @@ assert_eq "AC-6 fixture: complete-story and lead-po as C-4 and C-5 word them, th
 printf '# lead-po\n\n## Orchestrating\n\nSee advance-story.\n\n## Elsewhere\n\n`bash scripts/procedure.sh <id>`\n' > "$d/$LEADPO"
 assert_eq "AC-6 fixture: lead-po naming the script outside \`## Orchestrating\` is reported" \
   "$LEADPO: its \`## Orchestrating\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
+
+
+# ===========================================================================
+# HARNESS-150. The two story commands name their first argument $ARGUMENTS[0].
+#
+# The client counts `$N` from 0 (measured, story Context and `## Notes`, the
+# 2026-12-09 probe): `$1` in a command file is the SECOND word typed, and with
+# one word it is left as literal text, so `Story: $1` reached every session
+# unfilled and the `!` procedure line was handed to the model instead of run.
+# `$ARGUMENTS` alone is every word typed, which procedure.sh refuses as a
+# usage error. So both files name the story `$ARGUMENTS[0]` (Contract C-1).
+#
+# THE ORACLES (C-8) are all mechanical, read out of the criteria: the
+# placeholder, AC-2's six spans and its count of 8, and AC-3's two reason
+# lines. Nothing here is calibrated.
+#
+# Where each criterion is asserted (C-5):
+# - AC-1's procedure line, `phase.sh show` line, frontmatter, marker and
+#   size clauses: h136_cmd_problems over the real file, above, with
+#   H136_PROC_LINE moved (C-3).
+# - AC-2's `!` line and its first span: h136_ac6_problems, above, with
+#   H136_CS_LINE and H136_CS_SPAN moved.
+# - The `Story:` lines, AC-2's count and its six spans: h150_placeholder_problems.
+# - The no-`$1` clause of AC-1 and AC-2, and AC-3: h150_arg_problems. `$1` is
+#   a `$` followed by a digit.
+# - AC-4: no new assertion; HARNESS-136's AC-1..3 and the procedure_view
+#   needles (STEP_BACK, reporting.test.sh's advance-story row) carry it.
+#
+# Every case runs unconditionally, so the executed count is the same in RED
+# and in GREEN. In RED the real-tree assertions are red because the real
+# files still hold `$1`; the controls built from the real files pass in RED
+# and must still pass after GREEN.
+
+H150_ARG='$ARGUMENTS[0]'
+H150_STORY='Story: $ARGUMENTS[0]'
+H150_COUNT=8
+# AC-2's six spans, each read with its two backticks, read out of the criterion.
+H150_SPANS=(
+  '`bash scripts/procedure.sh $ARGUMENTS[0] --parts phase`'
+  '`bash scripts/procedure.sh $ARGUMENTS[0] --parts head`'
+  '`bash scripts/story.sh section $ARGUMENTS[0] <name>`'
+  '`bash scripts/procedure.sh $ARGUMENTS[0] --parts <PHASE>`'
+  '`bash scripts/plan.sh models $ARGUMENTS[0]`'
+  '`bash scripts/plan.sh after $ARGUMENTS[0]`'
+)
+# AC-3's two reasons, read out. The first takes the `$<n>` it found.
+H150_POS_TAIL='which the client counts from 0'
+H150_EVERY='passes every word the user typed where one story id is wanted'
+h150_pos() { printf '%s: names an argument by position (%s), %s' "$1" "$2" "$H150_POS_TAIL"; }
+h150_every() { printf '%s: %s' "$1" "$H150_EVERY"; }
+
+# h150_arg_problems <root>   AC-3 (Contract C-4). Reads exactly advance-story.md
+# then complete-story.md under <root>, the whole of each file, frontmatter
+# included; never every file under .claude/commands/. Per file: one line for
+# the first `$` directly followed by a digit, naming `$` and the whole run of
+# digits; then one line if any `$ARGUMENTS` is followed by anything but `[`,
+# the end of a line included. A missing file gives `file is missing` alone.
+h150_arg_problems() {
+  local root="$1" rel f
+  for rel in "$ADVANCE" "$COMPLETE"; do
+    f="$root/$rel"
+    if [ ! -f "$f" ]; then printf '%s: file is missing\n' "$rel"; continue; fi
+    awk -v path="$rel" -v tail="$H150_POS_TAIL" -v every="$H150_EVERY" '
+      { sub(/\r$/, "") }
+      pos == "" && match($0, /\$[0-9]+/) { pos = substr($0, RSTART, RLENGTH) }
+      !ev {
+        s = $0
+        while ((k = index(s, "$ARGUMENTS")) > 0) {
+          s = substr(s, k + 10)
+          if (substr(s, 1, 1) != "[") { ev = 1; break }
+        }
+      }
+      END {
+        if (pos != "") printf "%s: names an argument by position (%s), %s\n", path, pos, tail
+        if (ev) printf "%s: %s\n", path, every
+      }' "$f"
+  done
+  return 0
+}
+
+# h150_placeholder_problems <root>   AC-1 and AC-2's placeholder clauses
+# (Contract C-5), one line per clause broken: each file's body (what follows
+# the frontmatter's closing `---`) carries the line `Story: $ARGUMENTS[0]`
+# exactly once; complete-story.md holds `$ARGUMENTS[0]` exactly 8 times,
+# counted by occurrence, the whole file; and it carries each of AC-2's six
+# spans, each on one line, matched as a fixed string.
+h150_placeholder_problems() {
+  local root="$1" rel f n i l
+  for rel in "$ADVANCE" "$COMPLETE"; do
+    f="$root/$rel"
+    if [ ! -f "$f" ]; then printf '%s: file is missing\n' "$rel"; continue; fi
+    n="$(awk -v l="$H150_STORY" '{ sub(/\r$/, "") } f && $0 == l { c++ } NR > 1 && $0 == "---" { f = 1 } END { print c + 0 }' "$f")"
+    [ "$n" = 1 ] || printf '%s: its body does not carry `%s` exactly once\n' "$rel" "$H150_STORY"
+  done
+  f="$root/$COMPLETE"
+  [ -f "$f" ] || return 0
+  n="$(awk -v a="$H150_ARG" '{ s = $0; while ((k = index(s, a)) > 0) { c++; s = substr(s, k + length(a)) } } END { print c + 0 }' "$f")"
+  [ "$n" = "$H150_COUNT" ] \
+    || printf '%s: holds `%s` %s times, wants exactly %s\n' "$COMPLETE" "$H150_ARG" "$n" "$H150_COUNT"
+  load "$f"
+  for i in "${!H150_SPANS[@]}"; do
+    n=0
+    for l in "${LN[@]}"; do case "$l" in *"${H150_SPANS[$i]}"*) n=1; break ;; esac; done
+    [ "$n" = 1 ] || printf '%s: does not carry the span %s\n' "$COMPLETE" "${H150_SPANS[$i]}"
+  done
+  return 0
+}
+
+# h150_old <root>   The two real command files as they stand before this
+# story, built under <root>: every `$ARGUMENTS[0]` turned into `$1`, which in
+# RED changes nothing and after GREEN takes out exactly what the story put in
+# (C-4). lead-po.md comes along so h136_ac6_problems can read the tree.
+h150_old() {
+  local rel
+  mkdir -p "$1/.claude/commands" "$1/.claude/agents"
+  for rel in "$ADVANCE" "$COMPLETE"; do
+    awk -v a="$H150_ARG" '{ o = ""; s = $0
+        while ((k = index(s, a)) > 0) { o = o substr(s, 1, k - 1) "$1"; s = substr(s, k + length(a)) }
+        print o s }' "$REPO_ROOT/$rel" > "$1/$rel"
+  done
+  cp "$REPO_ROOT/$LEADPO" "$1/$LEADPO"
+}
+
+# h150_good <root>   Both files compliant by construction, never copied from
+# the real tree (which in RED is not compliant). advance-story is C-4's short
+# file of HARNESS-136, with a655175's frontmatter plus the procedure tool;
+# complete-story is a frontmatter, the two `!` lines, and one line per span,
+# so it holds `$ARGUMENTS[0]` exactly 8 times.
+h150_good() {
+  local s
+  mkdir -p "$1/.claude/commands"
+  cp "$H136_SHORT" "$1/$ADVANCE"
+  { printf -- '---\ndescription: x\nargument-hint: <story-id>\nallowed-tools: Read, %s\n---\n\n%s\n\n%s\n%s\n' \
+      "$TOOL_PROC" "$H150_STORY" "$H136_SHOW_LINE" "$H136_CS_LINE"
+    for s in "${H150_SPANS[@]}"; do printf '\nRead it with %s, as written.\n' "$s"; done
+    printf '\nExtra guidance from nobody.\n'; } > "$1/$COMPLETE"
+}
+
+# h150_sub <file> <from> <to>   Every fixed-string <from> in <file> becomes <to>.
+h150_sub() {
+  awk -v a="$2" -v b="$3" '{ o = ""; s = $0
+      while ((k = index(s, a)) > 0) { o = o substr(s, 1, k - 1) b; s = substr(s, k + length(a)) }
+      print o s }' "$1" > "$1.h150" && mv "$1.h150" "$1"
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-150 the real tree: both story commands name the story \$ARGUMENTS[0], and no argument by position"
+
+assert_eq "HARNESS-150 AC-3: h150_arg_problems over the real tree prints nothing: neither command file names an argument by position (\$1 is the client's second word) or passes every word typed" \
+  "" "$(h150_arg_problems "$REPO_ROOT")"
+assert_eq "HARNESS-150 AC-1, AC-2: h150_placeholder_problems over the real tree prints nothing: \`$H150_STORY\` once in each body, complete-story holds \`$H150_ARG\` exactly $H150_COUNT times and carries each of AC-2's six spans" \
+  "" "$(h150_placeholder_problems "$REPO_ROOT")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-150 controls: the two files as they stand before this story"
+
+d="$WORK/h150-old"; h150_old "$d"
+assert_eq "HARNESS-150 AC-3 control: the real files as before this story give the position line each, with (\$1), advance-story first" \
+  "$(h150_pos "$ADVANCE" '$1')
+$(h150_pos "$COMPLETE" '$1')" "$(h150_arg_problems "$d")"
+assert_eq "HARNESS-150 AC-1 control: advance-story as before this story fails the procedure-line clause of h136_cmd_problems, and only it" \
+  "$A136: its body does not carry \`$H136_PROC_LINE\` exactly once" "$(h136_cmd_problems "$d/$ADVANCE")"
+assert_eq "HARNESS-150 AC-2 control: complete-story as before this story fails h136_ac6_problems' \`!\` line and first span, and nothing else" \
+  "$COMPLETE: its body does not carry \`$H136_CS_LINE\` exactly once
+$COMPLETE: does not say to read each phase's block with $H136_CS_SPAN on entering it, after \`$H136_CS_SET\`" \
+  "$(h136_ac6_problems "$d")"
+assert_eq "HARNESS-150 AC-1, AC-2 control: the files as before this story fail both Story: lines, the count (0 of 8) and each of the six spans, in that order" \
+  "$ADVANCE: its body does not carry \`$H150_STORY\` exactly once
+$COMPLETE: its body does not carry \`$H150_STORY\` exactly once
+$COMPLETE: holds \`$H150_ARG\` 0 times, wants exactly $H150_COUNT
+$(for s in "${H150_SPANS[@]}"; do printf '%s: does not carry the span %s\n' "$COMPLETE" "$s"; done)" \
+  "$(h150_placeholder_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-150 AC-3: the guard, over fixtures compliant by construction with one thing changed"
+
+d="$WORK/h150-good"; h150_good "$d"
+assert_eq "HARNESS-150 fixture: both files compliant by construction give h150_arg_problems nothing" \
+  "" "$(h150_arg_problems "$d")"
+assert_eq "HARNESS-150 fixture: and h150_placeholder_problems nothing" \
+  "" "$(h150_placeholder_problems "$d")"
+assert_eq "HARNESS-150 fixture: and its advance-story is silent for h136_cmd_problems" \
+  "" "$(h136_cmd_problems "$d/$ADVANCE")"
+
+# h150_case <name>   d := a fresh compliant fixture.
+h150_case() { d="$WORK/h150-$1"; rm -rf "$d"; h150_good "$d"; }
+
+h150_case every-word
+h150_sub "$d/$ADVANCE" "$H136_PROC_LINE" '!`bash scripts/procedure.sh $ARGUMENTS`'
+assert_eq "HARNESS-150 AC-3 control: a \`!\` line passing \`\$ARGUMENTS\` gives the every-word line only" \
+  "$(h150_every "$ADVANCE")" "$(h150_arg_problems "$d")"
+
+h150_case dollar-zero
+h150_sub "$d/$ADVANCE" "$H150_STORY" 'Story: $0'
+assert_eq "HARNESS-150 AC-3 control: \`Story: \$0\` gives the position line only, with (\$0)" \
+  "$(h150_pos "$ADVANCE" '$0')" "$(h150_arg_problems "$d")"
+
+h150_case many
+h150_sub "$d/$COMPLETE" "${H150_SPANS[1]}" '`bash scripts/procedure.sh $1 --parts head`'
+h150_sub "$d/$COMPLETE" "${H150_SPANS[4]}" '`bash scripts/plan.sh models $1 $2`'
+h150_sub "$d/$COMPLETE" "${H150_SPANS[5]}" '`bash scripts/plan.sh after $1`'
+assert_eq "HARNESS-150 AC-3: \`\$1\` three times and \`\$2\` once in one file give one line for that file, with (\$1)" \
+  "$(h150_pos "$COMPLETE" '$1')" "$(h150_arg_problems "$d")"
+
+h150_case first-wins
+h150_sub "$d/$COMPLETE" "${H150_SPANS[1]}" '`bash scripts/procedure.sh $2 --parts head`'
+h150_sub "$d/$COMPLETE" "${H150_SPANS[5]}" '`bash scripts/plan.sh after $1`'
+assert_eq "HARNESS-150 AC-3: the line names the FIRST occurrence in the file (\$2 before \$1 gives (\$2))" \
+  "$(h150_pos "$COMPLETE" '$2')" "$(h150_arg_problems "$d")"
+
+h150_case digits
+h150_sub "$d/$ADVANCE" "$H150_STORY" 'Story: $10'
+assert_eq "HARNESS-150 AC-3: the whole run of digits is named (\$10 gives (\$10))" \
+  "$(h150_pos "$ADVANCE" '$10')" "$(h150_arg_problems "$d")"
+
+h150_case both
+h150_sub "$d/$COMPLETE" "${H150_SPANS[0]}" '`bash scripts/procedure.sh $ARGUMENTS --parts phase`'
+h150_sub "$d/$COMPLETE" "${H150_SPANS[5]}" '`bash scripts/plan.sh after $1`'
+assert_eq "HARNESS-150 AC-3: a file with both gives both lines, the position line first though \`\$ARGUMENTS\` comes first in the file" \
+  "$(h150_pos "$COMPLETE" '$1')
+$(h150_every "$COMPLETE")" "$(h150_arg_problems "$d")"
+
+h150_case eol
+printf 'Extra guidance from the user: $ARGUMENTS\n' >> "$d/$COMPLETE"
+assert_eq "HARNESS-150 AC-3: \`\$ARGUMENTS\` at the end of a line is the every-word reason" \
+  "$(h150_every "$COMPLETE")" "$(h150_arg_problems "$d")"
+
+h150_case index-one
+printf 'The second word, if any: $ARGUMENTS[1]\n' >> "$d/$COMPLETE"
+assert_eq "HARNESS-150 AC-3: \`\$ARGUMENTS[1]\` names one word and is not reported" \
+  "" "$(h150_arg_problems "$d")"
+
+h150_case frontmatter
+h150_sub "$d/$ADVANCE" 'argument-hint: <story-id>' 'argument-hint: $1'
+assert_eq "HARNESS-150 AC-3: the whole file is read, frontmatter included" \
+  "$(h150_pos "$ADVANCE" '$1')" "$(h150_arg_problems "$d")"
+
+h150_case two-files
+h150_sub "$d/$ADVANCE" "$H136_PROC_LINE" '!`bash scripts/procedure.sh $ARGUMENTS`'
+h150_sub "$d/$COMPLETE" "$H150_STORY" 'Story: $1'
+h150_sub "$d/$ADVANCE" "$H150_STORY" 'Story: $1'
+assert_eq "HARNESS-150 AC-3: both files offending give advance-story's lines, in reason order, before complete-story's" \
+  "$(h150_pos "$ADVANCE" '$1')
+$(h150_every "$ADVANCE")
+$(h150_pos "$COMPLETE" '$1')" "$(h150_arg_problems "$d")"
+
+h150_case missing
+rm -f "$d/$ADVANCE"
+h150_sub "$d/$COMPLETE" "$H150_STORY" 'Story: $1'
+assert_eq "HARNESS-150 C-4: a missing file gives \`file is missing\` once, and the other file is still read" \
+  "$ADVANCE: file is missing
+$(h150_pos "$COMPLETE" '$1')" "$(h150_arg_problems "$d")"
+
+h150_case other-commands
+printf -- '---\ndescription: x\n---\n\nStory: $1\n\nExtra guidance from the user: $ARGUMENTS\n' > "$d/.claude/commands/plan-story.md"
+assert_eq "HARNESS-150 C-4: the guard reads only the two story commands, never another file under .claude/commands/" \
+  "" "$(h150_arg_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-150 AC-1, AC-2: the placeholder clauses, over the same fixtures"
+
+h150_case story-twice
+printf '\n%s\n' "$H150_STORY" >> "$d/$ADVANCE"
+assert_eq "HARNESS-150 AC-1: \`$H150_STORY\` twice in advance-story's body is reported" \
+  "$ADVANCE: its body does not carry \`$H150_STORY\` exactly once" "$(h150_placeholder_problems "$d")"
+
+h150_case story-not-whole
+h150_sub "$d/$ADVANCE" "$H150_STORY" "$H150_STORY (the id)"
+assert_eq "HARNESS-150 AC-1: a \`Story:\` line with more on it is not the whole line" \
+  "$ADVANCE: its body does not carry \`$H150_STORY\` exactly once" "$(h150_placeholder_problems "$d")"
+
+h150_case story-in-frontmatter
+h150_sub "$d/$COMPLETE" "$H150_STORY" 'Story: the id'
+h150_sub "$d/$COMPLETE" 'description: x' "$H150_STORY"
+assert_eq "HARNESS-150 AC-2: \`$H150_STORY\` in the frontmatter only is not in the body (the count stays 8: one line moved)" \
+  "$COMPLETE: its body does not carry \`$H150_STORY\` exactly once" "$(h150_placeholder_problems "$d")"
+
+h150_case count-nine
+printf '\nAgain: %s.\n' "$H150_ARG" >> "$d/$COMPLETE"
+assert_eq "HARNESS-150 AC-2: a ninth \`$H150_ARG\` is reported as the count, and nothing else" \
+  "$COMPLETE: holds \`$H150_ARG\` 9 times, wants exactly $H150_COUNT" "$(h150_placeholder_problems "$d")"
+
+h150_case count-two-on-a-line
+h150_sub "$d/$COMPLETE" 'Extra guidance from nobody.' "Two on a line: $H150_ARG and $H150_ARG."
+assert_eq "HARNESS-150 AC-2: the count is by occurrence, not by line (two on one line make 10)" \
+  "$COMPLETE: holds \`$H150_ARG\` 10 times, wants exactly $H150_COUNT" "$(h150_placeholder_problems "$d")"
+
+for i in "${!H150_SPANS[@]}"; do
+  s="${H150_SPANS[$i]}"
+  h150_case "span-$i"
+  # The span broken after its placeholder: the count stays 8, only the span goes.
+  h150_sub "$d/$COMPLETE" "$s" "${s/"$H150_ARG"/"$H150_ARG"x}"
+  assert_eq "HARNESS-150 AC-2: without the span $s (its \`$H150_ARG\` kept), that span alone is reported" \
+    "$COMPLETE: does not carry the span $s" "$(h150_placeholder_problems "$d")"
+done
+
+h150_case span-placeholder-lost
+h150_sub "$d/$COMPLETE" "${H150_SPANS[3]}" '`bash scripts/procedure.sh <id> --parts <PHASE>`'
+assert_eq "HARNESS-150 AC-2: a span that loses its placeholder is the count and the span, in that order" \
+  "$COMPLETE: holds \`$H150_ARG\` 7 times, wants exactly $H150_COUNT
+$COMPLETE: does not carry the span ${H150_SPANS[3]}" "$(h150_placeholder_problems "$d")"
+
+h150_case missing-both
+rm -f "$d/$ADVANCE" "$d/$COMPLETE"
+assert_eq "HARNESS-150: missing files give \`file is missing\` once each, and nothing else" \
+  "$ADVANCE: file is missing
+$COMPLETE: file is missing" "$(h150_placeholder_problems "$d")"
 
 
 # ===========================================================================
