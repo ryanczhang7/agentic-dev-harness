@@ -1008,3 +1008,6 @@ changes none of their files.
   bump moved the tree, so the full gates ran again, attested: `fresh`, exit 0,
   `All required gates passed (0 ran, 7 unconfigured, 0 known)`. DV-2 waits on
   the user's session in this worktree.
+- GATES → REVIEW (2026-12-09): `--floors` named `floors` and `procedure`; run
+  on their own, one after another: `floors` - `1 harness suite(s) passed.`;
+  `procedure` - `1 harness suite(s) passed.`
