@@ -1295,9 +1295,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T19:12:30Z
-    commit: 64f4ada
-    tree:   32de29b0e63a1d22648b9f586b690f651f46dc60
+    run:    2026-12-09T19:32:34Z
+    commit: 0930b66
+    tree:   ac808e5cb100b53498a87f631dbcc79ff5d786b0
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
