@@ -1256,9 +1256,9 @@ its record will not stand for the fixed tree. Round 3 reviews the one line.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-09T18:51:46Z
-    commit: 42ed791 (working tree had uncommitted changes)
-    tree:   67d15398e87c2d0ffbf9b6817db0e5b09d40e9da
+    run:    2026-12-09T19:12:30Z
+    commit: 64f4ada
+    tree:   32de29b0e63a1d22648b9f586b690f651f46dc60
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1414,3 +1414,8 @@ its record will not stand for the fixed tree. Round 3 reviews the one line.
   block, finding 1) was staged under it. The developer exported it rather than
   the reviewer's bare assignment, so the child `awk` runs in C as bash does
   (checked: a bare assignment leaves the child in the caller's locale).
+- GATES (2026-12-09, after round 2): full gates on the fixed tree, attested,
+  `fresh`, exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known)`.
+- GATES → REVIEW, round 3 (2026-12-09): `--floors` named `floors` and
+  `selftest-needed`; on their own, one after another: `floors` - `1 harness
+  suite(s) passed.`; `selftest-needed` - `1 harness suite(s) passed.`
