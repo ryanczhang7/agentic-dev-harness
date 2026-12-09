@@ -4,8 +4,8 @@ title: A diff-review round takes one RED return, one GREEN dispatch and one re-r
 slug: a-diff-review-round-takes-one-red-return
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-148-a-diff-review-round-takes-one-red-return
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 149 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/harness/procedure.md, .claude/skills/diff-review/SKILL.md, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1036,3 +1036,4 @@ the items in report order, which is what the sentence would say.
     selftest: --changed — 17 of 38 suite(s) selected: attest boundaries dispatch doctor floors grep-count lib phase policy procedure reporting run-queue selftest-needed shipped-docs sigpipe story worktree
     status: ok / exit: 0 / duration: 6169s
     last: 17 harness suite(s) passed.
+- CI on #241: gates run https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48219718828 - 38 harness suites passed (procedure 551/0, dispatch 312/0), job 2m54s; boundaries 12 s. Merged 2026-12-09 as 95feb6f.
