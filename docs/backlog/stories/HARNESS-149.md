@@ -4,8 +4,8 @@ title: A harness story runs each suite whose floor it changed before the --chang
 slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1470,3 +1470,14 @@ Verdict: Ship.
       last:     18 harness suite(s) passed.
 
   Round 3 of the diff review: `Verdict: Ship.`
+- GATES (2026-12-09): main moved to release 169 (HARNESS-169, #243) during that
+  run; merged it (`0930b66`), VERSION kept at 170, floors kept (`gate-reminder
+  172`, `selftest-needed 1547`). On the merged tree: full gates attested, `fresh`,
+  exit 0; `--floors` named `floors` and `selftest-needed`, each run on its own -
+  `1 harness suite(s) passed.` twice; then the self-test:
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     2ad04c1131b181f2f2b99ce8a9f5a4489735e42b
+      exit:     0
+      duration: 840s
+      last:     18 harness suite(s) passed.
