@@ -4,8 +4,8 @@ title: The story commands name their first argument with a placeholder the clien
 slug: the-story-commands-name-their-first-argu
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-150-the-story-commands-name-their-first-argu
 depends_on: []      # none. It shares complete-story.md, procedure.test.sh, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -531,6 +531,7 @@ name, below the table.
 - PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-150` on `cad3ff1`. No override.
 - RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 - GREEN (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
+- DIFF-REVIEW round 1 (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
 ## Out of scope
 
 - **Trimming `complete-story.md`'s body.** The audit's CX-4 is about the
@@ -844,6 +845,53 @@ changes none of their files.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-09)
+
+Dispatch: `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved
+Fable 5.2 (`claude-fable-5-2`), no override. It ran beside the attested
+`--changed` run on `860eed7` and changed no file. Report, pasted whole (the
+harness neutralised two quoted transcript tags in it, written here as
+`command-args`):
+
+Reviewer: fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved to **Fable 5.2** (`claude-fable-5-2`). No override was visible to me. I changed no file and started no gate or self-test run; `git status --short` in the worktree was empty after my last command.
+
+What this change does: The two story commands (`/advance-story`, `/complete-story`) stop naming the story id as `$1` and name it `$ARGUMENTS[0]`, at ten places. The client counts `$N` from 0, so `$1` was the second word typed, was left unfilled for a one-word invocation, and the line that prints the procedure was handed to the model instead of being run. The tests move the needles that pin those lines and add two guards over the two files.
+
+What I checked:
+- The diff against `origin/main` (merge base `cad3ff1`), all nine files. The command-file change is exactly ten `$1` → `$ARGUMENTS[0]`, with no frontmatter line and no other character touched. Neither `.claude/harness/procedure.md` nor `scripts/procedure.sh` is in the diff, as AC-4 requires.
+- The floors: 2 + 4 + 3 + 12 + 13 = 34 new assertions, counted by hand in the new block; 551 + 34 = 585 in both `floors.conf` and `floors.test.sh`.
+- The two new guards, read line by line: the `Story:` line count starts after the frontmatter's closing `---`, the count of 8 is by occurrence, the first span cannot be satisfied by the `--parts phase,returns,rules` line because it ends at its backtick, and each span case keeps the count at 8 so only the span is reported.
+- Other places that still say `$1`: the 20 lines in `procedure.md` are the procedure's own, which `procedure.sh` fills (AC-4, correct to keep). `CLAUDE.md`, `README`, the skills and the agent definitions hold no claim that the commands use `$1`. The only stale one is finding 1.
+- Other copies of the command files: `git ls-files` shows only the two under `.claude/commands/`. No template or shipped-doc copy exists, so the refresh delivers these two files and nothing else needs the change.
+- Trailing words, run read-only from the worktree: `bash scripts/procedure.sh 'HARNESS-150,'`, `'[0]'` and `'"HARNESS-150"'` each print `procedure: printing every block: the id is not one path component`, and no argument prints `no story id was given`. All exit with the whole file, never a usage error.
+- Whether trailing words still reach the model: the DV-2 transcript (`C:/Users/ryanc/.claude/projects/D--adh-HARNESS-150/955f61ea-a9db-490b-8505-bff097b27c22.jsonl`) still carries the `command-args` tag with `HARNESS-146` beside the message, holds no appended `ARGUMENTS:` line and no `promptShellHandOff` record. So what the user typed is still delivered through that tag.
+
+**Nice to have:**
+
+1. **A comment still says the command files pass `$1`** (`scripts/procedure.sh:40-42`)
+   - **What this is:** The comment explaining why a first argument of `--parts` means "no id was given".
+   - **Problem:** It says that is what `bash scripts/procedure.sh $1 --parts ...` becomes when `$1` expands to nothing. After this story the command file's line reads `$ARGUMENTS[0]`, so the comment describes a line that no longer exists.
+   - **Fix:** Reword the comment to name `$ARGUMENTS[0]`, in `scripts/procedure.sh`. AC-4 says this story does not write that file, so it belongs in a later story, not this one.
+   - **If we skip it:** Nothing breaks; a reader of the script is pointed at the old placeholder.
+   - **Route:** GATES
+
+2. **An id typed with a trailing comma gets the whole procedure, not its phase** (`.claude/commands/advance-story.md:14`, `scripts/procedure.sh`)
+   - **What this is:** The line that prints the procedure for the story's phase, now given the first word typed.
+   - **Problem:** `/advance-story HARNESS-150, please` gives `Story: HARNESS-150,` and `procedure.sh HARNESS-150,`, which prints every block: 44,588 bytes against 20,975 for the clean id, with `$1` left unfilled on 20 lines. Four of the five multi-word invocations the story quotes had that comma. It is safe, and better than before, when the same invocation passed the word `please`.
+   - **Fix:** Have `scripts/procedure.sh` drop trailing punctuation from the id before judging it. That changes HARNESS-136's fail-open rule, so it is a story of its own.
+   - **If we skip it:** Those invocations cost about 24 KB of extra context each and the model has to work out the id itself, as it does today.
+   - **Route:** GATES
+
+Not checked: the CLI (DV-2 waives it; only the desktop client 2.1.335 was observed), an invocation with no argument at all, and the size at which the client stores a `!` line's output in a file instead of inlining it. The 43.8 KB output in DV-2 was stored that way; the largest in-flight output I measured is 23,624 bytes (`/advance-story` at GATES), and no transcript shows whether that arrives inline.
+
+Verdict: Ship.
+
+**Orchestrator, round 1.** Both findings are Nice to have and both name
+`scripts/procedure.sh`, which AC-4 says this story leaves unchanged; neither
+is taken here. They are offered to the user as a follow-up story.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1011,3 +1059,14 @@ changes none of their files.
 - GATES → REVIEW (2026-12-09): `--floors` named `floors` and `procedure`; run
   on their own, one after another: `floors` - `1 harness suite(s) passed.`;
   `procedure` - `1 harness suite(s) passed.`
+- Self-test at GATES → REVIEW (2026-12-09), log
+  `attest-logs/20261209T225834Z.1005.log`:
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     027249297846e4b4b38b5a70df63b5105527ce0c
+      exit:     0
+      duration: 851s
+      last:     19 harness suite(s) passed.
+
+  Header: `selftest: --changed — 19 of 38 suite(s) selected`. Diff review
+  round 1: `Verdict: Ship.`
