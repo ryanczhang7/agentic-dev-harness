@@ -5,7 +5,7 @@ slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1360,3 +1360,4 @@ running; its record will not stand for the fixed tree.
   5.2.1) with the fix: `selftest-needed: 1601 passed, 0 failed` - R-1(b), red
   there before the fix, passes. Linux executes 54 more assertions than Windows
   (1601 vs 1547); cause not looked into; the floor holds on both.
+- GATES (2026-12-09, after R-1/R-2): GREEN's full gate run stands, tree `404dcb2`; not run again.
