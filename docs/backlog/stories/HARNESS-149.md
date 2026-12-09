@@ -5,7 +5,7 @@ slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -445,6 +445,19 @@ there is no `--floors` mode to mutate in RED. **Owner: GATES.** Run it with
 the expression chosen against the code GREEN wrote. Paste the failing
 assertion and the restore line here.
 
+**Result (GATES, 2026-12-09): caught.** The comparison made blind with
+`s/b\[s\] != w\[s\]/b[s] != b[s]/` (an added line is still named; a changed
+value no longer is):
+
+    === mutate: scripts/selftest-needed.sh (1 line(s) changed by s/b\[s\] != w\[s\]/b[s] != b[s]/) ===
+      217 -           if (!(s in b) || b[s] != w[s]) print s "\t" ((s in b) ? b[s] : "none") "\t" w[s]
+      217 +           if (!(s in b) || b[s] != b[s]) print s "\t" ((s in b) ? b[s] : "none") "\t" w[s]
+        FAIL AC-1: a COMMITTED change of alpha's floor names alpha and floors [from root]: exits 0
+        FAIL AC-1: a COMMITTED change of alpha's floor names alpha and floors [from root]: stdout is exactly the pinned list
+    selftest-needed: 1400 passed, 104 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-149/.claude/state/mutations/scripts_selftest-needed.sh.20261209T174832Z.1270.bak) ===
+      217:           if (!(s in b) || b[s] != w[s]) print s "\t" ((s in b) ? b[s] : "none") "\t" w[s]
+
 **DV-2. The mode, probed against a real line of the tree.** The mode is a
 rule over the real `floors.conf`, whose lines are padded and sit above a
 thousand lines of history comments that no fixture reproduces, so it is
@@ -463,6 +476,25 @@ exactly one line, to `floor | attest        | 9999`. Paste the mutated
 run's output, the same command's output without the mutation, and the
 restore line here.
 
+**Result (GATES, 2026-12-09): holds.** Mutated, then unmutated:
+
+    === mutate: .claude/tests/floors.conf (1 line(s) changed by s/^\(floor | attest  *| \)[0-9][0-9]*$/\19999/) ===
+      41 - floor | attest        | 260
+      41 + floor | attest        | 9999
+    selftest-needed: --floors: attest: .claude/tests/floors.conf 260 -> 9999
+    selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+    selftest-needed: --floors: selftest-needed: .claude/tests/floors.conf 1234 -> 1504
+    attest
+    floors
+    selftest-needed
+    === mutate: command exited 0; restored (verified byte-for-byte against /d/adh-HARNESS-149/.claude/state/mutations/.claude_tests_floors.conf.20261209T174826Z.1305.bak) ===
+      41: floor | attest        | 260
+    --- the same command, no mutation:
+    selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+    selftest-needed: --floors: selftest-needed: .claude/tests/floors.conf 1234 -> 1504
+    floors
+    selftest-needed
+
 **DV-3. The guard, probed against a real line of the tree.** AC-5's guard
 is a second rule over the tree, and over a different file: it reads the real
 `procedure.md`. With the real step 2's `--floors` code span broken,
@@ -476,6 +508,18 @@ ordinary reason and says nothing about whether it can see a broken one.
 `` bash scripts/mutate.sh .claude/harness/procedure.md 's/selftest-needed\.sh --floors`/selftest-needed.sh --floorz`/' -- bash scripts/selftest.sh selftest-needed ``
 
 Paste the failing assertion and the restore line here.
+
+**Result (GATES, 2026-12-09): caught**, by the real-tree assertion alone:
+
+    === mutate: .claude/harness/procedure.md (1 line(s) changed by s/selftest-needed\.sh --floors`/selftest-needed.sh --floorz`/) ===
+      377 -    `bash scripts/selftest-needed.sh --floors`: it names the suites whose
+      377 +    `bash scripts/selftest-needed.sh --floorz`: it names the suites whose
+        FAIL AC-5: over the real tree, floors_step_problems prints nothing
+             expected:
+             actual:   .claude/harness/procedure.md: step 2 does not run the suites whose floor changed before the --changed run
+    selftest-needed: 1503 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-149/.claude/state/mutations/.claude_harness_procedure.md.20261209T175341Z.18658.bak) ===
+      377:    `bash scripts/selftest-needed.sh --floors`: it names the suites whose
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the central claim's
 "defect put back". DV-2 and DV-3 are the real-tree probes the law owes a
