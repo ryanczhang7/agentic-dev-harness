@@ -19,7 +19,11 @@ Audit `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, decided item 6:
 (evidence CY2-6). The decision is settled and this story implements it. It
 adds a run and removes none.
 
-**Today (main at `4986995`, release 165).** A story that adds assertions to
+**Today (main at `7384ce0`, release 167; the story was cut at `4986995`,
+release 165, and re-read at PLANNED: GATES → REVIEW step 2,
+`scripts/selftest-needed.sh`, `scripts/selftest.sh` and the test suite's
+helpers are byte-identical between the two; only step 1, the RED → GREEN
+block and the `attest` and `procedure` floors moved).** A story that adds assertions to
 a harness suite raises that suite's line in `.claude/tests/floors.conf`, and
 the copy of it in `.claude/tests/floors.test.sh`'s table. The number is read
 off one run of the suite, and the tree usually moves again before the story
@@ -55,7 +59,14 @@ this mode only decides whether an extra, earlier run happens.
 **The gate that fails if this story breaks:** every gate in this
 repository's `project.conf` has an empty command. The artifact is judged by
 `bash scripts/selftest.sh selftest-needed`, and CI runs every suite on the
-PR.
+PR. Confirmed at PLANNED: `bash scripts/gates.sh --list` prints all eight
+gates `<unconfigured>` with no `covers` line, so no gate, required or
+optional, reads the artifact and `required_gates` has nothing to name. The
+check that binds is `.github/workflows/gates.yml`'s `bash scripts/selftest.sh --ci`
+step: this story changes harness paths, so `selftest-needed.sh` answers
+`run` there and every suite runs on the PR, `selftest-needed` at its raised
+floor among them. Locally the same suite runs in GREEN (attested) and again
+inside the `--changed` run at GATES → REVIEW.
 
 ## Acceptance criteria
 
@@ -77,34 +88,42 @@ PR.
 - **AC-3** — Given no changed floor line, when `--floors` runs, then stdout
   is empty, the exit status is 1, and stderr carries one line that begins
   `selftest-needed: --floors: no floor changed`. Given a checkout where the
-  comparison cannot be made (no base ref resolves, no merge base, or git
-  fails), then stdout is empty, the exit status is 1, and stderr carries one
-  line that begins `selftest-needed: --floors: cannot compare`, with the
-  reason. `--floors` with two or more further arguments, or with an option
-  after it, exits 2 with the usage text. *Control:* the run/skip mode and
-  `--suites` answer exactly as before on the same checkouts.
+  comparison cannot be made (no base ref resolves, no merge base, not a git
+  checkout, or a floors file that is in the merge base's tree and cannot be
+  read from it), then stdout is empty, the exit status is 1, and stderr
+  carries one line that begins `selftest-needed: --floors: cannot compare`,
+  with the reason. `--floors` with two or more further arguments, or with an
+  option after it, exits 2 with the usage text on stderr and nothing on
+  stdout. *Control:* the run/skip mode and `--suites` answer exactly as
+  before on the same checkouts.
 - **AC-4** — Given a fixture checkout in which a suite `alpha` executes 3
   assertions and the story's diff changes its floor from 3 to 5, when
   `--floors` runs and then `bash scripts/selftest.sh alpha` runs in that
   checkout, then `--floors` names `alpha`, and the single-suite run exits
-  non-zero with the floor line for `alpha` (`FAIL alpha  did 3 units of work, below the floor of 5 in ...`, in
-  `selftest.sh`'s own words). This is the 2026-12-05 failure, found by one
+  non-zero with the floor line for `alpha`
+  (`FAIL alpha  did 3 units of work, below the floor of 5 in .claude/tests/floors.conf`,
+  in `selftest.sh`'s own words). This is the 2026-12-05 failure, found by one
   suite instead of by the whole selection. *Control:* with the floor changed
   from 3 to 3 padded differently, `--floors` names nothing; with it changed
   from 2 to 3, `alpha` is named and its run passes.
 - **AC-5** — Given `.claude/harness/procedure.md`, when the suite's guard
   reads GATES → REVIEW step 2, then the step tells the orchestrator, on
   `run`, to ask `bash scripts/selftest-needed.sh --floors` and to run each
-  suite it names with `bash scripts/selftest.sh <suite>`, one at a time,
+  suite it names with `bash scripts/selftest.sh <suite>`, one after another,
   before the `--changed` run starts; that a suite failing there takes GATES'
   own routes and the `--changed` run is not started on that tree; and that
   the `--changed` run still runs afterwards and still selects those suites
-  (Contract C-3). The `--floors` code span comes before the step's first
-  `--changed` code span that starts a run. *Control:* step 2 as it is on
-  `4986995` gives exactly one line,
+  (Contract C-3 has the passage, C-4 the phrase each clause is read by). The
+  step's first `` `bash scripts/selftest-needed.sh --floors` `` code span
+  comes before its first
+  `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` `` code span, the
+  one that names the run. Over the real tree the guard prints nothing.
+  *Control:* a fixture holding step 2 as it stands before this story (no
+  `--floors` code span; the step is the same on `4986995` and `7384ce0`)
+  gives exactly one line,
   `.claude/harness/procedure.md: step 2 does not run the suites whose floor changed before the --changed run`;
-  a fixture that names `--floors` only after the attested `--changed`
-  command gives exactly one line,
+  a fixture that holds the whole passage only after that `--changed` code
+  span gives exactly one line,
   `.claude/harness/procedure.md: step 2 asks --floors after the --changed run has started`.
 
 ## Contract
@@ -115,105 +134,305 @@ RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen; this section is
 not.
 
+Every line number and quoted text below was read on `7384ce0` (release 167).
+
 **C-1. The mode.**
 
     bash scripts/selftest-needed.sh --floors [base-ref]
 
-    stdout  the names of the suites whose floor the diff changed, sorted
-            (LC_ALL=C), one per line; nothing otherwise
+    stdout  the names of the suites whose floor the diff changed, each once,
+            sorted (LC_ALL=C), one per line; nothing otherwise
     exit 0  at least one name
     exit 1  no name: no floor changed, or the comparison cannot be made
-            (one line on stderr says which, as AC-3 words it)
-    exit 2  usage
-    stderr  on exit 0, one line per name saying which file and which
-            values selected it (`<suite>: floors.conf 229 -> 231`), in the
-            way `--suites` explains its selection
+    exit 2  usage: stdout empty, the usage text on stderr
+    stderr  exit 0: one line per name on stdout, in stdout's order
+              selftest-needed: --floors: <suite>: <file> <old> -> <new>
+            `<file>` is the repo-relative floors file, `<old>` the trimmed
+            value at the merge base or the word `none` for a line added,
+            `<new>` the trimmed value in the working tree. The line for the
+            added `floors` name (C-2, last item), unless `floors` has a
+            changed line of its own, is
+              selftest-needed: --floors: floors: .claude/tests/floors.test.sh holds a copy of .claude/tests/floors.conf
+            exit 1, nothing changed: exactly
+              selftest-needed: --floors: no floor changed against <base> (merge-base <short>)
+            exit 1, no comparison: exactly
+              selftest-needed: --floors: cannot compare: <reason>
 
 It is a third value of `MODE`, parsed where `--suites` is
-(`scripts/selftest-needed.sh`, lines 100 to 103 on `4986995`), and the usage
-text gains its line. It reads; it writes nothing and takes no lock.
+(`scripts/selftest-needed.sh`, lines 100 to 103): `--floors` is recognised
+only as the first argument, then at most one further argument, which may not
+begin with `-`. So `--floors a b`, `--floors -x`, `--floors --suites`,
+`--suites --floors` and `main --floors` are all exit 2. `usage()` (lines 95
+to 99) gains a third line,
+`       bash scripts/selftest-needed.sh --floors [base-ref]`. The mode
+reads; it writes nothing and takes no lock.
+
+It shares the script's preamble through line 151 (`short=`): locating
+itself, `git rev-parse --show-toplevel`, the `cd`, the `lib.sh` probe, the
+`paths.conf` check, base resolution, the merge base. `fallback()` (lines 106
+to 114) gains a `floors` branch: stderr
+`selftest-needed: --floors: cannot compare: <reason>`, stdout empty, exit 1,
+with the `<reason>` text each existing call site already passes
+(`no origin/main or main to compare against`, `no merge base with <base>`,
+`not a git checkout`, `cannot load <lib>`, ...). So a library that will not
+load is `cannot compare` in this mode as well: it fails closed, which C-2
+says loses nothing. The mode then answers before the `git diff` at line 156:
+it needs no path enumeration and no `classify_stdin`. The tests pin the
+three reasons AC-3 names and leave the others to the shared `fallback`.
+
+The header gains a section for the mode, headed
+`` # --- `--floors [base-ref]`: ... `` in the style of the `--suites` one, and
+its only free place is **directly before the `--suites` section** (after
+line 35, `# no file, and is misread.`). The suite pins what follows the
+header's other landmarks line for line: the R2 row then the four R3 lines
+(test lines 1023 to 1040), the A-1 sentence then the declaration block
+(1450 to 1474), and the `CI's full run is the backstop.` line then the
+fixture-conf block, a blank line and `set -uo pipefail` (1686 to 1707). The
+new section then falls inside the text `H126_HDR` reads (test line 1834,
+the opening comment up to the `--suites` section), so it must not contain
+the string `bash scripts/selftest-needed.sh [base-ref]` (counted there,
+exactly 1; `... --floors [base-ref]` does not contain it), nor
+`CI still runs the self-test`, nor
+`CI's own run on the PR is the backstop either way` (both counted, exactly
+0). No criterion pins the new section's wording.
 
 **C-2. What "changed" means.**
 
 - The two files are `.claude/tests/floors.conf` and
-  `.claude/tests/project-floors.conf`.
+  `.claude/tests/project-floors.conf`, under the checkout's top level (the
+  script has `cd`'d there, so the mode answers the same from a
+  subdirectory). Each is compared on its own and the names are united.
 - The base is the one the other modes use: the first of `origin/main` and
   `main` that resolves, or `[base-ref]`; the comparison is the file at
-  `git merge-base <base> HEAD` against the file in the working tree. A file
-  absent on either side is an empty file.
-- A floor line is read as `selftest.sh`'s `load_floors` reads it: `#`
-  comments and blank lines ignored, fields split on `|`, each trimmed, kind
-  `floor`; a suite repeated inside one file takes its last line.
+  `git merge-base <base> HEAD` against the file **in the working tree**,
+  which is what makes a committed, a staged and an unstaged change count
+  alike (AC-1) with no read of the index.
+- A file absent on either side is an empty file, and that is not a failure.
+  A file that **is** in the merge base's tree and cannot be read from it (a
+  missing or corrupt object) is `cannot compare: cannot read <file> at merge-base <short>`.
+  The two must be told apart: read as empty, an unreadable copy would make
+  every floor line look added and name every suite. The tests' instance is
+  a fixture whose merge-base blob for `floors.conf` has had its loose object
+  file removed from `.git/objects`. Which git plumbing does the read is
+  GREEN's choice.
+- A floor line is read as `selftest.sh`'s `load_floors` reads it (lines 259
+  to 307): a trailing CR dropped, the line trimmed, blank lines and lines
+  whose first character is then `#` ignored, a line with fewer than two `|`
+  ignored, the first field the kind, the second the name, **everything after
+  the second `|`** the value, each trimmed; only kind `floor` counts; a suite
+  repeated inside one file takes its last line. There is no inline-comment
+  stripping, because `load_floors` has none.
 - A suite is changed when its value, as trimmed text, differs between the
   two sides, or when it has a line in the working tree and none at the merge
   base. A line removed in the working tree names nothing: there is no suite
   left to run, or the full run's audit reports it. A value that is not a
-  number still counts as text: the suite is named, and `selftest.sh` says
-  what is wrong with the line.
+  number still counts as text: the suite is named, and its single-suite run
+  ends `FAIL ... floor for '<suite>' is not a number` and
+  `Nothing was run.` (`selftest.sh`, lines 287 to 291 and 520 to 534).
 - A name is printed only when `.claude/tests/<name>.test.sh` exists in the
   working tree (the rule `--suites` applies, amendment A-1 of HARNESS-094).
-- `floors` is added when at least one name came from
+  When that leaves no name, the answer is `no floor changed`, exit 1.
+- `floors` is added when at least one printed name came from
   `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` exists.
   That suite compares `floors.conf` with its hand-copied table, which is the
-  other half of every floor change (`floors.conf`'s own header).
+  other half of every floor change (`floors.conf`'s own header). A change in
+  `project-floors.conf` alone never adds it (AC-2).
+- **Why failing closed is right here and failing open is right in the other
+  modes.** `run` and `--suites` decide whether the judging run happens and
+  what it holds, so doubt answers `run` and `all`. This mode decides only
+  whether an extra, earlier run happens, and the `--changed` run that
+  follows judges the same suites either way.
 
-**C-3. `procedure.md`, GATES → REVIEW step 2.** One passage is inserted in
-the sentence that begins "On `run`,", before
-`` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` ``; nothing is
-removed from the step. Wording is RED's to sharpen; the clauses are AC-5's:
+**C-3. `procedure.md`, GATES → REVIEW step 2.** One passage is inserted
+between `On `run`,` (line 376, which ends `on the same answer. On `run`,`)
+and `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` `` (line 377);
+nothing is removed from the step. The passage, as PLANNED tried it (the
+result is under "What PLANNED measured" below):
 
-    On `run`, first ask `bash scripts/selftest-needed.sh --floors`. For each
-    suite it names, run `bash scripts/selftest.sh <suite>` on its own, one
-    after another, before the `--changed` run starts: these are the suites
-    whose floor line this story changed, and `floors` for the copy of the
-    table. A single suite does not wait in the machine queue, and it
-    enforces its own floor. A suite that fails there would fail the
-    `--changed` run too, much later: take GATES' own routes now (the
-    feature-developer, or RED if a test is wrong) and do not start the
-    `--changed` run on that tree. Paste each run's last line into
-    `## Notes`. When it names none (exit 1), go straight on. The `--changed`
-    run still selects and runs these suites; nothing is taken out of it.
-    Then `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` — ...
+       on the same answer. On `run`, first ask
+       `bash scripts/selftest-needed.sh --floors`: it names the suites whose
+       floor line this story's diff changed, and `floors`, the suite that
+       checks the copied table, when the change is in `floors.conf`. Run each
+       suite it names on its own, `bash scripts/selftest.sh <suite>`, one after
+       another, each detached as the `--changed` run below is and each ended
+       before the next starts, and all of them before the `--changed` run
+       starts. A single suite does not wait in the machine queue, and it
+       enforces its own floor. Paste each run's last line into `## Notes`. A
+       suite that fails there would fail the `--changed` run too, much later:
+       it takes GATES' own routes now (the feature-developer, or RED if a test
+       is wrong), and you do not start the `--changed` run on that tree. When
+       `--floors` names none (exit 1), go straight on. The `--changed` run
+       still selects and runs these suites; nothing is taken out of it. Then
+       `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` — the suites this
+
+Wording outside the five phrases of C-4 is RED's to sharpen. What each
+clause rests on:
+
+- *detached.* A single suite can outlast the Bash tool's longest foreground
+  timeout (600 s) on the Windows host: C-7 has `selftest-needed` at 711 s
+  and `run-queue` at 1,066 s. So each runs as the `--changed` run does, with
+  `run_in_background`, and the session is told when it exits.
+- *one after another, and before `--changed`.* Every `selftest.sh` run takes
+  this worktree's run lock and a second one is refused with exit 2, never
+  queued (`selftest.sh`, lines 537 to 543 and 629). Only the machine-wide
+  queue is skipped by a single suite (`run-lock.sh`, `run_lock_queues`).
+- *not attested.* `bash scripts/selftest.sh <suite>` is permitted by
+  `Bash(bash scripts/selftest.sh:*)`, and
+  `bash scripts/selftest-needed.sh --floors` by
+  `Bash(bash scripts/selftest-needed.sh:*)`, both already on the
+  `allowed-tools` line of `advance-story.md` and `complete-story.md`. An
+  attested single suite (`bash scripts/attest.sh -- bash scripts/selftest.sh <suite>`)
+  is **not** on those lines, and this story does not add it: the early run
+  is a look, and the record that judges is the `--changed` run's.
 
 Step 1's opening ("Start step 2's self-test before the review is
-dispatched ... on `run` start the run as step 2 says") is not edited: "as
-step 2 says" now includes the floor suites, so they run before the
-self-test starts and the review is dispatched after that, as today. A
-single-suite run takes this worktree's run lock like any `selftest.sh` run,
-which is why the suites run one after another and before `--changed`.
-`procedure.sh`'s nine marker lines are untouched. Both commands are already
-in `allowed-tools` of `advance-story.md` and `complete-story.md`
-(`Bash(bash scripts/selftest-needed.sh:*)`, `Bash(bash scripts/selftest.sh:*)`).
+dispatched ... on `run` start the run as step 2 says, so the review runs
+beside it") is not edited: "as step 2 says" now includes the floor suites,
+so they run first, the `--changed` run starts when they have passed, and the
+review is dispatched beside it as today (PO decision 2 in `## Notes`).
+`procedure.sh`'s marker lines are untouched. `complete-story.md` defers to
+this step and is not edited.
 
 **C-4. The guard for AC-5** lives in `.claude/tests/selftest-needed.test.sh`,
-which already reads step 2 through `procedure_view` (HARNESS-136 C-6), in
-the shape of that suite's existing step guards: one line `<path>: <reason>`,
-silent on a compliant tree, a compliant-by-construction fixture and one
-regression per reason. The two reasons are AC-5's, byte for byte.
+which already reads step 2 through `procedure_view` (its `AS_STEP2`, test
+lines 1502 to 1517: from the line that is exactly
+`` 2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the ``
+to the next line beginning `3. `, each line trimmed, joined by single
+spaces). That suite has no `<path>: <reason>` guard today; its step checks
+are phrase counts over `AS_STEP2`. The new guard takes the shape of
+`procedure_problems` in `procedure.test.sh` (line 348) and
+`attest_problems` in `attest.test.sh` (line 1017): a function over a root,
+
+    floors_step_problems <root>
+
+which reads step 2 of `procedure_view <root>` as above and prints one line
+`<path>: <reason>` per violation, nothing on a compliant tree, and always
+returns 0. `<path>` is the fixed text `.claude/harness/procedure.md`. The
+phrases, each matched as a fixed substring of the joined step:
+
+| | phrase | AC-5 clause |
+|---|---|---|
+| N1 | `` `bash scripts/selftest-needed.sh --floors` `` | asks `--floors` |
+| N2 | `` `bash scripts/selftest.sh <suite>` `` | runs each named suite on its own |
+| N3 | `one after another` | one after another |
+| N4 | ``do not start the `--changed` run on that tree`` | a failure stops the `--changed` run |
+| N5 | ``The `--changed` run still selects and runs these suites`` | nothing is taken out of it |
+| CHG | `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` `` | the run |
+
+- **Reason 1**, `step 2 does not run the suites whose floor changed before the --changed run`:
+  printed once when the step cannot be found or any of N1 to N5 is absent.
+- **Reason 2**, `step 2 asks --floors after the --changed run has started`:
+  printed once when N1 and CHG are both present and the first N1 does not
+  come before the first CHG.
+
+Reason 1 first. N1's closing backtick keeps it apart from the HARNESS-075
+needle `` `bash scripts/selftest-needed.sh` ``, and CHG's opening backtick
+keeps it apart from the attested command, which follows `-- `. The suite
+asserts: nothing over `$REPO_ROOT`; nothing over a compliant-by-construction
+fixture; AC-5's two controls, each exactly one line; and one regression per
+phrase N1 to N5 (the compliant fixture with that phrase alone removed gives
+exactly reason 1), so that each clause of AC-5 has an assertion that fails
+when that clause is broken. A fixture is a root holding a stub
+`.claude/commands/advance-story.md` and a `.claude/harness/procedure.md`.
 
 **C-5. Oracle partition.** AC-1 to AC-3 and AC-5 are **mechanical**: pin
-stdout, stderr's first words and the exit status exactly. AC-4 is
-**settled**: the failure it reproduces is the audit's, and the floor line is
-`selftest.sh`'s existing output, read out rather than reworded.
+stdout whole, the exit status, and stderr as C-1 words it (whole lines for
+`no floor changed` and for each exit-0 line; the prefix
+`selftest-needed: --floors: cannot compare: ` for the no-comparison cases,
+whose reason text is `fallback`'s). AC-4 is **settled**: the failure it
+reproduces is the audit's, and the floor line is `selftest.sh`'s existing
+output (line 671), read out rather than reworded. No criterion is
+oracle-free, and none names a statistic or a threshold.
 
 **C-6. Fixtures.** AC-1 to AC-4 need a real git checkout with a merge base;
-the suite already builds such fixtures for `--suites` (its `new_fixture`, `put`, `commit_all` and `story_branch`
-helpers). AC-4 runs the real `scripts/selftest.sh`, copied into the fixture
-with whatever of `.claude/tests/_lib.sh` and `.claude/hooks/lib.sh` it sources. No new dependency.
+the suite already builds them (`new_fixture`, `put`, `commit_all`,
+`story_branch`, `run_sn`, test lines 40 to 79; `es_run` for a mode's
+stdout and stderr). `new_fixture` is `make_project_fixture`
+(`_lib.sh`, line 162), which copies the real `scripts/` and `.claude/hooks/`
+into the fixture, so the fixture already holds `scripts/selftest.sh` and
+the two files it sources, `scripts/run-lock.sh` (required, line 625) and
+`scripts/host-load.sh` (optional, line 631). `selftest.sh` does not source
+`.claude/tests/_lib.sh`. AC-4's `alpha` is a stub suite that prints its own
+summary line, `alpha: 3 passed, 0 failed`, which is what `executed_count`
+reads (ending at line 337); `selftest.test.sh` runs fixture copies of
+`selftest.sh` the same way, under the outer run's lock. AC-4's passing
+control ends `1 harness suite(s) passed.` with exit 0. No new dependency,
+test or production.
 
-**C-7. Baselines the story may read out, not re-derive** (audit CY2-6 and
-ST2-1): local `--changed` runs since 2026-11-15 took 249 s to 11,601 s; two
-runs on 2026-12-05 took 192 and 193 minutes and the first failed only on
-`attest did 224 … floor of 226`; 11 of 19 failed harness self-tests failed
-only on a floor. On CI the `attest` suite alone takes about 6 s and `gates`
-about 30 s (the audit's `suitedur` table); on the loaded Windows host a
-single suite is slower by a factor nobody has measured, and this story
-records the first such timings (`## Notes`). No criterion depends on these
-numbers.
+**C-7. Baselines the story may read out, not re-derive.**
+
+- From the audit (CY2-6 and ST2-1): local `--changed` runs since 2026-11-15
+  took 249 s to 11,601 s; two runs on 2026-12-05 took 192 and 193 minutes
+  and the first failed only on `attest did 224 … floor of 226`; 11 of 19
+  failed harness self-tests failed only on a floor. These are the audit's
+  evidence: the story depends on none of them, and re-verifies none.
+- Single-suite durations on the Windows host, read at PLANNED from the main
+  checkout's machine-local `.claude/state/attest.log` (records since
+  2026-11-01, under whatever load the host carried): `floors` 1 to 14 s,
+  `procedure` 37 to 175 s, `attest` 331 s, `gates` 478 s,
+  `selftest-needed` 249 to 711 s, `run-queue` 235 to 1,066 s. The story as
+  cut said nobody had measured these; they were on disk. They are why C-3
+  says *detached*.
+
+No criterion depends on any of these numbers.
 
 **C-8. This story is its own first user.** It raises `selftest-needed`'s
-floor, so at its own GATES → REVIEW `--floors` must name `selftest-needed`
-and `floors`. That is DV-2.
+floor (1234 today, in `floors.conf` line 70 and in `floors.test.sh`'s
+table), so at its own GATES → REVIEW `--floors` must name `floors` and
+`selftest-needed`, and step 2 as amended has the orchestrator run both
+before `--changed`. The procedure a session follows is the worktree's own
+`procedure.md`, so the new passage is in force for this story's own
+GATES → REVIEW. Record both runs' last lines in `## Notes`.
+
+**What PLANNED measured (2026-12-09).** C-3's passage was inserted into a
+scratch clone of `7384ce0` and the eleven suites that read the procedure
+(`attest`, `boundaries`, `dispatch`, `phase`, `policy`, `procedure`,
+`reporting`, `run-queue`, `selftest-needed`, `shipped-docs`, `story`) were
+run over it, to learn before RED whether an existing pin refuses the
+wording. Result: none does.
+
+    SELFTEST_JOBS=4 bash scripts/selftest.sh attest boundaries dispatch phase policy procedure reporting run-queue selftest-needed shipped-docs story
+    assertion floors: all 11 suite(s) met their declared floor (4383 assertions executed, 4383 declared).
+    11 harness suite(s) passed.
+
+What that shows and what it does not: no existing assertion in those eleven
+suites fails on this passage, at these counts, so GREEN can insert it as
+written. It was one run in a clone, of the passage only: the script, the new
+tests and the floor change were not in it, and a reworded passage is a new
+question. The clone was deleted afterwards and nothing was written in this
+worktree.
+
+### Callers of what this story changes
+
+`scripts/selftest-needed.sh` gains a mode; the two existing modes keep their
+arguments, exit codes and output, which AC-3's control pins. What changes
+for an existing reader is the usage text (one more line) and the header.
+`rg 'selftest-needed\.sh'` over the tree on `7384ce0`, outside
+`docs/backlog`, `docs/wiki/audits` and `floors.conf`'s history comments:
+
+| Caller | What it does with the script | Touched by this story |
+|---|---|---|
+| `scripts/selftest.sh:380`, `:386` | `--ci`: checks the file exists, runs `selftest-needed.sh "origin/$ci_base"` (run/skip mode) | no; mode unchanged |
+| `scripts/selftest.sh:425` | `--changed`: runs `selftest-needed.sh --suites "${@:2}"`, parses stdout, stderr and status | no; mode unchanged |
+| `scripts/selftest.sh:9`, `:86` to `:88`, `:171`, `:342`, `:390` | comments and one message naming the script | no |
+| `scripts/proven-tree.sh:128` | comment | no |
+| `.claude/harness/procedure.md:316`, `:365`, `:379` | step 1 and step 2 name the run/skip call and `--suites` | step 2 gains C-3's passage; these three lines stay |
+| `.claude/commands/advance-story.md:5`, `complete-story.md:5` | `allowed-tools: ... Bash(bash scripts/selftest-needed.sh:*)` | no; the prefix already permits `--floors` |
+| `.claude/commands/complete-story.md:59` | prose, defers to the procedure | no |
+| `CLAUDE.md:160`, `:161` | the command list's two lines | no (`## Out of scope`) |
+| `.github/workflows/gates.yml:137`, `:198` | comments | no |
+| `.claude/tests/selftest-needed.test.sh` | the suite: `run_sn`, `gf_run`, `es_run`; usage cases at 245 to 256 and 846 to 851 (exit 2, empty stdout, non-empty stderr; the usage text itself is pinned nowhere); header pins at 1016 to 1040, 1450 to 1474, 1686 to 1707, 1834 to 1852 (C-1); step-2 phrase counts at 1524 to 1533, 1709 to 1712, 1855 to 1858 | new blocks added; no existing assertion edited |
+| `.claude/tests/selftest.test.sh:2338` to `:2635` | stubs `selftest-needed.sh` for `--ci` and asserts what it was asked | no |
+| `.claude/tests/procedure.test.sh` (needle `STEP_NEEDED`, line 112; `needed_before`, line 337; `OLD_SELFTEST`, line 1208) | exact code spans `` `bash scripts/selftest-needed.sh` `` and `` `bash scripts/selftest.sh` `` in step 2, and their order against the `--changed` span | no; C-3's spans `` `... --floors` `` and `` `... <suite>` `` are neither |
+| `.claude/tests/dispatch.test.sh:696` to `:1315` | its own fixture copies of step 2 | no |
+| `.claude/tests/run-queue.test.sh:1001`, `:1331` | `scripts/selftest-needed.sh --suites` in a table of commands that do not queue | no |
+| `.claude/tests/boundaries.test.sh:4332`, `doctor.test.sh:839` | comments | no |
+
+Readers of step 2's text, which C-3 changes: the eleven suites above, each
+through `procedure_view`. "What PLANNED measured" has what they said.
+
+**RED's handoff states that this list was checked against the tree**, with
+the `rg` it ran and any line that had moved.
 
 ## Deferred verifications
 
@@ -226,25 +445,49 @@ there is no `--floors` mode to mutate in RED. **Owner: GATES.** Run it with
 the expression chosen against the code GREEN wrote. Paste the failing
 assertion and the restore line here.
 
-**DV-2. The probe against a real line of the tree.** The mode is a rule over
-the real `floors.conf`, so it is probed there and not only on fixtures
-(`rules.md`, non-negotiables). With the real line `floor | attest | <n>`
-changed to another number, `bash scripts/selftest-needed.sh --floors` run in
-this repository **must** print `attest` and `floors` (beside whatever this
-story's own diff already names). RED cannot run this: the mode does not
+**DV-2. The mode, probed against a real line of the tree.** The mode is a
+rule over the real `floors.conf`, whose lines are padded and sit above a
+thousand lines of history comments that no fixture reproduces, so it is
+probed there and not only on fixtures (`rules.md`, non-negotiables). With
+the real line `floor | attest        | 260` changed to another number,
+`bash scripts/selftest-needed.sh --floors` run in this repository **must**
+print `attest` and `floors` (beside whatever this story's own diff already
+names, which C-8 says is `floors` and `selftest-needed`), and without the
+mutation it must not print `attest`. RED cannot run this: the mode does not
 exist. **Owner: GATES.**
 
 `` bash scripts/mutate.sh .claude/tests/floors.conf 's/^\(floor | attest  *| \)[0-9][0-9]*$/\19999/' -- bash scripts/selftest-needed.sh --floors ``
 
-Paste the output, the same command's output without the mutation, and the
+PLANNED ran the expression through `sed -n ...p` on `7384ce0`: it rewrites
+exactly one line, to `floor | attest        | 9999`. Paste the mutated
+run's output, the same command's output without the mutation, and the
 restore line here.
 
+**DV-3. The guard, probed against a real line of the tree.** AC-5's guard
+is a second rule over the tree, and over a different file: it reads the real
+`procedure.md`. With the real step 2's `--floors` code span broken,
+`floors_step_problems` over `$REPO_ROOT` **must** print
+`.claude/harness/procedure.md: step 2 does not run the suites whose floor changed before the --changed run`,
+and the suite's real-tree assertion must go red on it. RED cannot run this:
+in RED the real step has no passage, so that assertion is red for the
+ordinary reason and says nothing about whether it can see a broken one.
+**Owner: GATES.**
+
+`` bash scripts/mutate.sh .claude/harness/procedure.md 's/selftest-needed\.sh --floors`/selftest-needed.sh --floorz`/' -- bash scripts/selftest.sh selftest-needed ``
+
+Paste the failing assertion and the restore line here.
+
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the central claim's
-"defect put back"; DV-2 is the real-tree probe the law owes a rule over the
-tree. AC-4's second half runs existing `selftest.sh` behaviour, the
-single-suite floor check, which HARNESS-020 and the selftest suite already
+"defect put back". DV-2 and DV-3 are the real-tree probes the law owes a
+rule over the tree, and there are two because the story adds two such
+rules over two files: the mode reads `floors.conf`, the guard reads
+`procedure.md`, and neither probe can stand in for the other. Nothing else
+is owed. AC-4's second half runs existing `selftest.sh` behaviour, the
+single-suite floor check, which HARNESS-020 and the `selftest` suite already
 earn; it is asserted here inside a fixture that is red in RED for want of
-`--floors`, so it owes no mutation of its own.
+`--floors`, so it owes no mutation of its own. AC-3's control (the two
+existing modes answer as before) passes on arrival by design; exhaustively
+earning it is `/audit-mutations`' work, not this story's.
 
 ## Amendments
 
@@ -305,13 +548,22 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-149` on `7384ce0`. No override.
+
 ## Out of scope
 
 - **Changing `--changed`.** Its selection, order, audit and queueing are
   untouched. Making it run floor-changed suites first, or stop early, is a
   different story.
+- **Attesting the early runs.** They are run bare. An attested single suite
+  is not on the commands' `allowed-tools` lines, and adding it would edit
+  `advance-story.md` and `complete-story.md`, which this story does not
+  touch. The record that judges stays the `--changed` run's.
+- **A floor that is wrong without its line changing.** A story that removes
+  assertions and leaves the floor alone fails the same way, and `--floors`
+  does not name that suite: the audit's item is the changed floor. The
+  `--changed` run still catches it.
 - **Who writes the floor.** The feature-developer still reads the count off
   a run and writes both copies; this story does not move that.
 - **`CLAUDE.md`'s "Running things" list.** The mode is documented in the
@@ -429,9 +681,67 @@ name, below the table.
   group's rule: remove only work whose result is already known, or add a
   check; no test, gate, check or phase-lock verdict gets weaker. This story
   adds a run and removes none.
-- To record at GATES → REVIEW, for the next audit round: the duration of
-  each single-suite run this story's own `--floors` answer leads to, on the
-  Windows host, beside the `--changed` run's duration.
 - Order: this story edits GATES → REVIEW step 2 of `procedure.md`;
-  HARNESS-147 edits the RED → GREEN block and HARNESS-148 edits step 1. The
-  three run one after another, in id order.
+  HARNESS-147 edited the RED → GREEN block and HARNESS-148 edited step 1.
+  Both are DONE and on `main` (`7384ce0`), and neither touched step 2.
+- **PLANNED, second pass (2026-12-09, on `7384ce0`, release 167).** The
+  story was re-read against the tree before RED. What changed in it:
+  - AC-3: the no-comparison cases are now ones a fixture can build. It said
+    "no base ref resolves, no merge base, or git fails"; "git fails" named
+    no instance, and the run mode's instance (a corrupted index) does not
+    fail a comparison that never reads the index. It now says "no base ref
+    resolves, no merge base, not a git checkout, or a floors file that is in
+    the merge base's tree and cannot be read from it", and the usage case
+    says stdout is empty.
+  - AC-4: the floor line is written whole, ending
+    `in .claude/tests/floors.conf`, where it ended `in ...`.
+  - AC-5: "one at a time" became "one after another" (the phrase C-4 reads);
+    "the step's first `--changed` code span that starts a run" became the
+    exact span, `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` ``;
+    "over the real tree the guard prints nothing" was added; the first
+    control names a fixture rather than a commit; the second control's
+    fixture holds the passage after that span rather than "after the
+    attested `--changed` command", which sits later in the step and so
+    left the stretch between the two spans unjudged.
+  - Contract: C-1 gained the exact stderr lines, the argument rule, the
+    `fallback` branch and where the header section may go; C-2 the
+    unreadable-copy rule and `load_floors`' grammar in full; C-3 the
+    passage as tried, with *detached*; C-4 the guard's name, its five
+    phrases and which reason each gives (the story as cut said the guard
+    took "the shape of that suite's existing step guards", and that suite
+    has none); C-6 what `selftest.sh` really sources; C-7 the single-suite
+    durations that were already on disk. DV-3 is new.
+- **PO decision 1: no criterion measures the saving.** The audit's
+  `## Decided` opens "each item lands as its own story, tests first, with
+  the measured saving as an acceptance criterion". This story has no such
+  criterion, deliberately. The saving exists only in a later story whose
+  floor is wrong: there, one suite (seconds to about 18 minutes, C-7) finds
+  what the `--changed` run found after up to 193 minutes. A story whose
+  floors are right pays the early runs and saves nothing, and this story
+  cannot stage the other kind except as a fixture, which is AC-4: the
+  2026-12-05 failure reproduced by one suite. A wall-clock criterion would
+  measure host load (C-7's ranges are three- and four-fold for one suite).
+  What the story records instead is each early run's last line, here and
+  in every later story, for the next audit round to count. The gap is
+  returned to the user with the PLANNED report.
+- **PO decision 2: the diff review starts later by the floor suites' run
+  time.** Step 1 starts "the run as step 2 says" before it dispatches the
+  review, and step 2 now runs the floor suites first, so on a story that
+  changed a floor the review is dispatched after those suites have passed
+  and the `--changed` run has started: `floors` (1 to 14 s) plus each named
+  suite (C-7). The alternative, the review beside the floor suites, would
+  leave nobody to start the `--changed` run when they end, since the
+  session is inside the review dispatch. A story that changed no floor is
+  not delayed at all.
+- **PO decision 3: a removed floor line names nothing, `floors` included.**
+  Deleting a suite and its line also needs the line gone from
+  `floors.test.sh`'s table, and the `floors` suite would catch a miss in
+  seconds. The mode does not name it there: the audit's item is the changed
+  floor, the `--changed` run selects `floors` for any `floors.conf` edit
+  (HARNESS-131), and the mode failing closed loses nothing.
+- At this story's own GATES → REVIEW: paste the last line of each run its
+  own `--floors` answer leads to (C-8).
+- **User answers, 2026-12-09.** All three PLANNED questions answered yes:
+  PO decision 1 (no measured-saving criterion; AC-4 stands in) accepted;
+  PO decision 2 (the review starts after the floor suites) accepted; and
+  audit item 6 approved, recorded under the audit's `## Decided`.
