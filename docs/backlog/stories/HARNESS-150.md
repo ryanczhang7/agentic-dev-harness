@@ -690,3 +690,19 @@ name, below the table.
   HARNESS-146` for DV-2; and the orchestrator creates the scratch command
   `~/.claude/commands/args-probe.md` for the user to type before RED
   (questions 1 and 2).
+- **Probe result (questions 1 and 2), 2026-12-09, desktop client.** The
+  orchestrator created `~/.claude/commands/args-probe.md` (body
+  `all=[$ARGUMENTS] first=[$ARGUMENTS[0]] second=[$1]` and
+  `` !`echo ran-inline $ARGUMENTS[0]` ``, `allowed-tools: Bash(echo:*)`);
+  the user typed it in a new session and reported:
+  - `/args-probe AAA BBB`: `$ARGUMENTS` = `AAA BBB`, `$ARGUMENTS[0]` = `AAA`,
+    `$1` = `BBB`; the `!` line ran inline and printed `ran-inline AAA`.
+  - `/args-probe AAA`: `$ARGUMENTS` = `AAA`, `$ARGUMENTS[0]` = `AAA`, `$1`
+    left as the literal `$1`; the `!` line again printed `ran-inline AAA`.
+  So the client fills `$ARGUMENTS[0]` with the first word, counts `$N` from
+  0, leaves an unfilled `$N` as literal text, and runs a `!` line inline
+  once its placeholder is filled. That supports the story's reading that
+  today's `procedure.sh` line is handed off because its `$1` is left
+  unfilled, and that `$ARGUMENTS[0]` will both name the right word and let
+  the line run inline. DV-2 at GATES still checks it on the real command.
+  The scratch command was deleted afterwards.
