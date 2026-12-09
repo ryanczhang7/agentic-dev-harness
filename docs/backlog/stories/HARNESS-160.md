@@ -5,7 +5,7 @@ slug: the-stop-hook-says-rather-than-blocks-in
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-160-the-stop-hook-says-rather-than-blocks-in
 depends_on: [HARNESS-159]      # true ordering: HARNESS-159 decides whether this story exists and which shape it relaxes. It shares the floors files and VERSION with the rest of the group: collisions, which touches: declares
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/gate-reminder-blocks.tsv, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1554,3 +1554,4 @@ Verdict: fix 1 and 2 first.
   names Y's developer. Nothing the runtime records ties a developer to a
   story without trusting text an agent writes. The same sentence goes in
   the hook's header, carried to GREEN with finding 1.
+- GATES (2026-12-09, after R-2): GREEN's full gate run stands, tree 9d5abaf2; not run again. DV-1 to DV-3 were run against the round-0 code; the round-1 fix only adds a doubt, which DV-1's mutation bypasses the same way.
