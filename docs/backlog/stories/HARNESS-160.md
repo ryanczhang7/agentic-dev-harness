@@ -5,7 +5,7 @@ slug: the-stop-hook-says-rather-than-blocks-in
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-160-the-stop-hook-says-rather-than-blocks-in
 depends_on: [HARNESS-159]      # true ordering: HARNESS-159 decides whether this story exists and which shape it relaxes. It shares the floors files and VERSION with the rest of the group: collisions, which touches: declares
 touches: [.claude/hooks/gate-reminder.sh, .claude/tests/gate-reminder.test.sh, .claude/tests/gate-reminder-blocks.tsv, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1220,6 +1220,69 @@ orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
 
   The full gate run that closes GREEN follows, through `attest.sh`.
 
+### R-2 (two C-5 doubts no test could fail; one doubt the hook lets through)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-09, diff review round 1, finding 2
+- Carried to GREEN: round 1, findings 1
+
+## Diff review
+
+### Round 1 (2026-12-09)
+
+Fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved
+`claude-fable-5-2`, as the dispatch reports. It wrote nothing in the
+worktree; its experiments ran in a `git archive HEAD` copy outside it.
+
+**Must fix:**
+
+1. **A meta file with a blank second line and more text after it is said,
+   not blocked** (`.claude/hooks/gate-reminder.sh:126-127`). The hook reads
+   only lines one and two; `{...feature-developer...}`, an empty line, then
+   `"finished":true}` passes, and the real hook printed
+   `{"continue":true,...}`. C-5 makes more than one line a doubt. *Fix:*
+   the second read takes the rest of the file (`IFS= read -r -d '' extra`),
+   anything but CR/LF in it a doubt; builtins only. *If skipped:* "any doubt
+   blocks" has a known hole; no real meta file has this shape today.
+   **Route: GATES.**
+2. **Two of C-5's doubts have no test that fails when the check is
+   removed** (`.claude/tests/gate-reminder.test.sh:873-879, 901-903`).
+   Deleting hook line 141 (the timestamp's `Z`/`.digits Z` ending) or line
+   127 (the second-line check) in a copy left the suite at `160 passed, 0
+   failed`: the "another shape" fixture is stopped by line 140, the "more
+   than one line" fixture by line 129. With 141 gone, `...T00:47:12+02:00`
+   would be read as UTC. *Fix:* three AC-3 doubts - a first record stamped
+   `+02:00`; a meta whose first line is a complete `{...}` with a non-empty
+   second line; the same with a blank second line and text on the third
+   (red until finding 1 lands); floor raised; the first two earned by
+   deleting line 141 and line 127 through `mutate.sh`. **Route: RED.**
+
+**Should fix:**
+
+3. **A developer working on a different story satisfies the signal**
+   (`gate-reminder.sh:130-131, 188-191`). One session orchestrating two
+   worktrees: story X in GREEN, owed; a fresh `feature-developer` the same
+   session dispatched for story Y is running; the hook says and names Y's
+   developer. The block is deferred, not lost: it returns at the first stop
+   after Y's developer ends or goes quiet for 60 s. AC-2's definition of the
+   signal (C-1, settled by HARNESS-159), so a question for the user: a
+   recorded limit, or a condition tying the developer to the story - the
+   reviewer would not add one without evidence the runtime records
+   something the hook can trust (a description is text an agent writes).
+   **Route: AMEND.**
+
+Found sound: every early exit is `return 1`/`continue`; `DEV_*` read only
+after `return 0`; Windows backslash `transcript_path` said with the right
+agent (Git Bash 5.3.15); `+02:00` blocks on the real hook; no other state
+reaches the call; the directory comes only from this stop's
+`transcript_path`; callers (`hook134`, `sigpipe`, `settings.json`,
+`doctor.sh`) unaffected; R-1's fix holds. Not checked: the real Stop
+input's `transcript_path`; Linux `printf '%()T'`/`stat -c`. Timing: 370
+unfinished stale `feature-developer` pairs took 17.9 s against the 20 s
+hook timeout on a loaded host (one pair 3-5 s); 370 finished pairs cost
+nothing; locally 12 unfinished metas in 2,039; not made a finding.
+
+Verdict: fix 1 and 2 first.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1346,3 +1409,22 @@ orchestrator's report. Whether GREEN was a no-op is left to the orchestrator.
   the orchestrator ran the full gates (`exit: 0`, every gate
   unconfigured), `selftest.sh gate-reminder` (160 passed) and
   `selftest.sh floors`, each through `attest.sh`, each `fresh`.
+- Self-test at GATES → REVIEW (2026-12-09), before the round-1 fixes:
+  `selftest: --changed` selected every suite (`.claude/tests/gate-reminder-blocks.tsv`
+  is mapped by no rule), so it was the full run.
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     000eecba21bfe85f584261cfba15c27e2364bb64
+      exit:     0
+      duration: 7140s
+      last:     38 harness suite(s) passed.
+
+  The round-1 fixes move the tree, so it runs again after them.
+- **Diff review round 1, finding 3 (AMEND), decided by the user on
+  2026-12-09: recorded as a limit, no criterion changed.** One session
+  orchestrating two worktrees can have story Y's fresh developer satisfy
+  the signal for story X; X's block is deferred to the first stop after
+  Y's developer ends or goes quiet for 60 s, never lost, and the message
+  names Y's developer. Nothing the runtime records ties a developer to a
+  story without trusting text an agent writes. The same sentence goes in
+  the hook's header, carried to GREEN with finding 1.
