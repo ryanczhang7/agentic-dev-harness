@@ -5,7 +5,7 @@ slug: the-story-commands-name-their-first-argu
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-150-the-story-commands-name-their-first-argu
 depends_on: []      # none. It shares complete-story.md, procedure.test.sh, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -481,6 +481,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-09, second pass): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story HARNESS-150` on `cad3ff1`. No override.
 - RED (2026-12-09): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
+- GREEN (2026-12-09): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 ## Out of scope
 
 - **Trimming `complete-story.md`'s body.** The audit's CX-4 is about the
@@ -796,10 +797,21 @@ changes none of their files.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-09T22:12:26Z
+    commit: 6309b40 (working tree had uncommitted changes)
+    tree:   65631e65991dcdc198d272a2ba3d033665134e77
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -935,3 +947,10 @@ changes none of their files.
   `reporting_problems` on `plan.sh after $ARGUMENTS[0]`; `gates.sh --fast`
   exit 0 with every gate unconfigured. The lines the diff removes from the two
   suites are exactly C-3's moves, nothing else.
+- GREEN verified by the orchestrator with `attest.sh check` (all three
+  `fresh`, tree `4af6924`, not re-run): `selftest.sh procedure` exit 0, `585
+  passed, 0 failed`; `selftest.sh reporting` exit 0, `31 passed, 0 failed`;
+  `gates.sh` exit 0, `All required gates passed` with every gate
+  unconfigured. The word diff is exactly ten `$1` -> `$ARGUMENTS[0]` tokens
+  over the two command files and nothing else; no test file in the diff.
+  Unattested by the developer: `story` 100/0, `dispatch` 312/0.
