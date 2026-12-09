@@ -429,6 +429,39 @@ the same from one invocation there, or write `WAIVED` with the reason if
 the user has no CLI session to give; the audit already lists the CLI as
 unchecked.
 
+**Result (GATES, 2026-12-09): the saving is delivered.** The user opened a
+desktop session (client 2.1.335) in `D:/adh-HARNESS-150` and typed
+`/advance-story HARNESS-146`. Its transcript,
+`C:/Users/ryanc/.claude/projects/D--adh-HARNESS-150/955f61ea-a9db-490b-8505-bff097b27c22.jsonl`,
+shows the message as received (first lines; `\n` rendered):
+
+```
+Story: HARNESS-146
+
+Current harness state:
+Active story
+------------
+  # Written by scripts/phase.sh — do not edit by hand.
+  STORY_ID=HARNESS-150
+  ...
+The procedure for the phase this story is in:
+<persisted-output>
+Output too large (43.8KB). Full output saved to: ...\tool-results\...
+```
+
+and the procedure's own first line inline in the same transcript:
+
+```
+procedure: printing every block: HARNESS-146 is in phase DONE, which has no block of its own
+```
+
+`grep -o 'promptShellHandOff[^]]*'` over that transcript prints nothing: the
+`!` line ran inline, with no hand-off. `Story:` is the first word, not a
+literal placeholder. (The 43.8 KB output was persisted to a file because a
+DONE story prints every block; a story in flight prints one phase's block.)
+The CLI: **WAIVED** - only the desktop client was probed in this story; the audit already
+lists the CLI as unchecked.
+
 Budget (`rules.md`, "Mutation work per story"): DV-1 only, one mutation
 and one run of the `procedure` suite. It is both the defect put back and
 the real-line probe. DV-2 is an observation, not a mutation. No assertion
