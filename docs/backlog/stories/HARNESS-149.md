@@ -4,8 +4,8 @@ title: A harness story runs each suite whose floor it changed before the --chang
 slug: a-harness-story-runs-each-suite-whose-fl
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-149-a-harness-story-runs-each-suite-whose-fl
 depends_on: []      # none. It shares procedure.md, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1481,3 +1481,4 @@ Verdict: Ship.
       exit:     0
       duration: 840s
       last:     18 harness suite(s) passed.
+- DONE (2026-12-09): merged as #244 (`1d195b9`). CI on the PR, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48391197018: `gates` 2 m 56 s, `38 harness suite(s) passed.`, `selftest-needed: 1601 passed, 0 failed`, floors `10484 assertions executed, 10418 declared`; `boundaries` (run 48391197253) 10 s, passed.
