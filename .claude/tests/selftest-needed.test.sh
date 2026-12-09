@@ -1921,4 +1921,573 @@ h115_edit "$H136_P"
 expect_suites "AC-8 control: the procedure file changed over suites that do not name it prints all, mapped by no rule" 0 \
   "all" whole "${SUITES_ALL}$H136_P is mapped by no rule; defaulting to every suite" --suites
 
+# ---------------------------------------------------------------------------
+# HARNESS-149. `--floors [base-ref]` names the suites whose floor line the
+# story's diff changed, so GATES -> REVIEW step 2 can run each on its own
+# before the `--changed` run starts (Contract C-1, C-2, C-3).
+#
+# THE ORACLES (C-5). AC-1 to AC-3 are mechanical: stdout is compared WHOLE,
+# with its line count, and stderr WHOLE, each line as C-1 words it - the
+# per-name lines `selftest-needed: --floors: <suite>: <file> <old> -> <new>`,
+# the `floors` copy line, `no floor changed against <base> (merge-base
+# <short>)`, and `cannot compare: <reason>` with the reason text `fallback`
+# already passes (C-1) or C-2 gives (`cannot read <file> at merge-base
+# <short>`). The usage text is pinned whole too: AC-3 asks for "the usage
+# text", and C-1 gives its third line. AC-4 is settled: the floor line is
+# selftest.sh's own output, read out, never reworded. AC-5's guard is
+# floors_step_problems below, C-4's phrases and reasons as written there.
+#
+# THE TWO FLOORS FILES ARE NEVER SPELLED WHOLE HERE: H115_F and H131_FT are
+# built from two halves above, and so is H149_PF, so that this suite's copy in
+# the real-tree fixtures mentions neither (HARNESS-115's pins, above).
+#
+# THE RED SHAPE. Today `--floors` is a `-`-prefixed argument, so every
+# `--floors` run exits 2 with the two-line usage text and empty stdout. Every
+# case runs regardless and every assertion is unconditional, so the executed
+# count is the same in RED and GREEN. What passes on arrival, by design: an
+# empty-stdout pin where the answer is "nothing", the usage cases' exit 2 and
+# empty stdout, AC-3's control (run/skip and `--suites` unchanged on the same
+# checkouts) and AC-4's single-suite runs, which are existing selftest.sh
+# behaviour (story, "Deferred verifications", budget paragraph).
+H149_PF=".claude/tests/""project-floors.conf"
+H149_PRE='selftest-needed: --floors: '
+H149_COPY="${H149_PRE}floors: $H131_FT holds a copy of $H115_F"
+H149_USAGE='usage: bash scripts/selftest-needed.sh [base-ref]
+       bash scripts/selftest-needed.sh --suites [base-ref]
+       bash scripts/selftest-needed.sh --floors [base-ref]'
+
+# fl_write <rel> [line ...]   Write the fixture file <rel>, one line per
+# argument, each ended by a newline; no argument writes an empty file.
+fl_write() {
+  local rel="$1"; shift
+  mkdir -p "$(dirname "$d/$rel")"
+  : > "$d/$rel"
+  [ "$#" -eq 0 ] || printf '%s\n' "$@" > "$d/$rel"
+}
+
+# fl_fixture [suite ...]   d := a fresh fixture on `main`, with a stub
+# .claude/tests/<suite>.test.sh per argument, NOT yet committed: the caller
+# writes the base's floors files, then commits and branches.
+fl_fixture() {
+  local s
+  new_fixture; SN="$d/scripts/selftest-needed.sh"
+  for s in "$@"; do put ".claude/tests/$s.test.sh" "# fixture suite $s"; done
+}
+
+# fl_none   The pinned `no floor changed` line against main.
+fl_none() { printf '%sno floor changed against %s (merge-base %s)' "$H149_PRE" "${1:-main}" "$(short "${1:-main}")"; }
+
+# fl_line <suite> <file> <old> <new>   The pinned exit-0 stderr line.
+fl_line() { printf '%s%s: %s %s -> %s' "$H149_PRE" "$1" "$2" "$3" "$4"; }
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-149 AC-1: --floors names each suite whose floor line changed, committed, staged or in the working tree"
+
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5' 'floor | beta | 4'
+commit_all "alpha 5"
+expect_suites "AC-1: a COMMITTED change of alpha's floor names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+# AC-3's control, on the same checkout: the two existing modes answer as before.
+expect "AC-3 control: on the same checkout the run/skip mode still answers its run line" 0 \
+  "selftest-needed: run $D 1 harness path(s) changed against main (merge-base $(short main)): $H115_F" yes
+expect_suites "AC-3 control: on the same checkout --suites still answers all, the path mapped by no stub suite" 0 \
+  "all" whole "${SUITES_ALL}$H115_F is mapped by no rule; defaulting to every suite" --suites
+
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5' 'floor | beta | 4'
+gitc add -- "$H115_F" >/dev/null 2>&1
+expect_suites "AC-1: a STAGED change of alpha's floor names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5' 'floor | beta | 4'
+expect_suites "AC-1: an UNSTAGED working-tree change of alpha's floor names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+
+# Sorted (LC_ALL=C), not in file order; an unchanged line in the middle.
+fl_fixture alpha beta gamma floors
+fl_write "$H115_F" 'floor | beta | 4' 'floor | gamma | 1' 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | beta | 6' 'floor | gamma | 1' 'floor | alpha | 2'
+expect_suites "AC-1: two changed lines in reverse file order print sorted, each once, gamma's unchanged line not named" 0 \
+  "alpha
+beta
+floors" whole "$(fl_line alpha "$H115_F" 3 2)
+$(fl_line beta "$H115_F" 4 6)
+$H149_COPY" --floors
+
+# A line added is `none -> <new>`; and the controls beside it: padding, a CR,
+# a comment that looks like a floor line, an untouched line.
+fl_fixture alpha beta gamma delta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4' 'floor | delta | 7'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor   |   alpha   |    3   ' 'floor | delta | 7' '# floor | delta | 99' 'floor | gamma | 2'
+printf 'floor | beta | 4\r\n' >> "$d/$H115_F"
+expect_suites "AC-1: an ADDED gamma line is named as none -> 2; alpha re-padded, beta CR-ended, a commented delta and an unchanged delta are not" 0 \
+  "floors
+gamma" whole "$H149_COPY
+$(fl_line gamma "$H115_F" none 2)" --floors
+
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor |alpha|3' '   floor | beta | 4'
+expect_suites "AC-1 control: lines whose only change is their padding name nothing: exit 1, no floor changed" 1 \
+  "" whole "$(fl_none)" --floors
+
+fl_fixture alpha beta
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5' 'floor | beta | 4'
+expect_suites "AC-1: with no floors suite in the tree, alpha's change names alpha alone" 0 \
+  "alpha" whole "$(fl_line alpha "$H115_F" 3 5)" --floors
+
+# C-2: a file absent on one side is an empty file, not a failure.
+fl_fixture alpha floors
+commit_all "no floors file"; story_branch
+fl_write "$H115_F" 'floor | alpha | 3'
+expect_suites "C-2: a floors file absent at the merge base reads as empty: alpha's line is added, none -> 3" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" none 3)
+$H149_COPY" --floors
+
+# C-2: a suite repeated inside one file takes its last line.
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 9' 'floor | alpha | 3'
+expect_suites "C-2: a repeated suite whose FIRST line changed and last did not names nothing" 1 \
+  "" whole "$(fl_none)" --floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | alpha | 9'
+expect_suites "C-2: a repeated suite whose LAST line changed is named, 3 -> 9" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 9)
+$H149_COPY" --floors
+
+# C-2: a line removed names nothing; a value that is not a number is text.
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 3'
+expect_suites "C-2: a floor line REMOVED in the working tree names nothing" 1 \
+  "" whole "$(fl_none)" --floors
+fl_write "$H115_F" 'floor | alpha | five' 'floor | beta | 4'
+expect_suites "C-2: a value changed to one that is not a number still names the suite, 3 -> five" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 five)
+$H149_COPY" --floors
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-149 AC-2: project-floors.conf names its suite and never adds floors; a suite with no file names nothing"
+
+fl_fixture alpha floors project-mine
+fl_write "$H115_F" 'floor | alpha | 3'
+fl_write "$H149_PF" 'floor | project-mine | 2'
+commit_all "floors"; story_branch
+fl_write "$H149_PF" 'floor | project-mine | 4'
+expect_suites "AC-2: a changed project-mine line names project-mine, and not floors" 0 \
+  "project-mine" whole "$(fl_line project-mine "$H149_PF" 2 4)" --floors
+fl_write "$H115_F" 'floor | alpha | 5'
+expect_suites "AC-2: with alpha changed as well, floors is added on alpha's account; the names are united and sorted" 0 \
+  "alpha
+floors
+project-mine" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY
+$(fl_line project-mine "$H149_PF" 2 4)" --floors
+
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | ghost | 1'
+expect_suites "AC-2: a line added for a suite with no .test.sh names nothing, so no floor changed" 1 \
+  "" whole "$(fl_none)" --floors
+
+fl_fixture alpha floors project-mine
+fl_write "$H115_F" 'floor | alpha | 3'
+fl_write "$H149_PF" 'floor | project-mine | 2'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | ghost | 1'
+fl_write "$H149_PF" 'floor | project-mine | 4'
+expect_suites "AC-2: a fileless ghost in floors.conf beside a changed project-mine adds no floors: only printed names count" 0 \
+  "project-mine" whole "$(fl_line project-mine "$H149_PF" 2 4)" --floors
+
+# R-2 (return to RED, diff review round 1, finding 3). C-1's "each once"
+# ACROSS the two files: alpha changed in floors.conf and added to
+# project-floors.conf is named once, on floors.conf's line, which comes first.
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5'
+fl_write "$H149_PF" 'floor | alpha | 5'
+expect_suites "R-2: alpha changed in floors.conf and added to project-floors.conf is named once, with floors.conf's line alone" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-149 AC-3: no floor changed, or no comparison, is exit 1 with one stderr line; bad arguments are usage"
+
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+expect_suites "AC-3: a branch with no change at all: exit 1, stdout empty, the no-floor-changed line" 1 \
+  "" whole "$(fl_none)" --floors
+put src/app.ts 'export const a = 1'; commit_all "source only"
+expect_suites "AC-3: a branch changing only a source file: exit 1, the no-floor-changed line" 1 \
+  "" whole "$(fl_none)" --floors
+
+# An explicit base ref is the one compared against: `release` predates main's
+# floor change, so against release alpha changed and against main it did not.
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"
+gitc branch release >/dev/null 2>&1
+fl_write "$H115_F" 'floor | alpha | 5'; commit_all "alpha 5 on main"
+story_branch
+expect_suites "C-1: \`--floors release\` compares against release and names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors release
+expect_suites "C-1 control: \`--floors\` on the same checkout resolves main, where nothing changed" 1 \
+  "" whole "$(fl_none main)" --floors
+
+new_fixture; SN="$d/scripts/selftest-needed.sh"
+gitc branch -M trunk >/dev/null 2>&1; story_branch
+put src/app.ts 'export const a = 1'; commit_all "source only"
+expect_suites "AC-3: neither origin/main nor main resolves: cannot compare, saying so" 1 \
+  "" whole "${H149_PRE}cannot compare: no origin/main or main to compare against" --floors
+expect "AC-3 control: the run/skip mode on the same checkout still answers its fallback run line" 0 \
+  "selftest-needed: run $D cannot compute the diff: no origin/main or main to compare against; defaulting to run" no
+
+new_fixture; SN="$d/scripts/selftest-needed.sh"
+gitc branch -M story/T-1-fixture >/dev/null 2>&1
+put src/app.ts 'export const a = 1'; commit_all "source only"
+empty_tree="$(gitc mktree </dev/null 2>/dev/null)"
+unrelated="$(gitc commit-tree "$empty_tree" -m unrelated 2>/dev/null)"
+gitc update-ref refs/heads/main "$unrelated" >/dev/null 2>&1
+expect_suites "AC-3: main resolves but shares no history: cannot compare, no merge base with main" 1 \
+  "" whole "${H149_PRE}cannot compare: no merge base with main" --floors
+
+nd="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"; FIXES+=("$nd")
+mkdir -p "$nd/.claude" "$nd/$SUBDIR"
+cp -r "$REPO_ROOT/scripts" "$nd/scripts"
+cp -r "$REPO_ROOT/.claude/hooks" "$nd/.claude/hooks"
+cp -r "$REPO_ROOT/.claude/harness" "$nd/.claude/harness"
+CEIL="$(dirname "$nd")"
+d="$nd"; SN="$d/scripts/selftest-needed.sh"
+expect_suites "AC-3: outside any git checkout: cannot compare, not a git checkout" 1 \
+  "" whole "${H149_PRE}cannot compare: not a git checkout" --floors
+CEIL=""
+
+# The merge base's blob for floors.conf, its loose object file removed: in
+# the tree, and unreadable. Read as empty it would make alpha look added.
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3' '# h149 unreadable-blob fixture'
+commit_all "floors"; story_branch
+h149_blob="$(gitc rev-parse "main:$H115_F" 2>/dev/null)"
+rm -f "$d/.git/objects/${h149_blob:0:2}/${h149_blob:2}"
+assert_eq "precondition: the merge base lists floors.conf in its tree and its blob cannot be read" "listed:unreadable" \
+  "$(gitc ls-tree main -- "$H115_F" 2>/dev/null | awk 'length { printf "listed" }'):$(gitc cat-file -e "$h149_blob" 2>/dev/null && printf readable || printf unreadable)"
+fl_write "$H115_F" 'floor | alpha | 5' '# h149 unreadable-blob fixture'
+expect_suites "AC-3: a floors file in the merge base's tree that cannot be read from it: cannot compare, naming the file and the merge base" 1 \
+  "" whole "${H149_PRE}cannot compare: cannot read $H115_F at merge-base $(short main)" --floors
+
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5'
+for args in "--floors main extra" "--floors -x" "--floors --suites" "--suites --floors" "main --floors"; do
+  es_run "$d" $args   # split on purpose: each string is an argument list
+  assert_eq "AC-3: \`$args\` exits 2" 2 "$RC"
+  assert_eq "AC-3: \`$args\` prints nothing on stdout" 0 "$NOUT"
+  assert_eq "AC-3: \`$args\` prints exactly the three-line usage text on stderr" "$H149_USAGE" "$ERR"
+done
+
+# R-1 (return to RED, diff review round 1, finding 2). Two causes the four
+# cases above do not reach: the step that READS the floor lines failing, and a
+# floors file at the real one's size (130,888 bytes on this branch).
+#
+# (a) THE STUB. An `awk` first on PATH that exits 126 when any argument holds
+# the text `floor`, and otherwise execs the real awk. Nothing else the script
+# runs in this mode passes awk that text: lib.sh holds no `floor` anywhere,
+# and no awk program in selftest-needed.sh mentions it but the floor-reading
+# one, which tests `kind != "floor"` (any reader of floor lines has to name
+# the kind), and the two that print its result, which run only after it has
+# succeeded. So the stub breaks that step and only that step before it: the
+# --suites control below runs every other awk under the same stub
+# and answers as AC-1's control does without it. The exit-2 stub of
+# HARNESS-077 AC-3(b) breaks every awk, which here would reach `cannot load`
+# or `classify_stdin` first and pass for the wrong reason. The script's own
+# process only: h149_stub_run puts the stub on PATH inside its subshell, and
+# the suite's own awk is untouched.
+H149_BIN="$WORK/h149bin"
+mkdir -p "$H149_BIN"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in *floor*) exit 126 ;; esac; done\nexec %q "$@"\n' \
+  "$(command -v awk)" > "$H149_BIN/awk"
+chmod +x "$H149_BIN/awk"
+
+# h149_stub_run <cwd> [args...]   es_run's captures (RC, OL, NOUT, OUTS, ERR,
+# ERR1), with H149_BIN first on PATH for the script's process alone.
+h149_stub_run() {
+  local cwd="$1" i; shift
+  ( cd "$cwd" && PATH="$H149_BIN:$PATH" GIT_CEILING_DIRECTORIES="$CEIL" bash "$SN" "$@" ) >"$WORK/o" 2>"$WORK/e"
+  RC=$?
+  OL=(); mapfile -t OL < "$WORK/o"
+  for i in "${!OL[@]}"; do OL[$i]="${OL[$i]%$'\r'}"; done
+  NOUT="${#OL[@]}"
+  OUTS=""; [ "$NOUT" -gt 0 ] && OUTS="$(printf '%s\n' "${OL[@]}")"
+  ERR=""; [ -s "$WORK/e" ] && ERR="$(cat "$WORK/e")"
+  ERR="${ERR//$'\r'/}"; ERR1="${ERR%%$'\n'*}"
+}
+
+assert_eq "R-1 precondition: with the stub first on PATH, an awk program not naming floor runs as awk" \
+  "through" "$(PATH="$H149_BIN:$PATH" awk 'BEGIN { print "through" }' 2>/dev/null)"
+assert_eq "R-1 precondition: with the stub first on PATH, an awk program naming floor exits 126" \
+  126 "$(PATH="$H149_BIN:$PATH" awk 'BEGIN { k = "floor" }' >/dev/null 2>&1; printf '%s' "$?")"
+
+fl_fixture alpha floors
+fl_write "$H115_F" 'floor | alpha | 3'
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5'
+expect_suites "R-1 control: without the stub, this checkout's alpha 3 -> 5 names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+H149_CC="${H149_PRE}cannot compare: "
+for where in root subdir; do
+  cwd="$d"; [ "$where" = subdir ] && cwd="$d/$SUBDIR"
+  h149_stub_run "$cwd" --floors
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: exits 1" 1 "$RC"
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: stdout is empty" 0 "$NOUT"
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: stderr is exactly one line" 1 "$(nlines "$ERR")"
+  assert_eq "R-1: an awk that fails reading the floor lines is cannot compare, never no floor changed [from $where]: the line begins \`cannot compare: \`" \
+    "$H149_CC" "${ERR1:0:${#H149_CC}}"
+done
+for where in root subdir; do
+  cwd="$d"; [ "$where" = subdir ] && cwd="$d/$SUBDIR"
+  h149_stub_run "$cwd" --suites
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: exits 0" 0 "$RC"
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: stdout is exactly all" "all" "$OUTS"
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: stdout has exactly 1 line" 1 "$NOUT"
+  assert_eq "R-1 control: under the same stub --suites answers as without it, so the stub breaks only the floor reading [from $where]: stderr is exactly the pinned text" \
+    "${SUITES_ALL}$H115_F is mapped by no rule; defaulting to every suite" "$ERR"
+done
+
+# (b) A floors file past 131,072 bytes, on both sides: a comment block of
+# 1,000 lines of 146 bytes. Linux refuses to start a program one of whose
+# environment strings is longer than that (MAX_ARG_STRLEN), so a reader that
+# hands the text over in the environment answers "no floor changed" there.
+# Red only on Linux: on Windows the same call works, and this passes on
+# arrival (story, R-1).
+h149_big="$(awk 'BEGIN { s = sprintf("%138s", ""); gsub(/ /, "x", s); for (i = 0; i < 1000; i++) print "# h149 " s }')"
+fl_fixture alpha beta floors
+fl_write "$H115_F" 'floor | alpha | 3' 'floor | beta | 4' "$h149_big"
+commit_all "floors"; story_branch
+fl_write "$H115_F" 'floor | alpha | 5' 'floor | beta | 4' "$h149_big"
+assert_eq "R-1 precondition: floors.conf is over 131,072 bytes at the merge base and in the working tree" "over:over" \
+  "$([ "$(gitc cat-file -s "main:$H115_F" 2>/dev/null || printf 0)" -gt 131072 ] && printf over || printf under):$([ "$(wc -c < "$d/$H115_F")" -gt 131072 ] && printf over || printf under)"
+expect_suites "R-1: a floors.conf over 131,072 bytes with alpha 3 -> 5 still names alpha and floors" 0 \
+  "alpha
+floors" whole "$(fl_line alpha "$H115_F" 3 5)
+$H149_COPY" --floors
+
+# ---------------------------------------------------------------------------
+# AC-4: the 2026-12-05 failure, found by one suite. `alpha` is a stub suite
+# that prints its own summary line (C-6), which is what selftest.sh's
+# executed_count reads; the run is the fixture's own copy of selftest.sh.
+describe "HARNESS-149 AC-4: the suite --floors names, run on its own, fails on the floor the diff raised past it"
+
+# h149_alpha <old> <new>   d := a fixture whose alpha executes 3 assertions,
+# its floor <old> on main and <new> committed on the story branch.
+h149_alpha() {
+  new_fixture; SN="$d/scripts/selftest-needed.sh"
+  mkdir -p "$d/.claude/tests"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "alpha: 3 passed, 0 failed\n"' > "$d/.claude/tests/alpha.test.sh"
+  fl_write "$H115_F" "$1"
+  commit_all "alpha at its old floor"; story_branch
+  fl_write "$H115_F" "$2"
+  commit_all "alpha at its new floor"
+}
+# h149_run_alpha   The fixture's selftest.sh, alpha alone: ST_RC, ST_OUT.
+h149_run_alpha() {
+  ST_OUT="$( cd "$d" && env -u SELFTEST_JOBS VERBOSE= bash scripts/selftest.sh alpha 2>&1 )"; ST_RC=$?
+  ST_OUT="${ST_OUT//$'\r'/}"
+}
+h149_lines_equal() {   # <line>   lines of ST_OUT exactly <line>
+  awk -v l="$1" '$0 == l { c++ } END { print c + 0 }' <<H149_ST
+$ST_OUT
+H149_ST
+}
+
+h149_alpha 'floor | alpha | 3' 'floor | alpha | 5'
+expect_suites "AC-4: alpha's floor raised 3 -> 5 names alpha alone" 0 \
+  "alpha" whole "$(fl_line alpha "$H115_F" 3 5)" --floors
+h149_run_alpha
+assert_eq "AC-4: \`bash scripts/selftest.sh alpha\` then exits non-zero" yes \
+  "$([ "$ST_RC" -ne 0 ] && printf yes || printf no)"
+assert_eq "AC-4: and prints selftest.sh's floor line for alpha, exactly once" 1 \
+  "$(h149_lines_equal "FAIL alpha  did 3 units of work, below the floor of 5 in $H115_F")"
+
+h149_alpha 'floor | alpha | 3' 'floor |   alpha |    3   '
+expect_suites "AC-4 control: alpha's floor 3 -> 3 padded differently names nothing" 1 \
+  "" whole "$(fl_none)" --floors
+
+h149_alpha 'floor | alpha | 2' 'floor | alpha | 3'
+expect_suites "AC-4 control: alpha's floor raised 2 -> 3 names alpha" 0 \
+  "alpha" whole "$(fl_line alpha "$H115_F" 2 3)" --floors
+h149_run_alpha
+assert_eq "AC-4 control: and its single-suite run exits 0" 0 "$ST_RC"
+assert_eq "AC-4 control: and its last line is \`1 harness suite(s) passed.\`" "1 harness suite(s) passed." \
+  "${ST_OUT##*$'\n'}"
+
+# ---------------------------------------------------------------------------
+# AC-5: GATES -> REVIEW step 2 asks --floors and runs what it names before
+# the --changed run. floors_step_problems <root> is C-4's guard: step 2 as
+# AS_STEP2 reads it (procedure_view, from the head line to the next `3. `,
+# lines trimmed and joined by single spaces), one `<path>: <reason>` line per
+# violation, nothing on a compliant tree, always 0. A fixture is a root with
+# a stub command file and a procedure file.
+describe "HARNESS-149 AC-5: step 2 runs the suites whose floor changed, one after another, before the --changed run"
+
+FSP_N1='`bash scripts/selftest-needed.sh --floors`'
+FSP_N2='`bash scripts/selftest.sh <suite>`'
+FSP_N3='one after another'
+FSP_N4='do not start the `--changed` run on that tree'
+FSP_N5='The `--changed` run still selects and runs these suites'
+FSP_CHG='`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`'
+FSP_R1="$H136_P: step 2 does not run the suites whose floor changed before the --changed run"
+FSP_R2="$H136_P: step 2 asks --floors after the --changed run has started"
+
+floors_step_problems() {
+  local root="$1" text step miss=0 p a b
+  text="$(procedure_view "$root" 2>/dev/null | tr -d '\r')"
+  step="$(awk -v h="$AS_STEP2_HEAD" '
+      f && /^3\. / { exit }
+      $0 == h { f = 1 }
+      f { sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); out = (out == "" ? $0 : out " " $0) }
+      END { print out }' <<FSP_TEXT
+$text
+FSP_TEXT
+)"
+  [ -n "$step" ] || miss=1
+  for p in "$FSP_N1" "$FSP_N2" "$FSP_N3" "$FSP_N4" "$FSP_N5"; do
+    case "$step" in *"$p"*) ;; *) miss=1 ;; esac
+  done
+  [ "$miss" = 0 ] || printf '%s\n' "$FSP_R1"
+  case "$step" in
+    *"$FSP_N1"*)
+      case "$step" in
+        *"$FSP_CHG"*)
+          a="${step%%"$FSP_N1"*}"; b="${step%%"$FSP_CHG"*}"
+          [ "${#a}" -lt "${#b}" ] || printf '%s\n' "$FSP_R2" ;;
+      esac ;;
+  esac
+  return 0
+}
+
+# fsp_root <step-2 text>   A fresh root holding the stub command file and a
+# procedure file whose step 2 is <step-2 text>, between a step 1 and a 3.
+fsp_root() {
+  local r
+  r="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"; FIXES+=("$r")
+  mkdir -p "$r/.claude/commands" "$r/.claude/harness"
+  printf '%s\n' '---' 'description: fixture' '---' '' 'Story: $1' > "$r/.claude/commands/advance-story.md"
+  printf '%s\n' '# fixture procedure' '' '1. The first step.' "$1" '3. The third step.' > "$r/$H136_P"
+  FSP=$r
+}
+
+# The passage as C-3 gives it, wrapped as written there.
+FSP_PASSAGE_WRAPPED="$AS_STEP2_HEAD
+   story's changes, committed or not, include a path.
+   on the same answer. On \`run\`, first ask
+   \`bash scripts/selftest-needed.sh --floors\`: it names the suites whose
+   floor line this story's diff changed, and \`floors\`, the suite that
+   checks the copied table, when the change is in \`floors.conf\`. Run each
+   suite it names on its own, \`bash scripts/selftest.sh <suite>\`, one after
+   another, each detached as the \`--changed\` run below is and each ended
+   before the next starts, and all of them before the \`--changed\` run
+   starts. A single suite does not wait in the machine queue, and it
+   enforces its own floor. Paste each run's last line into \`## Notes\`. A
+   suite that fails there would fail the \`--changed\` run too, much later:
+   it takes GATES' own routes now (the feature-developer, or RED if a test
+   is wrong), and you do not start the \`--changed\` run on that tree. When
+   \`--floors\` names none (exit 1), go straight on. The \`--changed\` run
+   still selects and runs these suites; nothing is taken out of it. Then
+   \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` — the suites this
+   story's diff can break, once, while the story is still at GATES."
+
+# The same passage on one line, so that one phrase at a time can be removed.
+FSP_ONE="first ask $FSP_N1: it names the suites whose floor line changed. Run each suite it names on its own, $FSP_N2, $FSP_N3, before the \`--changed\` run starts. A suite that fails takes GATES' own routes, and you $FSP_N4. $FSP_N5; nothing is taken out of it."
+fsp_compliant() { # [passage]   head, the passage on one line, then the run
+  printf '%s\n   on the same answer. On `run`, %s\n   Then %s — the suites this\n   story'"'"'s diff can break.' \
+    "$AS_STEP2_HEAD" "${1-$FSP_ONE}" "$FSP_CHG"
+}
+
+# Step 2 as it stands before this story (7384ce0, procedure.md lines 365 to
+# 378): from its head line through the line naming the --changed run. The
+# rest of the step, to `3. `, holds none of N1 to N5 (checked at RED).
+FSP_BEFORE="$AS_STEP2_HEAD
+   story's changes, committed or not, include a path \`classify.sh\` calls
+   \`harness\` - the files the harness suites read - and \`skip\` (exit 1)
+   otherwise. When it cannot compute the diff (for example no base to compare
+   against, no merge base, git failing, or its own library or \`paths.conf\`
+   not loading) it says why and answers \`run\`. On \`skip\`,
+   paste its line into \`## Notes\` as
+   \`- Self-test skipped at GATES → REVIEW (<date>): selftest-needed: skip — ...\`
+   and go on to step 3. A skipped run is deferred to CI, not lost: the full
+   self-test still runs there, on the PR, or on the workflow's schedule
+   where the step is \`selftest.sh --ci\`, which skips the upstream suites
+   on the same answer. On \`run\`,
+   \`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed\` — the suites this
+   story's diff can break, once, while the story is still at GATES."
+
+# The whole passage, but only after the --changed run's code span.
+FSP_LATE="$AS_STEP2_HEAD
+   on the same answer. On \`run\`,
+   $FSP_CHG — the suites this
+   story's diff can break. After it has started, $FSP_ONE"
+
+assert_eq "AC-5: over the real tree, floors_step_problems prints nothing" "" \
+  "$(floors_step_problems "$REPO_ROOT")"
+
+fsp_root "$FSP_PASSAGE_WRAPPED"
+assert_eq "AC-5: a fixture holding C-3's passage as wrapped there prints nothing" "" "$(floors_step_problems "$FSP")"
+fsp_root "$(fsp_compliant)"
+assert_eq "AC-5: a fixture holding every phrase on one line, before the --changed run, prints nothing" "" \
+  "$(floors_step_problems "$FSP")"
+fsp_root "$(fsp_compliant | awk '{ printf "%s\r\n", $0 }')"
+assert_eq "AC-5: the same fixture with CRLF line ends prints nothing" "" "$(floors_step_problems "$FSP")"
+
+fsp_root "$FSP_BEFORE"
+assert_eq "AC-5 control: step 2 as it stands before this story gives exactly the does-not-run line" "$FSP_R1" \
+  "$(floors_step_problems "$FSP")"
+fsp_root "$FSP_LATE"
+assert_eq "AC-5 control: the whole passage only after the --changed code span gives exactly the asks-after line" "$FSP_R2" \
+  "$(floors_step_problems "$FSP")"
+fsp_root "2. some other step 2
+   with $FSP_ONE and $FSP_CHG"
+assert_eq "AC-5: a procedure whose step 2 head cannot be found gives exactly the does-not-run line" "$FSP_R1" \
+  "$(floors_step_problems "$FSP")"
+
+i=0
+for p in "$FSP_N1" "$FSP_N2" "$FSP_N3" "$FSP_N4" "$FSP_N5"; do
+  i=$((i+1))
+  fsp_root "$(fsp_compliant "${FSP_ONE//"$p"/}")"
+  assert_eq "AC-5: the compliant step with N$i (\`$p\`) alone removed gives exactly the does-not-run line" "$FSP_R1" \
+    "$(floors_step_problems "$FSP")"
+done
+
 summary "selftest-needed"
