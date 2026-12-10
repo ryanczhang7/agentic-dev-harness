@@ -8,7 +8,7 @@ status: todo
 phase: PLANNED
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
-touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the rules-trim suite, which CI runs in full on the PR
 ---
 
@@ -125,151 +125,416 @@ repository's `project.conf` has an empty command. The artifact is judged by
 
 ## Contract
 
-**Writes:** `.claude/tests/rules-map.conf`, `.claude/tests/rules-corpus.txt`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/tests/rules-map.conf`, `.claude/tests/rules-corpus.txt`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/selftest-needed.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen; this section is
-not.
+not. An amendment that changes how many assertions see a verdict restates
+DV-1's and DV-3's expected counts in the same edit.
 
-**C-1. The baseline.** `main` as it is when RED starts; write the commit
-here. Planned against `6128275` (release 165): `CLAUDE.md` 14,085 bytes,
-`.claude/harness/rules.md` 23,987 bytes. HARNESS-147 to 152 do not touch
-either file. If either file differs from `6128275` when RED starts, RED says
-so and uses the newer text.
+Every line number and value below was read on `7591d0f` (release 175),
+2026-12-10, in the story's worktree.
 
-**C-2. A paragraph unit.** A maximal run of non-blank lines of the file.
-A column-0 line beginning `#` outside a fence is a heading and is not a unit:
-headings change when text moves. A fenced block is one unit per run of
-non-blank lines inside it, fence lines included. Normalised text is the
-unit's lines joined with one space, leading and trailing space removed, every
-run of whitespace made one space. A home's normalised text is the whole file
-treated the same way, so a paragraph re-wrapped or re-indented at its new
-home is still found.
+**C-0. The phases, since the check lives in a suite.** Every Writes path
+classifies as `harness` (`bash scripts/classify.sh <path>`, all seven), so
+the lock lets any phase write any of them and the split is by decision, not
+by the lock. The check is a function in a `.test.sh` file, which the Feature
+Developer does not write and GREEN does not change. So this story has the
+shape of HARNESS-092 (its Notes, decision 3) and HARNESS-171 (its C-5):
 
-Some paragraphs hold sentences with different consumers, and their units
-are cut at sentence ends. RED lists the exact cuts here. They are:
+| Phase | What happens |
+|---|---|
+| RED | writes everything in **Writes** except `VERSION`, in two steps. **Step 1:** the two data files, the pinned constants and every assertion, with `rules_map_problems` and `rules_map_rows` not yet defined; run `bash scripts/selftest.sh rules-trim` and keep the output. Every control that expects a line is red (an undefined function prints nothing on stdout), and every assertion that expects silence passes: paste both lists into the handoff. That run is the controls' "watched to fail". **Step 2:** write the two functions; the suite goes green; raise the floors (C-6) |
+| GREEN | changes no file but `.claude/harness/VERSION` (C-6), makes the closing full gate run, and shows `git diff <RED commit> -- .claude/tests` empty |
+| GATES | the orchestrator runs DV-1, DV-2 and DV-3 and pastes the results |
 
-- the paragraphs that mix a rule with its case history (audit CX-1's
-  last row), so the history sentences are units of their own: in
-  `# Non-negotiables`, the needle paragraph from "Four in one day", and
-  the "probed against the tree" paragraphs holding "Three in one round"
-  and "This is law rather than a comment";
-- `rules.md` 18-29: the first two sentences of the bootstrap exception,
-  to "directly, under SCAFFOLD.", say that the exception exists and are
-  `all`; the rest is its price and is the Lead PO's;
-- `rules.md` 82-83: the first sentence of `# The model each agent runs
-  on`, which all five agent files cite as "`rules.md` says why", is
-  `all`; the rest of the section is the orchestrator's and the Lead PO's.
+The assertions that expect silence (the real tree, the compliant fixture)
+passed in step 1 with no check behind them. They are earned by DV-1 on the
+real tree and, on the fixture, by the controls built from it.
 
-Unit ids are `<rule id>/<k>`, `k` from 1 in file order within the rule.
+**C-1. The baseline.** `7591d0f` (release 175). `git diff 6128275 7591d0f --
+CLAUDE.md .claude/harness/rules.md` is empty, so the text is the one this
+story was planned against: `CLAUDE.md` 14,085 bytes and 246 lines,
+`.claude/harness/rules.md` 23,987 bytes and 370 lines, 38,072 bytes
+together. If either file differs from `7591d0f` when RED starts, RED says so
+and uses the newer text, and every count in C-2 and C-3 is re-measured.
 
-**C-3. Rules and consumers (settled: read out, do not re-derive).** Rule ids
-are slugs. Every paragraph not in the table belongs to a rule whose consumer
-is `all`, one rule per `#`/`##` section, named `cm.<section>` or
-`ru.<section>`. Line numbers are `6128275`'s.
+**C-2. A paragraph unit.** Read each file a line at a time with a trailing
+CR removed. Outside a fence:
 
-| Rule id | Text | Consumers |
+- a blank line ends the current unit;
+- a column-0 line beginning `#` is a heading: it ends the current unit and
+  is not a unit, because headings change when text moves;
+- a column-0 line beginning `- `, or digits then `. `, starts a new unit: a
+  top-level list item is a unit of its own, with its indented continuation
+  lines and nested items. (Changed at this re-check, Notes decision 2:
+  without it `# Non-negotiables`, lines 179-303, is one unit of 125 lines.)
+
+A line beginning three backticks opens or closes a fence. Inside a fence
+only a blank line ends a unit; the fence lines belong to the units they
+touch. Normalised text is the unit's lines joined with one space, every run
+of space, tab and CR made one space, leading and trailing space removed. A
+home's normalised text is its whole file treated the same way, so a
+paragraph re-wrapped or re-indented at its new home is still found.
+
+**The seven sentence cuts.** Some units hold sentences with different
+consumers. Each cut below starts a new unit at the words given, which occur
+exactly once in `rules.md`; the unit before it ends at the word before.
+There are no cuts in `CLAUDE.md`.
+
+| Line | A new unit starts at | What it separates |
 |---|---|---|
-| `cm.two-stories` | `CLAUDE.md` 81-140, `## Two stories at once` | `on-event:second-worktree` |
-| `cm.run.suites` | `CLAUDE.md` 194-199, "`--suites` maps a changed path" | `orchestrator:GATES`, `role:test-developer` |
-| `cm.run.code-vs-commit` | `CLAUDE.md` 201-205, "`gates.sh` judges the **code**" | `orchestrator:GATES` |
-| `cm.run.ci-local` | `CLAUDE.md` 207-216, "`ci-local.sh` runs the whole CI sequence" | `orchestrator:GATES` |
-| `cm.run.fast` | `CLAUDE.md` 218-223, "`--fast` exists because" | `role:test-developer`, `role:feature-developer`, `orchestrator:RED`, `orchestrator:GREEN` |
-| `cm.run.mutate` | `CLAUDE.md` 188-192, "`mutate.sh` exists because" | `unclear` |
-| `cm.run.queue` | `CLAUDE.md` 225-230, the machine-wide queue | `unclear` |
-| `ru.bootstrap` | `rules.md` 18-29 after its first two sentences: the inventory and what refuses the PR | `role:lead-po` |
-| `ru.portability` | `rules.md` 41-45 | `unclear` |
-| `ru.classify` | `rules.md` 47-78, "A test that needs this answer" and the `__probe_` convention | `role:test-developer` |
-| `ru.models` | `rules.md` 80-117 after its first sentence | `orchestrator:PLANNED`, `orchestrator:RED`, `orchestrator:GREEN`, `orchestrator:GATES`, `orchestrator:REVIEW`, `role:lead-po` |
-| `ru.red-manifest` | `rules.md` 134-158, from "RED may declare a test dependency" through the two limits | `role:test-developer` |
-| `ru.red-manifest.stop` | `rules.md` 160-163, "When RED needs something the manifest cannot carry" | `role:test-developer`, `orchestrator:RED` |
-| `ru.mutation-budget` | `rules.md` 305-332, `# Mutation work per story` | `unclear` |
-| `ru.history` | the history sentences C-2 cuts out | `reference` |
+| 22 (mid-line) | `That is the only time` | the bootstrap exception's first two sentences, to "directly, under SCAFFOLD.", are `all`; the rest is its price, `ru.bootstrap` |
+| 84 | `The roles split by kind of work,` | the section's first sentence (lines 82-83, which the five agent files cite as "`rules.md` says why") is `all`; the rest is `ru.models` |
+| 208 | `Four in one day, across two repositories` | history (208-209) |
+| 210 | `Three defences, cheapest first:` | the rule resumes (210-217) |
+| 226 | `Three in one round, in this repository,` | history (226-228) |
+| 229 | `None of the three was reachable from the fixtures.` | the rule resumes (229-245): it holds the method, "mutate a REAL line" |
+| 246 | `**This is law rather than a comment beside the mechanism` | history (246-250) |
+
+Unit ids are `<rule id>/<k>`, `k` from 1 in file order within the rule. A
+rule's units need not be adjacent.
+
+**Counts, by the planner's own awk (not handed to RED).** Without the cuts:
+36 units in `CLAUDE.md`, 48 in `rules.md`, 15 headings, 36,731 bytes of
+normalised text. Each cut adds a unit and removes one joining space, so:
+**91 units** (36 and 55) and 36,724 bytes. RED cuts the corpus with its own
+script and pins what it measures as `RULES_MAP_UNITS`. A difference from 91
+is reconciled against this block's text before RED ends, never averaged,
+and the handoff says which reading was wrong.
+
+**C-3. Rules, consumers and homes (settled: read out, do not re-derive).**
+28 rules. In this story every `cm.` rule's home is `CLAUDE.md` and every
+`ru.` rule's is `rules.md`. Rows are in the order of each rule's first unit,
+which is the order of the registry and of the list the suite carries.
+
+| Rule id | Units | Lines | Consumers |
+|---|---|---|---|
+| `cm.intro` | 2 | `CLAUDE.md` 3-5, 7 | `all` |
+| `cm.loop` | 2 | 11-24, 26-28 | `all` |
+| `cm.law` | 6 | 32-56, one per numbered item | `all` |
+| `cm.phase-lock` | 2 | 60-71, 73-79 | `all` |
+| `cm.two-stories` | 12 | 83-139, all of `## Two stories at once` | `on-event:second-worktree` |
+| `cm.where` | 1 | 143-150 | `all` |
+| `cm.run` | 3 | 154-155, 157-186, 232-233 | `all` |
+| `cm.run.mutate` | 1 | 188-192 | `unclear` |
+| `cm.run.suites` | 1 | 194-199 | `orchestrator:GATES`, `role:test-developer` |
+| `cm.run.code-vs-commit` | 1 | 201-205 | `orchestrator:GATES` |
+| `cm.run.ci-local` | 1 | 207-216 | `orchestrator:GATES` |
+| `cm.run.fast` | 1 | 218-223 | `role:test-developer`, `role:feature-developer`, `orchestrator:RED`, `orchestrator:GREEN` |
+| `cm.run.queue` | 1 | 225-230 | `unclear` |
+| `cm.context` | 1 | 237-239 | `all` |
+| `cm.reporting` | 1 | 243-246 | `all` |
+| `ru.path-ownership` | 4 | `rules.md` 3-8, 10-16, 18-22 to "directly, under SCAFFOLD.", 30-38 | `all` |
+| `ru.bootstrap` | 1 | 22-28 from "That is the only time" | `role:lead-po` |
+| `ru.portability` | 1 | 40-45 | `unclear` |
+| `ru.classify` | 6 | 47-48, 50-52, 54-57, 59-62, 64-68, 70-78 | `role:test-developer` |
+| `ru.models.why` | 1 | 82-83 | `all` |
+| `ru.models` | 3 | 84-97, 99-104, 106-116 | `orchestrator:PLANNED`, `orchestrator:RED`, `orchestrator:GREEN`, `orchestrator:GATES`, `orchestrator:REVIEW`, `role:lead-po` |
+| `ru.phase-permissions` | 3 | 120-129, 131-132, 165-175 | `all` |
+| `ru.red-manifest` | 5 | 134-139, 141-148, 150, 152-154, 155-157 | `role:test-developer` |
+| `ru.red-manifest.stop` | 1 | 159-163 | `role:test-developer`, `orchestrator:RED` |
+| `ru.non-negotiables` | 14 | 179-303 less the three history units: 12 list items, two of them in two pieces | `all` |
+| `ru.history` | 3 | 208-209, 226-228, 246-250 | `reference` |
+| `ru.mutation-budget` | 5 | 307-310, 312-318, 319-321, 322-327, 329-331 | `unclear` |
+| `ru.reporting` | 8 | 335-337, then 339-370 one per item | `all` |
+
+36 units under `cm.`, 55 under `ru.`. The planned table's `rules.md` ranges
+were one line long in six places (18-29, 41-45, 80-117, 134-158, 160-163,
+305-332); the text meant is the same, and the ranges above are the file's.
 
 Why three candidates of the audit's table are `unclear`: the queue and
 `mutate.sh` paragraphs are acted on by all three developer roles, by the
 orchestrator and by a session driving a phase by hand; `# Mutation work per
 story` calls itself "the one place the budget is stated" and is cited by
-name from 23 lines in 17 files: commands, skills, the story template and
-the agents. `unclear`
+name from commands, skills, the story template and the agents. `unclear`
 keeps them where they are.
 
-**C-4. The two files.** Both use `floors.conf`'s grammar: `#` comments,
-blank lines ignored, `|`-separated, trimmed.
+**C-4. The two files.**
+
+`.claude/tests/rules-corpus.txt`: one line per unit, `<unit id><TAB><normalised
+text>`, in file order, `CLAUDE.md` first. No comment lines and no blank
+lines, so the line count is the unit count. A trailing CR on a line is
+removed before it is read.
+
+`.claude/tests/rules-map.conf`: `floors.conf`'s grammar. `#` comments, blank
+lines ignored, fields separated by `|` and trimmed, a trailing CR removed.
 
     rule    | <rule id> | <consumer>[, <consumer>...] | <home>[, <home>...]
     pointer | <rule id> | <path> | <trigger line, normalised>
     changed | <unit id> | <home> | <needle now in that home> | <why>
 
-`changed` is how a unit may differ from the corpus: reworded, or dropped
-because the home already says it, in which case the needle is the text that
-says it. There is no way to drop a unit with no needle. In this story the
-real registry has `rule` rows only, every home `CLAUDE.md` or `rules.md`.
+A needle or a trigger line holds no `|`; choose a stretch of the text
+without one. `changed` is how a unit may differ from the corpus: reworded,
+or dropped because the home already says it, in which case the needle is
+the text that says it. A unit with a `changed` row for a home is judged in
+that home by the needle alone. There is no way to drop a unit with no
+needle. In this story the real registry has the 28 `rule` rows of C-3 and
+nothing else.
 
 **C-5. Tokens, and what delivers to whom.**
+
+Consumer tokens, a closed list: `all`, `unclear`, `reference`, `role:<agent>`
+for the five files in `.claude/agents/` (`lead-po`, `lead-designer`,
+`test-developer`, `feature-developer`, `mutation-tester`),
+`orchestrator:<PHASE>` for `PLANNED`, `RED`, `GREEN`, `GATES`, `REVIEW`, and
+`on-event:<name>` with `<name>` lower-case letters, digits and `-`.
+
+Home tokens: `CLAUDE.md` (the file `<root>/CLAUDE.md`), `rules.md`
+(`<root>/.claude/harness/rules.md`), `.claude/agents/<agent>.md` for those
+five, `procedure:<part>` for `procedure.sh`'s nine parts (`head`, `PLANNED`,
+`RED`, `GREEN`, `GATES`, `REVIEW`, `returns`, `rules`, `finish`), and a
+**pointer home**: any other token that holds no `:`, does not begin with `/`
+and names a regular file under `<root>`. Anything else is an unknown home.
+A known home whose file is missing reads as empty text.
 
 | Consumer | Delivered by |
 |---|---|
 | `all`, `unclear` | `CLAUDE.md`, `rules.md` only |
-| `role:<agent>` | those two, or `.claude/agents/<agent>.md` |
-| `orchestrator:<PHASE>` | those two, or `procedure:<PHASE>`, or `procedure:<part>` for a part both story commands print on every invocation |
+| `role:<agent>` | those two, or `.claude/agents/<agent>.md` for the same agent |
+| `orchestrator:<PHASE>` | those two, or `procedure:<PHASE>` for the same phase, or `procedure:returns`, or `procedure:rules` |
 | `on-event:<name>` | those two, or a pointer home |
-| `reference` | any file under `.claude/` |
+| `reference` | those two, or any home whose file is under `.claude/` |
 
-Home tokens: `CLAUDE.md`, `rules.md`, `.claude/agents/<agent>.md` for the
-five agents, `procedure:<part>` for `procedure.sh`'s nine parts, and any
-other repo-relative path, which is a pointer home and needs a `pointer` row.
+**Which parts both story commands always print (settled here, read on
+`7591d0f`).** `.claude/commands/advance-story.md` line 14 runs
+`bash scripts/procedure.sh $ARGUMENTS[0]`, which prints
+`head,phase,returns,rules,finish` (`scripts/procedure.sh`, step 5).
+`.claude/commands/complete-story.md` line 12 runs it with
+`--parts phase,returns,rules`. Common to both on every invocation: the
+block of the story's own phase, `returns` and `rules`. `head` and `finish`
+are printed by `/advance-story` alone, so as homes they deliver to
+`reference` and to nobody else. The changes to both commands and to the
+script since `6128275` (the `$ARGUMENTS[0]` placeholder, HARNESS-170's
+trailing punctuation) change no part list.
 
-`procedure:<part>` is read by asking `bash scripts/procedure.sh --parts
-<part>`, never by re-implementing its markers (`rules.md`: a test that needs
-an answer asks for it). One call per part named in the registry, at most
-nine. Which parts both commands always print is read out of
-`.claude/commands/advance-story.md` and `complete-story.md` by RED and
-written here; HARNESS-150 changes their placeholder, not their parts.
+**Reading a part (corrected at this re-check, Notes decision 3).** The
+planned text said to ask `bash scripts/procedure.sh --parts <part>`. With no
+story id that call fails open: measured on `7591d0f`, `bash
+scripts/procedure.sh --parts rules` prints `procedure: printing every block:
+no story id was given` and then all 666 lines of `procedure.md`. It also
+fails open for a story that is DONE, so no story of the real tree can be
+relied on. The check still asks the script rather than re-implementing its
+markers, through a stub:
 
-**C-6. Where it lives.** `rules_map_problems <root>` in
+- only when the registry names at least one `procedure:` home, make a
+  scratch root under the suite's `$WORK` holding copies of the root's
+  `scripts/procedure.sh`, `.claude/hooks/lib.sh` and
+  `.claude/harness/procedure.md`, and one stub story file,
+  `docs/backlog/stories/RULESMAP-1.md` in that scratch root, with
+  `type: feature` and `phase: PLANNED` in its frontmatter. The copies are
+  written with builtins (`$(<file)` and `printf`), so the scratch root
+  costs one `mkdir -p` and nothing else;
+- for each part the registry names, once: `bash
+  <scratch>/scripts/procedure.sh RULESMAP-1 --parts <part>`;
+- output whose first line begins `procedure: printing every block:` is
+  never taken as a part: the check prints `procedure:<part>: procedure.sh
+  printed every block` and the part reads as empty;
+- the script turns every literal `$1` into `RULESMAP-1`. No unit of the
+  corpus holds `$1` (measured: 0 in both files), so no unit is affected. A
+  `changed` needle holding `$1` cannot be found in a procedure part; choose
+  another stretch.
+
+Nothing is written under `<root>`. The suite's source must name no `docs/`
+path of the real tree (`shipped-docs.test.sh` scans every suite for them):
+compose the stub's path from the scratch root.
+
+**C-6. The functions, the messages and the constants.** All in
 `.claude/tests/rules-trim.test.sh`, in the shape of `rules_trim_problems`
-there: one line per violation, silent on a compliant tree, run over
-`REPO_ROOT` and over fixtures built compliant with one site regressed at a
-time. Pure bash over the files (`mapfile`, `[[ $J == *"$needle"* ]]`). The
-`rules-trim` floor is 50 today; it rises by the count RED measures.
-`CLAUDE.md` pins go through `left_pin` with `LEFT_SINCE_CLAUDE_MD`
-(`_lib.sh`); this story adds no pin on `CLAUDE.md`'s wording, so the
-constant does not change.
+there (line 313): one line per violation, silent on a compliant tree,
+always returning 0. Pure bash over the files (`mapfile`, `[[ $J ==
+*"$needle"* ]]`): no process per unit or per rule.
 
-**C-7. Shipping.** Both data files live under `.claude/tests/` because a
-refresh replaces that directory whole, as it does `floors.conf`. RED
-confirms that with `refresh.test.sh`'s fixture; if a single file there needs
-naming in `scripts/refresh-harness.sh`, RED says so, and `touches:` gains
-that script.
+- `rules_map_problems <root> [<reading>]` — `<reading>` is `template`
+  (the default), `bootstrapped` or `adopted`; any other word prints one
+  line, `reading: <word> is not bootstrapped, template or adopted`, and
+  nothing else. The function does not call `left_reading`; the caller does.
+- `rules_map_rows <root>` — the registry's `rule` rows, one per line, as
+  `<rule id> | <consumers> | <homes>`, each list joined with `, ` in the
+  order written. AC-5's equality is this output against `RULE_ROWS`.
+- Constants: `RULES_MAP_UNITS` (91 by C-2; a fixture assigns its own count
+  around the call, `RULES_MAP_UNITS=3 rules_map_problems "$d"`), and
+  `RULE_ROWS`, C-3's 28 rows in `rules_map_rows`' shape.
 
-**C-8. Oracle partition.** AC-1 to AC-5 and AC-7 are **mechanical**: pin
-every message exactly. C-3 is **settled**: read it out. AC-6's bound of 10
-is **settled** by this section (nine parts and one spare).
+Messages. `<homes>` is the row's home list joined with `, `. The six the
+criteria give are theirs word for word; the rest are settled here.
+
+| Line | When |
+|---|---|
+| `<file>: file is missing` | the corpus or the registry is absent; nothing else is printed |
+| `corpus: <n> units, expected <N>` | the corpus has `<n>` lines and `RULES_MAP_UNITS` is `<N>` (AC-1) |
+| `corpus: line <k> is not <unit id><TAB><text>` | a line with no TAB, an empty id or an empty text |
+| `<unit id>: listed twice` | a unit id on two corpus lines, once per repeated id (AC-1) |
+| `<rule id>: listed twice` | two `rule` rows for one rule (AC-5) |
+| `<rule id>: unknown consumer <token>` | AC-5 |
+| `<rule id>: unknown home <token>` | AC-5 |
+| `<rule id>: no unit in the corpus` | a `rule` row no unit belongs to (AC-5) |
+| `<unit id>: no rule row for <rule id>` | AC-5 |
+| `<unit id>: changed row names <home>, which is not a home of <rule id>` | a `changed` row outside the rule's homes |
+| `<unit id>: its changed text is not in <home>` | AC-2 |
+| `<unit id>: not in <homes>` | the unit is in no declared home and has no `changed` row (AC-2) |
+| `<rule id>: <consumer> is not given <homes>` | no declared home that delivers to that consumer holds every unit of the rule; one line per such consumer (AC-3, and AC-4's third control) |
+| `<rule id>: no line in the always-loaded text points at <path>` | a pointer home with no `pointer` row, or whose trigger line is not in the always-loaded text, or whose trigger line does not hold `<path>` (AC-4) |
+
+What keeps each control to one line:
+
+- a rule with an unknown token, or listed twice, gets that line and is
+  judged no further; nor are its units;
+- a unit already reported under AC-2 (`not in`, `its changed text`, the
+  `changed row names` line) is left out of AC-3's "every unit": a lost unit
+  is one line, not a lost line and an unreachable line;
+- a home **holds** a unit when the unit's normalised text is in the home's,
+  or a `changed` row for that unit and home has its needle there;
+- a pointer home delivers to `on-event:` whether or not its trigger line is
+  right; the trigger line is AC-4's line alone;
+- the always-loaded text is the normalised `CLAUDE.md` then `rules.md` of
+  the root.
+
+Order: the `corpus:` lines, then registry lines in registry order, then
+unit lines in corpus order, then `is not given` and pointer lines in
+registry order.
+
+**The reading (AC-7).** With `bootstrapped` or `adopted`, `<root>/CLAUDE.md`
+is not read: it is taken to hold every unit, every needle and every trigger
+line. So a rule that names `CLAUDE.md` among its homes is not judged for
+loss there, and every other home is judged as on the template. On the real
+tree the suite makes exactly two assertions that see the whole verdict, and
+both execute on every reading:
+
+- `assert_eq`, expecting nothing from `rules_map_problems "$REPO_ROOT"
+  adopted`: the files a refresh replaces, judged everywhere;
+- `left_pin "$(left_reading "$REPO_ROOT" "$LEFT_SINCE_CLAUDE_MD")"`,
+  expecting nothing from `rules_map_problems "$REPO_ROOT" template`:
+  `CLAUDE.md` included, compared on the template only.
+
+AC-7's control passes the fixture's own reading:
+`rules_map_problems "$d" "$(left_reading "$d" "$LEFT_SINCE_CLAUDE_MD")"`.
+
+`left_reading` is `_lib.sh` line 654, `left_pin` line 669,
+`LEFT_SINCE_CLAUDE_MD="HARNESS-145"` line 643. **The constant does not
+change**, for a different reason from the one planned: this story does pin
+`CLAUDE.md`'s text, but `CLAUDE.md` last changed in HARNESS-136, before
+HARNESS-145, so every tree that holds HARNESS-145's story file already
+holds every unit of the corpus. HARNESS-154 changes `CLAUDE.md` and sets
+the constant.
+
+**Line endings.** A refresh does not ship the root `.gitattributes`, so a
+consumer's checkout may give any of these files CRLF. Hence the CR rules in
+C-2 and C-4. One control: the compliant fixture with `rules.md` rewritten
+with CRLF line ends is still silent.
+
+**AC-6's instrument.** An external process is what `.claude/tests/_spawns.sh`
+counts: a traced simple command that is neither a builtin nor a keyword and
+resolves on `PATH`; the number is `spawn_tally`'s `TOTAL` over an xtrace of
+one call with `PS4` set to `SPAWN_PS4` inside the traced shell, and
+`spawn_traced_calls` shows the trace reached the function. RED may source
+`_spawns.sh` or carry a counter of the same definition, and says which.
+Expected: 0 on the real tree and on the three-unit compliant fixture (the
+same number, which is "does not grow with the corpus"); 2 on a fixture
+whose registry names one procedure part (one `mkdir`, one `bash`). The
+bound of 10 is one `mkdir` and nine parts. RED confirms each measured
+number in the handoff.
+
+**The suite's own header.** Lines 62-63 of `rules-trim.test.sh` declare
+`# fixture-only: CLAUDE.md`, "never reads the file". That stops being true,
+and left in place it would keep `selftest.sh --changed` from selecting this
+suite when HARNESS-154 edits `CLAUDE.md`. RED deletes both lines. The
+suite's source then names `CLAUDE.md` and `.claude/harness/procedure.md`,
+and two lists in `.claude/tests/selftest-needed.test.sh` that are read off
+the real suites change with it:
+
+- line 1729, `H131_NS_CM`, and the expectation at lines 1744-1756
+  (HARNESS-131 AC-1): `rules-trim` moves from the eight that declare
+  `CLAUDE.md` to the selected, six becoming seven and eight becoming seven;
+- lines 1892-1912 (HARNESS-136 AC-8): the eleven readers of the procedure
+  file become twelve.
+
+Titles and counts in those two blocks follow. No assertion is added or
+removed there, so `selftest-needed`'s floor (1547) does not move. RED runs
+`bash scripts/selftest.sh selftest-needed` and `bash scripts/selftest.sh
+shipped-docs`; any other list that moves is RED's to report, and `touches:`
+gains its file.
+
+**Floors and VERSION.** `rules-trim`'s floor is 50: `floors.conf` line 66,
+and the hand-copied table in `floors.test.sh` line 168. RED raises both by
+the count of assertions it adds, all unconditional, and appends a history
+comment at the end of `floors.conf` (after line 2044) in the form of the
+HARNESS-152 entry there. `.claude/harness/VERSION` holds `175 (2026-12-10)`;
+GREEN takes the next free release, 176 unless another story has taken it,
+as `<n> (<the real date>)`.
+
+**C-7. Shipping (confirmed, no script change).** `scripts/refresh-harness.sh`
+lines 410-416 remove a consumer's `.claude/tests` and copy upstream's whole
+directory in its place, so both data files ship with no line naming them.
+`refresh.test.sh` lines 1077-1137 already pin that for a data file there:
+upstream's `floors.conf` replaces the project's in the same refresh that
+keeps `project-floors.conf`. `touches:` does not gain the script.
+
+**C-8. Oracle partition.** AC-1 to AC-5 and AC-7 are **mechanical**: C-6
+pins every message, compare whole lines. C-3 and C-5's part list are
+**settled**: read them out. AC-6's bound of 10 is **settled** (one `mkdir`,
+nine parts). AC-1's "is the baseline's text" has no oracle inside the
+suite, which cannot read a commit on a consumer's tree: the suite pins the
+count and the ids, and DV-2 owns the comparison with the baseline.
+
+**C-9. Callers of changed signatures.** None. No existing export changes:
+`rules_trim_problems`, `left_reading`, `left_pin`, `spawn_tally` and
+`scripts/procedure.sh` are used as they are. `rules_map_problems` and
+`rules_map_rows` are new and have no caller outside this suite. What does
+change is data two other blocks read: the `fixture-only` declaration, with
+its two lists in `selftest-needed.test.sh` (C-6).
 
 ## Deferred verifications
 
-**DV-1. A rule put back out of reach, on the real tree.** With one real
-paragraph of `.claude/harness/rules.md` deleted, AC-2's assertion over the
-real tree **must** fail with that unit's line. RED cannot earn this on the
-real tree: in RED the check does not exist. It is also the probe against a
-real line of the tree that a rule over the tree owes. **Owner: GATES.**
+Three entries. `rules.md`, "Mutation work per story" asks for one probe
+against a real line of the tree and one "defect put back"; DV-1 is both.
+DV-3 is one more than the default, for a stated reason: the story's claim
+has two halves, lost and unreachable, and no one-file mutation of the real
+tree can make a rule unreachable without also losing it (every real unit
+lives in a file that delivers to everyone), so the unreachable half has no
+real-tree probe and is checked by weakening the check instead. DV-2 is a
+comparison, not a mutation.
 
-`` bash scripts/mutate.sh .claude/harness/rules.md '/^- Agentic scaffolding (/,/^  in a production image/d' -- bash scripts/selftest.sh rules-trim ``
+**DV-1. A rule lost, on the real tree.** With one real paragraph of
+`.claude/harness/rules.md` deleted, the real-tree assertions **must** fail
+and show the line `ru.phase-permissions/2: not in rules.md`. It earns the
+two assertions that expect silence from the real tree, which passed in RED's
+step 1 with no check behind them, and it is the probe against a real line
+that a rule over the tree owes. **Owner: GATES.**
 
-Paste the failing assertion and `mutate.sh`'s restore line here.
+`` bash scripts/mutate.sh .claude/harness/rules.md '/^No active story means no restrictions\./,/^is not a general permission system\./d' -- bash scripts/selftest.sh rules-trim ``
+
+The paragraph was changed at this re-check. The planned one, "- Agentic
+scaffolding", is also a line `rules_trim_problems` pins by prefix, so its
+deletion turned two older assertions red as well and the count said less.
+This one is lines 131-132, the second unit of `ru.phase-permissions`, and no
+older assertion names it. Dry-run on a copy of `7591d0f`'s file with
+`sed --sandbox -e`: exactly lines 131 and 132 removed, nothing else.
+`mutate.sh` itself was not run and the real file was not touched.
+
+**Expected: exactly 2 assertions red**, C-6's two real-tree assertions, and
+`rules-trim: <floor - 2> passed, 2 failed`. RED writes the floor into this
+line. Paste the failing assertions and `mutate.sh`'s restore line here.
 
 **DV-2. The corpus regenerated by someone else.** The corpus is complete
 only if it was cut from the whole baseline. The orchestrator regenerates it
-from `git show <C-1 commit>:CLAUDE.md` and `:.claude/harness/rules.md` with
-an awk written from C-2's text, not with RED's script, and compares. The two
-**must** be identical, and the byte total of the corpus text must be within
-5% of the two files' 38,072 bytes less headings and blank lines. RED cannot
-run this: it is a check on RED's own output. **Owner: GATES.** Paste the
-`cmp` result and both counts here. This is a comparison, not a mutation.
+from `git show 7591d0f:CLAUDE.md` and `git show
+7591d0f:.claude/harness/rules.md` with an awk written from C-2's text, not
+with RED's script, and compares the text column, line for line. The two
+**must** be identical: 91 lines and 36,724 bytes of text by the planner's
+count, which is a third reading. RED cannot run this: it is a check on
+RED's own output. **Owner: GATES.** Paste the `cmp` result and both counts
+here.
 
-Budget (`rules.md`, "Mutation work per story"): DV-1 only. Every other
-assertion is first run in RED against a check that does not exist yet.
+**DV-3. The delivery rule switched off.** With the test in
+`rules_map_problems` that decides whether a home delivers to a consumer
+made to answer yes for every home, AC-3's four controls and AC-4's third
+control **must** fail, and no real-tree assertion may. RED cannot state the
+expression before the function exists: RED writes the exact `mutate.sh`
+command and the predicted count into the handoff, and the orchestrator
+copies both here before running it. **Owner: GATES.** Expected: 5 red,
+unless RED's handoff says otherwise and why. Paste the result and the
+restore line here.
 
 ## Amendments
 
@@ -330,8 +595,8 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-153` at `7591d0f`, no override in its brief.
 ## Out of scope
 
 - **Moving any text.** `CLAUDE.md`, `rules.md`, the agent files and
@@ -461,3 +726,65 @@ name, below the table.
   leaves it, so text moved out of it by HARNESS-154 stays in a consumer's
   copy until someone merges it by hand. That costs the saving there, never a
   rule: the new homes are files a refresh replaces.
+
+**Re-check before RED, 2026-12-10, against `7591d0f` (release 175).** PO
+decisions, numbered. The acceptance criteria were not changed.
+
+1. **Baseline.** `7591d0f`. `CLAUDE.md` and `rules.md` are byte-identical
+   to `6128275`, so the planned text stands; six `rules.md` ranges in C-3
+   were one line long and are corrected to the file's.
+2. **A top-level list item is a unit (C-2).** As planned, a unit was a
+   maximal run of non-blank lines, which makes `# Non-negotiables` one
+   unit of 125 lines: one `changed` row with one needle could then stand
+   in for every non-negotiable at once. With list items as units the
+   corpus is 91 units, and a reworded rule costs a needle for that rule.
+3. **A procedure part is read through a stub story (C-5).** The planned
+   call, `procedure.sh --parts <part>` with no id, prints the whole file
+   (measured). The check copies the script, `lib.sh` and `procedure.md`
+   into a scratch root with one stub story and asks there. It still asks
+   the script; it re-implements no marker. `scripts/procedure.sh` is not
+   changed, so no other story's file is touched.
+4. **Both commands always print the phase block, `returns` and `rules`
+   (C-5).** Settled now, not left to RED. `head` and `finish` are
+   `/advance-story`'s alone.
+5. **RED writes the check; GREEN is the VERSION bump (C-0).** The check is
+   a function in a suite, as in HARNESS-092 and HARNESS-171. RED runs the
+   assertions once before the functions exist, so every control that
+   expects a line is watched to fail; the assertions that expect silence
+   are earned by DV-1.
+6. **Messages and precedence (C-6).** The criteria give six messages; the
+   other eight are settled in C-6, with the rules that keep each control
+   to one line: a lost unit is reported as lost and not also as
+   unreachable, and a rule with an unknown token is judged no further.
+7. **AC-7's reading (C-6).** On a bootstrapped or adopted tree
+   `CLAUDE.md` is not read and is taken to hold everything, so a rule
+   that names it among its homes is not judged for loss there. This is
+   wider than "a unit whose only home is `CLAUDE.md`": the registry
+   records homes per rule, not per unit, so on a consumer's tree the
+   check cannot know which of two homes a unit was left in. This
+   repository and CI read `template` and judge everything.
+8. **`LEFT_SINCE_CLAUDE_MD` stays `HARNESS-145`.** The story does pin
+   `CLAUDE.md`'s text, contrary to the planned reason; the constant stays
+   because `CLAUDE.md` has not changed since HARNESS-136. Changing it
+   would touch `_lib.sh`, which every suite sources.
+9. **The suite stops declaring `CLAUDE.md` fixture-only (C-6).** It now
+   reads the file. Two lists in `selftest-needed.test.sh` follow, so
+   `touches:` and `**Writes:**` gain that file.
+10. **DV-1 deletes another paragraph**, lines 131-132, which no older
+    assertion pins, so the expected count is exactly the two new
+    assertions. DV-3 is added for the unreachable half, with its reason
+    in the section.
+11. **Gate.** Every gate in `project.conf` has an empty command
+    (`bash scripts/gates.sh --list`: all eight `<unconfigured>`). The
+    artifact is judged by `bash scripts/selftest.sh rules-trim`, which CI
+    runs on the PR (`gates.yml` runs `selftest.sh --ci`, which runs every
+    suite when the PR changes a harness path). `required_gates: []` stays.
+12. **Epic.** `epic:` is empty and `docs/backlog/epics/` holds no epic for
+    this round, so there is no done-when to check the criteria against.
+13. **Open for the user, not blocking RED:** `ru.classify` is lines 47-78
+    as planned (1,592 bytes, the figure HARNESS-155 uses). Lines 47-52,
+    "Categories are decided by `paths.conf`" and the one-path
+    `classify.sh` example, are arguably every agent's. Kept as planned:
+    `CLAUDE.md` line 180 keeps the command in front of everyone, and
+    nothing moves in this story. The row is one line to change before
+    HARNESS-155 moves it.
