@@ -5,7 +5,7 @@ slug: a-punctuated-dotted-id-is-pinned-to-the
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-171-a-punctuated-dotted-id-is-pinned-to-the
 depends_on: [HARNESS-170]      # true ordering: HARNESS-170 built the strip loop and the AC-3 describe, with its twin fixture, that this story adds to; its diff review round 1 left the finding this story closes. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares
 touches: [.claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -340,6 +340,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by `/plan-story` on `main` at `c24b373`, with no story active; not from inside `/advance-story`. No override was stated in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. A first RED dispatch in a side session, same model, was blocked by that session's sandbox and left nothing (see `## Notes`).
+- GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 
 ## Out of scope
 
@@ -518,10 +519,21 @@ ending 2746, `rm` at 2747, floors line 61, `floors.test.sh` line 163).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-10T17:24:03Z
+    commit: 9284e04 (working tree had uncommitted changes)
+    tree:   5e90f4fa798832c3b292fc8dd841bcd2b45301a1
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -623,3 +635,13 @@ ending 2746, `rm` at 2747, floors line 61, `floors.test.sh` line 163).
   `3ae37b1e`; the procedure log reads `procedure: 744 passed, 0 failed` and
   `744 assertions executed, 744 declared`. Green on arrival, as C-5 says;
   DV-1 at GATES earns the four. C-4 amended by RED to release 174.
+- GREEN (2026-12-10): VERSION 173 -> 174 (`174 (2026-12-10)`; 173 is
+  HARNESS-151's, and no remote branch held 174). No source written.
+  Orchestrator check: the staged diff is the VERSION line only;
+  `git diff --exit-code c24b373 -- scripts/procedure.sh` empty (AC-2).
+  `attest.sh check -- bash scripts/gates.sh`: `fresh`, `exit: 0`, tree
+  `0e2fe39d`, log line 17 `All required gates passed (0 ran, 7 unconfigured,
+  0 known).` `attest.sh check -- bash scripts/selftest.sh procedure`:
+  `fresh`, `exit: 0`, `procedure: 744 passed, 0 failed`. The developer ran
+  the full gates twice on the identical tree (the second by mistake, inside
+  a listing command); the second is the record in `## Gate results`.
