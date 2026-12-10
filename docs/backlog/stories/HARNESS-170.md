@@ -5,7 +5,7 @@ slug: a-story-id-typed-with-trailing-punctuati
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-170-a-story-id-typed-with-trailing-punctuati
 depends_on: []      # none. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares. Run it one at a time, never beside another
 touches: [scripts/procedure.sh, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -308,6 +308,19 @@ no strip to remove, and those assertions are already red. **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/\[ -z "\$bare" \] || id="\$bare"/:/' -- bash scripts/selftest.sh procedure ``
 
+**Result DV-1 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/\[ -z "\$bare" \] || id="\$bare"/:/) ===
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN,': stdout is, byte for byte, the bare id's
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN.': stdout is, byte for byte, the bare id's
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN;': stdout is, byte for byte, the bare id's
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN:': stdout is, byte for byte, the bare id's
+... (42 HARNESS-170 assertions red in all)
+procedure: 698 passed, 42 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T004744Z.1894.bak) ===
+```
+
 **DV-2. Earns AC-3 (an exact id with a file is used unchanged).** With the
 guard's file test made always false, so that every id is stripped, AC-3's
 assertion **must** fail: `<id>.` is served as `<id>`. RED cannot run this:
@@ -316,11 +329,33 @@ is. **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/&& \[ -f "\$ROOT\/docs\/backlog\/stories\/\$id\.md" \]; }/\&\& false; }/' -- bash scripts/selftest.sh procedure ``
 
+**Result DV-2 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/&& \[ -f "\$ROOT\/docs\/backlog\/stories\/\$id\.md" \]; }/\&\& false; }/) ===
+FAIL HARNESS-170 AC-3 [no --parts] 'TWIN-1.', with its own story file at RED, gets the RED parts with $1 as TWIN-1., not its twin TWIN-1's at GATES: stdout is, byte for byte, the parts head,RED,returns,rules,finish as this suite cuts them
+FAIL HARNESS-170 AC-3 [--parts phase,returns,rules] 'TWIN-1.', with its own story file at RED, gets the RED parts with $1 as TWIN-1., not its twin TWIN-1's at GATES: stdout is, byte for byte, the parts RED,returns,rules as this suite cuts them
+procedure: 738 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T004851Z.5647.bak) ===
+```
+
 **DV-3. Earns AC-5 (the set only).** With `!` added to the set, AC-5's
 `<id>!` assertion **must** fail: the id is served instead of failing open.
 RED cannot run this: there is no set to widen. **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/;:\])/;:!])/' -- bash scripts/selftest.sh procedure ``
+
+**Result DV-3 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/;:\])/;:!])/) ===
+FAIL HARNESS-170 AC-5 [no --parts] 'F-GREEN!' is not one path component, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-5 [no --parts] 'F-GREEN!' is not one path component, and $1 is left as it is: then the whole file, byte for byte
+FAIL HARNESS-170 AC-5 [--parts phase,returns,rules] 'F-GREEN!' is not one path component, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-5 [--parts phase,returns,rules] 'F-GREEN!' is not one path component, and $1 is left as it is: then the whole file, byte for byte
+procedure: 736 passed, 4 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T004950Z.9144.bak) ===
+```
 
 *Amended in RED (2026-12-09, test-developer).* The expression first written
 here, `'s/\*\[,\.\;:\])/*[,.\;:!])/'`, changes nothing against C-1's own
@@ -344,6 +379,22 @@ refused by the same line whatever the assertion says about stripping.
 **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/^valid_story_id "\$id" || open/true || open/' -- bash scripts/selftest.sh procedure ``
+
+**Result DV-4 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/^valid_story_id "\$id" || open/true || open/) ===
+FAIL HARNESS-170 AC-4 [no --parts] '../x,': what is left is not one path component, or nothing is, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-4 [no --parts] '../x,': what is left is not one path component, or nothing is, and $1 is left as it is: then the whole file, byte for byte
+FAIL HARNESS-170 AC-4 [no --parts] 'a/b.': what is left is not one path component, or nothing is, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-4 [no --parts] 'a/b.': what is left is not one path component, or nothing is, and $1 is left as it is: then the whole file, byte for byte
+... (40 HARNESS-170 assertions red in all)
+FAIL AC-3 [no --parts] an id that is not one path component (../x), $1 left as it is: the first line is the reason, exactly
+FAIL AC-3 [no --parts] an id that is not one path component (../x), $1 left as it is: then the whole file, byte for byte
+... (8 HARNESS-136 AC-3 assertions red as well, which the entry expects)
+procedure: 692 passed, 48 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T005050Z.12651.bak) ===
+```
 
 ## Amendments
 
@@ -775,3 +826,4 @@ No Contract block was amended. No acceptance criterion was touched.
   the highest story file and the highest `story/` branch were both
   HARNESS-169.
 
+- GATES (2026-12-10): GREEN's full gate run stands, tree 509ff3317d9ecbf5fdea4b7b27e404b86d6d6675; not run again. DV-1..DV-4 all caught, at the counts the RED handoff predicted (42, 2, 4, 48); `mutate.sh --check` clean.
