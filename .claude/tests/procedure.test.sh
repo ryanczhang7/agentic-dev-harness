@@ -2744,6 +2744,9 @@ for a in "${H170_MODES[@]}"; do
   # shellcheck disable=SC2086
   h136_expect_parts "HARNESS-170 AC-3 [$w] 'TWIN-1.', with its own story file at RED, gets the RED parts with \$1 as TWIN-1., not its twin TWIN-1's at GATES" \
     "$H136_SYN" TWIN-1. "$pd" TWIN-1. $a
+  # shellcheck disable=SC2086
+  h136_expect_parts "HARNESS-171 AC-1 [$w] 'TWIN-1.,', while TWIN-1. at RED and TWIN-1 at GATES both have story files, gets TWIN-1's GATES parts with \$1 as TWIN-1: the whole run goes, and the strip does not stop at TWIN-1." \
+    "$H136_SYN" TWIN-1 "$pb" TWIN-1., $a
   rm -f "$H136_T/docs/backlog/stories/TWIN-1..md"
   # shellcheck disable=SC2086
   h136_expect_parts "HARNESS-170 AC-3 [$w] control: with TWIN-1.'s story file taken away, 'TWIN-1.' gets TWIN-1's GATES parts with \$1 as TWIN-1" \

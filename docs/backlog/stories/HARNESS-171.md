@@ -4,8 +4,8 @@ title: A punctuated dotted id is pinned to the bare story, not the dotted one
 slug: a-punctuated-dotted-id-is-pinned-to-the
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-171-a-punctuated-dotted-id-is-pinned-to-the
 depends_on: [HARNESS-170]      # true ordering: HARNESS-170 built the strip loop and the AC-3 describe, with its twin fixture, that this story adds to; its diff review round 1 left the finding this story closes. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares
 touches: [.claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -187,8 +187,13 @@ No other floor moves. If RED's label or count differs from this block, RED
 amends the block and the numbers follow the suite, never the other way.
 
 **C-4. VERSION.** `.claude/harness/VERSION` goes to the next free release
-number (173 if no other story has taken it by then; `main` is at `172
-(2026-12-10)`), with the real date. `check-boundaries.sh` refuses a harness
+number, with the real date. *Amended in RED, 2026-12-10:* that number is
+**174**, not 173. Reason: HARNESS-151 (merged as #247, `b3ff3c0`) took 173,
+and this branch was rebased onto it, so `VERSION` here already reads
+`173 (2026-12-10)`; a second 173 would not be a bump. If another story takes
+174 before GREEN, GREEN takes the next free number and says so. (Originally:
+"173 if no other story has taken it by then; `main` is at `172
+(2026-12-10)`".) `check-boundaries.sh` refuses a harness
 change that does not bump it. The file classifies as `harness`
 (`bash scripts/classify.sh .claude/harness/VERSION`), so any phase may write
 it; GREEN does, since it is the only thing GREEN has to do (C-5).
@@ -334,6 +339,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by `/plan-story` on `main` at `c24b373`, with no story active; not from inside `/advance-story`. No override was stated in its brief.
+- RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. A first RED dispatch in a side session, same model, was blocked by that session's sandbox and left nothing (see `## Notes`).
 
 ## Out of scope
 
@@ -366,28 +372,111 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Level: the existing shell integration suite (`procedure.test.sh` runs the
+real `scripts/procedure.sh` in a scratch tree against the synthetic
+procedure file). Nothing cheaper can see the strip loop's behaviour, and
+nothing more expensive is needed.
+
+- **AC-1** -> two `h136_expect_parts` calls (one per `H170_MODES` mode: no
+  `--parts`, and `--parts phase,returns,rules`), labelled
+  `HARNESS-171 AC-1 [<mode>] 'TWIN-1.,', ...`, inside the `HARNESS-170 AC-3`
+  describe, between the existing `'TWIN-1.'` call and the
+  `rm -f .../TWIN-1..md`, i.e. while both twin files exist. Each makes two
+  assertions (`exits 0`, and the byte comparison), 4 in all. AC-1's control
+  half (`TWIN-1.` typed exactly gets its own RED parts) is HARNESS-170 AC-3's
+  existing call, not repeated; its mutation half is DV-1 (owner GATES).
+- **AC-2** -> the existing suite, run whole: `procedure: 744 passed, 0
+  failed` (740 old + 4 new, none removed or changed), plus
+  `git diff c24b373 -- scripts/procedure.sh` empty, shown by GREEN.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**This RED is green on arrival, as Contract C-5 says.** The story adds a
+guard against code that already exists; nothing in `scripts/procedure.sh` is
+to change. Do not read the green run as a failed RED.
+
+**Command.**
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh procedure
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+
+**Output (Windows host, local, 2026-12-10, after every RED edit).**
+
+```
+procedure: 744 passed, 0 failed
+
+assertion floors: all 1 suite(s) met their declared floor (744 assertions executed, 744 declared).
+1 harness suite(s) passed.
+```
+attest record: `last:     1 harness suite(s) passed.`, tree
+`3ae37b1e656c706f6648ea18929b5d69201d7134`, log
+`.claude/state/attest-logs/20261210T171443Z.442.log` (line 122 is the count
+line).
+
+```
+floors: 9 passed, 0 failed
+
+assertion floors: all 1 suite(s) met their declared floor (9 assertions executed, 9 declared).
+1 harness suite(s) passed.
+```
+attest record: `last:     1 harness suite(s) passed.`, same tree, log
+`.claude/state/attest-logs/20261210T171547Z.5702.log`.
+
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`: `last:     All
+required gates passed (0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261210T171556Z.6935.log`. This repository's
+`project.conf` is unbootstrapped, so `--fast` runs no gate here; the harness
+suites above are what judge this story.
+
+The suite prints only FAIL lines, so the four new assertions do not appear by
+name in a green log; their presence is the count, 740 -> 744 executed.
+
+**Files touched.**
+
+| File | Change | AC |
+|---|---|---|
+| `.claude/tests/procedure.test.sh` | 3 lines added after line 2746 (C-2's call, label and arguments verbatim); no other line changed | AC-1 (AC-2 by not changing anything else) |
+| `.claude/tests/floors.conf` | line 61 `procedure` 740 -> 744; HARNESS-171 history comment appended at the end | floors for AC-1's 4 assertions |
+| `.claude/tests/floors.test.sh` | line 163 `procedure 740` -> `procedure 744` | same |
+| `docs/backlog/stories/HARNESS-171.md` | Contract C-4 amended (release 174, reason given there); this section and `## Test plan` | - |
+
+`.claude/harness/VERSION` and `scripts/procedure.sh` untouched.
+
+**Export shape.** None: no module, no import. The tests drive
+`scripts/procedure.sh` as a command and compare its stdout byte for byte
+with the suite's own `h136_cut` of the synthetic procedure file. They pin the
+script's observable output for `'TWIN-1.,'` with both twin files present, and
+nothing about how the strip loop is written.
+
+**Passed on arrival, and what earns it.** All 4 new assertions. They are
+earned by **DV-1**, owned by **GATES**, not run in RED (the orchestrator runs
+it against the tree the PR carries; RED did not run `mutate.sh`). Expected:
+exactly 2 red, `procedure: 742 passed, 2 failed`, both the byte comparison,
+both labelled `HARNESS-171 AC-1 [<mode>] 'TWIN-1.,', ...`; the two `exits 0`
+stay green. The label is C-2's verbatim, so DV-1's expected lines stand
+unchanged.
+
+**The control's premise, measured.** The byte comparison could pass
+vacuously only if `TWIN-1.`'s RED cut equalled `TWIN-1`'s GATES cut. Measured
+with the suite's own `h136_cut`, synthetic file and `H136_MARKS` extracted
+into a scratch script (read-only; nothing in the tree written):
+
+| Mode | `h136_cut … TWIN-1. <RED parts>` (defect's answer) | `h136_cut … TWIN-1 <GATES parts>` (expected) | Equal? |
+|---|---|---|---|
+| no `--parts` | 453 bytes | 504 bytes | differ |
+| `--parts phase,returns,rules` | 249 bytes | 304 bytes | differ |
+
+Same numbers the first, blocked RED dispatch measured. That they differ is a
+precondition for DV-1's 2 red; confirming the 2 red is GATES's job.
+
+**GREEN's job, all of it.** (1) `.claude/harness/VERSION` -> `174
+(<real date>)` (C-4 as amended: 173 is HARNESS-151's); (2) the full gates,
+`bash scripts/attest.sh -- bash scripts/gates.sh`; (3) show
+`git diff c24b373 -- scripts/procedure.sh` empty (AC-2). No source change.
+
+**Nothing discovered that changes the approach.** Every line number in
+Contract C-2 and C-3 held on this tree (describe at 2735, `'TWIN-1.'` call
+ending 2746, `rm` at 2747, floors line 61, `floors.test.sh` line 163).
 
 ## Regressions
 
@@ -515,3 +604,22 @@ name, below the table.
   by GATES; no epic, so no done-when to check. `main` moved `c24b373` ->
   `e350d64` before RED; that commit touches only `HARNESS-170.md`, so every
   line number in the Contract still holds.
+- RED, first dispatch (2026-12-10): `test-developer`, planned `opus`,
+  resolved Opus 5.5 (`claude-opus-5-5`). Blocked: the side session it ran in
+  may not edit files under `.claude/` (a session sandbox rule, not the phase
+  lock). It wrote nothing that stayed: two `sed -i` floor edits made in the
+  same batch as the refused Edit were undone with `git checkout`. It did
+  confirm C-2's control premise read-only: `h136_cut` of `TWIN-1.` (RED) and
+  `TWIN-1` (GATES) differ in both modes (453 vs 504 bytes full, 249 vs 304
+  bytes with `--parts phase,returns,rules`). RED is to be re-run from the
+  main session.
+- RED, second dispatch (2026-12-10), from the main session after rebasing the
+  branch onto `origin/main` at `b3ff3c0` (HARNESS-151 DONE; the rebase moved
+  no Contract line number). Orchestrator check: the staged diff is C-2's three
+  lines after line 2746 and nothing else in `procedure.test.sh`; floors 740 ->
+  744 in both files; `scripts/procedure.sh` has no diff against `origin/main`.
+  `attest.sh check` on `bash scripts/selftest.sh procedure` and on
+  `bash scripts/selftest.sh floors`: both `fresh`, `exit: 0`, tree
+  `3ae37b1e`; the procedure log reads `procedure: 744 passed, 0 failed` and
+  `744 assertions executed, 744 declared`. Green on arrival, as C-5 says;
+  DV-1 at GATES earns the four. C-4 amended by RED to release 174.
