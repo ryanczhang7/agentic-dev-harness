@@ -5,7 +5,7 @@ slug: the-developer-agents-tool-lists-drop-tod
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-151-the-developer-agents-tool-lists-drop-tod
 depends_on: []      # none. It shares feature-developer.md, the floors files and VERSION with HARNESS-147 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/agents/test-developer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -277,6 +277,22 @@ arguments, and the file is LF, so the `$` anchor matches.
 
 Paste the failing assertions and `mutate.sh`'s restore line here.
 
+**Result (GATES, 2026-12-10): caught, as RED predicted** (2 red,
+`341 passed, 2 failed`; predicted 2, the same two):
+
+```
+=== mutate: .claude/agents/test-developer.md (1 line(s) changed by s/^tools: Read, Grep, Write, Edit, Bash, Skill$/tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite/) ===
+  4 - tools: Read, Grep, Write, Edit, Bash, Skill
+  4 + tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite
+    FAIL HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: ...
+         actual:   .claude/agents/test-developer.md: its tools are not the planned six
+    FAIL HARNESS-133 AC-2 / C-1, HARNESS-151 AC-1 / AC-3: test-developer.md's frontmatter carries exactly one tools line, byte for byte `tools: Read, Grep, Write, Edit, Bash, Skill`
+         actual:   tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite
+dispatch: 341 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-151/.claude/state/mutations/.claude_agents_test-developer.md.20261210T032120Z.1534.bak) ===
+  4: tools: Read, Grep, Write, Edit, Bash, Skill
+```
+
 **DV-2. The two zeros, read again before the PR.** The cut is right only
 while no developer dispatch has called either tool, and this story's own RED
 and GREEN dispatches run on the old line. Count `Glob` and `TodoWrite`
@@ -300,6 +316,32 @@ It prints one line per agent and tool that was called. The reading is
 right when it shows `Bash` and `Grep` lines for both agents (the pattern
 counts) and no `Glob` or `TodoWrite` line for either. Paste its output
 here.
+
+**Result (GATES, 2026-12-10): both zeros hold.** Run by the orchestrator
+with the command above, over every subagent transcript written since
+2026-12-08 (this story's own RED and GREEN dispatches included). No `Glob`
+or `TodoWrite` line for either agent; the `Bash` and `Grep` lines show the
+pattern counts:
+
+```
+    834 feature-developer Bash
+    258 feature-developer Edit
+     20 feature-developer Grep
+    148 feature-developer Read
+      4 feature-developer Skill
+     27 feature-developer SubagentHandback
+     12 feature-developer Write
+   1781 test-developer Bash
+    333 test-developer Edit
+      6 test-developer Grep
+    156 test-developer Read
+     58 test-developer Skill
+     33 test-developer SubagentHandback
+     26 test-developer Write
+```
+
+`SubagentHandback` is the client's own hand-back call, which no `tools:`
+line declares.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 only. DV-2 is a
 measurement, not a mutation. No test here is written against text that
@@ -650,9 +692,9 @@ named.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-10T03:15:00Z
-    commit: 2026449 (working tree had uncommitted changes)
-    tree:   459964846eaa9a26ca4ffb638545cc93c781f999
+    run:    2026-12-10T03:23:20Z
+    commit: 00691a2 (working tree had uncommitted changes)
+    tree:   b0d82617c8e4eef6f6ca772226a0929031e3f7df
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -730,3 +772,7 @@ named.
   passed, 0 failed`; `gates.sh` exit 0, every gate unconfigured. The diff is
   C-1's two lines and nothing else; no test file in it. Unattested by the
   developer: `attest` 260/0, `briefs` 31/0.
+- GATES (2026-12-10): DV-1 caught exactly the two assertions RED predicted;
+  DV-2's two zeros hold over every developer transcript since 2026-12-08.
+  Release 173 (main is at 172). HARNESS-171, planned in the main checkout,
+  also names 173 and takes the next free number when it reaches GATES.
