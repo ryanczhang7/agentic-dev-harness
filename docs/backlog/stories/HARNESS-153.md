@@ -5,7 +5,7 @@ slug: every-always-loaded-rule-has-an-id-its-c
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
 touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -609,6 +609,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-153` at `7591d0f`, no override in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 ## Out of scope
 
 - **Moving any text.** `CLAUDE.md`, `rules.md`, the agent files and
@@ -1005,10 +1006,21 @@ holding no `|` and no `$1` if the home is a procedure part; and
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-10T23:22:33Z
+    commit: 225c819 (working tree had uncommitted changes)
+    tree:   31d2e81a72808e3caf6cb80b3ec03090b2f98bc8
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1113,3 +1125,4 @@ decisions, numbered. The acceptance criteria were not changed.
     HARNESS-155 moves it.
 - User decision (2026-12-10), on the PLANNED re-check's one question: `ru.classify` keeps `rules.md` lines 47-78, as planned ("Keep 47–78"). C-3 and HARNESS-155's byte target stand.
 - RED (2026-12-10), orchestrator check: `attest.sh check` on tree `5f263587`, each `status: ok`, `exit: 0`: `selftest.sh rules-trim` (log `20261210T223704Z.273.log`, `rules-trim: 113 passed, 0 failed`), `selftest-needed` (`20261210T223744Z.2022.log`), `floors` (`20261210T224356Z.19491.log`), `shipped-docs` (`20261210T224402Z.19878.log`), `gates.sh --fast` (`20261210T224414Z.1107.log`, `All required gates passed (0 ran, 5 unconfigured, 0 known).`). Step 1's log `20261210T221812Z.1787.log` reads `rules-trim: 74 passed, 39 failed`, 39 FAIL lines, and no error but the `command not found` for the two undefined functions: the controls were red for want of the check. `git diff 53c8e89 --cached` touches nothing under `scripts/`, `CLAUDE.md`, `.claude/harness/` or `.claude/agents/`. I ran nothing myself. DV-3's expected count is 7 per the handoff (not the planned 5); GATES copies it into the DV block.
+- GREEN (2026-12-10), orchestrator check: staged diff is `.claude/harness/VERSION` 175 -> 176 only (origin/main at 175); `git diff 225c819 -- .claude/tests` is empty. `attest.sh check` on tree `d992f8a5`, both `status: ok`, `exit: 0`: `selftest.sh rules-trim` (log `20261210T232051Z.5680.log`, `rules-trim: 113 passed, 0 failed`, floor met) and `gates.sh` (log `20261210T232231Z.505.log`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`); `## Gate results` is on the stamp's tree `31d2e81a`. The developer re-measured the per-unit grep counter control at 91, as the handoff records. I ran nothing myself.
