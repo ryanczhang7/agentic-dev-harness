@@ -1,7 +1,7 @@
 ---
 name: feature-developer
 description: Writes the minimum production code that makes the failing tests pass (the GREEN phase), then drives the quality gates to green. Use after a story's RED phase is complete. Writes source and config; never touches test files.
-tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite
+tools: Read, Grep, Write, Edit, Bash, Skill
 model: opus
 ---
 

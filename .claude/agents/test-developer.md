@@ -1,7 +1,7 @@
 ---
 name: test-developer
 description: Writes failing tests from a story's acceptance criteria before any production code exists (the RED phase). Use when a story enters RED. Writes only test files; never production code.
-tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite
+tools: Read, Grep, Write, Edit, Bash, Skill
 model: opus
 ---
 
