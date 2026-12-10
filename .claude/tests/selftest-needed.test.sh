@@ -1726,7 +1726,7 @@ assert_eq "step 2 no longer says only \`or the library changed;\`" 0 \
 # ===========================================================================
 
 H131_CM='CLAUDE.md'
-H131_NS_CM="${H115_NS}lib phase-guard plan refresh rules-trim shipped-docs sigpipe worktree"
+H131_NS_CM="${H115_NS}lib phase-guard plan refresh shipped-docs sigpipe worktree"
 
 # Before the commit on main: a tracked CLAUDE.md, so the change is an edit.
 h131_claude() { put "$H131_CM" '# house rules'; }
@@ -1734,23 +1734,27 @@ h131_claude() { put "$H131_CM" '# house rules'; }
 h131_decl_mutate() { h131_claude; printf '# fixture-only: %s\n' "$H131_CM" >> "$d/.claude/tests/mutate.test.sh"; }
 
 # ---------------------------------------------------------------------------
-describe "HARNESS-131 AC-1: a CLAUDE.md edit over the real suites selects the six suites that read it"
+describe "HARNESS-131 AC-1: a CLAUDE.md edit over the real suites selects the seven suites that read it"
 
 # HARNESS-145 (AC-6, C-4): attest reads the real CLAUDE.md through
 # green_close_problems since HARNESS-134, and no longer declares it
-# fixture-only: six selected, eight declaring.
+# fixture-only: six selected, eight declaring. HARNESS-153 (C-6): rules-trim
+# reads it through rules_map_problems and no longer declares it: seven
+# selected, seven declaring.
 h115_real h131_claude
 h115_edit "$H131_CM"
-h115_expect "AC-1: CLAUDE.md changed over the real suites prints attest, mutate, reporting, run-queue, selftest-needed and story, and names the eight that declare it" \
+h115_expect "AC-1: CLAUDE.md changed over the real suites prints attest, mutate, reporting, rules-trim, run-queue, selftest-needed and story, and names the seven that declare it" \
   "attest
 mutate
 reporting
+rules-trim
 run-queue
 selftest-needed
-story" first "$(hdr 6 "$H115_M" 1)" "$H131_NS_CM" \
+story" first "$(hdr 7 "$H115_M" 1)" "$H131_NS_CM" \
   "attest|$H131_CM|mentioned" \
   "mutate|$H131_CM|mentioned" \
   "reporting|$H131_CM|mentioned" \
+  "rules-trim|$H131_CM|mentioned" \
   "run-queue|$H131_CM|mentioned" \
   "selftest-needed|$H131_CM|mentioned" \
   "story|$H131_CM|mentioned"
@@ -1775,12 +1779,14 @@ h115_expect "AC-3: a copy of the real mutate.test.sh declaring CLAUDE.md is stil
   "attest
 mutate
 reporting
+rules-trim
 run-queue
 selftest-needed
-story" first "$(hdr 6 "$H115_M" 1)" "$H131_NS_CM" \
+story" first "$(hdr 7 "$H115_M" 1)" "$H131_NS_CM" \
   "attest|$H131_CM|mentioned" \
   "mutate|$H131_CM|$H115_DESPITE" \
   "reporting|$H131_CM|mentioned" \
+  "rules-trim|$H131_CM|mentioned" \
   "run-queue|$H131_CM|mentioned" \
   "selftest-needed|$H131_CM|mentioned" \
   "story|$H131_CM|mentioned"
@@ -1863,6 +1869,8 @@ assert_eq "advance-story.md's step 2 names the scheduled full run" yes \
 # _lib.sh. A helper names nothing to R3, so each of the eleven names the file
 # in its own source (Contract C-6), and refresh, which writes its own copies,
 # declares it fixture-only. The list is the story's, read out (C-7).
+# HARNESS-153 (C-6): rules-trim names it too, for the copy rules_map_problems
+# hands procedure.sh in a scratch root: twelve readers.
 #
 # THE PATH IS BUILT FROM TWO HALVES HERE, so the assertion below does not
 # itself select this suite: RED wrote it first and watched it print `all`
@@ -1885,11 +1893,11 @@ h136_unname() {
   done
 }
 
-describe "HARNESS-136 AC-8: a change to the procedure file alone selects the eleven suites that read the procedure"
+describe "HARNESS-136 AC-8: a change to the procedure file alone selects the twelve suites that read the procedure"
 
 h115_real
 h115_edit "$H136_P"
-h115_expect "AC-8: the procedure file changed alone over the real suites prints the eleven readers, and names refresh as not selected" \
+h115_expect "AC-8: the procedure file changed alone over the real suites prints the twelve readers, and names refresh as not selected" \
   "attest
 boundaries
 dispatch
@@ -1897,10 +1905,11 @@ phase
 policy
 procedure
 reporting
+rules-trim
 run-queue
 selftest-needed
 shipped-docs
-story" first "$(hdr 11 "$H115_M" 1)" \
+story" first "$(hdr 12 "$H115_M" 1)" \
   "${H115_NS}refresh" \
   "attest|$H136_P|mentioned" \
   "boundaries|$H136_P|mentioned" \
@@ -1909,6 +1918,7 @@ story" first "$(hdr 11 "$H115_M" 1)" \
   "policy|$H136_P|mentioned" \
   "procedure|$H136_P|mentioned" \
   "reporting|$H136_P|mentioned" \
+  "rules-trim|$H136_P|mentioned" \
   "run-queue|$H136_P|mentioned" \
   "selftest-needed|$H136_P|mentioned" \
   "shipped-docs|$H136_P|mentioned" \
