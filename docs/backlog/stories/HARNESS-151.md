@@ -4,11 +4,11 @@ title: The developer agents' tool lists drop TodoWrite and Glob, which no dispat
 slug: the-developer-agents-tool-lists-drop-tod
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-151-the-developer-agents-tool-lists-drop-tod
 depends_on: []      # none. It shares feature-developer.md, the floors files and VERSION with HARNESS-147 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
-touches: [.claude/agents/feature-developer.md, .claude/agents/test-developer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+touches: [.claude/agents/feature-developer.md, .claude/agents/test-developer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, docs/wiki/audits/runtime-cut-2-2026-12-08.md]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the dispatch suite, which CI runs in full on the PR
 ---
 
@@ -109,7 +109,7 @@ full `bash scripts/selftest.sh`.
 
 ## Contract
 
-**Writes:** `.claude/agents/feature-developer.md`, `.claude/agents/test-developer.md`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/agents/feature-developer.md`, `.claude/agents/test-developer.md`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`, `docs/wiki/audits/runtime-cut-2-2026-12-08.md`
 
 RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen; this section is
@@ -410,6 +410,7 @@ name, below the table.
 - PLANNED re-read (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Dispatched from `/advance-story HARNESS-151`; no override.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 - GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
+- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override.
 ## Out of scope
 
 - **`mutation-tester`, `lead-designer` and `lead-po`.** Their lines are
@@ -688,6 +689,47 @@ named.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-10)
+
+Dispatch: `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved
+Fable 5.2 (`claude-fable-5-2`), no override. It ran beside the attested
+`--changed` run on `ac862d5` and changed no file. Report, pasted whole:
+
+**What this change does:** It removes `Glob` and `TodoWrite` from the `tools:` line of the two developer agents (`feature-developer.md`, `test-developer.md`), so those two tool definitions are no longer sent on every developer dispatch. It extends the existing tools guard in `.claude/tests/dispatch.test.sh` (`tools_problems`) to pin the new six-tool line byte for byte and to refuse a developer body that names either dropped tool in backticks. The dispatch floor goes 312 to 343, the release to 173, and the audit records the user's approval of item 10's second sentence.
+
+**What I checked:** No findings.
+
+- **The diff against `origin/main` (`e350d64`).** The two agent files change on line 4 only. The six row sits inside the "exactly one non-empty `tools:` line" branch, after the MCP and dispatch rows, as the planned-seven row does. The body row sits outside that branch.
+- **The suite at HEAD.** In a `git archive HEAD` export outside both trees, `bash scripts/selftest.sh dispatch` gave `dispatch: 343 passed, 0 failed` and met the floor.
+- **The assertion count.** The new assertions are 3 + 16 + 4 + 8 = 31, which matches the floor change in both `floors.conf` and `floors.test.sh`.
+- **My own probe, on inputs the suite does not use.** In the export I rewrote `feature-developer.md` with CRLF line endings and appended a fenced block holding `` `Glob` ``. I appended to `test-developer.md` a line with a bare "Glob tool", `` `Glob(pattern)` `` and a bare TodoWrite.
+  - The real-tree assertion gave exactly one line: `.claude/agents/feature-developer.md: its body names a tool it does not declare`.
+  - So CRLF does not trip the six-line compare, because `load` strips the `\r`.
+  - A code span inside a fence is caught.
+  - Bare words and `` `Glob(pattern)` `` are silent, which is what AC-4 and C-3 define.
+- **Instructions a developer agent could still receive.** I grepped `Glob`, `glob` and `TodoWrite` over `.claude/agents`, `.claude/skills`, `.claude/commands`, `procedure.md`, `rules.md`, `CLAUDE.md`, `README.md`, `scripts`, `.claude/hooks` and `docs/wiki` (audits apart).
+  - As a tool name, the only hits are the three other agents' `tools:` lines, `setup-environment.md`'s `allowed-tools:` and `settings.json:21`.
+  - Every lowercase "glob" in the skills means a file pattern, not the tool.
+  - No skill, command or procedure tells a developer to call either tool, so narrowing the guard to the two bodies leaves no dead end today.
+- **C-5's readers list.** Nothing outside `dispatch.test.sh` reads an agent's `tools:` line or matches the guard's reasons. The only other mention of "planned six" is the `floors.conf` comment.
+- **Precedence for odd files.** A developer file with no `tools:` line, two, or an empty one gives HARNESS-133's line and not the six line; the body row is still judged. Each case is pinned by a fixture.
+
+Two things I noticed that are not findings:
+
+- **The audit file is outside the story's declaration.** `docs/wiki/audits/runtime-cut-2-2026-12-08.md` is in the diff but not on the Contract's `**Writes:**` line or in `touches:`. `plan.sh conflicts` therefore cannot see a second story from the same audit group editing the same approval line.
+- **A stale comment, not from this diff.** The header of `t_frontmatter` says `TB` is "n when there is no closing `---`"; the code sets 0. In a developer file with an unclosed frontmatter the body scan would read the `description:` line too. No fixture or real file is in that state.
+
+Not checked: the consumers' own agent files. A consumer that has customised a developer `tools:` line will fail `dispatch` in its CI after refreshing to 173, as it already would for a customised `lead-po` line under HARNESS-133. HARNESS-171 in the main checkout also names release 173; the story's Notes say the second to reach GATES renumbers.
+
+Verdict: Ship.
+
+**Orchestrator, round 1.** No finding. The first note is taken: the audit
+file is added to `touches:` and the Contract's `**Writes:**` line, after the
+self-test exited (both are story text, no harness path). The stale
+`t_frontmatter` comment predates this story and is left to a later one.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -779,3 +821,14 @@ named.
 - GATES → REVIEW (2026-12-10): `--floors` named `dispatch` and `floors`; run
   on their own, one after another: `dispatch` - `1 harness suite(s)
   passed.`; `floors` - `1 harness suite(s) passed.`
+- Self-test at GATES → REVIEW (2026-12-10), log
+  `attest-logs/20261210T032635Z.757.log`:
+
+      command:  SELFTEST_JOBS=4 bash scripts/selftest.sh --changed
+      tree:     ee89d0e8f4a7e15feab947eb792f8ec9b4747173
+      exit:     0
+      duration: 288s
+      last:     11 harness suite(s) passed.
+
+  Header: `selftest: --changed — 11 of 38 suite(s) selected`. Diff review
+  round 1: `Verdict: Ship.`
