@@ -14,14 +14,20 @@ required_gates: []  # every gate is unconfigured here; the artifact is judged by
 
 ## Context
 
-Audit `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, decided item 10, its
-second sentence: "drop TodoWrite and Glob from the developer agents' tool
-lists, since no agent has ever called them" (evidence CX-5). The decision is
-settled for the two developer agents. The claim under it was re-measured for
-this story before cutting (Contract C-2), because a tool that was used
-would have stayed.
+Audit `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, item 10 under
+"Decided", its second sentence: "drop TodoWrite and Glob from the developer
+agents' tool lists, since no agent has ever called them" (evidence CX-5).
+The item names the two developer agents and no other. On `e350d64` the
+audit's approval line records items 6 and 7 only and says "the other items
+are still proposed", so the user's approval of this sentence is asked for
+before RED; the user approved it on 2026-12-09 (`## Notes`). The claim under
+it was re-measured for this story
+before cutting (Contract C-2), because a tool that was used would have
+stayed.
 
-**Today (main at `4986995`, release 165).** `feature-developer.md` and
+**Today.** The story was cut on main at `4986995` (release 165) and re-read
+on `e350d64` (release 172) on 2026-12-09; the two lines, the guard and the
+line numbers below are the same on both. `feature-developer.md` and
 `test-developer.md` both declare
 `tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite`. HARNESS-133
 gave the two planning roles a seven-tool line and left these two unchanged,
@@ -67,6 +73,10 @@ dispatches after the release (`## Notes`).
 repository's `project.conf` has an empty command. The artifact is judged by
 `bash scripts/selftest.sh dispatch`, which holds the tools guard
 (`tools_problems`, HARNESS-133), and CI runs every suite on the PR.
+Confirmed on `e350d64`: `bash scripts/gates.sh --list` shows all eight gates
+`<unconfigured>`, so `required_gates` stays empty, and
+`.github/workflows/gates.yml` runs `bash scripts/selftest.sh --ci` and the
+full `bash scripts/selftest.sh`.
 
 ## Acceptance criteria
 
@@ -74,7 +84,7 @@ repository's `project.conf` has an empty command. The artifact is judged by
   `.claude/agents/test-developer.md`, when `tools_problems` reads them, then
   each one's frontmatter carries exactly one `tools:` line, byte for byte
   `tools: Read, Grep, Write, Edit, Bash, Skill`, and the guard prints
-  nothing for them. *Control:* each file as it is on `4986995` gives exactly
+  nothing for them. *Control:* each file as it is on `e350d64` gives exactly
   one line, `<path>: its tools are not the planned six`.
 - **AC-2** — Given a fixture of either file, when its line is the planned
   six with `, TodoWrite` appended, or with `Glob` after `Grep`, or in
@@ -90,7 +100,9 @@ repository's `project.conf` has an empty command. The artifact is judged by
   `Glob` from `lead-po`'s line still gives
   `.claude/agents/lead-po.md: its tools are not the planned seven`.
 - **AC-4** — Given the two developer files, when the guard scans their
-  bodies, then neither names `TodoWrite` or `Glob` as a tool to use: an
+  bodies, then neither names `TodoWrite` or `Glob` as a tool to use, which
+  is read as: no body line holds `` `TodoWrite` `` or `` `Glob` `` as a code
+  span, and the guard prints nothing for them. An
   instruction to call a tool the agent no longer has would be a dead end.
   *Control:* a fixture whose body says "list the files with `Glob`" gives
   exactly one line, `<path>: its body names a tool it does not declare`.
@@ -103,7 +115,8 @@ RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen; this section is
 not.
 
-**C-1. The two lines.** Line 4 of each file on `4986995`:
+**C-1. The two lines.** Line 4 of each file on `e350d64` (the same on
+`4986995`, where the story was cut):
 
 | File | Today | After |
 |---|---|---|
@@ -111,7 +124,9 @@ not.
 | `.claude/agents/test-developer.md` | `tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite` | `tools: Read, Grep, Write, Edit, Bash, Skill` |
 
 No trailing space. The order is today's with the two entries removed.
-HARNESS-147 edits `feature-developer.md`'s `## Method`, not its frontmatter.
+HARNESS-147, merged since, edited `feature-developer.md`'s `## Method`, not
+its frontmatter. Both files are LF in the index and the worktree
+(`eol=lf`), which DV-1's `$` anchor relies on.
 
 **C-2. The measurement, and how it was taken.** For every
 `*/subagents/*.meta.json` under `C:/Users/ryanc/.claude/projects/` (2,003),
@@ -123,12 +138,20 @@ beside it, counted per name. The pattern is not blind: it counts 24,169
 after that is not in it; RED need not re-measure, and GATES re-reads the
 two zeros once (DV-2) because the cut rests on them.
 
+Read again at PLANNED, 2026-12-09, with DV-2's command, over the
+transcripts written since 2026-12-08: `feature-developer` 24 transcripts,
+`test-developer` 27, and 0 `Glob` and 0 `TodoWrite` calls in either. The
+pattern still counts: 20 and 6 `Grep` calls, 770 and 1,663 `Bash`.
+
 **C-3. The guard.** It extends `tools_problems` in
 `.claude/tests/dispatch.test.sh` (HARNESS-133 C-4), in its shape and
-precedence. `T_FEAT_LINE` and `T_TEST_LINE` (lines 3167 and 3168 on
-`4986995`), which HARNESS-133 read out as "the three lines this story must
-leave unchanged", take the new value; `T_MUT_LINE` and `T_SEVEN` keep
-theirs. Two reasons are added, byte for byte:
+precedence. On `e350d64` the function is at line 3267, its per-file body
+`t_file` at 3217, and the planned-seven row at 3235 to 3237. `T_SEVEN` is
+line 3165, `T_FEAT_LINE` 3167, `T_TEST_LINE` 3168 and `T_MUT_LINE` 3169 (the
+same lines as on `4986995`). `T_FEAT_LINE` and `T_TEST_LINE`, which
+HARNESS-133 read out as "the three lines this story must leave unchanged",
+take the new value; `T_MUT_LINE` and `T_SEVEN` keep theirs. Two reasons are
+added, byte for byte:
 
 - `its tools are not the planned six`, for the two developer files, compared
   as the whole line;
@@ -136,11 +159,102 @@ theirs. Two reasons are added, byte for byte:
   when a body line holds `` `Glob` `` or `` `TodoWrite` `` as a code span.
   The body rows come after the tools rows, as HARNESS-133's do.
 
+Pinned so that each control is exactly one line:
+
+- *The six row* sits where the seven row does: only when the file has
+  exactly one non-empty `tools:` line, after the MCP and dispatch rows,
+  independent of both, at most once per file. A developer file with no
+  `tools:` line, more than one, or an empty one gives HARNESS-133's line and
+  not also the six line.
+- *The two developer files* are the paths
+  `.claude/agents/feature-developer.md` and
+  `.claude/agents/test-developer.md`, compared whole, as `LEADPO` and
+  `T_LEADDES` are.
+- *The body* is every line after the frontmatter's closing `---`
+  (`t_frontmatter`'s `TB`); the `description:` line is not body. *A code
+  span* is the literal bytes `` `Glob` `` or `` `TodoWrite` `` anywhere in
+  one line, backticks included: `` `Globs` `` and a bare Glob are not it.
+- *The body row* is printed at most once per file, however many lines or
+  which of the two words, and does not depend on the `tools:` line: a
+  fixture with the eight-tool line and a body naming `` `Glob` `` gives the
+  six line, then the body line.
+- *AC-1's control* is a fixture: the compliant fixture (`t_case`) with one
+  developer file's line set to the eight-tool line, written out in the
+  suite. Not `git show e350d64:...`, which a shallow CI clone cannot
+  answer.
+- *The compliant fixture* (`write_t_plain`, line 3342) gives the developer
+  files a body with no code span, so it stays silent once the constants
+  change.
+
 A changed value is not a removed assertion: every HARNESS-133 assertion
 stays, and the two that pinned the old developer lines pin the new ones.
 
 **C-4. Oracle partition.** AC-1 to AC-4 are **mechanical**: pin the lines
 and reasons exactly. The measurement in C-2 is **settled**: read it out.
+In RED, against the unchanged agent files, three assertions are red: the
+guard over `REPO_ROOT` (line 3383) and the two developer `tools_line` pins
+(line 3386). The fixture assertions pass in RED, as HARNESS-133's did: the
+guard lives in the suite and a fixture does not read the real files. Each
+is a control, the compliant fixture one regression away with a non-empty
+line expected, so none can pass by asserting nothing. RED's handoff lists
+them with the count.
+
+**C-5. Readers of each changed value** (`git grep` over the whole tree at
+`e350d64`, 2026-12-09, for `TodoWrite`, the word `Glob`, `T_FEAT_LINE`,
+`T_TEST_LINE`, `tools_problems`, `T_R_SEVEN`, `planned seven`, a
+frontmatter `tools:` line, and the two file names). **RED's handoff must
+state that this list was checked against the tree, and name any reader it
+found that is not here.**
+
+*The two `tools:` lines (C-1).* Read by:
+
+- `.claude/tests/dispatch.test.sh`, `tools_problems` and `tools_line`
+  (lines 3267 and 3282): the only code that reads an agent's `tools:` line.
+- The client, when it dispatches the agent. Not in the tree.
+- Nothing in `scripts/`, `.claude/hooks/`, `.claude/commands/`,
+  `.claude/skills/`, `.claude/harness/`, `CLAUDE.md`, `README.md` or
+  `docs/wiki/` (the audit apart) names `TodoWrite`, or `Glob` as an agent's
+  tool. The other `Glob` hits are `allowed-tools:` lines of commands
+  (`setup-environment.md:3`, and their copies in `procedure.test.sh` and
+  `attest.test.sh`) and `settings.json:21`: a different field, not changed.
+- `attest.test.sh` (`FD`, `TD`, lines 832 and 833), `briefs.test.sh` and
+  `run-queue.test.sh` read the two files' **bodies**, never the frontmatter
+  `tools:` line; none carries a fixture of it. They are selected by
+  `selftest.sh --changed` because they name the files, and must stay green
+  unchanged.
+
+*`T_FEAT_LINE` and `T_TEST_LINE` (lines 3167 and 3168).* Every use, all in
+`dispatch.test.sh`:
+
+| Line | Use | After the value changes |
+|---|---|---|
+| 3363, 3365 | the compliant fixture's two developer files (`write_t_plain`) | the fixture carries the six, and stays compliant |
+| 3386 | the real-tree byte-for-byte pins (`tools_line`), one per file | pin the six: red in RED, green after GREEN |
+| 3414 | the "no `tools:` line" loop's fixture | unchanged result, `declares no tools` and no second line |
+
+The comment on line 3166, "the three lines this story must leave unchanged",
+stops being true of two of them: RED rewrites it. The label of the real-tree
+assertion on line 3383 names only the planned seven: RED may extend it, and
+a changed label is not a changed assertion.
+
+*`tools_problems`' output.* Called only inside `dispatch.test.sh` (lines
+3384 to 3571, every HARNESS-133 assertion). Two of them hand it a developer
+fixture today, both through the constants above. `floors.conf:1484` names it
+in a comment. No other suite, script or document calls it or matches its
+reasons. Line 3407's fixture puts `TodoWrite` on `mutation-tester`, which
+has no planned line, so it stays silent.
+
+*Records, not readers.* `docs/backlog/stories/HARNESS-133.md` (its C-1 table
+says the two developer lines are "unchanged") and the audit are history and
+are not edited.
+
+**C-6. The floor and the release.** `dispatch` is `312` in
+`.claude/tests/floors.conf` (line 46) and in the table in
+`.claude/tests/floors.test.sh` (line 148). RED raises both to the executed
+count it measures, in the RED commit, with a comment block in `floors.conf`
+in the shape of HARNESS-170's. `.claude/harness/VERSION` is
+`172 (2026-12-10)` on `e350d64`; this story takes the next free number at
+GATES, `173` unless another story lands first, with the real date.
 
 ## Deferred verifications
 
@@ -155,7 +269,13 @@ the probe against a real line of the tree that a rule over the tree owes.
 
 `` bash scripts/mutate.sh .claude/agents/test-developer.md 's/^tools: Read, Grep, Write, Edit, Bash, Skill$/tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite/' -- bash scripts/selftest.sh dispatch ``
 
-Paste the failing assertion and `mutate.sh`'s restore line here.
+Predicted: `dispatch` ends with exactly 2 failed, the guard over the real
+tree and `test-developer.md`'s byte-for-byte pin, and no other. RED's
+handoff confirms that count or corrects it with the reason. Re-checked at
+PLANNED on `e350d64`: `mutate.sh` and `selftest.sh dispatch` take these
+arguments, and the file is LF, so the `$` anchor matches.
+
+Paste the failing assertions and `mutate.sh`'s restore line here.
 
 **DV-2. The two zeros, read again before the PR.** The cut is right only
 while no developer dispatch has called either tool, and this story's own RED
@@ -164,7 +284,21 @@ calls in the `feature-developer` and `test-developer` transcripts written
 since 2026-12-08, with C-2's method. Both **must** be 0. If either is not,
 stop and return it to the orchestrator: a tool that was used stays, and that
 is an `## Amendments` question. RED cannot run this: the dispatches it
-counts have not happened yet. **Owner: GATES.** Paste the per-agent counts
+counts have not happened yet. **Owner: GATES**, run by the orchestrator: it
+reads the user's transcript directory, outside the repository, and writes
+nothing. The command, which ran in 21 s at PLANNED and gave the counts in
+C-2:
+
+```bash
+cd /c/Users/ryanc/.claude/projects && find . -path '*/subagents/*.meta.json' -newermt 2026-12-08 | while IFS= read -r m; do
+  t=$(grep -o '"agentType":"[^"]*"' "$m" | head -1 | cut -d'"' -f4); j="${m%.meta.json}.jsonl"; [ -f "$j" ] || continue
+  grep -o '"type":"tool_use","id":"[^"]*","name":"[^"]*"' "$j" | sed 's/.*"name":"//; s/"$//' | sed "s|^|$t |"
+done | sort | uniq -c | grep -E ' (feature-developer|test-developer) '
+```
+
+It prints one line per agent and tool that was called. The reading is
+right when it shows `Bash` and `Grep` lines for both agents (the pattern
+counts) and no `Glob` or `TodoWrite` line for either. Paste its output
 here.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 only. DV-2 is a
@@ -230,8 +364,8 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED re-read (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Dispatched from `/advance-story HARNESS-151`; no override.
 ## Out of scope
 
 - **`mutation-tester`, `lead-designer` and `lead-po`.** Their lines are
@@ -346,6 +480,18 @@ name, below the table.
 
 ## Notes
 
+- **Open before RED, for the user (2026-12-09):** the audit's approval line
+  on `e350d64` records items 6 and 7 and says the other items are still
+  proposed. Item 10's second sentence, which is this story, has no recorded
+  approval. The planning dispatch did not write one. Once the user answers,
+  the orchestrator records it in the audit as items 6 and 7 are recorded.
+- Re-read at PLANNED on `e350d64` (release 172), 2026-12-09. Changed: AC-1's
+  control names `e350d64` instead of `4986995` (the two lines are the same
+  on both); AC-4 says what "names as a tool to use" is read as, a code
+  span, which Contract C-3 already said; C-3 gained its pins, C-4 the RED
+  expectation, C-5 the readers, C-6 the floor and release; DV-1 gained its
+  predicted count and DV-2 its command. HARNESS-147 to 150, which the
+  frontmatter says to run first, are DONE.
 - Planned 2026-12-08 from the runtime audit, round 2, "no-risk" group. The
   group's rule: remove only work whose result is already known, or add a
   check; no test, gate, check or phase-lock verdict gets weaker. Context
