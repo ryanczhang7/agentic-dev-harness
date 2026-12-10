@@ -5,7 +5,7 @@ slug: plan-sh-after-recommends-a-new-session-f
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-152-plan-sh-after-recommends-a-new-session-f
 depends_on: []      # none. It shares the floors files and VERSION with every other open harness story (HARNESS-153, 157, 162 to 164, 166, 168 on ea4c87d): collisions, which touches: declares. Run them one after another
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -334,6 +334,20 @@ the line occurs exactly once, the line names the id given). The three
 `HARNESS-152 AC-2` assertions stay green. Paste the failing assertions and
 the restore line here.
 
+**DV-1 result (GATES, 2026-12-10): caught, as predicted.** Run by the orchestrator in `D:/adh-HARNESS-152` on the GREEN commit; 4 red, exactly the four named, the three `HARNESS-152 AC-2` green; file restored and verified.
+
+```
+=== mutate: scripts/plan.sh (1 line(s) changed by /Start it in a new session: this one re-sends/d) ===
+=== mutate: running bash scripts/selftest.sh plan ===
+    FAIL AC-1..AC-4: after A prints exactly the Contract's report for this backlog
+    FAIL HARNESS-152 AC-1: the Next block of after A is three lines, the new-session line last, before the blank line
+    FAIL HARNESS-152 AC-1: the new-session line occurs exactly once, as a whole line
+    FAIL HARNESS-152 AC-1: the new-session line names the id given (D, at RED), exit 0, empty stderr
+plan: 314 passed, 4 failed
+FAIL plan  did 314 units of work, below the floor of 318 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-152/.claude/state/mutations/scripts_plan.sh.20261210T205222Z.550.bak) ===
+```
+
 **DV-2. Earns AC-2.** With the `cfile` condition dropped, so that the line
 prints whenever a story is startable, a call with no id or with an id that
 names no story file prints it, and AC-2's assertions **must** fail. RED
@@ -355,6 +369,22 @@ without a header, exit 0`, `AC-3: with nothing able to join, ...` and
 else`. Every `HARNESS-152 AC-1` assertion and `HARNESS-152 AC-2: nothing
 startable, no line` stay green. Paste the failing assertions and the restore
 line here.
+
+**DV-2 result (GATES, 2026-12-10): caught, as predicted.** Same run order, after DV-1; 6 red, exactly the six named, every `HARNESS-152 AC-1` and the nothing-startable assertion green; file restored and verified. `bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation; nothing of a previous run is in the tree.`
+
+```
+=== mutate: scripts/plan.sh (1 line(s) changed by s/\[ -n "\$cfile" \] && blocks\[0\]=/blocks[0]=/) ===
+=== mutate: running bash scripts/selftest.sh plan ===
+    FAIL after with no id prints the same report without the header, exit 0
+    FAIL HARNESS-152 AC-2: no id, no new-session line, exit 0, empty stderr
+    FAIL after with an id that names no story prints the report without a header, exit 0
+    FAIL HARNESS-152 AC-2: an id that names no story, no new-session line, exit 0, empty stderr
+    FAIL AC-3: with nothing able to join, Alongside says run one at a time and still names why each was left out
+    FAIL AC-3: a lone startable story gets Next and run-one-at-a-time, and nothing else
+plan: 312 passed, 6 failed
+FAIL plan  did 312 units of work, below the floor of 318 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-152/.claude/state/mutations/scripts_plan.sh.20261210T205847Z.38264.bak) ===
+```
 
 ## Amendments
 
@@ -759,3 +789,4 @@ K-1` capture then carries the line through `phase.sh set K-1 DONE`).
   `selftest.sh phase` log `20261210T203139Z.384.log` reads 73/0;
   `gates.sh` log `20261210T203326Z.10421.log` reads `All required gates
   passed (0 ran, 7 unconfigured, 0 known).` I ran nothing myself.
+- GATES (2026-12-10): GREEN's full gate run stands, tree f1e1a09b4e16e069244153bb31f8fd4900c56292; not run again. DV-1 and DV-2 run by the orchestrator through `mutate.sh`, results under `## Deferred verifications`; `mutate.sh --check` clean.
