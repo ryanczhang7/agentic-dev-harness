@@ -4,8 +4,8 @@ title: plan.sh after recommends a new session for the next story
 slug: plan-sh-after-recommends-a-new-session-f
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-152-plan-sh-after-recommends-a-new-session-f
 depends_on: []      # none. It shares the floors files and VERSION with every other open harness story (HARNESS-153, 157, 162 to 164, 166, 168 on ea4c87d): collisions, which touches: declares. Run them one after another
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -449,6 +449,7 @@ name, below the table.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-152` at `ea4c87d`, no override in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 - GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- DIFF-REVIEW (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; round 1, no findings, `Verdict: Ship.`
 ## Out of scope
 
 - **Enforcing it.** No hook, lock or script reads the session, and none may
@@ -694,6 +695,71 @@ K-1` capture then carries the line through `phase.sh set K-1 DONE`).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1
+
+Dispatched at GATES → REVIEW, 2026-12-10, as a fresh `lead-po` on the
+DIFF-REVIEW row, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`),
+as the dispatch reports; no override in its brief. It ran beside the
+`--changed` self-test and wrote nothing in the worktree. Its report, as
+returned:
+
+**Summary.** `plan.sh after <id>` now ends its `Next:` block with one line
+recommending the next story be started in a new session, naming the id it was
+given, printed only when the id names a story file and some story is
+startable. The rest of the diff is six new assertions and one changed
+expectation in the plan suite, the `plan` floor 312 → 318 in both places, and
+VERSION 174 → 175.
+
+**Findings.** None.
+
+**What was checked.**
+
+- The statement (`scripts/plan.sh:798`): `blocks` is declared empty above and
+  the `Next:` block is the first one added, so `blocks[0]` is always it. The id
+  is concatenated as text, never used as a `printf` format, so a `%` or a
+  backslash in it cannot change the output. `plan.sh` runs without `set -e`, so
+  a false `[ -n "$cfile" ]` ends nothing.
+- Callers: `scripts/phase.sh:208` is the one code call site and prints the
+  report unread. Nothing in `scripts/`, `.claude/hooks/` or `.github/` reads
+  `after`'s `Next:` block; the `Next:` at `phase.sh:124` and `doctor.sh:261`
+  are separate printers.
+- Relay prose: `procedure.md` (498-503, 540, 666), `complete-story.md:158`,
+  `lead-po.md:162` and `rules.md:344` say to relay the report as printed and
+  none describes it line by line. `audit-mutations.md`, `security-audit.md` and
+  `setup-environment.md` call `after` with no id, so they never get the line.
+- Odd ids, on a scratch copy of HEAD outside the worktree, against the real
+  backlog:
+
+  | Id given | Line printed? |
+  |---|---|
+  | `HARNESS-171` | yes, naming it |
+  | `harness-171` (matches on the Windows filesystem) | yes, naming it as typed |
+  | `../stories/HARNESS-171` | yes, naming it as typed |
+  | `"HARNESS-171 "` (trailing space) | no |
+  | `HARNESS-171.md/../HARNESS-171` | no |
+  | empty | no |
+  | `NOPE-1` | no |
+  | `HARNESS-17*` | run did not finish in the reviewer's time limit; by reading, the path is quoted, no glob expands, no line |
+
+  The two odd spellings that print the line already printed the
+  `After <id>:` header with the same spelling before this story, and Contract
+  C-1 says "as given", so this is not new behaviour.
+- Tests: every presence is a whole-line needle and every absence rides in one
+  `assert_eq` with a presence from the same run, so an empty output cannot
+  pass. The `after D` assertion separates "the argument" from a constant and
+  from the Next id. The floor table in `floors.test.sh` agrees with
+  `floors.conf`.
+- Load assumed: one user running a CLI report; the change adds one string
+  join.
+
+**Not checked:** exit status and stderr on the reviewer's own inputs (its runs
+piped through `head`, which killed the script; it relies on the suite's
+assertions and the Contract's measurements), and the `HARNESS-17*` run.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -790,3 +856,5 @@ K-1` capture then carries the line through `phase.sh set K-1 DONE`).
   `gates.sh` log `20261210T203326Z.10421.log` reads `All required gates
   passed (0 ran, 7 unconfigured, 0 known).` I ran nothing myself.
 - GATES (2026-12-10): GREEN's full gate run stands, tree f1e1a09b4e16e069244153bb31f8fd4900c56292; not run again. DV-1 and DV-2 run by the orchestrator through `mutate.sh`, results under `## Deferred verifications`; `mutate.sh --check` clean.
+- Self-test at GATES → REVIEW (2026-12-10): `selftest-needed: run` (5 harness paths). `--floors` named `floors` and `plan`, run alone first: `floors: 9 passed, 0 failed` / `1 harness suite(s) passed.`; `plan: 318 passed, 0 failed` / `1 harness suite(s) passed.` Then `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, header `selftest: --changed — 16 of 38 suite(s) selected: dispatch doctor floors grep-count host-load lib phase phase-guard plan procedure refresh reporting security-audit shipped-docs sigpipe worktree`; `attest.sh check`: `fresh` on tree `56cd6abb`, `exit: 0`, `duration: 442s`, `last: 16 harness suite(s) passed.` (floors audit: 3025 executed, 3025 declared).
+- Diff review round 1 (2026-12-10): `lead-po` on `fable`, resolved Fable 5.2; no findings, `Verdict: Ship.`
