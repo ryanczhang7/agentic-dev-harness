@@ -4,8 +4,8 @@ title: plan.sh after recommends a new session for the next story
 slug: plan-sh-after-recommends-a-new-session-f
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-152-plan-sh-after-recommends-a-new-session-f
 depends_on: []      # none. It shares the floors files and VERSION with every other open harness story (HARNESS-153, 157, 162 to 164, 166, 168 on ea4c87d): collisions, which touches: declares. Run them one after another
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -858,3 +858,4 @@ Verdict: Ship.
 - GATES (2026-12-10): GREEN's full gate run stands, tree f1e1a09b4e16e069244153bb31f8fd4900c56292; not run again. DV-1 and DV-2 run by the orchestrator through `mutate.sh`, results under `## Deferred verifications`; `mutate.sh --check` clean.
 - Self-test at GATES → REVIEW (2026-12-10): `selftest-needed: run` (5 harness paths). `--floors` named `floors` and `plan`, run alone first: `floors: 9 passed, 0 failed` / `1 harness suite(s) passed.`; `plan: 318 passed, 0 failed` / `1 harness suite(s) passed.` Then `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, header `selftest: --changed — 16 of 38 suite(s) selected: dispatch doctor floors grep-count host-load lib phase phase-guard plan procedure refresh reporting security-audit shipped-docs sigpipe worktree`; `attest.sh check`: `fresh` on tree `56cd6abb`, `exit: 0`, `duration: 442s`, `last: 16 harness suite(s) passed.` (floors audit: 3025 executed, 3025 declared).
 - Diff review round 1 (2026-12-10): `lead-po` on `fable`, resolved Fable 5.2; no findings, `Verdict: Ship.`
+- DONE (2026-12-10): merged as #249 (merge `781c753`). CI on `fbe8089`: gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48650980582 (2 m 41 s; `38 harness suite(s) passed.`, floors 10714 executed / 10648 declared), boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48650980502 (11 s). No limit near. The DONE report printed by `phase.sh set HARNESS-152 DONE` carried the new line, naming HARNESS-152.
