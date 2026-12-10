@@ -776,3 +776,6 @@ named.
   DV-2's two zeros hold over every developer transcript since 2026-12-08.
   Release 173 (main is at 172). HARNESS-171, planned in the main checkout,
   also names 173 and takes the next free number when it reaches GATES.
+- GATES → REVIEW (2026-12-10): `--floors` named `dispatch` and `floors`; run
+  on their own, one after another: `dispatch` - `1 harness suite(s)
+  passed.`; `floors` - `1 harness suite(s) passed.`
