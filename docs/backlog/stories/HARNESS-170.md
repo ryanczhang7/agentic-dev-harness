@@ -4,8 +4,8 @@ title: A story id typed with trailing punctuation gets its phase's procedure, no
 slug: a-story-id-typed-with-trailing-punctuati
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-170-a-story-id-typed-with-trailing-punctuati
 depends_on: []      # none. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares. Run it one at a time, never beside another
 touches: [scripts/procedure.sh, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -308,6 +308,19 @@ no strip to remove, and those assertions are already red. **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/\[ -z "\$bare" \] || id="\$bare"/:/' -- bash scripts/selftest.sh procedure ``
 
+**Result DV-1 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/\[ -z "\$bare" \] || id="\$bare"/:/) ===
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN,': stdout is, byte for byte, the bare id's
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN.': stdout is, byte for byte, the bare id's
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN;': stdout is, byte for byte, the bare id's
+FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN:': stdout is, byte for byte, the bare id's
+... (42 HARNESS-170 assertions red in all)
+procedure: 698 passed, 42 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T004744Z.1894.bak) ===
+```
+
 **DV-2. Earns AC-3 (an exact id with a file is used unchanged).** With the
 guard's file test made always false, so that every id is stripped, AC-3's
 assertion **must** fail: `<id>.` is served as `<id>`. RED cannot run this:
@@ -316,11 +329,45 @@ is. **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/&& \[ -f "\$ROOT\/docs\/backlog\/stories\/\$id\.md" \]; }/\&\& false; }/' -- bash scripts/selftest.sh procedure ``
 
+**Result DV-2 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/&& \[ -f "\$ROOT\/docs\/backlog\/stories\/\$id\.md" \]; }/\&\& false; }/) ===
+FAIL HARNESS-170 AC-3 [no --parts] 'TWIN-1.', with its own story file at RED, gets the RED parts with $1 as TWIN-1., not its twin TWIN-1's at GATES: stdout is, byte for byte, the parts head,RED,returns,rules,finish as this suite cuts them
+FAIL HARNESS-170 AC-3 [--parts phase,returns,rules] 'TWIN-1.', with its own story file at RED, gets the RED parts with $1 as TWIN-1., not its twin TWIN-1's at GATES: stdout is, byte for byte, the parts RED,returns,rules as this suite cuts them
+procedure: 738 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T004851Z.5647.bak) ===
+```
+
 **DV-3. Earns AC-5 (the set only).** With `!` added to the set, AC-5's
 `<id>!` assertion **must** fail: the id is served instead of failing open.
 RED cannot run this: there is no set to widen. **Owner: GATES.**
 
-`` bash scripts/mutate.sh scripts/procedure.sh 's/\*\[,\.\;:\])/*[,.\;:!])/' -- bash scripts/selftest.sh procedure ``
+`` bash scripts/mutate.sh scripts/procedure.sh 's/;:\])/;:!])/' -- bash scripts/selftest.sh procedure ``
+
+**Result DV-3 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/;:\])/;:!])/) ===
+FAIL HARNESS-170 AC-5 [no --parts] 'F-GREEN!' is not one path component, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-5 [no --parts] 'F-GREEN!' is not one path component, and $1 is left as it is: then the whole file, byte for byte
+FAIL HARNESS-170 AC-5 [--parts phase,returns,rules] 'F-GREEN!' is not one path component, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-5 [--parts phase,returns,rules] 'F-GREEN!' is not one path component, and $1 is left as it is: then the whole file, byte for byte
+procedure: 736 passed, 4 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T004950Z.9144.bak) ===
+```
+
+*Amended in RED (2026-12-09, test-developer).* The expression first written
+here, `'s/\*\[,\.\;:\])/*[,.\;:!])/'`, changes nothing against C-1's own
+shape: C-1's line is `*[,.\;:])`, with a backslash before the `;` (bash
+needs it: an unescaped `;` inside a `case` pattern is a syntax error,
+checked), and in GNU sed `\;` in the pattern matches a bare `;`, so the
+pattern never meets the backslash. `mutate.sh` refuses it ("the expression
+changed nothing", measured on a scratch clone with C-1 applied). Its
+replacement would also have dropped the backslash. The expression above
+touches only `;:]` → `;:!]`, which occurs once in C-1's script, and leaves
+the escape alone. Measured on that clone: it makes the line `*[,.\;:!])`
+and turns exactly the four `F-GREEN!` assertions red (see the handoff).
 
 **DV-4. Earns AC-4's first bullet (still not one path component).** With
 step 4's validity check turned off, AC-4's `../x,` assertion **must** fail:
@@ -332,6 +379,22 @@ refused by the same line whatever the assertion says about stripping.
 **Owner: GATES.**
 
 `` bash scripts/mutate.sh scripts/procedure.sh 's/^valid_story_id "\$id" || open/true || open/' -- bash scripts/selftest.sh procedure ``
+
+**Result DV-4 (GATES, 2026-12-10), against `6d4c2ea`:** caught; the file was restored and verified.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/^valid_story_id "\$id" || open/true || open/) ===
+FAIL HARNESS-170 AC-4 [no --parts] '../x,': what is left is not one path component, or nothing is, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-4 [no --parts] '../x,': what is left is not one path component, or nothing is, and $1 is left as it is: then the whole file, byte for byte
+FAIL HARNESS-170 AC-4 [no --parts] 'a/b.': what is left is not one path component, or nothing is, and $1 is left as it is: the first line is the reason, exactly
+FAIL HARNESS-170 AC-4 [no --parts] 'a/b.': what is left is not one path component, or nothing is, and $1 is left as it is: then the whole file, byte for byte
+... (40 HARNESS-170 assertions red in all)
+FAIL AC-3 [no --parts] an id that is not one path component (../x), $1 left as it is: the first line is the reason, exactly
+FAIL AC-3 [no --parts] an id that is not one path component (../x), $1 left as it is: then the whole file, byte for byte
+... (8 HARNESS-136 AC-3 assertions red as well, which the entry expects)
+procedure: 692 passed, 48 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-170/.claude/state/mutations/scripts_procedure.sh.20261210T005050Z.12651.bak) ===
+```
 
 ## Amendments
 
@@ -393,6 +456,10 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by `/plan-story` on `main` at `c29d683`, with no story active; not from inside `/advance-story`. No override was stated in its brief.
+- RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override. The orchestrator's `attest.sh check` on both RED records was `fresh` (procedure exit 1, 698/42; `gates.sh --fast` exit 0, nothing configured).
+- GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override. The orchestrator's `attest.sh check` on `gates.sh` and on `selftest.sh procedure` was `fresh`, both exit 0 (740 passed, 0 failed; `All required gates passed (0 ran, 7 unconfigured, 0 known)`).
+- GATES (2026-12-10): no dispatch; the orchestrator ran DV-1..DV-4 and GREEN's gate record stood.
+- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. No override.
 
 ## Out of scope
 
@@ -430,8 +497,36 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+One level: the script run as a process from a fixture tree, which is where
+the contract lives (argument in, exit code and stdout out). Everything is in
+`.claude/tests/procedure.test.sh`, in five describes placed after
+HARNESS-138's AC-6 and before HARNESS-136's AC-4 (Contract C-3), over
+HARNESS-136's fixture: `h136_use "$H136_SYN"`, `h136_run`,
+`h136_expect_open`, `h136_expect_parts`, `h136_cut`, `h136_has_line`. The
+bare id is `F-GREEN` (a `feature` story at GREEN). Every describe runs in both
+modes, no `--parts` and `--parts phase,returns,rules`. 155 assertions, all
+unconditional (no assertion sits behind a branch that can skip it).
+
+| Describe | Assertions | What it pins | AC |
+|---|---|---|---|
+| `HARNESS-170 AC-1: an id typed with one trailing ...` | 33 | precondition: no story file `F-GREEN<c>` exists (1); per mode, the bare id's control - not a `procedure:` line, holds the GREEN block's first line and no other phase's, holds no `$1` (3) - then `F-GREEN<c>` for each of `,` `.` `;` `:` exits 0 and is byte for byte the bare print (8); `--parts all`: the bare id's whole file is the suite's cut with `$1` as `F-GREEN` (2, its control), then each `F-GREEN<c> --parts all` is byte for byte that (8) | AC-1 |
+| `HARNESS-170 AC-2: a trailing run of more than one ...` | 22 | per mode, the bare control again (3, Contract C-3: in the same describe), then `F-GREEN,,` `F-GREEN.,` `F-GREEN...` `F-GREEN,.;:` exit 0 and byte for byte the bare print (8) | AC-2 |
+| `HARNESS-170 AC-3: an id valid as typed with a story file ...` | 8 | twin fixture `TWIN-1.` (RED) and `TWIN-1` (GATES), written per pass and both removed at the end of the describe; per mode, `TWIN-1.` prints the RED parts with `$1` as `TWIN-1.` (2); control: with `TWIN-1..md` removed, `TWIN-1.` prints the GATES parts with `$1` as `TWIN-1` (2) | AC-3 |
+| `HARNESS-170 AC-4: an id still unservable ...` | 52 | per mode, fail-open (exit, reason line, whole file byte for byte) for `../x,` `a/b.` `,` `...` with `the id is not one path component` and `$1` unfilled (12); `NOPE-1,` and `NOPE-1.` with `NOPE-1 has no story file`, `$1` = `NOPE-1` (6); `F-DONE,` with `F-DONE is in phase DONE, which has no block of its own`, `$1` = `F-DONE` (3); `C-CHORE;` with `C-CHORE is a chore story`, `$1` = `C-CHORE` (3); control: `F-GREEN,` gets its parts and no reason line (2) | AC-4 |
+| `HARNESS-170 AC-5: anything but a trailing run ...` | 40 | per mode, fail-open with `the id is not one path component` and `$1` unfilled for `,F-GREEN` `F-GREEN,x` `F-GREEN!` `F-GREEN?` `F-GREEN)` `"F-GREEN"` (18); control: `F-GREEN,` is served (2) | AC-5 |
+| (existing suite, unchanged) | 585 | every HARNESS-136/138/148/150 assertion, usage errors included | AC-6 |
+
+`NOPE-1.` in AC-4 is beyond the AC's examples: it pins C-1's stated change
+to that case (today `NOPE-1. has no story file`, after this story `NOPE-1`).
+Contract C-2 (the comments) gets no test, deliberately.
+
+AC-6 tree checks, done in RED: every id the existing suite hands the script
+is `""`, `../x`, `a/b`, `NOPE-1`, `F-*`, `FIX-1` or `C-*` (read from every
+`h136_run`/`h136_expect_*` call site, lines 2448 to 2640), so none ends in a
+character of the set and AC-6 is satisfiable. The callers named in C-5
+(`.claude/commands/advance-story.md:14`, `complete-story.md:12`,
+`.claude/agents/lead-po.md:158`, `CLAUDE.md:179`) all pass the id as the
+first argument; nothing about them changes.
 
 ## Handoff: RED -> GREEN
 
@@ -452,6 +547,177 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer, RED, 2026-12-09. Dispatched model: the agent
+definition's `opus`; the session reports Opus 5.5 (`claude-opus-5-5`). No
+override was stated in the brief.
+
+**Commands.**
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh procedure
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+Records (Windows host, local, on the working tree with this phase's edits):
+
+    selftest procedure   last: 1 of 1 harness suite(s) FAILED.
+                         log:  .claude/state/attest-logs/20261210T002503Z.1897.log
+                         tree: b7c67dba8f89ddc068bcf90fac25a4884d0829ce, exit 1, 59s
+    gates.sh --fast      last: All required gates passed (0 ran, 5 unconfigured, 0 known).
+                         log:  .claude/state/attest-logs/20261210T002605Z.2031.log
+
+`gates.sh --fast` runs nothing here: every gate is unconfigured (as the
+story's frontmatter says), so the suite above is the only judge.
+`bash scripts/selftest.sh floors` run directly: `floors: 9 passed, 0
+failed` (the new floor is accepted). `check-sigpipe.sh` and
+`check-grep-count.sh`: 0 findings.
+
+**The failure, verbatim** (from the log above; 42 FAIL lines, an excerpt):
+
+```
+  HARNESS-170 AC-1: an id typed with one trailing `,` `.` `;` or `:` gets the bare id's print
+    FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN,': stdout is, byte for byte, the bare id's
+         expected: same
+         actual:   differs: expected 528 bytes, got 853; first line: procedure: printing every block: the id is not one path component
+    FAIL HARNESS-170 AC-1 [no --parts] 'F-GREEN.': stdout is, byte for byte, the bare id's
+         expected: same
+         actual:   differs: expected 528 bytes, got 925; first line: procedure: printing every block: F-GREEN. has no story file
+    FAIL HARNESS-170 AC-1 [--parts all] 'F-GREEN,' --parts all: stdout is, byte for byte, the bare id's
+         expected: same
+         actual:   differs: expected 852 bytes, got 787; first line: Act as the **lead-po** orchestrator for $1, one phase only.
+  HARNESS-170 AC-2: a trailing run of more than one character of the set is removed whole
+    FAIL HARNESS-170 AC-2 [no --parts] 'F-GREEN,,': stdout is, byte for byte, the bare id's
+         expected: same
+         actual:   differs: expected 528 bytes, got 853; first line: procedure: printing every block: the id is not one path component
+  HARNESS-170 AC-3: an id valid as typed with a story file is used unchanged, its trailing `.` and all
+    FAIL HARNESS-170 AC-3 [no --parts] control: with TWIN-1.'s story file taken away, 'TWIN-1.' gets TWIN-1's GATES parts with $1 as TWIN-1: stdout is, byte for byte, the parts head,GATES,returns,rules,finish as this suite cuts them
+         expected: same
+         actual:   differs: expected 504 bytes, got 911; first lines: procedure: printing every block: TWIN-1. has no story file|Act as the **lead-po** orchestrator for TWIN-1., one phase only.|
+  HARNESS-170 AC-4: an id still unservable once its trailing run is removed fails open, judged on what is left
+    FAIL HARNESS-170 AC-4 [no --parts] 'NOPE-1,': what is left, NOPE-1, has no story file, and $1 becomes NOPE-1: the first line is the reason, exactly
+         expected: procedure: printing every block: NOPE-1 has no story file
+         actual:   procedure: printing every block: the id is not one path component
+    FAIL HARNESS-170 AC-4 [no --parts] 'F-DONE,': the bare id's DONE reason, word for word, and $1 becomes F-DONE: the first line is the reason, exactly
+         expected: procedure: printing every block: F-DONE is in phase DONE, which has no block of its own
+         actual:   procedure: printing every block: the id is not one path component
+  HARNESS-170 AC-5: anything but a trailing run of the set still fails open, $1 unfilled, as before
+    FAIL HARNESS-170 AC-5 [no --parts] control: 'F-GREEN,' for the same story is served (AC-1): stdout is, byte for byte, the parts head,GREEN,returns,rules,finish as this suite cuts them
+         expected: same
+         actual:   differs: expected 528 bytes, got 853; first lines: procedure: printing every block: the id is not one path component|Act as the **lead-po** orchestrator for $1, one phase only.|
+
+procedure: 698 passed, 42 failed
+FAIL procedure  did 698 units of work, below the floor of 740 in .claude/tests/floors.conf
+```
+
+**Why it is the right failure.** Every one of the 42 shows the unchanged
+script taking its fail-open path on the id *as typed*: `the id is not one
+path component` for `,` `;` `:` (not id characters), `<id>. has no story
+file` for `.` (an id character), and for `--parts all` the whole file with
+`$1` unfilled or filled with the dotted id. No fixture, syntax or
+helper error: the 113 new assertions that should pass on arrival pass, the
+three AC-1/AC-2 bare-run controls pass in every mode, and all 585 existing
+assertions pass. The red set is exactly Contract C-4's table:
+
+| C-4 row | Red in RED | Count |
+|---|---|---|
+| AC-1 `,` `;` `:` and `.`, both modes and `--parts all` | the 12 byte-equality assertions (exit 0 passes) | 12 |
+| AC-2 | the 8 byte-equality assertions | 8 |
+| AC-3 | main passes on arrival (4); its control red, one byte-equality per mode | 2 |
+| AC-4 first bullet | passes on arrival (24) | 0 |
+| AC-4 second and third bullets, and the control | `NOPE-1,` `NOPE-1.` `F-DONE,` `C-CHORE;` reason + whole file per mode (16), control byte-equality per mode (2) | 18 |
+| AC-5 | passes on arrival (36); its control (`F-GREEN,` served) red per mode | 2 |
+| AC-6 | the 585 existing all pass | 0 |
+
+The 42 red labels, all prefixed `HARNESS-170`, `[m]` meaning each of
+`[no --parts]` and `[--parts phase,returns,rules]`:
+
+- AC-1 `[m] 'F-GREEN,'` / `'F-GREEN.'` / `'F-GREEN;'` / `'F-GREEN:'`: stdout is, byte for byte, the bare id's (8)
+- AC-1 `[--parts all] 'F-GREEN<c>' --parts all`: stdout is, byte for byte, the bare id's, for the four `<c>` (4)
+- AC-2 `[m] 'F-GREEN,,'` / `'F-GREEN.,'` / `'F-GREEN...'` / `'F-GREEN,.;:'`: stdout is, byte for byte, the bare id's (8)
+- AC-3 `[m] control: with TWIN-1.'s story file taken away, ...`: stdout is, byte for byte, the parts ... (2)
+- AC-4 `[m] 'NOPE-1,'` / `'NOPE-1.'` / `'F-DONE,'` / `'C-CHORE;'`: the first line is the reason, exactly; and: then the whole file, byte for byte (16)
+- AC-4 `[m] control: 'F-GREEN,', a feature story at GREEN, gets its parts and no reason line`: stdout is, byte for byte, ... (2)
+- AC-5 `[m] control: 'F-GREEN,' for the same story is served (AC-1)`: stdout is, byte for byte, ... (2)
+
+**Shown satisfiable.** On a scratch clone of this worktree (outside the
+repository, `git clone` plus this phase's test file), with Contract C-1's
+block inserted verbatim before step 1: `procedure: 740 passed, 0 failed`.
+That is evidence the tests and the contract agree, not an implementation:
+nothing was written to `scripts/procedure.sh` in this tree.
+
+**Files touched.**
+
+- `.claude/tests/procedure.test.sh` - five describes and five helpers
+  (`h170_dollar1`, `h170_blocks`, `h170_bare`, `h170_same_as`,
+  `h170_parts`), inserted after HARNESS-138's AC-6, before HARNESS-136's AC-4.
+  No existing line changed.
+- `.claude/tests/floors.conf` - `procedure` 585 -> 740 (line 61) and a
+  history entry at the end.
+- `.claude/tests/floors.test.sh` - COUNTS `procedure 740` (line 163).
+- `docs/backlog/stories/HARNESS-170.md` - this section, `## Test plan`, and
+  DV-3's expression amended (below).
+
+**Export shape the tests pin.** No module is imported: the tests run
+`scripts/procedure.sh` as a process from a copy of `scripts/` and
+`.claude/hooks/` in a fixture tree. They pin: the argument (the first
+positional, as typed), exit 0 on every case here, stdout byte for byte
+(the reason line `procedure: printing every block: <reason>` then the whole
+file with `$1` filled or not, or the requested parts), and that usage errors
+are unchanged (existing assertions). They do **not** constrain how the strip
+is spelled, where in the script it sits (so long as step 3 and step 4 see
+its result, which AC-1's `--parts all` rows and AC-4 check), or any variable
+name. They do not read stderr on any new case.
+
+**Passed on arrival, and what earns each** (the Deferred verifications;
+GATES's to run):
+
+- AC-3's main assertions (4): `TWIN-1.` with a file used unchanged. Earned by
+  **DV-2**.
+- AC-4 first bullet (24): `../x,` `a/b.` `,` `...`. Earned by **DV-4**.
+- AC-5 (36): the six non-set shapes. `F-GREEN!` is earned by **DV-3**; all
+  six are also turned red by **DV-4**.
+- The AC-1/AC-2 bare-run controls (12) and AC-1's `--parts all` control (2)
+  and precondition (1) are controls on the fixture, not on the change; they
+  would read the same before and after. They are red under no DV, which is
+  correct: what they guard is the equality's meaning, and their failure
+  case (the bare print is itself a fail-open) is measured in `## Context`.
+
+**Deferred verifications: predicted red sets.** I decline DV-1 to DV-4 as
+verifications: they mutate code GREEN writes, and GATES owns them. I did
+measure each on the scratch clone (C-1 applied), so these are measurements
+of a candidate, not of the shipped script; GATES's run against the shipped
+module is what counts.
+
+Each run with the expression exactly as it stands in `## Deferred
+verifications` (DV-3 as amended), through `scripts/mutate.sh` on the clone,
+every restore verified by `cmp`.
+
+| DV | Predicted red | Measured on the clone |
+|---|---|---|
+| DV-1 | the same 42 as RED, label for label | `procedure: 698 passed, 42 failed`; the FAIL lines byte-identical to RED's (`cmp`) |
+| DV-2 | 2: `AC-3 [m] 'TWIN-1.', with its own story file at RED, ...: stdout is, byte for byte, ...` | `738 passed, 2 failed`, those two |
+| DV-3 | 4: `AC-5 [m] 'F-GREEN!' ...: the first line is the reason, exactly` and `...: then the whole file, byte for byte` | `736 passed, 4 failed`, those four |
+| DV-4 | 48: AC-4 first bullet, reason + whole file for the four ids in both modes (16); AC-5, reason + whole file for all six ids in both modes (24); HARNESS-136 AC-3's `../x` and `a/b`, reason + whole file in both modes (8) | `692 passed, 48 failed`, exactly those |
+
+**Discovered, and changing the approach.**
+
+- **DV-3's expression was wrong; amended in place** (reason beside it in
+  `## Deferred verifications`). Against C-1's own line, `*[,.\;:])`, the
+  original changed nothing - `mutate.sh` refused it - because sed's `\;`
+  matches a bare `;`. The new one is `s/;:\])/;:!])/`.
+- **The `\;` in C-1 is not optional.** An unescaped `;` inside the `case`
+  pattern's brackets is a bash syntax error (`syntax error near unexpected
+  token ';'`, checked on the clone); the whole script would then fail and
+  every case would go red for the wrong reason. Keep C-1's spelling, or quote
+  the `;` some other way; if the spelling changes, rewrite DV-3 to the same
+  effect.
+- `h170_same_as` refuses to call an empty saved print `same`, and
+  `h170_blocks` requires the GREEN line, so an empty bare print cannot pass
+  the control or the equality.
+- The twin fixture writes `TWIN-1..md`; it is created and removed inside the
+  AC-3 describe, so HARNESS-136 AC-4 and everything after see the fixture as
+  before.
+
+No Contract block was amended. No acceptance criterion was touched.
 
 ## Regressions
 
@@ -491,12 +757,59 @@ name, below the table.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-10)
+
+Dispatched on the DIFF-REVIEW row: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. It changed no file in the worktree and started no run; its experiments ran in a `git archive HEAD` copy. Report, as returned:
+
+**What this change does:** `scripts/procedure.sh` now removes a trailing run of `,` `.` `;` `:` from the story id before anything judges it, unless the id as typed is a valid id with a story file. So `/advance-story HARNESS-170, please` gets the story's phase print instead of every block. The suite gains 155 assertions, the `procedure` floor goes 585 to 740, and VERSION goes to 172.
+
+**What was checked, and what was found**
+
+- **Ids the strip changes that it should not: none found.** A phase print needs a valid id with a story file, and that is exactly the guard's condition, so every id served a phase print before is untouched. The strip only changes ids that already failed open. Measured on the copy: `HARNESS-170`, `HARNESS-170,`, `HARNESS-170.` and `HARNESS-170,.;:` all give the same 23,623-byte phase print, with no line holding the comma id and no unfilled `$1`.
+- **Still failing open, as the criteria say:** `,`, `.`, `..`, `..,`, `--parts,`, `*,`, `HARNESS-170\;`, a leading space, a trailing space, a trailing newline all give `the id is not one path component`. `HARNESS-17.` and `HARNESS-1700,` report the bare id as having no story file. `HARNESS-170.md.` becomes `HARNESS-170.md`, which has no story file.
+- **`--parts` first, or no id:** no arguments, `""` and `--parts phase` all give `no story id was given`; `--parts all` prints the whole file; bare `--parts` exits 2. No stderr under `set -u`.
+- **Usage errors with a punctuated id:** `HARNESS-170, --parts bogus`, `--parts all,head` and a stray extra argument all exit 2.
+- **`$ROOT`:** set on line 30 and `lib.sh` sourced on line 31, both before the new step on lines 58-63. Running from another directory (`cd /`) gives the same print.
+- **Contract C-2 against the diff:** both `$1` mentions in the argument comment now read `$ARGUMENTS[0]`; the header gains the rule; "Every literal `$1` printed becomes the id" on lines 14-15 is unchanged.
+- **Callers:** `advance-story.md:14`, `complete-story.md:12/20/23/25`, `lead-po.md:158`, `CLAUDE.md:179` all pass the id first and need no change. `valid_story_id` in `.claude/hooks/lib.sh` is called, not changed.
+- **`touches:` against the diff:** the five declared paths are exactly the five non-story files changed.
+- **Needles:** the byte comparison requires a non-empty saved file and is preceded by a control on the bare run. The floors comment's arithmetic adds up (33 + 22 + 8 + 52 + 40 = 155). The four deferred verifications are pasted as fenced blocks with restore lines, at 42, 2, 4 and 48 red.
+- **Acceptance criteria:** no criterion line was removed or changed since the PLANNED commit `7eddafe`.
+
+**Should fix:**
+
+1. **Nothing pins that a punctuated dotted id goes to the bare story** (`.claude/tests/procedure.test.sh`, the HARNESS-170 AC-3 describe)
+   - **What this is:** Contract C-1 says the loop removes the whole trailing run and does not stop at a prefix that has a story file: `X.,` becomes `X`, never `X.`, even when `X..md` exists.
+   - **Problem:** No assertion runs that input. With `TWIN-1.` at RED and `TWIN-1` at GATES both present, a later change that stops at the longest prefix with a story file would serve `TWIN-1.,` the RED block, and all 740 assertions would stay green. The code today is correct; the loop has no file test.
+   - **Fix:** One `h136_expect_parts` call per mode in the AC-3 describe, while both twin files exist: `'TWIN-1.,'` gets `TWIN-1`'s GATES parts with `$1` as `TWIN-1`. The `procedure` floor moves with it.
+   - **If we skip it:** The rule lives only in the Contract's prose. The cost of being wrong is the wrong story's phase procedure, and only in a repository that has a story id ending in `.`, which none has today. Declining it is reasonable; record the reason.
+   - **Route:** RED
+
+Not checked: bash 3.2 (the copy ran bash 5.3.15 only; the pattern uses no `extglob`, no range and no `[:` or `[.` opener). `check-boundaries.sh` (the orchestrator's step, after the commit). Whether release 172 is still free on the remote `main`.
+
+Verdict: Ship.
+
+**Orchestrator, on finding 1: declined, not fixed.** The code is correct today and the review says so; the gap is a future regression in a case no story id in this repository can reach (none ends in `.`). Following the route is a full return to RED, a second floor change and an earning mutation for a guard against a change nobody has proposed, on a story whose VERSION and floors files block every sibling story while it is open. Offered to the user as a follow-up instead.
+
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-10T00:40:12Z
+    commit: 7d585be (working tree had uncommitted changes)
+    tree:   509ff3317d9ecbf5fdea4b7b27e404b86d6d6675
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -551,3 +864,7 @@ name, below the table.
   the highest story file and the highest `story/` branch were both
   HARNESS-169.
 
+- GATES (2026-12-10): GREEN's full gate run stands, tree 509ff3317d9ecbf5fdea4b7b27e404b86d6d6675; not run again. DV-1..DV-4 all caught, at the counts the RED handoff predicted (42, 2, 4, 48); `mutate.sh --check` clean.
+- Self-test at GATES -> REVIEW (2026-12-10), floor-changed suites on their own first: `floors` -> `1 harness suite(s) passed.`; `procedure` -> `1 harness suite(s) passed.`
+- Self-test at GATES -> REVIEW (2026-12-10): `selftest: --changed — 9 of 38 suite(s) selected: doctor floors grep-count lib procedure refresh shipped-docs sigpipe worktree`; attest record `fresh`, exit: 0, duration: 144s, last: `9 harness suite(s) passed.`, tree 310d5f26d100b115372f9f2c3998a444af7b38b5.
+- Diff review round 1 (2026-12-10): `Verdict: Ship.` with one Should-fix routed RED (a punctuated dotted id, `TWIN-1.,`, is not pinned); declined by the orchestrator with the reason under `## Diff review`, and offered to the user as a follow-up.

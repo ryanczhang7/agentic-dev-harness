@@ -2640,6 +2640,160 @@ done
 h136_use "$H136_SYN"
 
 # ---------------------------------------------------------------------------
+# HARNESS-170. The story commands hand the script the first word typed, and
+# people type `/advance-story HARNESS-150, please`. A trailing run of `,` `.`
+# `;` `:` is removed from the id before anything judges it, unless the id as
+# typed is valid and has a story file (Contract C-1). The fixture is
+# HARNESS-136's, over the synthetic procedure file: F-GREEN is a `feature`
+# story at GREEN, and no story file named F-GREEN plus a character of the set
+# exists. Byte equality between two runs of the script is blind on its own -
+# two fail-open prints of one file are nearly equal - so every describe that
+# compares against the bare id first asserts, on the bare run itself, that it
+# is a phase print (Contract C-3, `## Context`'s measurement trap).
+H170_ID=F-GREEN
+H170_MODES=("" "--parts phase,returns,rules")
+# h170_dollar1   How many stdout lines hold a literal `$1`.
+h170_dollar1() { awk 'index($0, "$1") { c++ } END { print c + 0 }' "$H136_OUT"; }
+# h170_blocks <id>   The phases, of the five, whose block's first line (with
+# `$1` as <id>) is a whole stdout line, space-separated.
+h170_blocks() {
+  local p first out=""
+  for p in "${H136_PHASES[@]}"; do
+    first="$(h136_cut "$H136_SYN" "$1" "$p" | awk 'NR == 1 { sub(/\r$/, ""); print }')"
+    [ -n "$first" ] && [ "$(h136_has_line "$first")" != 0 ] && out="$out $p"
+  done
+  printf '%s' "${out# }"
+}
+# h170_bare <label> <save-to> [args...]   AC-1's control, on the bare id's own
+# run: its print is not a fail-open print, holds the GREEN block's first line
+# and no other phase's, and holds no `$1`. Its stdout is kept in <save-to>.
+h170_bare() {
+  local label="$1" save="$2" first; shift 2
+  h136_run "$@"
+  first="$(h136_first)"
+  assert_eq "$label: control, the bare id's print does not begin \`procedure:\`" "a phase print" \
+    "$(case "$first" in procedure:*) printf 'a reason line: %s' "$first" ;; *) printf 'a phase print' ;; esac)"
+  assert_eq "$label: control, the bare id's print holds the first line of the GREEN block and of no other phase's" \
+    GREEN "$(h170_blocks "$H170_ID")"
+  assert_eq "$label: control, the bare id's print holds no \`\$1\`" 0 "$(h170_dollar1)"
+  cp "$H136_OUT" "$save"
+}
+# h170_same_as <label> <saved> [args...]   Exit 0, and stdout byte for byte
+# the bare id's print kept in <saved>.
+h170_same_as() {
+  local label="$1" saved="$2"; shift 2
+  h136_run "$@"
+  assert_eq "$label: exits 0" 0 "$RC"
+  assert_eq "$label: stdout is, byte for byte, the bare id's" same \
+    "$(if [ -s "$saved" ] && cmp -s "$saved" "$H136_OUT"; then printf same
+       else printf 'differs: expected %s bytes, got %s; first line: %s' "$(wc -c < "$saved" | tr -d ' ')" \
+              "$(wc -c < "$H136_OUT" | tr -d ' ')" "$(h136_first)"; fi)"
+}
+# h170_parts <mode>   The parts F-GREEN's print is cut to in <mode>.
+h170_parts() { if [ -n "$1" ]; then printf 'GREEN,returns,rules'; else printf 'head,GREEN,returns,rules,finish'; fi; }
+
+describe "HARNESS-170 AC-1: an id typed with one trailing \`,\` \`.\` \`;\` or \`:\` gets the bare id's print"
+
+h136_use "$H136_SYN"
+assert_eq "HARNESS-170 AC-1: precondition: the fixture has no story file named $H170_ID plus a character of the set" \
+  none "$(m=""; for c in , . ';' ':'; do [ -e "$H136_T/docs/backlog/stories/$H170_ID$c.md" ] && m="$m $H170_ID$c"; done
+          printf '%s' "${m:-none}")"
+k=0
+for a in "${H170_MODES[@]}"; do
+  w="${a:-no --parts}"; k=$((k + 1))
+  # shellcheck disable=SC2086 # $a is one option and its list, or nothing
+  h170_bare "HARNESS-170 AC-1 [$w] $H170_ID" "$WORK/h170-bare-$k.out" "$H170_ID" $a
+  for c in , . ';' ':'; do
+    # shellcheck disable=SC2086
+    h170_same_as "HARNESS-170 AC-1 [$w] '$H170_ID$c'" "$WORK/h170-bare-$k.out" "$H170_ID$c" $a
+  done
+done
+h136_expect_parts "HARNESS-170 AC-1 [--parts all] control, the bare id's whole file with every \$1 as $H170_ID and no reason line" \
+  "$H136_SYN" "$H170_ID" all "$H170_ID" --parts all
+cp "$H136_OUT" "$WORK/h170-bare-all.out"
+for c in , . ';' ':'; do
+  h170_same_as "HARNESS-170 AC-1 [--parts all] '$H170_ID$c' --parts all" "$WORK/h170-bare-all.out" "$H170_ID$c" --parts all
+done
+
+describe "HARNESS-170 AC-2: a trailing run of more than one character of the set is removed whole"
+
+h136_use "$H136_SYN"
+k=0
+for a in "${H170_MODES[@]}"; do
+  w="${a:-no --parts}"; k=$((k + 1))
+  # shellcheck disable=SC2086
+  h170_bare "HARNESS-170 AC-2 [$w] $H170_ID" "$WORK/h170-bare-$k.out" "$H170_ID" $a
+  for r in ',,' '.,' '...' ',.;:'; do
+    # shellcheck disable=SC2086
+    h170_same_as "HARNESS-170 AC-2 [$w] '$H170_ID$r'" "$WORK/h170-bare-$k.out" "$H170_ID$r" $a
+  done
+done
+
+# The twin, TWIN-1. at RED beside TWIN-1 at GATES, exists only inside this
+# describe: written at the top of each pass, both removed at the end, so no
+# HARNESS-136 assertion sees a changed fixture (AC-6).
+describe "HARNESS-170 AC-3: an id valid as typed with a story file is used unchanged, its trailing \`.\` and all"
+
+h136_use "$H136_SYN"
+for a in "${H170_MODES[@]}"; do
+  w="${a:-no --parts}"
+  if [ -n "$a" ]; then pd=RED,returns,rules; pb=GATES,returns,rules
+  else pd=head,RED,returns,rules,finish; pb=head,GATES,returns,rules,finish; fi
+  h136_story TWIN-1. feature RED
+  h136_story TWIN-1 feature GATES
+  # shellcheck disable=SC2086
+  h136_expect_parts "HARNESS-170 AC-3 [$w] 'TWIN-1.', with its own story file at RED, gets the RED parts with \$1 as TWIN-1., not its twin TWIN-1's at GATES" \
+    "$H136_SYN" TWIN-1. "$pd" TWIN-1. $a
+  rm -f "$H136_T/docs/backlog/stories/TWIN-1..md"
+  # shellcheck disable=SC2086
+  h136_expect_parts "HARNESS-170 AC-3 [$w] control: with TWIN-1.'s story file taken away, 'TWIN-1.' gets TWIN-1's GATES parts with \$1 as TWIN-1" \
+    "$H136_SYN" TWIN-1 "$pb" TWIN-1. $a
+done
+rm -f "$H136_T/docs/backlog/stories/TWIN-1..md" "$H136_T/docs/backlog/stories/TWIN-1.md"
+
+describe "HARNESS-170 AC-4: an id still unservable once its trailing run is removed fails open, judged on what is left"
+
+h136_use "$H136_SYN"
+for a in "${H170_MODES[@]}"; do
+  w="${a:-no --parts}"
+  for x in '../x,' 'a/b.' ',' '...'; do
+    # shellcheck disable=SC2086
+    h136_expect_open "HARNESS-170 AC-4 [$w] '$x': what is left is not one path component, or nothing is, and \$1 is left as it is" \
+      "$H136_SYN" 'the id is not one path component' '' "$x" $a
+  done
+  for x in 'NOPE-1,' 'NOPE-1.'; do
+    # shellcheck disable=SC2086
+    h136_expect_open "HARNESS-170 AC-4 [$w] '$x': what is left, NOPE-1, has no story file, and \$1 becomes NOPE-1" \
+      "$H136_SYN" 'NOPE-1 has no story file' NOPE-1 "$x" $a
+  done
+  # shellcheck disable=SC2086
+  h136_expect_open "HARNESS-170 AC-4 [$w] 'F-DONE,': the bare id's DONE reason, word for word, and \$1 becomes F-DONE" \
+    "$H136_SYN" 'F-DONE is in phase DONE, which has no block of its own' F-DONE 'F-DONE,' $a
+  # shellcheck disable=SC2086
+  h136_expect_open "HARNESS-170 AC-4 [$w] 'C-CHORE;': the bare id's chore reason, word for word, and \$1 becomes C-CHORE" \
+    "$H136_SYN" 'C-CHORE is a chore story' C-CHORE 'C-CHORE;' $a
+  # shellcheck disable=SC2086
+  h136_expect_parts "HARNESS-170 AC-4 [$w] control: '$H170_ID,', a feature story at GREEN, gets its parts and no reason line" \
+    "$H136_SYN" "$H170_ID" "$(h170_parts "$a")" "$H170_ID," $a
+done
+
+describe "HARNESS-170 AC-5: anything but a trailing run of the set still fails open, \$1 unfilled, as before"
+
+h136_use "$H136_SYN"
+for a in "${H170_MODES[@]}"; do
+  w="${a:-no --parts}"
+  for x in ",$H170_ID" "$H170_ID,x" "$H170_ID!" "$H170_ID?" "$H170_ID)" "\"$H170_ID\""; do
+    # shellcheck disable=SC2086
+    h136_expect_open "HARNESS-170 AC-5 [$w] '$x' is not one path component, and \$1 is left as it is" \
+      "$H136_SYN" 'the id is not one path component' '' "$x" $a
+  done
+  # shellcheck disable=SC2086
+  h136_expect_parts "HARNESS-170 AC-5 [$w] control: '$H170_ID,' for the same story is served (AC-1)" \
+    "$H136_SYN" "$H170_ID" "$(h170_parts "$a")" "$H170_ID," $a
+done
+h136_use "$H136_SYN"
+
+# ---------------------------------------------------------------------------
 describe "HARNESS-136 AC-4: the command file is short, and each phase's print is at most 60% of the whole"
 
 A136="$ADVANCE"
