@@ -4,8 +4,8 @@ title: A punctuated dotted id is pinned to the bare story, not the dotted one
 slug: a-punctuated-dotted-id-is-pinned-to-the
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-171-a-punctuated-dotted-id-is-pinned-to-the
 depends_on: [HARNESS-170]      # true ordering: HARNESS-170 built the strip loop and the AC-3 describe, with its twin fixture, that this story adds to; its diff review round 1 left the finding this story closes. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares
 touches: [.claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -705,3 +705,9 @@ Verdict: Ship.
   `exit: 0`, `duration: 140s`, `last: 8 harness suite(s) passed.`, tree
   `0e2fe39d`. Diff review round 1: Ship, no findings (pasted above
   `## Gate results`).
+- DONE (2026-12-10): merged as #248 (merge commit `f4744b0`, 17:59:17Z). CI
+  on the PR: gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48608159426
+  (2 m 39 s; `procedure: 744 passed, 0 failed`, `38 harness suite(s)
+  passed.`), boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48608159737
+  (10 s). Closed from the `D:/adh-HARNESS-151` worktree, which holds `main`,
+  since the main checkout was on this story's branch.
