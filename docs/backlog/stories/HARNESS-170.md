@@ -5,7 +5,7 @@ slug: a-story-id-typed-with-trailing-punctuati
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-170-a-story-id-typed-with-trailing-punctuati
 depends_on: []      # none. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares. Run it one at a time, never beside another
 touches: [scripts/procedure.sh, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -405,6 +405,8 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by `/plan-story` on `main` at `c29d683`, with no story active; not from inside `/advance-story`. No override was stated in its brief.
+- RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override. The orchestrator's `attest.sh check` on both RED records was `fresh` (procedure exit 1, 698/42; `gates.sh --fast` exit 0, nothing configured).
+- GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override. The orchestrator's `attest.sh check` on `gates.sh` and on `selftest.sh procedure` was `fresh`, both exit 0 (740 passed, 0 failed; `All required gates passed (0 ran, 7 unconfigured, 0 known)`).
 
 ## Out of scope
 
@@ -704,10 +706,21 @@ No Contract block was amended. No acceptance criterion was touched.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-10T00:40:12Z
+    commit: 7d585be (working tree had uncommitted changes)
+    tree:   509ff3317d9ecbf5fdea4b7b27e404b86d6d6675
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
