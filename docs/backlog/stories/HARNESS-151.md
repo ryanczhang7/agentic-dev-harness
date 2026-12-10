@@ -4,8 +4,8 @@ title: The developer agents' tool lists drop TodoWrite and Glob, which no dispat
 slug: the-developer-agents-tool-lists-drop-tod
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-151-the-developer-agents-tool-lists-drop-tod
 depends_on: []      # none. It shares feature-developer.md, the floors files and VERSION with HARNESS-147 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/agents/test-developer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -366,6 +366,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-read (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Dispatched from `/advance-story HARNESS-151`; no override.
+- RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override.
 ## Out of scope
 
 - **`mutation-tester`, `lead-designer` and `lead-po`.** Their lines are
@@ -384,28 +385,227 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Level: the `dispatch` harness suite (`.claude/tests/dispatch.test.sh`), the
+one place an agent's `tools:` line is read. `tools_problems` (HARNESS-133) is
+extended in its shape and precedence per Contract C-3; every criterion is
+mechanical (C-4), so each assertion is an exact string compare. C-2's
+measurement is settled and was read out, not re-taken.
+
+Guard changes (test code, in the suite):
+
+- constants `T_FEATDEV`, `T_TESTDEV` (the two paths, compared whole),
+  `T_SIX='tools: Read, Grep, Write, Edit, Bash, Skill'`, `T_EIGHT` (the
+  e350d64 line, written out), `T_R_SIX='its tools are not the planned six'`,
+  `T_R_BODY='its body names a tool it does not declare'`;
+- `T_FEAT_LINE` and `T_TEST_LINE` now take `$T_SIX`; `T_MUT_LINE` and
+  `T_SEVEN` unchanged. The stale "three lines this story must leave
+  unchanged" comment is rewritten;
+- in `t_file`: the six row sits right after the seven row, inside the
+  exactly-one-non-empty-line branch, after the MCP and dispatch rows; the body
+  row follows the tools rows, outside that branch, scanning lines from
+  `t_frontmatter`'s `TB` for the literal `` `Glob` `` or `` `TodoWrite` ``,
+  printing once and breaking;
+- the real-tree guard's label (line 3420 now) gains a HARNESS-151 clause; the
+  `tools_line` pins' label names HARNESS-151 AC-1 / AC-3. No assertion
+  removed.
+
+New assertions, 31, all against fixtures built from HARNESS-133's compliant
+fixture (`t_case`) through a new writer `t_dev <name> <tools-line> [<body>]`:
+
+| # | Describe / case | Expected | AC |
+|---|---|---|---|
+| 2 | each developer file carrying `T_EIGHT` | `<path>: its tools are not the planned six` | AC-1 control |
+| 1 | both developer files carrying `T_EIGHT` | the two six lines, feature- then test- | AC-1 control |
+| 2x4 | per developer file: six + `, TodoWrite`; `Glob` after `Grep`; another order; trailing space | the one six line | AC-2 |
+| 2x2 | per developer file: six + `mcp__x__y`; six + `Agent` | the MCP (resp. dispatch) line, then the six line, no third | AC-2 |
+| 2x2 | per developer file: two `tools:` lines; an empty `tools:` | HARNESS-133's `declares tools more than once` / `declares an empty tools list` only | C-3 precedence |
+| 2 | lead-po, lead-designer with `Glob` removed (their line set to the six) | `<path>: its tools are not the planned seven` | AC-3 control |
+| 1 | mutation-tester carrying `T_EIGHT` | silent | AC-3 (six row is the developers' alone) |
+| 1 | mutation-tester body naming `` `Glob` `` | silent | AC-3 (body row is the developers' alone) |
+| 2 | each developer body "list the files with `` `Glob` ``" | `<path>: its body names a tool it does not declare` | AC-4 control |
+| 1 | test-developer body naming `` `TodoWrite` `` | the one body line | AC-4 |
+| 1 | feature-developer body naming both, three lines | the body line once | C-3 |
+| 1 | bare Glob/TodoWrite, `` `Globs` ``, `` `TodoWrites` ``, `` ` Glob` ``, `` `Glob ` ``, unmatched backticks, a body `tools: Read, Glob, TodoWrite` | silent | C-3 (what a code span is) |
+| 1 | the `description:` line naming `` `Glob` `` and `` `TodoWrite` `` | silent | C-3 (frontmatter is not body) |
+| 1 | `T_EIGHT` plus a body naming `` `Glob` `` | the six line, then the body line | C-3 |
+| 1 | no `tools:` line plus a body naming `` `TodoWrite` `` | `declares no tools`, then the body line | C-3 (body row independent) |
+
+Real-tree assertions (existing, values changed by C-3): the guard over
+`REPO_ROOT`, and the `tools_line` pins for feature-developer and
+test-developer, now pinning `T_SIX`. These three are red in RED; nothing else.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**Resolved model:** this RED ran on `claude-opus-5-5` (Opus 5.5), the
+`test-developer` definition's declared `opus`; no override.
+
+**Command:** `bash scripts/selftest.sh dispatch`
+
+**Attested runs (this tree):**
+
+- `bash scripts/attest.sh -- bash scripts/selftest.sh dispatch` ->
+  `last:     1 of 1 harness suite(s) FAILED.`, exit 1, tree
+  `979f52871266aec8461d694aeb8a49429aeec2a2`, log
+  `.claude/state/attest-logs/20261210T012835Z.24686.log`
+- `bash scripts/attest.sh -- bash scripts/gates.sh --fast` ->
+  `last:     All required gates passed (0 ran, 5 unconfigured, 0 known).`,
+  exit 0, log `.claude/state/attest-logs/20261210T012918Z.27678.log`. Every
+  gate in this repository's `project.conf` is unconfigured (Context), so the
+  shape is as expected: nothing ran, the artifact is judged by the suite.
+- `bash scripts/selftest.sh floors` (unattested): `1 harness suite(s) passed.`
+  (9 of 9).
+
+**Failure output, verbatim from the log** (the long first label truncated by
+the reporter at its own width, as printed):
+
+```
+    FAIL HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: every .claude/agents/*.md declares exactly one non-empty frontmatter `tools:` line with no `*`, `mcp__`, `Agent` or `Task` entry; lead-po.md and lead-designer.md declare `tools: Read, Grep, Glob, Write, Edit, Bash, Skill`; lead-designer's ## Reviewing says `no browser tool of your own` and not `If a browser tool is available`; lead-po.md says `You cannot dispatch an agent` above ## You write; and (HARNESS-151 AC-1, AC-4) feature-developer.md and test-developer.md declare `tools: Read, Grep, Write, Edit, Ba
+         expected: 
+         actual:   .claude/agents/feature-developer.md: its tools are not the planned six
+         .claude/agents/test-developer.md: its tools are not the planned six
+    FAIL HARNESS-133 AC-2 / C-1, HARNESS-151 AC-1 / AC-3: feature-developer.md's frontmatter carries exactly one tools line, byte for byte `tools: Read, Grep, Write, Edit, Bash, Skill`
+         expected: tools: Read, Grep, Write, Edit, Bash, Skill
+         actual:   tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite
+    FAIL HARNESS-133 AC-2 / C-1, HARNESS-151 AC-1 / AC-3: test-developer.md's frontmatter carries exactly one tools line, byte for byte `tools: Read, Grep, Write, Edit, Bash, Skill`
+         expected: tools: Read, Grep, Write, Edit, Bash, Skill
+         actual:   tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite
+dispatch: 340 passed, 3 failed
+FAIL dispatch  did 340 units of work, below the floor of 343 in .claude/tests/floors.conf
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+```
+
+It is the right failure: exactly the three assertions C-4 names (the guard
+over `REPO_ROOT`, and the two developer `tools_line` pins), each red with the
+real e350d64 line, and the guard's output is exactly the two six lines - no
+body line, because neither real body names either tool. The floor line is
+the expected consequence of raising the floor to the executed count (the
+floor counts passes); it clears when the three go green. C-4's line numbers
+moved with the edit (the guard is now at line 3420, the pins loop at 3423);
+the mechanism holds.
+
+**What GREEN must change: exactly C-1's two lines, nothing else.**
+
+| File | Line 4 today | Line 4 after |
+|---|---|---|
+| `.claude/agents/feature-developer.md` | `tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite` | `tools: Read, Grep, Write, Edit, Bash, Skill` |
+| `.claude/agents/test-developer.md` | `tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite` | `tools: Read, Grep, Write, Edit, Bash, Skill` |
+
+No trailing space, LF. No body edit is needed: neither body holds a
+`` `Glob` `` or `` `TodoWrite` `` code span today (checked with `grep`).
+
+**Simulated GREEN.** On a scratch copy outside both checkouts
+(`git ls-files -co --exclude-standard` of this worktree, fresh `git init` in
+the scratch directory, removed afterwards), C-1 applied with `sed` to the two
+copies: `dispatch: 343 passed, 0 failed`, `assertion floors: all 1 suite(s)
+met their declared floor (343 assertions executed, 312 declared)` (that copy
+was taken before the floor was raised; 343 meets 343 too).
+
+**Export shape pinned.** A harness suite, no module import. What the suite
+pins of the product: line 4 of the two files, byte for byte, and that each
+has exactly one frontmatter `tools:` line; that neither body line holds
+`` `Glob` `` or `` `TodoWrite` ``. Not constrained: anything else in either
+file (the other HARNESS suites that read their bodies stay as they are).
+
+**Files touched (all staged):**
+
+- `.claude/tests/dispatch.test.sh` - the guard extension and 31 assertions;
+- `.claude/tests/floors.conf` - `dispatch` 312 -> 343, with a HARNESS-151
+  comment block at the end in HARNESS-170's shape;
+- `.claude/tests/floors.test.sh` - the hand-copied table, `dispatch 343`;
+- `docs/backlog/stories/HARNESS-151.md` - this section and `## Test plan`.
+
+Not touched: `.claude/harness/VERSION` (GATES bumps it), the agent files
+(frozen in RED).
+
+**Assertion count.** 31 new, none removed: 312 -> 343 executed. In RED 340
+pass, 3 fail.
+
+**Assertions that pass on arrival, and what earns them.** All 31 new ones
+pass in RED, as HARNESS-133's did (C-4): the guard lives in the suite and no
+fixture reads the real files. 27 of them expect a non-empty line, so a guard
+that asserted nothing would fail them. The 4 silent ones, and the once-only
+rule, were each earned by a mutation of the guard on the scratch copy (the
+guard is test code; the real files were never touched), one run each. M1
+turned the body pattern `` *'`Glob`'* | *'`TodoWrite`'* `` into
+`*Glob* | *TodoWrite*`; M2 started every `for ((i = TB; ...` loop at 0; M3
+made the body row's file check `if true`; M5 dropped its `break`. The
+headings are the probe script's own echoes:
+
+```
+=== M1 span -> bare word
+    FAIL HARNESS-151 C-3: a bare word, `Globs`, a span with a space inside, an unmatched backtick and a column-0 body `tools:` line are not a code span: silent
+dispatch: 342 passed, 1 failed
+=== M2 body from line 0 (all such loops)
+    FAIL HARNESS-133 AC-3: `You cannot dispatch an agent` in the frontmatter is not the body: the one line
+    FAIL HARNESS-151 C-3: the `description:` line is frontmatter, not body: a code span there is silent
+dispatch: 341 passed, 2 failed
+=== M3 body row on every file
+    FAIL HARNESS-151 AC-3: mutation-tester.md, which keeps `Glob`, may name it in its body: silent
+dispatch: 342 passed, 1 failed
+=== M5 body row printed per line, not once
+    FAIL HARNESS-151 C-3: a body naming both tools on three lines gives the one line once
+dispatch: 342 passed, 1 failed
+```
+
+M4, the six row applied to every file, turned 69
+assertions red including `HARNESS-151 AC-3: mutation-tester.md carrying the
+e350d64 developer line is not judged against the six: silent`: it earns that
+one, not narrowly.
+
+**Control values** (exact strings; every one measured in RED, since the guard
+is in the suite and the fixtures ran - these are not claims awaiting GREEN):
+
+| Control | Expected | Measured in RED |
+|---|---|---|
+| AC-1: feature-developer.md with `T_EIGHT` | `.claude/agents/feature-developer.md: its tools are not the planned six` | pass |
+| AC-1: test-developer.md with `T_EIGHT` | `.claude/agents/test-developer.md: its tools are not the planned six` | pass |
+| AC-1: the real tree (RED) | the same two lines, nothing else | exactly those two (the red guard above) |
+| AC-2: each of four variants, per file | one six line | pass (8) |
+| AC-2: + `mcp__x__y` / + `Agent`, per file | MCP / dispatch line, then the six line; 2 lines | pass (4) |
+| AC-3: lead-po with `Glob` removed | `.claude/agents/lead-po.md: its tools are not the planned seven` | pass |
+| AC-3: lead-designer with `Glob` removed | `.claude/agents/lead-designer.md: its tools are not the planned seven` | pass |
+| AC-4: each body "list the files with `` `Glob` ``" | `<path>: its body names a tool it does not declare` | pass (2) |
+| DV-1 (GATES), predicted | 2 failed: the `REPO_ROOT` guard (actual `.claude/agents/test-developer.md: its tools are not the planned six`) and test-developer.md's `tools_line` pin | 2 failed, those two, on the scratch copy (below) |
+
+**Deferred verifications.**
+
+- **DV-1 - declined, GATES owns it.** I cannot run it here: in RED the real
+  file still holds the eight-tool line, so the assertion is already red and
+  the mutation would change nothing. Predicted count, confirmed on the
+  scratch copy with C-1 applied and test-developer.md's line put back
+  (`sed` on the copy, restored): `dispatch: 341 passed, 2 failed` - exactly
+  the guard over the real tree (actual: one line,
+  `.claude/agents/test-developer.md: its tools are not the planned six`) and
+  `HARNESS-133 AC-2 / C-1, HARNESS-151 AC-1 / AC-3: test-developer.md's
+  frontmatter carries exactly one tools line, byte for byte ...` (actual: the
+  eight-tool line). No other suite assertion reads that line. That run is
+  evidence of the prediction only; DV-1 itself is GATES', with `mutate.sh`
+  on the real file.
+- **DV-2 - declined, GATES owns it** (run by the orchestrator). I cannot run
+  it here: the dispatches it counts, this RED's included, are not all made
+  yet. Not re-measured in RED: C-2 is settled.
+
+**C-5 checked against the tree** (`git grep` at this worktree's HEAD,
+6852897, for `TodoWrite`, the word `Glob`, `T_FEAT_LINE`, `T_TEST_LINE`,
+`tools_problems`, `T_R_SEVEN`, `planned seven`, column-0 `tools:` lines, and
+the two file names). The list holds. Readers found that it does not name,
+none affected:
+
+- `.claude/commands/advance-story.md:5` and `.claude/commands/complete-story.md:5`
+  carry `Glob` in their `allowed-tools:` lines (C-5 names only
+  `setup-environment.md:3` and "lines of commands"); a different field, not
+  changed. `procedure.test.sh:1717` and `:2210` are copies of those lines.
+- `.claude/tests/plan.test.sh:2313` has the word `Glob` in a comment ("Glob
+  order"), unrelated.
+- `dispatch.test.sh` line 76, `FEATDEV`, reads feature-developer.md's body
+  (`## Run and report`), not its frontmatter.
+- `floors.conf:642` names feature-developer.md in a comment.
+
+**Discovered.** Nothing that changes the approach. Line numbers in C-3/C-4
+shifted by the edit (`t_file` 3240, `tools_problems` 3304, `write_t_plain`
+3379, the real-tree guard 3420, the pins loop 3423); the mechanism is as
+named.
 
 ## Regressions
 
@@ -504,3 +704,12 @@ name, below the table.
 - A session that was already running when the release lands may keep the
   old agent definitions; the audit lists that as unverified. Read the
   "after" figure from a session started after the refresh.
+- RED verified by the orchestrator with `attest.sh check` (both `fresh`, not
+  re-run). `selftest.sh dispatch`: exit 1, `dispatch: 340 passed, 3 failed`.
+  The three are the ones C-4 names: the real-tree guard (actual
+  `.claude/agents/feature-developer.md: its tools are not the planned six`) and
+  the two developer `tools_line` pins (actual the eight-tool line).
+  `gates.sh --fast`: exit 0, `All required gates passed (0 ran, 5
+  unconfigured, 0 known)`. The five removed lines in `dispatch.test.sh` are
+  the stale comment, the two constants C-3 changes, and two labels extended;
+  no assertion removed.

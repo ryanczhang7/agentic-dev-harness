@@ -3159,14 +3159,34 @@ done
 # suite's other guards do.
 #
 # Pure bash, as above: one `load` per file, no fork per needle.
+#
+# HARNESS-151 extends it, in the same shape and precedence (its Contract C-3):
+# the two developer agents drop `Glob` and `TodoWrite` (audit
+# runtime-cut-2-2026-12-08, item 10, CX-5), so
+#   * feature-developer.md and test-developer.md - the paths compared whole -
+#     declare the planned six, compared as the WHOLE LINE, byte for byte. The
+#     six row sits where the seven row does: only with exactly one non-empty
+#     `tools:` line, after the MCP and dispatch rows, independent of both;
+#   * their bodies - every line after the frontmatter's closing `---`, so the
+#     `description:` line is not body - hold no code span `Glob` or
+#     `TodoWrite`, backticks included (`Globs` and a bare Glob are not one).
+#     That row comes after the tools rows, at most once per file, and does not
+#     depend on the `tools:` line.
 
 T_AGENTS=".claude/agents"
 T_LEADDES=".claude/agents/lead-designer.md"
+T_FEATDEV=".claude/agents/feature-developer.md"
+T_TESTDEV=".claude/agents/test-developer.md"
 T_SEVEN='tools: Read, Grep, Glob, Write, Edit, Bash, Skill'
-# C-1, read out: the three lines this story must leave unchanged (AC-2).
-T_FEAT_LINE='tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite'
-T_TEST_LINE='tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite'
+T_SIX='tools: Read, Grep, Write, Edit, Bash, Skill'
+# HARNESS-151 C-1: the two developer lines take the planned six; the
+# mutation-tester line is the one HARNESS-133 read out, still unchanged.
+T_FEAT_LINE="$T_SIX"
+T_TEST_LINE="$T_SIX"
 T_MUT_LINE='tools: Read, Grep, Glob, Bash, Write, Skill'
+# HARNESS-151 AC-1's control: both developer lines as on e350d64, written out
+# here rather than read with `git show`, which a shallow CI clone cannot answer.
+T_EIGHT='tools: Read, Grep, Glob, Write, Edit, Bash, Skill, TodoWrite'
 # C-3 / AC-3 needles, read out.
 T_REV_HEAD='## Reviewing'
 T_REV_SAY='no browser tool of your own'
@@ -3183,6 +3203,9 @@ T_R_DISP='its tools let it dispatch'
 T_R_SEVEN='its tools are not the planned seven'
 T_R_REV='## Reviewing still expects a browser tool'
 T_R_CANNOT='does not say it cannot dispatch'
+# HARNESS-151 C-3's reasons, byte for byte.
+T_R_SIX='its tools are not the planned six'
+T_R_BODY='its body names a tool it does not declare'
 
 # t_frontmatter   TF := the frontmatter's line indexes in LN (between the
 # first two lines equal to `---`); TB := the index of the first body line
@@ -3235,7 +3258,21 @@ t_file() {
       if [ "$p" = "$LEADPO" ] || [ "$p" = "$T_LEADDES" ]; then
         [ "${TL[0]}" = "$T_SEVEN" ] || printf '%s: %s\n' "$p" "$T_R_SEVEN"
       fi
+      # HARNESS-151 AC-1, AC-2: the planned six, the whole line.
+      if [ "$p" = "$T_FEATDEV" ] || [ "$p" = "$T_TESTDEV" ]; then
+        [ "${TL[0]}" = "$T_SIX" ] || printf '%s: %s\n' "$p" "$T_R_SIX"
+      fi
     fi
+  fi
+  # HARNESS-151 AC-4: no body line of a developer file names a dropped tool
+  # as a code span. Once per file, whatever the tools line said.
+  if [ "$p" = "$T_FEATDEV" ] || [ "$p" = "$T_TESTDEV" ]; then
+    t_frontmatter
+    for ((i = TB; i < ${#LN[@]}; i++)); do
+      case "${LN[$i]}" in
+        *'`Glob`'* | *'`TodoWrite`'*) printf '%s: %s\n' "$p" "$T_R_BODY"; break ;;
+      esac
+    done
   fi
   # AC-3, the bodies.
   if [ "$p" = "$T_LEADDES" ]; then
@@ -3380,13 +3417,13 @@ t_mut() { write_t_plain "$d" mutation-tester.md mutation-tester "$(t_fm mutation
 # ---------------------------------------------------------------------------
 describe "HARNESS-133 the real tree: every agent declares its tools, the planning roles the planned seven"
 
-assert_eq "HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: every .claude/agents/*.md declares exactly one non-empty frontmatter \`tools:\` line with no \`*\`, \`mcp__\`, \`Agent\` or \`Task\` entry; lead-po.md and lead-designer.md declare \`$T_SEVEN\`; lead-designer's ## Reviewing says \`$T_REV_SAY\` and not \`$T_REV_NOT\`; lead-po.md says \`$T_CANNOT\` above ## You write" \
+assert_eq "HARNESS-133 AC-1, AC-2, AC-3: tools_problems over the real tree prints nothing: every .claude/agents/*.md declares exactly one non-empty frontmatter \`tools:\` line with no \`*\`, \`mcp__\`, \`Agent\` or \`Task\` entry; lead-po.md and lead-designer.md declare \`$T_SEVEN\`; lead-designer's ## Reviewing says \`$T_REV_SAY\` and not \`$T_REV_NOT\`; lead-po.md says \`$T_CANNOT\` above ## You write; and (HARNESS-151 AC-1, AC-4) feature-developer.md and test-developer.md declare \`$T_SIX\` and no body line of either holds \`Glob\` or \`TodoWrite\` as a code span" \
   "" "$(tools_problems "$REPO_ROOT")"
 
 for pair in "feature-developer|$T_FEAT_LINE" "test-developer|$T_TEST_LINE" "mutation-tester|$T_MUT_LINE" \
             "lead-po|$T_SEVEN" "lead-designer|$T_SEVEN"; do
   a="${pair%%|*}"; want="${pair#*|}"
-  assert_eq "HARNESS-133 AC-2 / C-1: $a.md's frontmatter carries exactly one tools line, byte for byte \`$want\`" \
+  assert_eq "HARNESS-133 AC-2 / C-1, HARNESS-151 AC-1 / AC-3: $a.md's frontmatter carries exactly one tools line, byte for byte \`$want\`" \
     "$want" "$(tools_line "$REPO_ROOT/$T_AGENTS/$a.md")"
 done
 
@@ -3570,5 +3607,156 @@ for p in "$T_LEADDES" "$LEADPO"; do
   assert_eq "HARNESS-133: a missing $p gives only \`file is missing\`" \
     "$p: file is missing" "$(tools_problems "$d")"
 done
+
+# ===========================================================================
+# HARNESS-151: the developer agents declare the planned six, and their bodies
+# name neither dropped tool. Every case starts from HARNESS-133's compliant
+# fixture (t_case), whose developer files now carry the six (C-3), and
+# regresses one site.
+
+# t_dev <name> <tools-line or empty to omit> [<body line>]   Rewrite one
+# developer file of the fixture in $d. The body keeps write_t_plain's column-0
+# `tools: Read, Agent` and gains <body line> under ## Method.
+t_dev() {
+  {
+    t_fm "$1" "$2"
+    printf '\nYou are the %s.\n\n## Method\n\ntools: Read, Agent\n' "$1"
+    [ -n "${3:-}" ] && printf '%s\n' "$3"
+  } > "$d/$T_AGENTS/$1.md"
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-151 AC-1 controls: the developer lines as on e350d64"
+
+for a in feature-developer test-developer; do
+  t_case "eight-$a"
+  t_dev "$a" "$T_EIGHT"
+  assert_eq "HARNESS-151 AC-1 control: $a.md carrying \`$T_EIGHT\` (its line on e350d64) gives exactly the one line" \
+    "$T_AGENTS/$a.md: $T_R_SIX" "$(tools_problems "$d")"
+done
+
+t_case eight-both
+t_dev feature-developer "$T_EIGHT"
+t_dev test-developer "$T_EIGHT"
+assert_eq "HARNESS-151 AC-1 control: both developer files carrying the e350d64 line give one line each, in file order, and nothing else" \
+  "$T_FEATDEV: $T_R_SIX
+$T_TESTDEV: $T_R_SIX" "$(tools_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-151 AC-2: the planned six, byte for byte, and HARNESS-133's precedence"
+
+for a in feature-developer test-developer; do
+  p="$T_AGENTS/$a.md"
+  t_case "six-plus-$a"
+  t_dev "$a" "$T_SIX, TodoWrite"
+  assert_eq "HARNESS-151 AC-2: $a.md with \`, TodoWrite\` appended to the six gives exactly the one line" \
+    "$p: $T_R_SIX" "$(tools_problems "$d")"
+
+  t_case "six-glob-$a"
+  t_dev "$a" 'tools: Read, Grep, Glob, Write, Edit, Bash, Skill'
+  assert_eq "HARNESS-151 AC-2: $a.md with \`Glob\` after \`Grep\` (the planned seven, which is not a developer's line) gives exactly the one line" \
+    "$p: $T_R_SIX" "$(tools_problems "$d")"
+
+  t_case "six-order-$a"
+  t_dev "$a" 'tools: Read, Write, Grep, Edit, Bash, Skill'
+  assert_eq "HARNESS-151 AC-2: $a.md with the six in another order is not byte for byte: the one line" \
+    "$p: $T_R_SIX" "$(tools_problems "$d")"
+
+  t_case "six-trailing-$a"
+  t_dev "$a" "$T_SIX "
+  assert_eq "HARNESS-151 AC-2: $a.md's six with a trailing space is not byte for byte: the one line" \
+    "$p: $T_R_SIX" "$(tools_problems "$d")"
+
+  t_case "six-mcp-$a"
+  t_dev "$a" "$T_SIX, mcp__x__y"
+  assert_eq "HARNESS-151 AC-2: $a.md's six plus an \`mcp__\` entry gives the MCP line, then the six line, and no third" \
+    "$p: $T_R_MCP
+$p: $T_R_SIX" "$(tools_problems "$d")"
+
+  t_case "six-agent-$a"
+  t_dev "$a" "$T_SIX, Agent"
+  assert_eq "HARNESS-151 AC-2: $a.md's six plus \`Agent\` gives the dispatch line, then the six line, and no third" \
+    "$p: $T_R_DISP
+$p: $T_R_SIX" "$(tools_problems "$d")"
+
+  t_case "six-twice-$a"
+  t_dev "$a" "$T_SIX
+$T_SIX"
+  assert_eq "HARNESS-151 C-3: $a.md with two \`tools:\` lines gives HARNESS-133's line and not also the six line" \
+    "$p: $T_R_MANY" "$(tools_problems "$d")"
+
+  t_case "six-empty-$a"
+  t_dev "$a" 'tools:'
+  assert_eq "HARNESS-151 C-3: $a.md with an empty \`tools:\` line gives HARNESS-133's line and not also the six line" \
+    "$p: $T_R_EMPTY" "$(tools_problems "$d")"
+done
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-151 AC-3: the planned seven unchanged, and the six is the developers' alone"
+
+for a in lead-po lead-designer; do
+  t_case "seven-to-six-$a"
+  c="$(cat "$d/$T_AGENTS/$a.md")"
+  printf '%s\n' "${c/"$T_SEVEN"/"$T_SIX"}" > "$d/$T_AGENTS/$a.md"
+  assert_eq "HARNESS-151 AC-3 control: $a.md with \`Glob\` removed from its line still gives exactly the planned-seven line" \
+    "$T_AGENTS/$a.md: $T_R_SEVEN" "$(tools_problems "$d")"
+done
+
+t_case mut-eight
+t_mut "$T_EIGHT"
+assert_eq "HARNESS-151 AC-3: mutation-tester.md carrying the e350d64 developer line is not judged against the six: silent" \
+  "" "$(tools_problems "$d")"
+
+t_case mut-body
+write_t_plain "$d" mutation-tester.md mutation-tester "$(t_fm mutation-tester "$T_MUT_LINE")
+list the files with \`Glob\`"
+assert_eq "HARNESS-151 AC-3: mutation-tester.md, which keeps \`Glob\`, may name it in its body: silent" \
+  "" "$(tools_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-151 AC-4: the developer bodies name neither dropped tool"
+
+for a in feature-developer test-developer; do
+  t_case "body-glob-$a"
+  t_dev "$a" "$T_SIX" 'list the files with `Glob`'
+  assert_eq "HARNESS-151 AC-4 control: $a.md whose body says \"list the files with \`Glob\`\" gives exactly the one line" \
+    "$T_AGENTS/$a.md: $T_R_BODY" "$(tools_problems "$d")"
+done
+
+t_case body-todowrite
+t_dev test-developer "$T_SIX" 'Track the steps with `TodoWrite` as you go.'
+assert_eq "HARNESS-151 AC-4: a body naming \`TodoWrite\` as a code span gives exactly the one line" \
+  "$T_TESTDEV: $T_R_BODY" "$(tools_problems "$d")"
+
+t_case body-many
+t_dev feature-developer "$T_SIX" 'Use `Glob` to find them.
+Track them with `TodoWrite`.
+Then `Glob` again, and `TodoWrite` once more.'
+assert_eq "HARNESS-151 C-3: a body naming both tools on three lines gives the one line once" \
+  "$T_FEATDEV: $T_R_BODY" "$(tools_problems "$d")"
+
+t_case body-not-a-span
+t_dev feature-developer "$T_SIX" 'A bare Glob, a bare TodoWrite, `Globs`, `TodoWrites`, ` Glob`, `Glob `, Glob` and `TodoWrite.
+tools: Read, Glob, TodoWrite'
+assert_eq "HARNESS-151 C-3: a bare word, \`Globs\`, a span with a space inside, an unmatched backtick and a column-0 body \`tools:\` line are not a code span: silent" \
+  "" "$(tools_problems "$d")"
+
+t_case body-description
+c="$(t_fm test-developer "$T_SIX" | sed 's/^description: A role\./description: Never list files with `Glob` or `TodoWrite`./')"
+write_t_plain "$d" test-developer.md test-developer "$c"
+assert_eq "HARNESS-151 C-3: the \`description:\` line is frontmatter, not body: a code span there is silent" \
+  "" "$(tools_problems "$d")"
+
+t_case body-and-eight
+t_dev feature-developer "$T_EIGHT" 'list the files with `Glob`'
+assert_eq "HARNESS-151 C-3: the e350d64 line and a body naming \`Glob\` give the six line, then the body line" \
+  "$T_FEATDEV: $T_R_SIX
+$T_FEATDEV: $T_R_BODY" "$(tools_problems "$d")"
+
+t_case body-no-tools
+t_dev test-developer '' 'Track the steps with `TodoWrite`.'
+assert_eq "HARNESS-151 C-3: the body row does not depend on the tools line: no \`tools:\` line and a body naming \`TodoWrite\` give HARNESS-133's line, then the body line" \
+  "$T_TESTDEV: $T_R_NONE
+$T_TESTDEV: $T_R_BODY" "$(tools_problems "$d")"
 
 summary "dispatch"
