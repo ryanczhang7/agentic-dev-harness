@@ -4,8 +4,8 @@ title: The developer agents' tool lists drop TodoWrite and Glob, which no dispat
 slug: the-developer-agents-tool-lists-drop-tod
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-151-the-developer-agents-tool-lists-drop-tod
 depends_on: []      # none. It shares feature-developer.md, the floors files and VERSION with HARNESS-147 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/agents/feature-developer.md, .claude/agents/test-developer.md, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, docs/wiki/audits/runtime-cut-2-2026-12-08.md]
@@ -832,3 +832,4 @@ self-test exited (both are story text, no harness path). The stale
 
   Header: `selftest: --changed — 11 of 38 suite(s) selected`. Diff review
   round 1: `Verdict: Ship.`
+- DONE (2026-12-10): merged as #247 (`36b0cf0`). CI on the PR, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48465197029: `gates` 2 m 24 s, `38 harness suite(s) passed.`, `dispatch: 343 passed, 0 failed`, floors `10704 assertions executed, 10638 declared`; `boundaries` (run 48465197041) 8 s, passed. Closed from the story's worktree switched to `main`, because the main checkout holds HARNESS-171's branch mid-RED.
