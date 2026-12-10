@@ -5,7 +5,7 @@ slug: plan-sh-after-recommends-a-new-session-f
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-152-plan-sh-after-recommends-a-new-session-f
 depends_on: []      # none. It shares the floors files and VERSION with every other open harness story (HARNESS-153, 157, 162 to 164, 166, 168 on ea4c87d): collisions, which touches: declares. Run them one after another
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -418,6 +418,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-152` at `ea4c87d`, no override in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 ## Out of scope
 
 - **Enforcing it.** No hook, lock or script reads the session, and none may
@@ -665,10 +666,21 @@ K-1` capture then carries the line through `phase.sh set K-1 DONE`).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-10T20:33:27Z
+    commit: 1e84a17 (working tree had uncommitted changes)
+    tree:   f1e1a09b4e16e069244153bb31f8fd4900c56292
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -739,3 +751,11 @@ K-1` capture then carries the line through `phase.sh set K-1 DONE`).
   assertions, each for want of C-1's line: the right failure. `phase`:
   `fresh`, `exit: 0`, 73/0. `gates.sh --fast`: `fresh`, `exit: 0`, `All
   required gates passed (0 ran, 5 unconfigured, 0 known).`
+- GREEN (2026-12-10), orchestrator check: staged diff is C-2's reference
+  shape word for word on its own line (798) plus a header-comment paragraph,
+  and VERSION 174 -> 175 (origin/main still at 174). `attest.sh check` on
+  tree `56cd6abb`, all three `fresh`, `exit: 0`: `selftest.sh plan` log
+  `20261210T202506Z.986.log` reads `plan: 318 passed, 0 failed`, floor met;
+  `selftest.sh phase` log `20261210T203139Z.384.log` reads 73/0;
+  `gates.sh` log `20261210T203326Z.10421.log` reads `All required gates
+  passed (0 ran, 7 unconfigured, 0 known).` I ran nothing myself.
