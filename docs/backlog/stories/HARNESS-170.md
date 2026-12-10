@@ -4,8 +4,8 @@ title: A story id typed with trailing punctuation gets its phase's procedure, no
 slug: a-story-id-typed-with-trailing-punctuati
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-170-a-story-id-typed-with-trailing-punctuati
 depends_on: []      # none. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares. Run it one at a time, never beside another
 touches: [scripts/procedure.sh, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -868,3 +868,4 @@ Verdict: Ship.
 - Self-test at GATES -> REVIEW (2026-12-10), floor-changed suites on their own first: `floors` -> `1 harness suite(s) passed.`; `procedure` -> `1 harness suite(s) passed.`
 - Self-test at GATES -> REVIEW (2026-12-10): `selftest: --changed — 9 of 38 suite(s) selected: doctor floors grep-count lib procedure refresh shipped-docs sigpipe worktree`; attest record `fresh`, exit: 0, duration: 144s, last: `9 harness suite(s) passed.`, tree 310d5f26d100b115372f9f2c3998a444af7b38b5.
 - Diff review round 1 (2026-12-10): `Verdict: Ship.` with one Should-fix routed RED (a punctuated dotted id, `TWIN-1.,`, is not pinned); declined by the orchestrator with the reason under `## Diff review`, and offered to the user as a follow-up.
+- REVIEW -> DONE (2026-12-10): merged as #246 (c24b373). CI on the PR: `boundaries` pass in 6s; `gates` pass in 3m30s, of which the harness self-test took 3m24s (`38 harness suite(s) passed.`), with no `timeout-minutes` on the job, so no timing sits near a limit. Run: https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48445147025
