@@ -7,7 +7,7 @@ type: feature
 status: todo
 phase: PLANNED
 branch: story/HARNESS-152-plan-sh-after-recommends-a-new-session-f
-depends_on: []      # none. It shares the floors files and VERSION with HARNESS-147 to 151: collisions, which touches: declares. Run them one after another, in id order
+depends_on: []      # none. It shares the floors files and VERSION with every other open harness story (HARNESS-153, 157, 162 to 164, 166, 168 on ea4c87d): collisions, which touches: declares. Run them one after another
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the plan suite, which CI runs in full on the PR
 ---
@@ -27,7 +27,8 @@ audit found one clean_calendar session that carried 60 stories, and
 estimates 10 to 12% of tokens for the habit. That estimate is evidence, not
 a measurement, and no criterion depends on it.
 
-**Today (main at `4986995`, release 165).** `cmd_after` in `scripts/plan.sh`
+**Today (main at `ea4c87d`, release 174; `scripts/plan.sh` is byte-identical to
+`4986995`, release 165, where this story was first planned).** `cmd_after` in `scripts/plan.sh`
 prints `After <id>:`, then a `Next:` block (the command and the reason
 `cmd_next` gives), then `Alongside:`, `In flight:`, `Blocked:` and `Epic:`
 when they have something to say. `phase.sh set <id> DONE` prints it, and the
@@ -42,7 +43,10 @@ session.
 
 **The gate that fails if this story breaks:** every gate in this
 repository's `project.conf` has an empty command. The artifact is judged by
-`bash scripts/selftest.sh plan`, and CI runs every suite on the PR.
+`bash scripts/selftest.sh plan`, and CI runs every suite on the PR
+(`selftest.sh --ci` skips nothing when the diff changes a harness path, and
+`scripts/plan.sh` is one). `bash scripts/gates.sh --list` on `ea4c87d`: all
+eight gates `<unconfigured>`, so `required_gates` stays empty.
 
 ## Acceptance criteria
 
@@ -75,60 +79,282 @@ RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen; this section is
 not.
 
-**C-1. The line.** Eleven spaces of indent (`cmd_after`'s `IND`, the column
-the reason line starts in), then:
+Every line number below was read on `ea4c87d` (release 174), 2026-12-10.
+`scripts/plan.sh`, `scripts/phase.sh`, `.claude/tests/plan.test.sh` and
+`.claude/tests/phase.test.sh` are byte-identical there to `4986995` (release
+165), the commit the criteria name: `git diff 4986995 ea4c87d` over those four
+files prints nothing. So "what `4986995` prints" and "what today's tree
+prints" are the same thing, and a test that pins today's output pins the
+criteria's baseline.
+
+**C-1. The line.** Eleven spaces of indent (`cmd_after`'s `IND`, line 762,
+the column the reason line starts in), then:
 
     Start it in a new session: this one re-sends what it read for <closed> on every turn. A recommendation; nothing checks it.
 
-`<closed>` is the id given to `after`. One line, no wrapping, ASCII only.
+`<closed>` is the id given to `after`, as given. One line, no wrapping, ASCII
+only: 125 bytes plus the id (136 with `HARNESS-171`, measured).
 
-**C-2. When it prints.** Both must hold: the id given names a story file
-(`cfile` is set, the condition that already prints the `After <id>:`
-header), and at least one story is startable (`start_ids` is not empty, the
-condition that already prints `Next:      /<command> <id>`). It is appended
-to that block, so it sits between the reason line and the block's end.
+**C-2. When it prints.** Both must hold:
+
+- the id given names a story file: `cfile` is set (line 760), the condition
+  that already prints the `After <id>:` header (line 890) and runs the epic
+  check (line 876);
+- at least one story is startable: `start_ids` is not empty (line 789), the
+  condition that already builds `Next:      /<command> <id>` (line 792).
+
+It is the last line of that block (`blocks[0]`), so it sits directly after
+the reason line. An `Alongside:` block always follows when a story is
+startable (lines 800 to 851 add one in every branch), so the blank line AC-1
+names is always there.
+
 It does not depend on the closed story's phase: `after` already prints its
-header for any id that names a story, and `/complete-story` relays it with
-the story at REVIEW.
+header for any id that names a story, and `/complete-story` relays the report
+with the story at REVIEW. There is no special case either for an id that is
+itself the `Next:` story (`after <id>` typed by hand for a PLANNED story): the
+line prints, naming that id. No criterion covers that call, no test pins it,
+and it stays GREEN's by default, not a behaviour anyone may rely on.
+
+**The reference shape**, measured on a scratch copy of `ea4c87d`; GREEN may
+write it another way if the output is the same. One statement after line 792:
+
+```bash
+    [ -n "$cfile" ] && blocks[0]="${blocks[0]}"$'\n'"${IND}Start it in a new session: this one re-sends what it read for $closed on every turn. A recommendation; nothing checks it."
+```
+
+`plan.sh` runs under `set -uo pipefail` with no `-e` (line 22), so a false
+`[ -n "$cfile" ]` there ends nothing. `cmd_after`'s header comment (lines 737
+to 757) may gain a sentence about the line; "ALWAYS EXITS 0, STDOUT ONLY"
+stays true and stays written.
 
 **C-3. What does not change.** `cmd_next`, `story_walk`, the `Alongside:`
-judgement, the exit status (always 0) and stdout-only output (`cmd_after`'s
-header comment). `procedure.md`'s REVIEW → DONE block already says the
-report is relayed "as printed", so the line reaches the user with no edit
-there.
+judgement, the exit status (always 0, `return 0` on line 897) and stdout-only
+output. Measured on `ea4c87d`: `after HARNESS-171`, `after` and
+`after NOPE-1` each exit 0 with an empty stderr. `scripts/phase.sh` is not
+written: line 208 runs `bash "$ROOT/scripts/plan.sh" after "$id" || true`
+after tidy's census (lines 199 to 206) and one blank line (207), and prints
+whatever it prints. No `Tidy:` or `tidy:` line is part of `after`'s own
+output; the census is `phase.sh`'s and comes before the report.
+`procedure.md`'s REVIEW → DONE block (lines 498 to 503) says the report is
+relayed "as printed", so the line reaches the user with no edit there.
 
-**C-4. Existing assertions that hold whole outputs.**
-`.claude/tests/plan.test.sh` compares several whole `after` reports
-(`AFTER_A_BODY` at line 2522 on `4986995`, and the bodies at 2618, 2636,
-2701, 2746 and 2755). Those for a closed story with a startable next story
-gain the line; those with nothing startable, or no id, do not. Their
-whole-line needles (`grep -cxF`) are unchanged. `.claude/tests/phase.test.sh`
-lines 171 to 205 read the report `phase.sh set <id> DONE` prints, by whole
-line and by order; they are expected to hold unedited, and RED's handoff
-says it ran that suite.
+**C-4. Existing assertions that hold whole outputs, in
+`.claude/tests/plan.test.sh`.** The `after` describe starts at line 2415;
+`after_run` is lines 2437 to 2440 and captures stdout, stderr and the status
+separately. Exactly **one** existing expectation gains the line:
+
+- lines 2540 to 2543, `AC-1..AC-4: after A prints exactly the Contract's
+  report for this backlog` (`after_run A`, line 2518): A names a story file
+  and C is startable.
+
+The others must not change, and each is one of AC-2's cases:
+
+| Lines | Call | Why no line |
+|---|---|---|
+| 2596 to 2598 | `after_run`, compared with `AFTER_A_BODY` | no id |
+| 2599 to 2601 | `after_run NOPE`, compared with `AFTER_A_BODY` | the id names no story file |
+| 2616 to 2623 | `after_run`, fixture N, O, P | no id |
+| 2634 to 2639 | `after_run`, lone N | no id |
+| 2697 to 2706 | `after_run X1` | nothing startable |
+| 2742 to 2747 | `after_run Q1` | nothing startable |
+| 2753 to 2756 | `after_run`, empty backlog | no id, nothing startable |
+
+So `AFTER_A_BODY` (lines 2522 to 2539) is **not** edited: two of the calls
+that compare against it must stay without the line. RED adds a second body
+for the `after A` call and points line 2543 at it. The other `after_run`
+calls (2660, 2673, 2714, 2724) are read by whole-line needles (`aline`,
+`grep -cxF`) and prefix counts, none of which the line can match or move.
+
+Measured, the reference shape against the **unedited** suite:
+`plan: 311 passed, 1 failed`, the one red being line 2540's assertion. That
+is the whole of what the change does to the suite as it stands.
+
+`.claude/tests/phase.test.sh` is not written. Lines 148 to 205 read the
+report `phase.sh set K-1 DONE` prints: line 170 captures
+`plan.sh after K-1` live, lines 172 to 177 require the DONE output to end
+with a blank line and exactly that capture (K-2 is startable there, so after
+GREEN the capture holds the line), and lines 178 to 184 read by whole line
+and order. Lines 270 to 339 (HARNESS-066) compare the same way against live
+`after Q-1` and `after Q-2`. That suffix equality is AC-3's `phase.sh`
+clause: it fails if `phase.sh` drops or alters any line of the report, the
+new one included, and the plan suite is what says the report holds the line.
+RED's handoff says it ran `bash scripts/selftest.sh phase` and what it
+printed. Baseline floor: `phase 73`.
 
 **C-5. Oracle partition.** Every criterion is **mechanical**: pin the line
-and its position exactly.
+and its position exactly. Nothing is settled-by-document or oracle-free, and
+nothing is to be invented or tuned.
 
 **C-6. Baseline the story may read out, not re-derive** (audit CY2-8): one
 clean_calendar session carried 60 stories; the estimate is 10 to 12% of
 tokens. No criterion depends on it.
 
+**C-7. The tests.** All in the existing `after` describe, with its helpers
+(`after_run`, `aline`, `acount`, `IND`, `C_REASON`). The shape below was run
+on a scratch copy, and the counts in C-8 and under `## Deferred
+verifications` are its counts. RED may reword labels and restructure; if the
+number of assertions changes, RED restates every count that follows from it.
+
+After `AFTER_A_BODY` (line 2539), and replacing the expectation on line 2543:
+
+```bash
+h152_line() { printf '%sStart it in a new session: this one re-sends what it read for %s on every turn. A recommendation; nothing checks it.' "$IND" "$1"; }
+H152_NEXT_A="Next:      /complete-story C
+${IND}$C_REASON
+$(h152_line A)"
+AFTER_A_CLOSED_BODY="$H152_NEXT_A
+${AFTER_A_BODY#*$'\n'*$'\n'}"
+assert_eq "AC-1..AC-4: after A prints exactly the Contract's report for this backlog" \
+  "After A:
+
+$AFTER_A_CLOSED_BODY" "$a_out"
+assert_eq "HARNESS-152 AC-1: the Next block of after A is three lines" \
+  "$H152_NEXT_A" "$(awk 'p && $0 == "" { exit } index($0, "Next:") == 1 { p = 1 } p { print }' <<<"$a_out")"
+assert_eq "HARNESS-152 AC-1: the line occurs exactly once" "1|1" \
+  "$(aline "$(h152_line A)")|$(acount 'new session')"
+```
+
+Before line 2596 (`a_out` is overwritten, so after every `after A`
+assertion), and after each of the two existing equalities there:
+
+```bash
+after_run D
+assert_eq "HARNESS-152 AC-1: the line names the id given" "1|1|0|1|0|" \
+  "$(aline 'After D:')|$(aline "$(h152_line D)")|$(aline "$(h152_line A)")|$(acount 'new session')|$a_rc|$a_err"
+after_run
+# ... the existing no-id equality, unchanged ...
+assert_eq "HARNESS-152 AC-2: no id, no line" "0|1|0|" \
+  "$(acount 'new session')|$(aline 'Next:      /complete-story C')|$a_rc|$a_err"
+after_run NOPE
+# ... the existing NOPE equality, unchanged ...
+assert_eq "HARNESS-152 AC-2: an id that names no story, no line" "0|1|0|" \
+  "$(acount 'new session')|$(aline 'Next:      /complete-story C')|$a_rc|$a_err"
+```
+
+After line 2707 (`after_run X1`, nothing startable):
+
+```bash
+assert_eq "HARNESS-152 AC-2: nothing startable, no line" "0|1|1|0|" \
+  "$(acount 'new session')|$(aline 'After X1:')|$(aline 'Next:      no new story is startable.')|$a_rc|$a_err"
+```
+
+What each is for:
+
+| Assertion | Criterion | In RED |
+|---|---|---|
+| line 2540, new expectation | AC-1 (the whole report), AC-3 (every other line unchanged) | red |
+| the Next block is three lines | AC-1 (three lines, the position, the blank line after) | red |
+| the line occurs exactly once | AC-1 (once; whole line) | red |
+| `after D` names D | AC-1 (`<closed>` is the argument, not a constant and not the Next id), C-2 (any phase: D is at RED), AC-3 (exit, stderr) | red |
+| no id, no line | AC-2, AC-3 | green on arrival |
+| an id that names no story, no line | AC-2, AC-3 | green on arrival |
+| nothing startable, no line | AC-2, AC-3 | green on arrival |
+
+Needles: every presence is a whole line (`aline`, `grep -cxF`); every
+absence (`acount 'new session'` is 0) travels in the same `assert_eq` as a
+presence from the same run, so an empty output cannot pass it. The three
+that are green on arrival say nothing in RED, where no line exists anywhere:
+DV-2 earns the first two, and the third rests on the existing equality at
+lines 2698 to 2706, which any added line breaks. The handoff lists all
+three as passed on arrival and says so.
+
+**C-8. Floors.** The story adds **6** assertions, all unconditional, and
+changes the expectation of one. `plan` goes 312 → **318** in both places, in
+the RED commit: `.claude/tests/floors.conf` line 59 (`floor | plan | 312`)
+and the hand-copied table in `.claude/tests/floors.test.sh` line 161
+(`plan 312`). RED adds its paragraph to the history at the foot of
+`floors.conf`, in the form the HARNESS-171 one has. No other floor moves.
+
+Measured for this story, 2026-12-10, Windows host, local, on scratch copies
+of `ea4c87d` (`git archive`, outside the worktree):
+
+| Tree | `bash scripts/selftest.sh plan` |
+|---|---|
+| `ea4c87d` as it is | `plan: 312 passed, 0 failed` |
+| reference shape, suite unedited | `plan: 311 passed, 1 failed` |
+| C-7's tests, `plan.sh` unedited (what RED sees) | `plan: 314 passed, 4 failed` |
+| C-7's tests and the reference shape (what GREEN sees) | `plan: 318 passed, 0 failed` |
+| reference shape, suite unedited, `phase` suite | `phase: 73 passed, 0 failed` |
+
+`selftest.sh`'s floor counts passes, so until GREEN lands a `plan` run also
+prints `FAIL plan  did 314 units of work, below the floor of 318`: expected
+in RED. The suite takes about seven minutes on this host under load.
+
+**C-9. VERSION.** GREEN bumps `.claude/harness/VERSION` to the next free
+release with the real date of the commit: **175** on `ea4c87d`, where the
+file reads `174 (2026-12-10)`. If `main` has taken 175 by the time GREEN
+commits, take the next free number; `check-boundaries.sh` asks only that the
+file changed.
+
+**C-10. Callers.** No exported signature changes. `cmd_after [<closed-id>]`
+keeps its argument, its exit status and its stream, and `plan.sh after` has
+one call site in code: `scripts/phase.sh` line 208, which prints the report
+unread. Everything else that names it is prose telling an agent to relay it
+as printed, and none describes the report line by line:
+`.claude/harness/procedure.md` (lines 500, 503, 540, 666),
+`.claude/commands/complete-story.md` (158), `audit-mutations.md` (43),
+`security-audit.md` (54), `setup-environment.md` (76),
+`.claude/agents/lead-po.md` (162), `.claude/harness/rules.md` (344) and
+`CLAUDE.md` (21, 177). None is edited. No script parses the report's text.
+
 ## Deferred verifications
 
-**DV-1. The defect put back.** With the recommendation removed from
-`cmd_after` in `scripts/plan.sh` (its text emptied, or the condition made
-false), AC-1's assertion **must** fail: the `Next:` block is two lines
-again. RED cannot run this: in RED there is no line to remove. **Owner:
-GATES.** Run it with
-`bash scripts/mutate.sh scripts/plan.sh '<expression>' -- bash scripts/selftest.sh plan`,
-the expression chosen against the code GREEN wrote. Paste the failing
-assertion and the restore line here.
+Two entries, each one run of the one suite that holds the assertions
+(`rules.md`, "Mutation work per story"). DV-1 is the required "defect put
+back". DV-2 is one more than the default, for a stated reason: AC-2 is a
+criterion about an absence, so in RED, where the line exists nowhere, every
+assertion for it passes, the existing equalities included. Without DV-2
+nothing about AC-2 has been seen to fail against the code GREEN wrote.
+`plan.sh after` is a report, not a rule over the tree, so no real-tree probe
+is owed. Nothing else is earned per story: the exit and stderr fields ride
+in assertions these two turn red, and the nothing-startable assertion rests
+on an existing equality (Contract C-7).
 
-Budget (`rules.md`, "Mutation work per story"): this one entry. `plan.sh
-after` is a report, not a rule over the tree, so no real-tree probe is
-owed; the whole-output assertions of C-4 that gain the line are red in RED
-for want of it.
+Both expressions below are written for Contract C-2's reference shape. If
+GREEN wrote another shape, the orchestrator chooses the expression against
+GREEN's code, keeps what the mutation means, and the expected counts stand.
+
+**DV-1. The defect put back.** With the recommendation removed from
+`cmd_after` in `scripts/plan.sh`, the `Next:` block is two lines again and
+AC-1's assertions **must** fail. RED cannot run this: in RED there is no
+line to remove. **Owner: GATES.**
+
+`` bash scripts/mutate.sh scripts/plan.sh '/Start it in a new session: this one re-sends/d' -- bash scripts/selftest.sh plan ``
+
+In the reference shape the statement is a line of its own, so deleting it
+leaves today's `cmd_after`. If GREEN put the text on a line that holds
+anything else, use `'s/Start it in a new session/Start it in a session/'`
+instead: the same four assertions are whole-line or `new session` needles.
+
+**Expected: exactly 4 assertions red, `plan: 314 passed, 4 failed`**,
+measured (it is RED's own run, Contract C-8): line 2540's
+`AC-1..AC-4: after A prints exactly the Contract's report for this backlog`,
+and the three labelled `HARNESS-152 AC-1` (the Next block is three lines,
+the line occurs exactly once, the line names the id given). The three
+`HARNESS-152 AC-2` assertions stay green. Paste the failing assertions and
+the restore line here.
+
+**DV-2. Earns AC-2.** With the `cfile` condition dropped, so that the line
+prints whenever a story is startable, a call with no id or with an id that
+names no story file prints it, and AC-2's assertions **must** fail. RED
+cannot run this either. **Owner: GATES.**
+
+`` bash scripts/mutate.sh scripts/plan.sh 's/\[ -n "\$cfile" \] && blocks\[0\]=/blocks[0]=/' -- bash scripts/selftest.sh plan ``
+
+Dry-run for this story, 2026-12-10: that expression, with `sed`, on a copy
+of the reference shape changed exactly the one line, and the result ran.
+`mutate.sh` itself was not run and the worktree was not touched.
+
+**Expected: exactly 6 assertions red, `plan: 312 passed, 6 failed`**,
+measured on a scratch copy with C-7's tests: the two labelled
+`HARNESS-152 AC-2` for no id and for an id that names no story, and four
+existing equalities, `after with no id prints the same report without the
+header, exit 0`, `after with an id that names no story prints the report
+without a header, exit 0`, `AC-3: with nothing able to join, ...` and
+`AC-3: a lone startable story gets Next and run-one-at-a-time, and nothing
+else`. Every `HARNESS-152 AC-1` assertion and `HARNESS-152 AC-2: nothing
+startable, no line` stay green. Paste the failing assertions and the restore
+line here.
 
 ## Amendments
 
@@ -189,8 +415,8 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-152` at `ea4c87d`, no override in its brief.
 ## Out of scope
 
 - **Enforcing it.** No hook, lock or script reads the session, and none may
@@ -314,3 +540,28 @@ name, below the table.
   adds one line to a report.
 - The wording in Contract C-1 is the PO's. If the user wants other words,
   that is a change to C-1 before RED and to nothing else.
+- Re-planned 2026-12-10 on `ea4c87d` (release 174), by a `lead-po` dispatch
+  on the PLANNED row. Re-verified there: `git diff 4986995 ea4c87d` is empty
+  for `scripts/plan.sh`, `scripts/phase.sh`, `.claude/tests/plan.test.sh` and
+  `.claude/tests/phase.test.sh`, so the criteria's baseline is today's tree
+  and no criterion changed; every line number in the Contract was re-read;
+  `after` exits 0 with an empty stderr with an id, without one and with an id
+  that names no story; `plan.sh after` has one call site in code
+  (`phase.sh` line 208). Corrected in the Contract: only one existing
+  whole-output expectation gains the line (line 2540), not several, and
+  `AFTER_A_BODY` itself must not, because the no-id and missing-id calls
+  compare against it. Added: the reference shape, the tests and their
+  counts (C-7, C-8), VERSION 175 (C-9), the callers (C-10) and DV-2.
+  Measured on scratch copies outside the worktree; the table is in C-8.
+- No epic (`epic:` is empty), so there is no epic done-when to check and
+  closing this story prints no `Epic:` line.
+- The line also prints for `after <id>` when `<id>` is itself the `Next:`
+  story (typed by hand for a PLANNED story). Contract C-2 leaves that as it
+  falls, unpinned. Put to the user in the PLANNED report as a note, not a
+  blocker.
+- PLANNED -> RED (2026-12-10, `/advance-story`): the re-check dispatch above
+  re-pinned the Contract on `ea4c87d` and added DV-2. Its two open points for
+  the user, neither blocking RED, are taken at the PO's defaults and put to
+  the user in the report: the line also prints for `after X` typed by hand
+  for the startable `X` itself (left unpinned, C-2); C-1's wording stands.
+  Either can still change by amending the Contract block in RED.
