@@ -4,8 +4,8 @@ title: The story commands name their first argument with a placeholder the clien
 slug: the-story-commands-name-their-first-argu
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-150-the-story-commands-name-their-first-argu
 depends_on: []      # none. It shares complete-story.md, procedure.test.sh, the floors files and VERSION with HARNESS-147, 148 and the rest of this group: collisions, which touches: declares. Run them one after another, in id order
 touches: [.claude/commands/advance-story.md, .claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/refresh.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1070,3 +1070,4 @@ is taken here. They are offered to the user as a follow-up story.
 
   Header: `selftest: --changed — 19 of 38 suite(s) selected`. Diff review
   round 1: `Verdict: Ship.`
+- DONE (2026-12-09): merged as #245 (`c29d683`). CI on the PR, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48428352657: `gates` 2 m 39 s, `38 harness suite(s) passed.`, `procedure: 585 passed, 0 failed`, `reporting: 31 passed, 0 failed`, floors `10518 assertions executed, 10452 declared`; `boundaries` (run 48428352701) 5 s, passed. The first `/advance-story HARNESS-150` typed on `main` after the merge arrived with `Story: HARNESS-150` and the procedure inline (no hand-off), in the orchestrating session.
