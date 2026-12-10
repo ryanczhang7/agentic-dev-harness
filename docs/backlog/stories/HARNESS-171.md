@@ -5,7 +5,7 @@ slug: a-punctuated-dotted-id-is-pinned-to-the
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-171-a-punctuated-dotted-id-is-pinned-to-the
 depends_on: [HARNESS-170]      # true ordering: HARNESS-170 built the strip loop and the AC-3 describe, with its twin fixture, that this story adds to; its diff review round 1 left the finding this story closes. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares
 touches: [.claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -277,7 +277,29 @@ The result that counts is the owner's, pasted below as a fenced block: the
 `=== mutate:` line, the FAIL lines, the count line and `mutate.sh`'s restore
 line.
 
-**Result DV-1:** not run yet.
+**Result DV-1:** run 2026-12-10 by the orchestrator in GATES, against the
+tree GREEN closed on (`72ce802`), with the command above. Caught at exactly
+the predicted count: the two AC-1 byte comparisons, one per mode, and
+nothing else; both `exits 0` stayed green. The script was restored and
+verified byte for byte, `bash scripts/mutate.sh --check` is clean, and
+`git diff --exit-code HEAD -- scripts/procedure.sh` is empty.
+
+```
+=== mutate: scripts/procedure.sh (1 line(s) changed by s/bare="\${bare%?}" ;;/bare="${bare%?}"; [ -f "$ROOT\/docs\/backlog\/stories\/$bare.md" ] \&\& break ;;/) ===
+=== mutate: running bash scripts/selftest.sh procedure ===
+    FAIL HARNESS-171 AC-1 [no --parts] 'TWIN-1.,', while TWIN-1. at RED and TWIN-1 at GATES both have story files, gets TWIN-1's GATES parts with $1 as TWIN-1: the whole run goes, and the strip does not stop at TWIN-1.: stdout is, byte for byte, the parts head,GATES,returns,rules,finish as this suite cuts them
+         actual:   differs: expected 504 bytes, got 453; first lines: Act as the **lead-po** orchestrator for TWIN-1., one phase only.|Read `bash scripts/story.sh frontmatter TWIN-1.` first.|
+    FAIL HARNESS-171 AC-1 [--parts phase,returns,rules] 'TWIN-1.,', while TWIN-1. at RED and TWIN-1 at GATES both have story files, gets TWIN-1's GATES parts with $1 as TWIN-1: the whole run goes, and the strip does not stop at TWIN-1.: stdout is, byte for byte, the parts GATES,returns,rules as this suite cuts them
+         actual:   differs: expected 304 bytes, got 249; first lines: **RED → GREEN.** Check the record for TWIN-1..||
+procedure: 742 passed, 2 failed
+FAIL procedure  did 742 units of work, below the floor of 744 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_procedure.sh.20261210T172530Z.32.bak) ===
+  61:   while :; do case "$bare" in *[,.\;:]) bare="${bare%?}" ;; *) break ;; esac; done
+```
+
+The `actual:` byte counts, 453 and 249, are `TWIN-1.`'s RED cut: the
+defect's answer, and the control premise RED measured.
 
 ## Amendments
 
@@ -645,3 +667,4 @@ ending 2746, `rm` at 2747, floors line 61, `floors.test.sh` line 163).
   `fresh`, `exit: 0`, `procedure: 744 passed, 0 failed`. The developer ran
   the full gates twice on the identical tree (the second by mistake, inside
   a listing command); the second is the record in `## Gate results`.
+- GATES (2026-12-10): GREEN's full gate run stands, tree 5e90f4fa798832c3b292fc8dd841bcd2b45301a1; not run again. (`attest.sh check -- bash scripts/gates.sh`: `fresh`, `exit: 0`; `## Gate results` `result: pass` on the stamp's `TREE=`.) DV-1 run and caught, 742/2 as predicted; `mutate.sh --check` clean.
