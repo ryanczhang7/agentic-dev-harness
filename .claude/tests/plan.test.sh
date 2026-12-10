@@ -2537,10 +2537,26 @@ ${IND}I declares no paths, so it cannot be judged - UNKNOWN is not clear
 In flight: D (RED)  /advance-story D
 
 Blocked:   B  depends_on C (PLANNED), Z (missing)"
+# HARNESS-152. When the id given names a story file and a story is startable,
+# the Next block gains a third line: start the next story in a new session.
+# AFTER_A_BODY stays as it was, because the no-id and no-such-story calls below
+# compare against it and must stay without the line (AC-2); the after A call
+# compares against AFTER_A_CLOSED_BODY, which is AFTER_A_BODY with its first two
+# lines (the Next block) replaced by the three-line block.
+h152_line() { printf '%sStart it in a new session: this one re-sends what it read for %s on every turn. A recommendation; nothing checks it.' "$IND" "$1"; }
+H152_NEXT_A="Next:      /complete-story C
+${IND}$C_REASON
+$(h152_line A)"
+AFTER_A_CLOSED_BODY="$H152_NEXT_A
+${AFTER_A_BODY#*$'\n'*$'\n'}"
 assert_eq "AC-1..AC-4: after A prints exactly the Contract's report for this backlog" \
   "After A:
 
-$AFTER_A_BODY" "$a_out"
+$AFTER_A_CLOSED_BODY" "$a_out"
+assert_eq "HARNESS-152 AC-1: the Next block of after A is three lines, the new-session line last, before the blank line" \
+  "$H152_NEXT_A" "$(awk 'p && $0 == "" { exit } index($0, "Next:") == 1 { p = 1 } p { print }' <<<"$a_out")"
+assert_eq "HARNESS-152 AC-1: the new-session line occurs exactly once, as a whole line" "1|1" \
+  "$(aline "$(h152_line A)")|$(acount 'new session')"
 assert_eq "after exits 0 and writes nothing to stderr on an ordinary run" "0||1" \
   "$a_rc|$a_err|$(aline 'Next:      /complete-story C')"
 
@@ -2593,12 +2609,21 @@ assert_eq "AC-5 control: closing A, whose epic E1 still holds C (PLANNED), recom
 
 # Without a closed id, or with one that names no story: the same report minus
 # the header (and the epic check), still exit 0.
+# HARNESS-152 first: `after D` (D is in flight, at RED) names D in the line, not
+# A and not the Next story C - the closed id is the argument, in any phase.
+after_run D
+assert_eq "HARNESS-152 AC-1: the new-session line names the id given (D, at RED), exit 0, empty stderr" "1|1|0|1|0|" \
+  "$(aline 'After D:')|$(aline "$(h152_line D)")|$(aline "$(h152_line A)")|$(acount 'new session')|$a_rc|$a_err"
 after_run
 assert_eq "after with no id prints the same report without the header, exit 0" \
   "$AFTER_A_BODY|0" "$a_out|$a_rc"
+assert_eq "HARNESS-152 AC-2: no id, no new-session line, exit 0, empty stderr" "0|1|0|" \
+  "$(acount 'new session')|$(aline 'Next:      /complete-story C')|$a_rc|$a_err"
 after_run NOPE
 assert_eq "after with an id that names no story prints the report without a header, exit 0" \
   "$AFTER_A_BODY|0" "$a_out|$a_rc"
+assert_eq "HARNESS-152 AC-2: an id that names no story, no new-session line, exit 0, empty stderr" "0|1|0|" \
+  "$(acount 'new session')|$(aline 'Next:      /complete-story C')|$a_rc|$a_err"
 
 # --- AC-3: nothing can join -------------------------------------------------
 #
@@ -2704,6 +2729,8 @@ ${IND}Add work with /plan-story.
 Blocked:   V  depends_on W9 (missing)
 
 Epic:      E1 has no open story left - /audit-mutations E1 is recommended; nothing runs it automatically." "$a_out"
+assert_eq "HARNESS-152 AC-2: nothing startable, no new-session line, exit 0, empty stderr" "0|1|1|0|" \
+  "$(acount 'new session')|$(aline 'After X1:')|$(aline 'Next:      no new story is startable.')|$a_rc|$a_err"
 assert_eq "AC-5: with nothing startable, after still exits 0" "0|1" "$a_rc|$(aline 'Next:      no new story is startable.')"
 assert_eq "AC-5: the Epic line names E1, not E10, whose open story V is not in E1" \
   "1" "$(aline 'Epic:      E1 has no open story left - /audit-mutations E1 is recommended; nothing runs it automatically.')"

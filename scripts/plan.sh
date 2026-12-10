@@ -753,6 +753,11 @@ cmd_waves() {
 # stories are members. A member that declares no paths makes every judgement
 # against it UNKNOWN, so then nothing is listed - UNKNOWN is not clear.
 #
+# A NEW SESSION (HARNESS-152). When the id names a story file and a story is
+# startable, the Next block ends with one line recommending the next story start
+# in a fresh session, since this one re-sends the closed story's reading every
+# turn. Advice only: nothing checks it, and no id or nothing startable omits it.
+#
 # ALWAYS EXITS 0, STDOUT ONLY. An empty backlog is an answer, and an id that
 # names no story still gets the report, without the header and the epic check.
 cmd_after() {
@@ -790,6 +795,7 @@ cmd_after() {
     nxt="$(cmd_next "${start_ids[0]}")"
     cmd="$(printf '%s' "$nxt" | cut -f1)"; why="$(printf '%s' "$nxt" | cut -f2-)"
     blocks+=("$(printf '%-11s/%s %s\n%s%s' 'Next:' "$cmd" "${start_ids[0]}" "$IND" "$why")")
+    [ -n "$cfile" ] && blocks[0]="${blocks[0]}"$'\n'"${IND}Start it in a new session: this one re-sends what it read for $closed on every turn. A recommendation; nothing checks it."
   else
     b="$(printf '%-11s%s' 'Next:' 'no new story is startable.')"
     [ "${#fly_ids[@]}" -eq 0 ] && b="$b"$'\n'"${IND}Add work with /plan-story."
