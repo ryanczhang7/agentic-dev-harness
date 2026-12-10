@@ -4,8 +4,8 @@ title: A punctuated dotted id is pinned to the bare story, not the dotted one
 slug: a-punctuated-dotted-id-is-pinned-to-the
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-171-a-punctuated-dotted-id-is-pinned-to-the
 depends_on: [HARNESS-170]      # true ordering: HARNESS-170 built the strip loop and the AC-3 describe, with its twin fixture, that this story adds to; its diff review round 1 left the finding this story closes. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares
 touches: [.claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -363,6 +363,7 @@ name, below the table.
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by `/plan-story` on `main` at `c24b373`, with no story active; not from inside `/advance-story`. No override was stated in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief. A first RED dispatch in a side session, same model, was blocked by that session's sandbox and left nothing (see `## Notes`).
 - GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override in its brief. Verdict: Ship.
 
 ## Out of scope
 
@@ -539,6 +540,33 @@ ending 2746, `rm` at 2747, floors line 61, `floors.test.sh` line 163).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-10)
+
+Dispatched fresh: `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override in its brief. It wrote nothing in the worktree while the `--changed` self-test ran; its experiments were in a scratch copy outside it.
+
+What this change does: It adds one check, run in two modes, to the `procedure` test suite. The check types a story id with a dot and a comma after it (`TWIN-1.,`) while both `TWIN-1.md` and `TWIN-1..md` exist, and requires the output to be the bare story's (`TWIN-1`, at GATES), not the dotted one's. It raises the suite's assertion floor from 740 to 744 in both floor files and bumps the harness release from 173 to 174; `scripts/procedure.sh` is not changed.
+
+What I checked: the whole diff against `origin/main` (merge base `b3ff3c0`, which is still the remote's `main`), the guarded lines 58-63 of `scripts/procedure.sh`, the `h136_cut` / `h136_same` / `h136_expect_parts` / `h136_story` / `h136_run` helpers, and the HARNESS-170 AC-3 describe the new call sits in. No findings.
+
+- **The new assertion can fail.** I reproduced this on inputs of my own, in a scratch copy outside the worktree, with twin stories `ZED-9.` at RED and `ZED-9` at GATES and the real procedure file:
+  - Unchanged script: `ZED-9.,` gives the same bytes as `ZED-9` in both modes (23540 and 20945 bytes), and `ZED-9.` gives different ones (12734 and 10130). So the dotted story is reachable and its print differs in both modes.
+  - With the strip made to stop at a prefix that has a story file: `ZED-9.,` gives the dotted story's bytes in both modes. The byte comparison would go red; the exit code stays 0. This matches the DV-1 result pasted in the story (742 passed, 2 failed).
+- **The placement before the `rm -f` is what makes it able to fail.** With the dotted file removed, the unchanged script and the defective one gave identical output for `ZED-9.,`. A call placed after the `rm -f` would pass on the defect.
+- **No fixture leaks.** The new call creates no file: `h136_expect_parts` writes only the suite's expected and actual output files, which every call overwrites. Each loop pass rewrites both twin files, and the describe's last line still removes both.
+- **No existing assertion changed.** The diff to `procedure.test.sh` is three added lines and no removed line. `git diff c24b373 HEAD -- scripts/procedure.sh` and `git diff origin/main...HEAD -- scripts/` are both empty, as AC-2 requires.
+- **Floors and release number are consistent.**
+  - `floors.conf` line 61 and `floors.test.sh`'s table both say 744, and nothing else in the tree pins 740 for this suite except the history comments.
+  - Four new assertions is right: two per call, one call per mode, two modes.
+  - `origin/main` reads `173 (2026-12-10)`, so 174 is the next free number.
+
+Not checked: I did not run the full `procedure` suite myself, because a self-test is running in the worktree; the 744 count rests on DV-1's pasted count line (742 + 2) and on that run.
+
+Resolved: Fable 5.2 (claude-fable-5-2), no override reported to me.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -668,3 +696,12 @@ ending 2746, `rm` at 2747, floors line 61, `floors.test.sh` line 163).
   the full gates twice on the identical tree (the second by mistake, inside
   a listing command); the second is the record in `## Gate results`.
 - GATES (2026-12-10): GREEN's full gate run stands, tree 5e90f4fa798832c3b292fc8dd841bcd2b45301a1; not run again. (`attest.sh check -- bash scripts/gates.sh`: `fresh`, `exit: 0`; `## Gate results` `result: pass` on the stamp's `TREE=`.) DV-1 run and caught, 742/2 as predicted; `mutate.sh --check` clean.
+- GATES -> REVIEW (2026-12-10): `selftest-needed: run` (4 harness paths).
+  `--floors` named `floors` and `procedure`, run one after another, alone:
+  `floors`: `1 harness suite(s) passed.`; `procedure`: `procedure: 744
+  passed, 0 failed`, `1 harness suite(s) passed.` Then the attested run,
+  header `selftest: --changed — 8 of 38 suite(s) selected: doctor floors
+  grep-count lib procedure shipped-docs sigpipe worktree`; record `fresh`,
+  `exit: 0`, `duration: 140s`, `last: 8 harness suite(s) passed.`, tree
+  `0e2fe39d`. Diff review round 1: Ship, no findings (pasted above
+  `## Gate results`).
