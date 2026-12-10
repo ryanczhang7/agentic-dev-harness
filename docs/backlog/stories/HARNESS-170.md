@@ -4,8 +4,8 @@ title: A story id typed with trailing punctuation gets its phase's procedure, no
 slug: a-story-id-typed-with-trailing-punctuati
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-170-a-story-id-typed-with-trailing-punctuati
 depends_on: []      # none. It shares procedure.test.sh, the floors files and VERSION with nearly every open harness story: collisions, which touches: declares. Run it one at a time, never beside another
 touches: [scripts/procedure.sh, .claude/tests/procedure.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -458,6 +458,8 @@ name, below the table.
 - PLANNED (2026-12-09): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by `/plan-story` on `main` at `c29d683`, with no story active; not from inside `/advance-story`. No override was stated in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override. The orchestrator's `attest.sh check` on both RED records was `fresh` (procedure exit 1, 698/42; `gates.sh --fast` exit 0, nothing configured).
 - GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports. No override. The orchestrator's `attest.sh check` on `gates.sh` and on `selftest.sh procedure` was `fresh`, both exit 0 (740 passed, 0 failed; `All required gates passed (0 ran, 7 unconfigured, 0 known)`).
+- GATES (2026-12-10): no dispatch; the orchestrator ran DV-1..DV-4 and GREEN's gate record stood.
+- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. No override.
 
 ## Out of scope
 
@@ -755,6 +757,42 @@ No Contract block was amended. No acceptance criterion was touched.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-10)
+
+Dispatched on the DIFF-REVIEW row: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. It changed no file in the worktree and started no run; its experiments ran in a `git archive HEAD` copy. Report, as returned:
+
+**What this change does:** `scripts/procedure.sh` now removes a trailing run of `,` `.` `;` `:` from the story id before anything judges it, unless the id as typed is a valid id with a story file. So `/advance-story HARNESS-170, please` gets the story's phase print instead of every block. The suite gains 155 assertions, the `procedure` floor goes 585 to 740, and VERSION goes to 172.
+
+**What was checked, and what was found**
+
+- **Ids the strip changes that it should not: none found.** A phase print needs a valid id with a story file, and that is exactly the guard's condition, so every id served a phase print before is untouched. The strip only changes ids that already failed open. Measured on the copy: `HARNESS-170`, `HARNESS-170,`, `HARNESS-170.` and `HARNESS-170,.;:` all give the same 23,623-byte phase print, with no line holding the comma id and no unfilled `$1`.
+- **Still failing open, as the criteria say:** `,`, `.`, `..`, `..,`, `--parts,`, `*,`, `HARNESS-170\;`, a leading space, a trailing space, a trailing newline all give `the id is not one path component`. `HARNESS-17.` and `HARNESS-1700,` report the bare id as having no story file. `HARNESS-170.md.` becomes `HARNESS-170.md`, which has no story file.
+- **`--parts` first, or no id:** no arguments, `""` and `--parts phase` all give `no story id was given`; `--parts all` prints the whole file; bare `--parts` exits 2. No stderr under `set -u`.
+- **Usage errors with a punctuated id:** `HARNESS-170, --parts bogus`, `--parts all,head` and a stray extra argument all exit 2.
+- **`$ROOT`:** set on line 30 and `lib.sh` sourced on line 31, both before the new step on lines 58-63. Running from another directory (`cd /`) gives the same print.
+- **Contract C-2 against the diff:** both `$1` mentions in the argument comment now read `$ARGUMENTS[0]`; the header gains the rule; "Every literal `$1` printed becomes the id" on lines 14-15 is unchanged.
+- **Callers:** `advance-story.md:14`, `complete-story.md:12/20/23/25`, `lead-po.md:158`, `CLAUDE.md:179` all pass the id first and need no change. `valid_story_id` in `.claude/hooks/lib.sh` is called, not changed.
+- **`touches:` against the diff:** the five declared paths are exactly the five non-story files changed.
+- **Needles:** the byte comparison requires a non-empty saved file and is preceded by a control on the bare run. The floors comment's arithmetic adds up (33 + 22 + 8 + 52 + 40 = 155). The four deferred verifications are pasted as fenced blocks with restore lines, at 42, 2, 4 and 48 red.
+- **Acceptance criteria:** no criterion line was removed or changed since the PLANNED commit `7eddafe`.
+
+**Should fix:**
+
+1. **Nothing pins that a punctuated dotted id goes to the bare story** (`.claude/tests/procedure.test.sh`, the HARNESS-170 AC-3 describe)
+   - **What this is:** Contract C-1 says the loop removes the whole trailing run and does not stop at a prefix that has a story file: `X.,` becomes `X`, never `X.`, even when `X..md` exists.
+   - **Problem:** No assertion runs that input. With `TWIN-1.` at RED and `TWIN-1` at GATES both present, a later change that stops at the longest prefix with a story file would serve `TWIN-1.,` the RED block, and all 740 assertions would stay green. The code today is correct; the loop has no file test.
+   - **Fix:** One `h136_expect_parts` call per mode in the AC-3 describe, while both twin files exist: `'TWIN-1.,'` gets `TWIN-1`'s GATES parts with `$1` as `TWIN-1`. The `procedure` floor moves with it.
+   - **If we skip it:** The rule lives only in the Contract's prose. The cost of being wrong is the wrong story's phase procedure, and only in a repository that has a story id ending in `.`, which none has today. Declining it is reasonable; record the reason.
+   - **Route:** RED
+
+Not checked: bash 3.2 (the copy ran bash 5.3.15 only; the pattern uses no `extglob`, no range and no `[:` or `[.` opener). `check-boundaries.sh` (the orchestrator's step, after the commit). Whether release 172 is still free on the remote `main`.
+
+Verdict: Ship.
+
+**Orchestrator, on finding 1: declined, not fixed.** The code is correct today and the review says so; the gap is a future regression in a case no story id in this repository can reach (none ends in `.`). Following the route is a full return to RED, a second floor change and an earning mutation for a guard against a change nobody has proposed, on a story whose VERSION and floors files block every sibling story while it is open. Offered to the user as a follow-up instead.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -827,3 +865,6 @@ No Contract block was amended. No acceptance criterion was touched.
   HARNESS-169.
 
 - GATES (2026-12-10): GREEN's full gate run stands, tree 509ff3317d9ecbf5fdea4b7b27e404b86d6d6675; not run again. DV-1..DV-4 all caught, at the counts the RED handoff predicted (42, 2, 4, 48); `mutate.sh --check` clean.
+- Self-test at GATES -> REVIEW (2026-12-10), floor-changed suites on their own first: `floors` -> `1 harness suite(s) passed.`; `procedure` -> `1 harness suite(s) passed.`
+- Self-test at GATES -> REVIEW (2026-12-10): `selftest: --changed — 9 of 38 suite(s) selected: doctor floors grep-count lib procedure refresh shipped-docs sigpipe worktree`; attest record `fresh`, exit: 0, duration: 144s, last: `9 harness suite(s) passed.`, tree 310d5f26d100b115372f9f2c3998a444af7b38b5.
+- Diff review round 1 (2026-12-10): `Verdict: Ship.` with one Should-fix routed RED (a punctuated dotted id, `TWIN-1.,`, is not pinned); declined by the orchestrator with the reason under `## Diff review`, and offered to the user as a follow-up.
