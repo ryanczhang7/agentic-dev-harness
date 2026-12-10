@@ -158,7 +158,7 @@ mutate 330
 new-story 80
 phase 73
 phase-guard 388
-plan 312
+plan 318
 policy 17
 procedure 744
 profiles 132

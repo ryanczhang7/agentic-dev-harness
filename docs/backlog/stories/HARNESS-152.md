@@ -4,8 +4,8 @@ title: plan.sh after recommends a new session for the next story
 slug: plan-sh-after-recommends-a-new-session-f
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-152-plan-sh-after-recommends-a-new-session-f
 depends_on: []      # none. It shares the floors files and VERSION with every other open harness story (HARNESS-153, 157, 162 to 164, 166, 168 on ea4c87d): collisions, which touches: declares. Run them one after another
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -417,6 +417,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-147 to 152 from the runtime audit, round 2 ("no-risk" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-152` at `ea4c87d`, no override in its brief.
+- RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 ## Out of scope
 
 - **Enforcing it.** No hook, lock or script reads the session, and none may
@@ -438,8 +439,38 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+One level: the existing integration suite `.claude/tests/plan.test.sh`, inside
+its `after` describe (HARNESS-018's), which runs the real `scripts/plan.sh
+after` against a fixture backlog and captures stdout, stderr and the exit
+status separately (`after_run`). Every criterion is mechanical (Contract
+C-5), so every assertion is a byte comparison or a whole-line count. New
+helper: `h152_line <id>` prints Contract C-1's line exactly (11-space `IND`,
+then the sentence with `<id>`). New values: `H152_NEXT_A` (the expected
+three-line `Next:` block for `after A`) and `AFTER_A_CLOSED_BODY`
+(`AFTER_A_BODY` with its first two lines replaced by `H152_NEXT_A`).
+`AFTER_A_BODY` itself is not edited (Contract C-4).
+
+| Assertion (label) | Fixture / call | AC | In RED |
+|---|---|---|---|
+| `AC-1..AC-4: after A prints exactly the Contract's report for this backlog` (existing, expectation now `AFTER_A_CLOSED_BODY`) | A DONE, C startable; `after A` | AC-1 (whole report, line once, its position), AC-3 (every other line byte for byte) | red |
+| `HARNESS-152 AC-1: the Next block of after A is three lines, the new-session line last, before the blank line` | `after A`; awk extracts from `Next:` to the first blank line | AC-1 (three lines, order, the blank line ending the block) | red |
+| `HARNESS-152 AC-1: the new-session line occurs exactly once, as a whole line` | `after A`; `aline` (whole line) and `acount 'new session'` | AC-1 (once, whole line, no other line holds `new session`) | red |
+| `HARNESS-152 AC-1: the new-session line names the id given (D, at RED), exit 0, empty stderr` | `after D` (D in flight at RED) | AC-1 (`<closed>` is the argument, not A and not C), Contract C-2 (any phase), AC-3 (exit 0, empty stderr) | red |
+| `HARNESS-152 AC-2: no id, no new-session line, exit 0, empty stderr` | `after` | AC-2, AC-3 | green on arrival (earned by DV-2) |
+| `HARNESS-152 AC-2: an id that names no story, no new-session line, exit 0, empty stderr` | `after NOPE` | AC-2, AC-3 | green on arrival (earned by DV-2) |
+| `HARNESS-152 AC-2: nothing startable, no new-session line, exit 0, empty stderr` | `after X1`, nothing startable | AC-2, AC-3 | green on arrival (rests on the existing whole-report equality for `after X1`, which any added line breaks) |
+
+Unchanged and still holding AC-2/AC-3 cases (Contract C-4's table): the
+no-id and `NOPE` equalities against `AFTER_A_BODY`, the N/O/P, lone-N,
+`X1`, `Q1` and empty-backlog whole-output equalities. AC-3's `phase.sh set A
+DONE` clause is held by `.claude/tests/phase.test.sh` (not edited): its
+suffix equality against a live `plan.sh after K-1` capture, where K-2 is
+startable, so after GREEN the capture holds the line and `phase.sh` must
+print it.
+
+Out of scope pinned cheaply: none beyond the above; `plan.sh <id>`, `next`
+and `board` are covered by their existing whole-output assertions, which
+this story does not touch.
 
 ## Handoff: RED -> GREEN
 
@@ -460,6 +491,139 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by `test-developer`, 2026-12-10, in `D:/adh-HARNESS-152`, tree as
+`ea4c87d` plus this RED's edits. Resolved model: Opus 5.5
+(`claude-opus-5-5`), as the dispatch itself reports; no override in the brief.
+
+**Commands.**
+
+- the tests: `bash scripts/selftest.sh plan` (about seven minutes on this
+  host; 436 s this run). Recorded with `bash scripts/attest.sh -- bash
+  scripts/selftest.sh plan`.
+- `phase.sh`'s side of AC-3: `bash scripts/selftest.sh phase`.
+- the floor table's own check: `bash scripts/selftest.sh floors`.
+
+**Runs, all local, Windows host, 2026-12-10, tree `1c51f59d`:**
+
+| Command | `last:` | Log | Result |
+|---|---|---|---|
+| `bash scripts/attest.sh -- bash scripts/selftest.sh plan` | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261210T190605Z.796.log` | `plan: 314 passed, 4 failed`, plus the floor FAIL (expected in RED) |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh phase` | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261210T191335Z.35836.log` | `phase: 73 passed, 0 failed` (unchanged, floor 73) |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh floors` | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261210T191522Z.44002.log` | `floors: 9 passed, 0 failed` (both copies of the `plan` floor agree at 318) |
+| `bash scripts/attest.sh -- bash scripts/gates.sh --fast` | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261210T191531Z.44380.log` | admissible: every gate unconfigured, nothing a test file trips |
+
+**The failure, verbatim from the plan log** (the long whole-report
+expectation is abbreviated to its differing region; the log has it whole):
+
+```
+    FAIL AC-1..AC-4: after A prints exactly the Contract's report for this backlog
+         expected: After A:
+         
+         Next:      /complete-story C
+                    C is an ordinary cycle: a contract to work from, 1 criteria, nothing deferred, no dependency waiting. Run it end to end.
+                    Start it in a new session: this one re-sends what it read for A on every turn. A recommendation; nothing checks it.
+         
+         Alongside: can start now, in parallel with C - no two of these, and no story in flight, declare a shared path:
+         ...
+         actual:   After A:
+         
+         Next:      /complete-story C
+                    C is an ordinary cycle: a contract to work from, 1 criteria, nothing deferred, no dependency waiting. Run it end to end.
+         
+         Alongside: can start now, in parallel with C - no two of these, and no story in flight, declare a shared path:
+         ...
+    FAIL HARNESS-152 AC-1: the Next block of after A is three lines, the new-session line last, before the blank line
+         expected: Next:      /complete-story C
+                    C is an ordinary cycle: a contract to work from, 1 criteria, nothing deferred, no dependency waiting. Run it end to end.
+                    Start it in a new session: this one re-sends what it read for A on every turn. A recommendation; nothing checks it.
+         actual:   Next:      /complete-story C
+                    C is an ordinary cycle: a contract to work from, 1 criteria, nothing deferred, no dependency waiting. Run it end to end.
+    FAIL HARNESS-152 AC-1: the new-session line occurs exactly once, as a whole line
+         expected: 1|1
+         actual:   0|0
+    FAIL HARNESS-152 AC-1: the new-session line names the id given (D, at RED), exit 0, empty stderr
+         expected: 1|1|0|1|0|
+         actual:   1|0|0|0|0|
+
+plan: 314 passed, 4 failed
+FAIL plan  did 314 units of work, below the floor of 318 in .claude/tests/floors.conf
+```
+
+**Why it is the right failure.** The suite loads and runs to the end (318
+assertions executed), so nothing is red for want of a helper or a fixture.
+Each of the four is red only for the missing line: the whole-report diff is
+exactly one line, the Contract's, between the reason line and the blank line;
+the block extract is the two-line block today's `cmd_after` prints; the
+counts are 0 where 1 is required; and in the `after D` field list the
+`After D:` header (1), the absence of A's line (0), exit 0 and empty stderr
+all already hold - only D's line (0, want 1) and the `new session` count (0,
+want 1) differ. No other assertion in the suite went red, so AC-3's "every
+other line unchanged" holds today as the baseline it is meant to be. Counts
+match Contract C-8's prediction exactly.
+
+**Files touched.**
+
+- `.claude/tests/plan.test.sh` - the `after` describe only: helper
+  `h152_line`, values `H152_NEXT_A` and `AFTER_A_CLOSED_BODY` after
+  `AFTER_A_BODY`; the `after A` whole-report expectation now
+  `AFTER_A_CLOSED_BODY`; six new assertions (see `## Test plan` for AC per
+  assertion). `AFTER_A_BODY` itself is unedited, as Contract C-4 requires.
+- `.claude/tests/floors.conf` - `plan` 312 -> 318, and a HARNESS-152
+  history paragraph at the foot.
+- `.claude/tests/floors.test.sh` - its hand-copied table, `plan 318`.
+- this story: `## Test plan`, this handoff.
+
+Not touched: `scripts/plan.sh`, `scripts/phase.sh`,
+`.claude/tests/phase.test.sh`, `.claude/harness/VERSION`.
+
+**Export shape.** None to pin: the tests drive `bash scripts/plan.sh after
+[<id>]` as a process. What they fix is the output, byte for byte: GREEN adds
+Contract C-1's line, eleven spaces then the sentence with the given id, as
+the last line of the `Next:` block (`blocks[0]`), only when `cfile` is set
+and `start_ids` is non-empty - one statement per Contract C-2's reference
+shape. Not constrained: how it is written (one statement or more, where in
+`cmd_after`), whether the header comment gains a sentence, and what prints
+for `after <id>` where `<id>` is itself the Next story (C-2 says no test pins
+it; none does).
+
+**Passed on arrival, and what earns each.**
+
+| Assertion | Why it says nothing yet | What earns it |
+|---|---|---|
+| `HARNESS-152 AC-2: no id, no new-session line, exit 0, empty stderr` | no line exists anywhere in RED | DV-2 (owner GATES), which drops the `cfile` condition and must turn it red |
+| `HARNESS-152 AC-2: an id that names no story, no new-session line, exit 0, empty stderr` | same | DV-2 |
+| `HARNESS-152 AC-2: nothing startable, no new-session line, exit 0, empty stderr` | same | the existing whole-output equality for `after X1` (`AC-5: no startable story - Next says so ...`), directly above it, which any added line breaks; not separately mutated (Contract C-7) |
+
+Each absence (`acount 'new session'` is 0) rides in one `assert_eq` with a
+whole-line presence from the same run, so an empty output fails it.
+
+**Negative controls and deferred verifications: declined in RED.** I could
+not run DV-1 or DV-2: both mutate the line GREEN has not yet written, and in
+RED there is nothing to remove or unguard. Owner: GATES. Expected values,
+as claims until GATES measures them against the shipped `cmd_after`:
+
+| Control | Mutation | Expected | Measured in RED |
+|---|---|---|---|
+| DV-1, defect put back | delete the new-session statement | `plan: 314 passed, 4 failed`, the same four FAILs as above; the three `HARNESS-152 AC-2` green | the equivalent state is today's `plan.sh`, which gave exactly `314 passed, 4 failed` with those four (this RED's run) |
+| DV-2, earns AC-2 | drop `[ -n "$cfile" ] &&` | `plan: 312 passed, 6 failed`: `HARNESS-152 AC-2` no id and NOPE, plus the existing `after with no id ...`, `after with an id that names no story ...`, `AC-3: with nothing able to join, ...`, `AC-3: a lone startable story gets Next and run-one-at-a-time, and nothing else` | not measurable in RED; the planner's scratch-copy measurement stands as the prediction |
+
+**Checked against the tree.** Contract C-10's caller list: `grep` for
+`plan.sh after` / `cmd_after` over `scripts`, `.claude/hooks`, `.github`,
+`.claude/{agents,commands,harness}` and `CLAUDE.md` finds one code call site,
+`scripts/phase.sh:208` (prints the report unread), plus the prose lines C-10
+lists (procedure.md 500, 503, 540, 666; complete-story.md 158;
+audit-mutations.md 43; security-audit.md 54; setup-environment.md 76;
+lead-po.md 162; rules.md 344; CLAUDE.md 21, 177) and nothing else. No
+script parses the report. Contract C-4's line numbers and helpers
+(`after_run`, `aline`, `acount`, `IND`, `C_REASON`, D at RED, X1 with
+nothing startable) matched the tree as described; no Contract block was
+amended.
+
+**For GREEN.** Nothing changes the approach. After writing the line, the
+expected result is `plan: 318 passed, 0 failed` with the floor met, and
+`phase: 73 passed, 0 failed` (its suffix equality against a live `after
+K-1` capture then carries the line through `phase.sh set K-1 DONE`).
 
 ## Regressions
 
@@ -565,3 +729,13 @@ name, below the table.
   the user in the report: the line also prints for `after X` typed by hand
   for the startable `X` itself (left unpinned, C-2); C-1's wording stands.
   Either can still change by amending the Contract block in RED.
+- RED (2026-12-10), orchestrator check: staged diff is C-7's tests in
+  `plan.test.sh` (the after A expectation repointed to
+  `AFTER_A_CLOSED_BODY`, `AFTER_A_BODY` unedited, 6 assertions added), plan
+  floor 312 -> 318 in both files; `scripts/` has no diff. `attest.sh check`
+  on `bash scripts/selftest.sh plan`: `fresh`, `exit: 1`, log
+  `20261210T190605Z.796.log` reads `plan: 314 passed, 4 failed`, the four
+  FAILs being line 2540's whole report and the three `HARNESS-152 AC-1`
+  assertions, each for want of C-1's line: the right failure. `phase`:
+  `fresh`, `exit: 0`, 73/0. `gates.sh --fast`: `fresh`, `exit: 0`, `All
+  required gates passed (0 ran, 5 unconfigured, 0 known).`
