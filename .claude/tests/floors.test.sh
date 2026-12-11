@@ -165,12 +165,12 @@ profiles 132
 proven-tree 202
 refresh 226
 reporting 31
-rules-trim 50
+rules-trim 114
 run-lock 230
 run-queue 1027
 security-audit 52
 selftest 538
-selftest-needed 1547
+selftest-needed 1553
 settings 70
 shipped-docs 27
 sigpipe 91
