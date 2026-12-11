@@ -5,7 +5,7 @@ slug: every-always-loaded-rule-has-an-id-its-c
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
 touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -624,6 +624,33 @@ was taken at 113 and stands for that tree; GATES re-runs it on the new one.
 rules-trim: 106 passed, 7 failed
 FAIL rules-trim  did 106 units of work, below the floor of 113 in .claude/tests/floors.conf
 === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-153/.claude/state/mutations/.claude_tests_rules-trim.test.sh.20261210T232542Z.2138.bak) ===
+```
+
+**DV-1 and DV-3 re-run after return R-1/R-2 (GATES, 2026-12-11): both caught, as restated.** The tree changed at the return (floor 113 -> 114, `OTHER_ROWS`, three registry rows), so both mutations ran again on the GREEN commit `9307d1c`. DV-1: exactly the two real-tree assertions red, each `ru.phase-permissions/2: not in rules.md`, `rules-trim: 112 passed, 2 failed`. DV-3: exactly the same seven, `rules-trim: 107 passed, 7 failed`. Both files restored and verified; `mutate.sh --check` clean. DV-2 stands as run: the corpus did not change at the return (`git diff c4158f2 -- .claude/tests/rules-corpus.txt` is empty).
+
+```
+=== mutate: .claude/harness/rules.md (2 line(s) changed by /^No active story means no restrictions\./,/^is not a general permission system\./d) ===
+=== mutate: running bash scripts/selftest.sh rules-trim ===
+    FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted (the files a refresh replaces, judged everywhere), prints nothing
+         actual:   ru.phase-permissions/2: not in rules.md
+    FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as the template (CLAUDE.md included), prints nothing
+         actual:   ru.phase-permissions/2: not in rules.md
+rules-trim: 112 passed, 2 failed
+FAIL rules-trim  did 112 units of work, below the floor of 114 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-153/.claude/state/mutations/.claude_harness_rules.md.20261211T003237Z.971.bak) ===
+=== mutate: .claude/tests/rules-trim.test.sh (1 line(s) changed by s/^rm_delivers() {$/rm_delivers() { return 0;/) ===
+=== mutate: running bash scripts/selftest.sh rules-trim ===
+    FAIL AC-3 control: consumer role:test-developer whose only home is the feature-developer's file is one line
+    FAIL AC-3: one line per consumer not given the rule, the given one silent
+    FAIL AC-3 control: consumer all whose only home is procedure:GATES is one line (the part holds both units, so nothing is lost)
+    FAIL AC-3 control: consumer unclear homed anywhere but CLAUDE.md or rules.md is one line
+    FAIL AC-3 control: a rule split so one unit is in a delivering home and the other only in a home that does not deliver is one line
+    FAIL AC-4 control: a pointer home declared for a rule whose consumers include all is one line
+    FAIL AC-4 control: a pointer home declared for a rule whose consumers include unclear is one line
+rules-trim: 107 passed, 7 failed
+FAIL rules-trim  did 107 units of work, below the floor of 114 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-153/.claude/state/mutations/.claude_tests_rules-trim.test.sh.20261211T003344Z.2113.bak) ===
+mutate: no stranded mutation; nothing of a previous run is in the tree.
 ```
 
 ## Amendments
@@ -1537,3 +1564,4 @@ decisions, numbered. The acceptance criteria were not changed.
 - GATES → REVIEW, round 1 (2026-12-10): `selftest-needed` answered `run`; `--floors` named `floors`, `rules-trim`, `selftest-needed`. `floors` (9/0) and `rules-trim` passed alone. The diff review returned with two Should-fix `RED` findings while `selftest-needed` ran, so the story returned to RED (R-1, R-2). I stopped the background chain before its `--changed` run started, since that run would have judged a superseded tree; the `selftest-needed` run already in flight finished on its own: `selftest-needed: 1552 passed, 1 failed`, `FAIL C-2: an unmapped h115-aa.conf before P3 in sort order gives the reason, as today [from subdir]: stderr is exactly the pinned text`. It ran while the first R-1/R-2 dispatch edited the tree; its cause is not known. The same suite on the finished tree: 1553/0 (log `20261211T001333Z.2151.log`).
 - RED return (2026-12-11), orchestrator check: `attest.sh check` on tree `3b0bd473`, each `status: ok`, `exit: 0`: `rules-trim` (114/0), `floors`, `selftest-needed` (1553/0), `gates.sh --fast`. `mutate.sh --check` clean. Staged diff: the three registry rows as finding 2 asks, `OTHER_ROWS` and its assertion (finding 1), floors `rules-trim` 113 -> 114. I ran nothing myself.
 - GREEN after return R-1/R-2 (2026-12-11): a no-op, not dispatched. VERSION is already `176 (2026-12-10)`; `git diff 8348608` touched only the story's phase line. The suite and the fast gates were already recorded on this tree: `attest.sh check` on `3b0bd473`, `status: ok`, `exit: 0` for `selftest.sh rules-trim` (114/0) and `gates.sh --fast`. I ran the closing full gate run myself: `bash scripts/attest.sh -- bash scripts/gates.sh`, `exit: 0`, log `20261211T003047Z.1360.log`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, `## Gate results` on tree `79900493`.
+- GATES after return R-1/R-2 (2026-12-11): GREEN's full gate run stands, tree 79900493269d424817682c08b15d2cd4611a6330; not run again. DV-1 (112/2) and DV-3 (107/7) re-run by the orchestrator on `9307d1c`; DV-2 stands (corpus unchanged). `mutate.sh --check` clean.
