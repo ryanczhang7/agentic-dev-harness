@@ -4,8 +4,8 @@ title: Every always-loaded rule has an id, its consumers and a home, and a check
 slug: every-always-loaded-rule-has-an-id-its-c
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
 touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -716,7 +716,9 @@ name, below the table.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-153` at `7591d0f`, no override in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 - GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
-- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; Verdict: Ship, findings 1 and 2 (Should fix, RED) taken.- RED, return R-1/R-2 (2026-12-10/11): two `test-developer` dispatches (edits, then runs), each planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatches report; no override.
+- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; Verdict: Ship, findings 1 and 2 (Should fix, RED) taken.
+- RED, return R-1/R-2 (2026-12-10/11): two `test-developer` dispatches (edits, then runs), each planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatches report; no override.
+- DIFF-REVIEW round 2 (2026-12-11): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no findings, `Verdict: Ship.`
 ## Out of scope
 
 - **Moving any text.** `CLAUDE.md`, `rules.md`, the agent files and
@@ -1146,7 +1148,7 @@ GREEN's to write.
 
 ### R-1 (a `changed` or `pointer` row in the registry is pinned nowhere)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2), 2026-12-10, diff review round 1, finding 1.
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-10, diff review round 1, finding 1.
 
 - **Which test, and what was wrong:** AC-5's "recorded twice" equality
   (`AC-5: the real registry's rule rows equal RULE_ROWS, row for row`)
@@ -1230,7 +1232,7 @@ GREEN's to write.
 
 ### R-2 (three consumer rows leave out someone who acts on the rule)
 
-- **Adjudicated R-2:** `fable` (resolved Fable 5.2), 2026-12-10, diff review round 1, finding 2.
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-10, diff review round 1, finding 2.
 
 - **Which test, and what was wrong:** the `RULE_ROWS` / `rules-map.conf`
   rows for `cm.run.suites` (missing `role:lead-po`, who applies the
@@ -1438,6 +1440,89 @@ Verdict: Ship.
 Nice-to-have and are listed only. No `GATES` finding, so no
 `Carried to GREEN:` line.
 
+
+### Round 2 (a review of the fixes for R-1 and R-2)
+
+Dispatched at the second GATES → REVIEW, 2026-12-11, as a fresh `lead-po` on
+the DIFF-REVIEW row, planned on `fable`, resolved Fable 5.2
+(`claude-fable-5-2`), as the dispatch reports; no override in its brief. It
+ran beside the `--changed` self-test, wrote nothing in the worktree, and
+experimented in a `git archive HEAD` copy (`5819ce5`) at the session
+scratchpad (`r2/c`), where it ran the `rules-trim` suite twice. Its report,
+as returned:
+
+**What this change does.** Since `c4158f2` the fix adds one assertion that
+the real registry holds the 28 `rule` rows and no other row (helper
+`rules_map_other_rows`, empty `OTHER_ROWS`), widens three consumer lists in
+the registry and `RULE_ROWS`, rewrites the AC-5 control's substitution to
+match, and raises the `rules-trim` floor 113 → 114.
+
+**What was checked.**
+
+- Baseline in the copy: `rules-trim: 114 passed, 0 failed`, floor 114 met.
+- Round 1's exploit replayed end to end: `rules.md` lines 131-132 deleted
+  and a `changed` row appended (no spaces, CRLF): `rules-trim: 113 passed,
+  1 failed`, only the new assertion, `actual: 28 rule rows; other rows:
+  [changed | ru.phase-permissions/2 | rules.md | the]`. Round 1 measured
+  113/0 for the same exploit. The hole is closed.
+- Other row shapes: 15 registry variants through both AC-5 comparisons and
+  through `rm_parse`, looking for a row the parser acts on and the new
+  assertion misses. None exists:
+
+  | Variant appended to the real registry | rule-row equality | new assertion | parser sees |
+  |---|---|---|---|
+  | none (real file) | pass | pass | 28 rules |
+  | `changed` row, spaced | pass | FAIL | 1 changed |
+  | `changed`, no spaces, CRLF | pass | FAIL | 1 changed |
+  | `changed`, leading tab, no final newline | pass | FAIL | 1 changed |
+  | `changed`, leading vertical tab / form feed | pass | FAIL | 1 changed |
+  | `pointer` row | pass | FAIL | 1 pointer |
+  | `Changed` (misspelt) | pass | FAIL | nothing |
+  | `changed` behind a BOM, a no-break space, or a mid-line CR | pass | FAIL | nothing |
+  | whole file converted to CRLF | pass | pass | 28 rules (correct: nothing changed) |
+  | 29th `rule` row with extra fields | FAIL | FAIL | 29 rules |
+  | a 5th field on an existing `rule` row | pass | pass | 28 rules; the parser ignores the field |
+  | empty file / missing file | FAIL | FAIL | 0 |
+
+  It holds by construction: `rules_map_other_rows` reads lines exactly as
+  `rm_parse` does (same CR strip, trim, comment and blank test, `IFS='|'`
+  split) and prints every row whose first field is not `rule`.
+- The rewritten AC-5 control: the substituted literal occurs once in the
+  registry (line 57) and nowhere in its comments; it still removes exactly
+  one `role:` consumer from one rule, and the control still asserts the copy
+  differs from `RULE_ROWS` in that row only. Meaning kept.
+- Text the fix touched: the AC-5 describe holds 11 assertions, as the test
+  plan says; 114 - 50 = 64 new. The floors history, `floors.test.sh`, the
+  registry and suite headers, and the C-3, C-4 and C-6 amendments agree with
+  the code. R-1 and R-2 carry their adjudication lines and fenced output;
+  DV-1 (112/2) and DV-3 (107/7) are re-run and pasted with restore lines.
+- Round 1's findings 3 and 4: the fix does not change their case; not
+  re-raised.
+
+No findings.
+
+**Notes for the orchestrator, not findings on this diff:**
+
+1. `HARNESS-154` (PLANNED, on `main`) can no longer be built as written: its
+   Context table moves `cm.run.ci-local` and `cm.run.code-vs-commit` to
+   `procedure:GATES` only and `cm.run.suites` to `procedure:GATES` plus
+   `test-developer.md`. After R-2 the first two are `unclear` (only
+   `CLAUDE.md` or `rules.md` deliver to it) and `cm.run.suites` has
+   `role:lead-po`, which neither planned home reaches, so the check prints a
+   line for each. Its "five blocks", the 10,400-byte target and AC-2's
+   `unclear` list follow from that. It needs re-planning before it starts;
+   how much still moves is a product question.
+2. A missing newline joined two `## Model guidance` bullets in this story
+   (fixed by the orchestrator in the same commit as this round).
+
+Not checked: the suite on Linux CI (Windows host only), and the `--changed`
+self-test, which was the orchestrator's run in progress.
+
+Verdict: Ship.
+
+**Orchestrator's disposition, round 2.** No findings. Note 1 goes to the
+user with this report and into HARNESS-154's re-plan; it changes nothing in
+this story.
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1565,3 +1650,5 @@ decisions, numbered. The acceptance criteria were not changed.
 - RED return (2026-12-11), orchestrator check: `attest.sh check` on tree `3b0bd473`, each `status: ok`, `exit: 0`: `rules-trim` (114/0), `floors`, `selftest-needed` (1553/0), `gates.sh --fast`. `mutate.sh --check` clean. Staged diff: the three registry rows as finding 2 asks, `OTHER_ROWS` and its assertion (finding 1), floors `rules-trim` 113 -> 114. I ran nothing myself.
 - GREEN after return R-1/R-2 (2026-12-11): a no-op, not dispatched. VERSION is already `176 (2026-12-10)`; `git diff 8348608` touched only the story's phase line. The suite and the fast gates were already recorded on this tree: `attest.sh check` on `3b0bd473`, `status: ok`, `exit: 0` for `selftest.sh rules-trim` (114/0) and `gates.sh --fast`. I ran the closing full gate run myself: `bash scripts/attest.sh -- bash scripts/gates.sh`, `exit: 0`, log `20261211T003047Z.1360.log`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, `## Gate results` on tree `79900493`.
 - GATES after return R-1/R-2 (2026-12-11): GREEN's full gate run stands, tree 79900493269d424817682c08b15d2cd4611a6330; not run again. DV-1 (112/2) and DV-3 (107/7) re-run by the orchestrator on `9307d1c`; DV-2 stands (corpus unchanged). `mutate.sh --check` clean.
+- GATES → REVIEW, round 2 (2026-12-11): `--floors` named `floors`, `rules-trim`, `selftest-needed`; each already had a run recorded on this tree (`3b0bd473`, `status: ok`, `exit: 0`, from the return's runs: logs `20261211T001311Z.1565.log`, `20261211T000930Z.1956.log`, `20261211T001333Z.2151.log`), and the commits since touched only this story, so they were not run again. `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`: header `selftest: --changed — 9 of 38 suite(s) selected: doctor floors grep-count lib rules-trim selftest-needed shipped-docs sigpipe worktree`; `attest.sh check`: `fresh` on `3b0bd473`, `exit: 0`, `duration: 381s`, `last: 9 harness suite(s) passed.` (floors: 2445 executed, 2445 declared). Diff review round 2: `Verdict: Ship.`, no findings.
+- Round 2's note 1 for HARNESS-154: after R-2, HARNESS-154's planned homes for `cm.run.ci-local`, `cm.run.code-vs-commit` and `cm.run.suites` no longer satisfy this check; HARNESS-154 needs re-planning before it leaves PLANNED. Reported to the user 2026-12-11.
