@@ -182,6 +182,13 @@ at GATES you run it again only when
 `exit: 0` or the story's `## Gate results` shows no passing run on that tree -
 a record that is fresh and passing already judged the code GATES holds.
 
+`--suites` maps a changed path to every suite whose source names it, ending
+where the path ends, comments and test data included. A path a suite names
+only as test data counts as mentioned, never as unmapped (which gives `all`).
+A suite's `# fixture-only: <path>` line says it only writes its own copy of
+that path: the suite is then not selected for it, unless its source also
+names the path under `$REPO_ROOT/`.
+
 Verification is a ladder, and every rung is something you run, or have run
 under `scripts/attest.sh` and check - never something you are told:
 

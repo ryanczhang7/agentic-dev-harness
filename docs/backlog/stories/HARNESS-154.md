@@ -5,7 +5,7 @@ slug: claude-md-keeps-what-every-turn-needs-an
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-154-claude-md-keeps-what-every-turn-needs-an
 depends_on: [HARNESS-153]      # true ordering: it moves text under the check HARNESS-153 builds. It shares procedure.md, the two developer agent files, lead-po.md, plan.sh, the floors files and VERSION with HARNESS-147 to 152, 155 and 156: collisions, which touches: declares
 touches: [CLAUDE.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, .claude/skills/parallel-stories/SKILL.md, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/attest.test.sh, .claude/tests/plan.test.sh, .claude/tests/_lib.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -570,6 +570,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Dispatched by the orchestrator to re-plan against HARNESS-153 as merged (`fdaa67b`); no override was stated in its brief.
 - RED (2026-12-10/11): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief.
+- GREEN (2026-12-11): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh` with exit 0 for `gates.sh` (log line 17, All required gates passed, 7 unconfigured) and for the five story suites on tree 32fe03b1, so neither was re-run; `git diff 384ae5a -- .claude/tests ':!.claude/tests/rules-map.conf'` empty; CLAUDE.md 10,993 bytes; the skill holds old CLAUDE.md lines 83-139 verbatim.
 
 ## Out of scope
 
@@ -1111,10 +1112,21 @@ plan`, this section). Nothing GREEN owns was written.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-11T03:32:08Z
+    commit: 5475ec5 (working tree had uncommitted changes)
+    tree:   34b396ab304c5a87a65d121fd602904ba78b7206
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1229,3 +1241,15 @@ follow from PO-2 (a). PO-5: the approval is recorded in the audit's
   must hold before the skill is read kept always-loaded (AC-5).
 - Follow-up for the next audit round, not a criterion: first-turn input
   tokens of a subagent dispatch before and after.
+- GREEN (feature-developer, resolved Claude Opus 5.5, `claude-opus-5-5`,
+  no override), 2026-12-10: built the seven items of the handoff by
+  splicing the original lines, not retyping them. `CLAUDE.md` 10,993
+  bytes, lines 116-118 the three command lines; the skill is frontmatter,
+  a `# Two stories at once` heading and old lines 83-139 verbatim; the
+  `--fast` paragraph sits at the end of procedure blocks `**RED → GREEN.**`
+  and `**GREEN → GATES.**`, the `--suites` one at the end of
+  `**GATES → REVIEW.**`; agent files: test-developer before "You may
+  **amend**", feature-developer before "**When you are dispatched for
+  GATES**", lead-po after the long-runs paragraph. Sizes as the handoff
+  predicted: TD 13,685, FD 11,439, PO 18,749. `git diff 384ae5a --
+  .claude/tests ':!.claude/tests/rules-map.conf'` is empty.

@@ -191,6 +191,13 @@ paste the findings that line names, from the round it names, whole, into
 the feature-developer's brief, beside the handoff.
 This GREEN is dispatched even when the returned tests already pass.
 
+`--fast` exists because RED otherwise only ever runs the test command, while
+the gates judge those tests with a slower one — the same suite under coverage
+instrumentation. GREEN closes with the full run, which GATES does not repeat
+while its record is fresh. A gate is in `--fast` unless
+a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
+recorded: it is not a full run.
+
 **GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
 only when that record no longer describes the tree. In this order:
 
@@ -304,6 +311,13 @@ rebuilds. Instead:
 
 Any workaround you write into `environment.md` states **what was measured and on
 what**. A workaround is evidence, not a decision.
+
+`--fast` exists because RED otherwise only ever runs the test command, while
+the gates judge those tests with a slower one — the same suite under coverage
+instrumentation. GREEN closes with the full run, which GATES does not repeat
+while its record is fresh. A gate is in `--fast` unless
+a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
+recorded: it is not a full run.
 
 **GATES → REVIEW.** Only when every required gate passes. If this story added or
 changed a gate, `## Gate probes` must record it having been observed to fail —
@@ -494,6 +508,13 @@ read from the workflow files, and ends with step 5's check. It judges the
 commit, so it can only run after step 4. It runs the self-test twice and the
 gates again, so it is the better check where it is fast and never a
 substitute for step 2 where it is not.
+
+`--suites` maps a changed path to every suite whose source names it, ending
+where the path ends, comments and test data included. A path a suite names
+only as test data counts as mentioned, never as unmapped (which gives `all`).
+A suite's `# fixture-only: <path>` line says it only writes its own copy of
+that path: the suite is then not selected for it, unless its source also
+names the path under `$REPO_ROOT/`.
 
 **REVIEW → DONE.** Only once the PR is merged. Set the phase to DONE, clear the
 lock with `bash scripts/phase.sh clear`, and relay the report that

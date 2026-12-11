@@ -67,6 +67,20 @@ stub to make the import resolve.
    different instructions. An audit's recommendation is settled; its
    measurements were taken on particular inputs and can be wrong.
 
+`--suites` maps a changed path to every suite whose source names it, ending
+where the path ends, comments and test data included. A path a suite names
+only as test data counts as mentioned, never as unmapped (which gives `all`).
+A suite's `# fixture-only: <path>` line says it only writes its own copy of
+that path: the suite is then not selected for it, unless its source also
+names the path under `$REPO_ROOT/`.
+
+`--fast` exists because RED otherwise only ever runs the test command, while
+the gates judge those tests with a slower one — the same suite under coverage
+instrumentation. GREEN closes with the full run, which GATES does not repeat
+while its record is fresh. A gate is in `--fast` unless
+a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
+recorded: it is not a full run.
+
 You may **amend the story's `## Contract`** where you find it wrong — in place,
 with a reason, before the phase ends — and GREEN will build what the amended
 block says. That is the section's purpose, not a liberty taken with it. What you
