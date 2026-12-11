@@ -4,8 +4,8 @@ title: Every always-loaded rule has an id, its consumers and a home, and a check
 slug: every-always-loaded-rule-has-an-id-its-c
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
 touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1652,3 +1652,4 @@ decisions, numbered. The acceptance criteria were not changed.
 - GATES after return R-1/R-2 (2026-12-11): GREEN's full gate run stands, tree 79900493269d424817682c08b15d2cd4611a6330; not run again. DV-1 (112/2) and DV-3 (107/7) re-run by the orchestrator on `9307d1c`; DV-2 stands (corpus unchanged). `mutate.sh --check` clean.
 - GATES → REVIEW, round 2 (2026-12-11): `--floors` named `floors`, `rules-trim`, `selftest-needed`; each already had a run recorded on this tree (`3b0bd473`, `status: ok`, `exit: 0`, from the return's runs: logs `20261211T001311Z.1565.log`, `20261211T000930Z.1956.log`, `20261211T001333Z.2151.log`), and the commits since touched only this story, so they were not run again. `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`: header `selftest: --changed — 9 of 38 suite(s) selected: doctor floors grep-count lib rules-trim selftest-needed shipped-docs sigpipe worktree`; `attest.sh check`: `fresh` on `3b0bd473`, `exit: 0`, `duration: 381s`, `last: 9 harness suite(s) passed.` (floors: 2445 executed, 2445 declared). Diff review round 2: `Verdict: Ship.`, no findings.
 - Round 2's note 1 for HARNESS-154: after R-2, HARNESS-154's planned homes for `cm.run.ci-local`, `cm.run.code-vs-commit` and `cm.run.suites` no longer satisfy this check; HARNESS-154 needs re-planning before it leaves PLANNED. Reported to the user 2026-12-11.
+- DONE (2026-12-11): merged as #250 (merge `d3cc3af`). CI on `dc41189`: gates https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48684896203 (3 m 32 s; `38 harness suite(s) passed.`, `rules-trim: 114 passed, 0 failed`, floors 10784 executed / 10718 declared), boundaries https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48684896159 (6 s). No limit near.
