@@ -4,8 +4,8 @@ title: CLAUDE.md keeps what every turn needs, and the rest is delivered where it
 slug: claude-md-keeps-what-every-turn-needs-an
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-154-claude-md-keeps-what-every-turn-needs-an
 depends_on: [HARNESS-153]      # true ordering: it moves text under the check HARNESS-153 builds. It shares procedure.md, the two developer agent files, lead-po.md, plan.sh, the floors files and VERSION with HARNESS-147 to 152, 155 and 156: collisions, which touches: declares
 touches: [CLAUDE.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, .claude/skills/parallel-stories/SKILL.md, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/attest.test.sh, .claude/tests/plan.test.sh, .claude/tests/_lib.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1228,6 +1228,7 @@ Verdict: Ship.
 
 ## Notes
 
+- REVIEW → DONE (2026-12-11): PR #251 merged at 2026-12-11T06:55:40Z as 15767b5, no comments or reviews. CI: `boundaries` pass 7s; `gates` pass 2m55s (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/48728710166), its Harness self-test step 2m49s, `38 harness suite(s) passed.`, floors 10883 executed / 10817 declared; the job sets no `timeout-minutes`, so nothing ran near a limit.
 - Self-test at GATES → REVIEW (2026-12-11): `selftest-needed: run` (16 harness paths). `--floors` named attest, floors, rules-trim, selftest-needed; not re-run one by one, because one attested run of all four (with plan) was still `fresh` on this tree, 32fe03b1: `exit: 0`, `last: 5 harness suite(s) passed.` (rules-trim 186/0, selftest-needed 1577/0, attest 263/0, floors 9/0). Then `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`: header `selftest: --changed — every suite: .claude/tests/_lib.sh is read by every suite`; `fresh`, `exit: 0`, `duration: 1313s`, `last: 38 harness suite(s) passed.` (floors audit: all 38 met, 10818 executed, 10817 declared); log `.claude/state/attest-logs/20261211T060650Z.1592.log`. Diff review round 1: `Verdict: Ship.`, no findings.
 - GATES (2026-12-11): GREEN's full gate run stands, tree 34b396ab304c5a87a65d121fd602904ba78b7206; not run again.
 - RED verified by the orchestrator (2026-12-11): `attest.sh check` was `fresh` for both the suite command and `gates.sh --fast` on tree f3052536, so neither was re-run. Log `.claude/state/attest-logs/20261211T023629Z.1760.log`: 35 assertions red plus 2 floor lines (rules-trim 174/12, selftest-needed 1554/23; attest, plan, floors green), every one reading the real tree GREEN has not changed (registry rows vs RULE_ROWS, CLAUDE.md size and lines, missing skill and homes, AC-4 `scripts/plan.sh`); no load error. `--fast`: exit 0, every gate unconfigured. Only RED's files changed (C-0). AC-1's real-tree assertion passes on arrival by construction; DV-1 earns it in GATES.
