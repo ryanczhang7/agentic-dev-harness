@@ -5,7 +5,7 @@ slug: every-always-loaded-rule-has-an-id-its-c
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
 touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1415,9 +1415,9 @@ Nice-to-have and are listed only. No `GATES` finding, so no
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-10T23:22:33Z
-    commit: 225c819 (working tree had uncommitted changes)
-    tree:   31d2e81a72808e3caf6cb80b3ec03090b2f98bc8
+    run:    2026-12-11T00:30:50Z
+    commit: 8348608
+    tree:   79900493269d424817682c08b15d2cd4611a6330
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1536,3 +1536,4 @@ decisions, numbered. The acceptance criteria were not changed.
 - GATES (2026-12-10): GREEN's full gate run stands, tree 31d2e81a72808e3caf6cb80b3ec03090b2f98bc8; not run again. DV-1 (111/2), DV-2 (identical, 91 lines, 36,724 bytes) and DV-3 (106/7) run by the orchestrator, results under `## Deferred verifications`; `mutate.sh --check` clean.
 - GATES → REVIEW, round 1 (2026-12-10): `selftest-needed` answered `run`; `--floors` named `floors`, `rules-trim`, `selftest-needed`. `floors` (9/0) and `rules-trim` passed alone. The diff review returned with two Should-fix `RED` findings while `selftest-needed` ran, so the story returned to RED (R-1, R-2). I stopped the background chain before its `--changed` run started, since that run would have judged a superseded tree; the `selftest-needed` run already in flight finished on its own: `selftest-needed: 1552 passed, 1 failed`, `FAIL C-2: an unmapped h115-aa.conf before P3 in sort order gives the reason, as today [from subdir]: stderr is exactly the pinned text`. It ran while the first R-1/R-2 dispatch edited the tree; its cause is not known. The same suite on the finished tree: 1553/0 (log `20261211T001333Z.2151.log`).
 - RED return (2026-12-11), orchestrator check: `attest.sh check` on tree `3b0bd473`, each `status: ok`, `exit: 0`: `rules-trim` (114/0), `floors`, `selftest-needed` (1553/0), `gates.sh --fast`. `mutate.sh --check` clean. Staged diff: the three registry rows as finding 2 asks, `OTHER_ROWS` and its assertion (finding 1), floors `rules-trim` 113 -> 114. I ran nothing myself.
+- GREEN after return R-1/R-2 (2026-12-11): a no-op, not dispatched. VERSION is already `176 (2026-12-10)`; `git diff 8348608` touched only the story's phase line. The suite and the fast gates were already recorded on this tree: `attest.sh check` on `3b0bd473`, `status: ok`, `exit: 0` for `selftest.sh rules-trim` (114/0) and `gates.sh --fast`. I ran the closing full gate run myself: `bash scripts/attest.sh -- bash scripts/gates.sh`, `exit: 0`, log `20261211T003047Z.1360.log`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, `## Gate results` on tree `79900493`.
