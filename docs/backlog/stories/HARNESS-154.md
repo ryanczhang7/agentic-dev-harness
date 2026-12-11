@@ -4,8 +4,8 @@ title: CLAUDE.md keeps what every turn needs, and the rest is delivered where it
 slug: claude-md-keeps-what-every-turn-needs-an
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-154-claude-md-keeps-what-every-turn-needs-an
 depends_on: [HARNESS-153]      # true ordering: it moves text under the check HARNESS-153 builds. It shares procedure.md, the two developer agent files, lead-po.md, plan.sh, the floors files and VERSION with HARNESS-147 to 152, 155 and 156: collisions, which touches: declares
 touches: [CLAUDE.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, .claude/skills/parallel-stories/SKILL.md, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/attest.test.sh, .claude/tests/plan.test.sh, .claude/tests/_lib.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -274,6 +274,18 @@ checked against the tree):
 
 No file under `.claude/agents`, `.claude/commands`, `.claude/skills` or
 `.claude/harness` names `CLAUDE.md` together with any moved text.
+
+*Checked by RED, 2026-12-10,* with the needles on the same line as
+`CLAUDE.md` (the scan's own rule) over `.claude` and `scripts` at `98b5e02`:
+exactly these lines matched, `attest.test.sh` 1358, 1530, 1849;
+`plan.test.sh` 2419; `selftest-needed.test.sh` 1068-1071, 1482-1484;
+`scripts/plan.sh` 741. The table's ranges are wider than the matches but
+cover them: `selftest-needed.test.sh:1014` (a `describe` reading "the header
+and CLAUDE.md declare") and 1072-1104, and `attest.test.sh` 1842-1848, hold
+no needle on a `CLAUDE.md` line. No referrer is missing. After RED's edits
+the scan over the real tree prints exactly `scripts/plan.sh: points at
+text CLAUDE.md no longer holds`, which is GREEN's to clear.
+
 `README.md` lists the skills in a tree diagram (lines 408-410) and is not
 in the scan; adding the new skill there is not part of this story.
 
@@ -312,6 +324,38 @@ there, so "CLAUDE.md's --fast comment alone" keeps its value, and
 regression made in `feature-developer.md`, expecting
 `.claude/agents/feature-developer.md: still says GREEN ends with --fast`.
 That is AC-3's control for this rule.
+
+*Amended by RED, 2026-12-10.* "Which it already reads through
+`procedure_view`" does not hold for this guard's needle: `procedure_view`
+feeds only the three advance-story regions, and none of them applies
+`FC_RES`, so a `RED and GREEN` regression of the paragraph in
+`procedure:RED` or `procedure:GREEN` would pass. AC-3 asks for every new
+home, so `green_close_problems` also reads `.claude/harness/procedure.md`
+whole, through `says_green_fast`, **only when the file is present**
+(`procedure_view` treats it as optional; a missing one is not a new line).
+`gc_tree` gains compliant copies of all three files (the two agent files
+and a `procedure.md` holding the paragraph and no `**X → Y.**` line, so the
+regions stay advance-story's), and its `CLAUDE.md` loses the paragraph, as
+the real one does. The one regression of line 1849 is made at each of the
+three files the guard reads whole (titles `AC-8: <path>'s --fast paragraph
+alone`), plus "HARNESS-154: a tree without procedure.md is not reported for
+it". attest goes from 260 to 263 executed. The real tree's four
+procedure-free sites pass today (checked: none of the five files matches
+`FC_RES`).
+
+*Amended by RED, 2026-12-10 (`selftest-needed.test.sh`).* `cm115` keeps
+**one** `left_pin`, not zero: "CLAUDE.md holds none of the six lines of the
+--suites paragraph: it moved to its homes and was not copied", expected
+`0`. Without it nothing but AC-6's byte bound says the paragraph left
+`CLAUDE.md`. Its three line pins become `h154_decl115`'s per home. The
+triple is therefore `4 2 1 | 4 2 1 | 0`, counted as the `left_pin` calls
+left in each function body: `cm094` 4 (unchanged); `cm096` 2 (the
+code-block pin and the line-number pin); `cm115` 1. The per-home pins are
+`h154_decl096` (6 per home: lines 1-3, old line 3 gone, the claim gone, the
+paragraph shape) and `h154_decl115` (3 per home: lines 4-6), 27 in all, and
+each has a fixture control run in a subshell (its `FAIL` titles are the
+control's actual value). One assertion is added for AC-7's adopted reading:
+the three blocks on an adopted tree execute 7 assertions and fail none.
 
 *`rules-trim.test.sh`, HARNESS-153's own assertions.*
 
@@ -430,10 +474,26 @@ is not in that file. It is the defect this story could introduce, put back.
 
 `` bash scripts/mutate.sh .claude/agents/feature-developer.md '/^`--fast` exists because RED otherwise only ever runs the test command, while$/,/^recorded: it is not a full run\.$/d' -- bash scripts/selftest.sh rules-trim ``
 
-**Expected: exactly 2 assertions red** in `rules-trim`, and `rules-trim:
-<floor - 2> passed, 2 failed`. RED writes the floor into this line. AC-6's
-ceilings stay green (the file shrinks) and no other suite is run. Paste the
-failing assertions and `mutate.sh`'s restore line here.
+**Expected: exactly 3 assertions red** in `rules-trim`, and `rules-trim:
+183 passed, 3 failed` (floor 186). AC-6's ceilings stay green (the file
+shrinks) and no other suite is run. Paste the failing assertions and
+`mutate.sh`'s restore line here.
+
+*Restated by RED, 2026-12-10: 2 became 3.* A third assertion sees the
+whole verdict over a copy of the real tree: AC-5's control in `h154_cm`
+("AC-5 control: a copy of the tree with the trigger line deleted from
+CLAUDE.md gives exactly the pointer line") copies the real
+`feature-developer.md`, so with the paragraph gone the copy prints the
+`cm.run.fast` line after the pointer line. AC-1's control does not go red:
+it deletes the same paragraph from its own copy, which is already gone,
+and expects exactly that line. The three red titles are "AC-2, AC-3, AC-4,
+AC-7: rules_map_problems over the real tree, read as adopted ...", the same
+"... read as the template ...", and that AC-5 control. Measured by RED on a
+scratch copy of this tree with GREEN's moves made by hand (C-1, C-2) and
+the paragraph then deleted from that copy's `feature-developer.md` with the
+same `sed` range: `rules-trim: 183 passed, 3 failed`, those three titles,
+each showing the `cm.run.fast` line. It is a claim about the shipped tree
+until GATES runs it.
 
 **DV-2. Every old assertion is still there.** Run
 `VERBOSE=1 bash scripts/selftest.sh selftest-needed attest rules-trim` on
@@ -443,7 +503,8 @@ baseline title **must** appear after, passing, either unchanged, or with
 changing or retired. Any other difference fails. RED cannot run the "after"
 half. **Owner: GATES.** Paste the two counts per suite and the list of
 titles that changed. Baseline floors: `rules-trim` 114, `selftest-needed`
-1553, `attest` 260.
+1553, `attest` 260. RED's floors, and the titles RED changed or retired,
+are in `## Test plan`.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 only.
 
@@ -530,28 +591,484 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Level: the harness self-test suites (bash), which is where every assertion
+over these files already lives. No gate in `project.conf` reads them (Context,
+"The gate that fails if this story breaks"). Everything is over prose, so the
+instrument is "grep for the shape" (`tdd-cycle`): exact lines, normalised
+text, byte counts, and `rules_map_problems`' whole-line messages.
+
+**Floors** (executed counts on this tree before GREEN, Windows host, local;
+raised in `floors.conf` and `floors.test.sh`, none lowered):
+
+| Suite | Before (fdaa67b) | After (RED) | In RED |
+|---|---|---|---|
+| `rules-trim` | 114 | 186 | 174 passed, 12 failed |
+| `attest` | 260 | 263 | 263 passed, 0 failed |
+| `selftest-needed` | 1553 | 1577 | 1554 passed, 23 failed |
+| `plan` | 318 | 318 | comment only |
+| `floors` | 9 | 9 | 9 passed |
+
+### `rules-trim.test.sh` (all new code is in the `HARNESS-154` block at the end, plus four constant edits above it)
+
+| Assertion (title) | AC | In RED |
+|---|---|---|
+| "AC-5: the real registry's rule rows equal RULE_ROWS, row for row" (RULE_ROWS now holds C-1's three rows) | AC-1, C-1 | red |
+| "AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (one pointer row today): ..." (title changed; OTHER_ROWS = C-1's pointer row) | AC-1, AC-5 | red |
+| "AC-5 control: the real registry with one rule's role: consumer deleted no longer equals RULE_ROWS - it differs in exactly that row" (unchanged; follows RULE_ROWS) | AC-2 | red |
+| "AC-6: the count does not grow with the corpus: 4 over the 91-unit real tree (one mkdir, three bash for its three procedure parts), 0 over the three-unit fixture" (`0 0` -> `4 0`) | C-4 | red |
+| "AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted ..." and "... read as the template ..." (unchanged) | AC-1 | pass (old registry, old tree); DV-1 earns them |
+| "AC-7: on an adopted tree (no BOOTSTRAPPED, no HARNESS-154 story file) ..." (title follows the constant) | AC-7 | pass |
+| "C-5: RULE_CONSUMERS is 28 rows and is RULE_ROWS with its home column cut, row for row" | AC-2 | pass |
+| "C-2: H154_C2 and its trailing blank line are 16 lines and 781 bytes" | AC-5, C-2 | pass |
+| "C-6: every agent ceiling is its baseline + 1200 and every part ceiling its baseline + 1500" | AC-6 | pass |
+| "C-1: OTHER_ROWS' trigger line is H154_TRIGGER, and names the skill" | AC-5 | pass |
+| "AC-1 control: the real tree with cm.run.fast's paragraph removed from .claude/agents/feature-developer.md alone gives exactly one line, ..." | AC-1 | red |
+| "AC-2: the real registry's consumer column is RULE_CONSUMERS (HARNESS-153's as merged), all 28 rows" | AC-2 | pass on arrival |
+| "AC-2: the four unclear rules of CLAUDE.md still have CLAUDE.md as their only home" | AC-2 | pass on arrival |
+| "AC-2 control: the expectation differs from RULE_CONSUMERS in exactly one row" | AC-2 | pass |
+| "AC-2 control: a copy of the registry with role:test-developer removed from cm.run.suites no longer equals RULE_CONSUMERS: it differs in exactly that row" | AC-2 | pass |
+| "AC-2 control: a copy of the registry giving cm.run.queue a second home is no longer the four rows" | AC-2 | pass |
+| "AC-4 control: a fixture file holding the line see `CLAUDE.md`, "Two stories at once" gives exactly one line" | AC-4 | pass |
+| "AC-4: each of C-3's five needles, on a line with CLAUDE.md, is one line per file, in LC_ALL=C path order (.claude before scripts)" | AC-4 | pass |
+| "AC-4: two old addresses in one file are one line" | AC-4 | pass |
+| "AC-4: a CRLF file is scanned the same" | AC-4 | pass |
+| "AC-4: a needle on a line without CLAUDE.md is not an old address" | AC-4 | pass |
+| "AC-4, C-3 known limit: CLAUDE.md and the needle on different lines are not seen" | AC-4 | pass |
+| "AC-4: the needles are case-sensitive" | AC-4 | pass |
+| "AC-4: CLAUDE.md with a rule that stays (.claude/hooks/lib.sh's shape) is not an old address" | AC-4 | pass |
+| "AC-4: state, worktrees, the three data files and anything outside .claude and scripts are not scanned" | AC-4 | pass |
+| "AC-4 control: the same tree plus a file beside an excluded one, under another name, is one line" | AC-4 | pass |
+| "AC-4: a tree with neither .claude nor scripts is silent" | AC-4 | pass |
+| "AC-5 (C-2): .claude/skills/parallel-stories/SKILL.md's frontmatter names it parallel-stories" | AC-5 | red |
+| "AC-5 (C-2): ...SKILL.md's description says when to read it, in the trigger line's words" | AC-5 | red |
+| "AC-5: C-2's text holds each of the three kept rules exactly once" | AC-5 | pass |
+| "AC-5: C-2's text holds the trigger line exactly once, normalised as the registry's pointer row is" | AC-5 | pass |
+| "C-2: the section reader gives C-2's text back from a file holding it" | C-2 | pass |
+| "C-2 control: the same file with one more line in the section does not" | C-2 | pass |
+| "AC-5 control: a rule doubled is counted twice" | AC-5 | pass |
+| "AC-6 control: a file of 11301 bytes is over 11300, one of 11300 is within" | AC-6 | pass |
+| "AC-6, C-6: bytes are counted with CRs removed: 113 CRLF lines of 100 bytes are 11300" | AC-6 | pass |
+| "AC-6: <agent file> grew by at most 1200 bytes over its <baseline> at fdaa67b (ceiling <c>)" x5 | AC-6 | pass on arrival |
+| "AC-6: procedure part <p> grew by at most 1500 bytes over its <baseline> at fdaa67b (ceiling <c>)" x9 | AC-6 | pass on arrival |
+| "AC-6 control: the RED part (the RED → GREEN block) with 1,600 bytes added is over its ceiling" | AC-6 | pass |
+| `h154_cm` over the real tree, each a `left_pin` (8): "AC-5: CLAUDE.md holds C-2's trigger line, naming ..., exactly once"; "AC-5: CLAUDE.md still holds "<rule>" word for word, exactly once" x3; "C-2: CLAUDE.md's ## Two stories at once is C-2's 16 lines, byte for byte, the last blank"; "AC-6: CLAUDE.md is at most 11300 bytes (PO-3; C-2 gives 10993)"; "AC-4: no file under .claude or scripts points at text CLAUDE.md no longer holds"; "AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer line" | AC-4, AC-5, AC-6, AC-7 | 5 red, 3 pass on arrival (the three kept rules) |
+| "AC-7: h154_cm executes 8 assertions on the real tree, on a bootstrapped tree and on an adopted one (CLAUDE.md absent), failing none on the last two ..." `8 \| 8 0 \| 8 0` | AC-7 | pass |
+| "AC-7, C-7: LEFT_SINCE_CLAUDE_MD is HARNESS-154, and this tree reads template by it" | AC-7 | pass |
+| "AC-7 control: on a bootstrapped tree an agent file over its ceiling is still judged ..." | AC-7 | pass |
+
+### `selftest-needed.test.sh` (`cm.run.suites`, AC-3; C-4 as amended)
+
+| Before (title) | After |
+|---|---|
+| "CLAUDE.md's declaration line 1..3 appears exactly once" (cm096, left_pin) | "<home>'s declaration line N appears exactly once", plain, x3 homes (`h154_decl096`) |
+| "CLAUDE.md's old declaration line 3 (ending `does not reach `all`.`) is gone" | "<home>'s old declaration line 3 ... is gone", x3 |
+| "no line of CLAUDE.md still claims a test-data mention does not reach `all`" | "no line of <home> still claims ...", x3 |
+| "the declaration is its own paragraph directly before the one beginning `gates.sh` judges the **code**" | "<home>: the declaration is its own paragraph, its six lines together with a blank line before and after", x3 (PO-4) |
+| "the declaration sits in ## Running things" | **retired** (PO-4) |
+| "the code block holding --suites still closes directly into the `mutate.sh` exists paragraph" | unchanged (left_pin) |
+| "CLAUDE.md lines 160-162 are still the selftest-needed.sh, --suites and --changed lines, byte for byte" | "CLAUDE.md lines 116-118 are still ..." (left_pin) |
+| "CLAUDE.md's declaration line 4 (the fixture-only rule) / 5 / 6 appears exactly once" (cm115, left_pin) | "<home>'s declaration line 4 (the fixture-only rule) / 5 / 6 appears exactly once", plain, x3 homes (`h154_decl115`) |
+| (new, cm115's one left_pin) | "CLAUDE.md holds none of the six lines of the --suites paragraph: it moved to its homes and was not copied" |
+| "HARNESS-145 AC-5: the three CLAUDE.md blocks execute as many assertions ... (real \| consumer \| failed)" `4 9 3 \| 4 9 3 \| 0` | same title, `4 2 1 \| 4 2 1 \| 0` |
+| (new) | "HARNESS-154 AC-3: a home holding the paragraph as C-1 pastes it fails none of h154_decl096's six assertions" |
+| (new) | "HARNESS-154 AC-3 control: line 2 reworded at one home fails that home's line-2 pin and its paragraph pin, and nothing else" |
+| (new) | "HARNESS-154 AC-3 control: the old line 3 added at one home fails that home's two is-gone pins, and nothing else" |
+| (new) | "HARNESS-154 AC-3: the fixture home fails none of h154_decl115's three assertions" |
+| (new) | "HARNESS-154 AC-3 control: line 5 reworded at one home fails that home's line-5 pin, and nothing else" |
+| (new) | "HARNESS-154 control: a CLAUDE.md that still holds one line of the paragraph, read as the template, fails cm115's one pin" |
+| (new) | "HARNESS-154: the same CLAUDE.md without that line, read as the template, fails nothing" |
+| (new) | "HARNESS-154 AC-7: on an adopted tree the three CLAUDE.md blocks execute 7 assertions, one per pin, and fail none (assertions \| failed)" |
+
+The `H131` lists (C-4's last paragraph) did not move: the suite ran with no
+failure outside the 23 below, so no list was corrected.
+
+### `attest.test.sh` (`cm.run.fast`, AC-3; C-4 as amended)
+
+| Before (title) | After |
+|---|---|
+| "AC-8: CLAUDE.md's --fast paragraph alone" | "AC-8: .claude/agents/feature-developer.md's --fast paragraph alone", "AC-8: .claude/agents/test-developer.md's --fast paragraph alone", "AC-8: .claude/harness/procedure.md's --fast paragraph alone" |
+| (new) | "HARNESS-154: a tree without procedure.md is not reported for it (procedure_view reads it only when present)" |
+| "green_close_problems over REPO_ROOT prints nothing", "a compliant tree: silent (near-misses included)", every other title | unchanged |
+
+`green_close_problems` now reads `test-developer.md` and
+`feature-developer.md` whole, and `procedure.md` whole when present.
+
+### `plan.test.sh`, `_lib.sh`
+
+`plan.test.sh` line 2419: a comment, the worktree recipe named at the skill
+(C-3). `_lib.sh`: `LEFT_SINCE_CLAUDE_MD="HARNESS-154"` (C-7).
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+Written by the RED `test-developer` dispatch, 2026-12-10. Declared model
+`opus`; this dispatch runs as Claude Opus 5.5 (`claude-opus-5-5`), with no
+override stated in its brief. Nothing committed; phase left at RED.
+
+### The command
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh rules-trim selftest-needed attest plan floors
+
+Then `bash scripts/attest.sh -- bash scripts/gates.sh` to close GREEN.
+Before the PR, `bash scripts/selftest-needed.sh --suites`: the moves touch
+`procedure.md`, three agent files and a new skill, which suites outside
+these five read (`procedure`, `shipped-docs`, `dispatch` at least); run
+what it names.
+
+### RED's runs
+
+Both through `attest.sh`, on tree `f30525361581c72aa90938b973838dfe5700c7c4`,
+local, Windows host (another session's runs were on it):
+
+```
+$ bash scripts/attest.sh -- bash scripts/selftest.sh rules-trim selftest-needed attest plan floors
+exit:     1
+duration: 831s
+last:     2 of 5 harness suite(s) FAILED.
+log:      .claude/state/attest-logs/20261211T023629Z.1760.log
+
+attest: 263 passed, 0 failed
+floors: 9 passed, 0 failed
+plan: 318 passed, 0 failed
+rules-trim: 174 passed, 12 failed
+FAIL rules-trim  did 174 units of work, below the floor of 186 in .claude/tests/floors.conf
+selftest-needed: 1554 passed, 23 failed
+FAIL selftest-needed  did 1554 units of work, below the floor of 1577 in .claude/tests/floors.conf
+assertion floors: 3 of 5 suite(s) met their declared floor.
+
+$ bash scripts/attest.sh -- bash scripts/gates.sh --fast
+exit:     0
+last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+log:      .claude/state/attest-logs/20261211T025035Z.1534.log
+```
+
+The shape is the expected one. The two floor lines are what RED always
+looks like here: `selftest.sh` compares a floor with the **passed** count,
+and the floors are the counts GREEN will reach (186 and 1577). `--fast` is
+silent because every gate in `project.conf` is unconfigured (Context, "The
+gate that fails if this story breaks"), so the suites are the judge.
+
+### The failing output (verbatim, from the log above)
+
+Every `FAIL` of that log, in order, the number before each title being its
+line in the log; an expected or actual value longer than three lines is cut
+at `[...]` (the whole is in the log):
+
+```
+125:     FAIL AC-5: the real registry's rule rows equal RULE_ROWS, row for row
+         expected: cm.intro | all | CLAUDE.md
+         cm.loop | all | CLAUDE.md
+         cm.law | all | CLAUDE.md
+         [...]
+182:     FAIL AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (one pointer row today): a changed row is an edit in two files
+         expected: 28 rule rows; other rows: [pointer | cm.two-stories | .claude/skills/parallel-stories/SKILL.md | Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.]
+         actual:   28 rule rows; other rows: []
+185:     FAIL AC-5 control: the real registry with one rule's role: consumer deleted no longer equals RULE_ROWS - it differs in exactly that row
+         expected: cm.intro | all | CLAUDE.md
+         cm.loop | all | CLAUDE.md
+         cm.law | all | CLAUDE.md
+         [...]
+244:     FAIL AC-6: the count does not grow with the corpus: 4 over the 91-unit real tree (one mkdir, three bash for its three procedure parts), 0 over the three-unit fixture
+         expected: 4 0
+         actual:   0 0
+253:     FAIL AC-1 control: the real tree with cm.run.fast's paragraph removed from .claude/agents/feature-developer.md alone gives exactly one line, its consumer not given the rule's homes
+         expected: cm.run.fast: role:feature-developer is not given .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN
+         actual:   
+262:     FAIL AC-5 (C-2): .claude/skills/parallel-stories/SKILL.md's frontmatter names it parallel-stories
+         expected: 1
+         actual:   file is missing
+265:     FAIL AC-5 (C-2): .claude/skills/parallel-stories/SKILL.md's description says when to read it, in the trigger line's words
+         expected: yes
+         actual:   file is missing
+272:     FAIL AC-5: CLAUDE.md holds C-2's trigger line, naming .claude/skills/parallel-stories/SKILL.md, exactly once
+         expected: 1
+         actual:   0
+275:     FAIL C-2: CLAUDE.md's ## Two stories at once is C-2's 16 lines, byte for byte, the last blank
+         expected: [## Two stories at once]
+         []
+         [**One worktree, one story, one lock.** The lock is already per-worktree:]
+         [...]
+352:     FAIL AC-6: CLAUDE.md is at most 11300 bytes (PO-3; C-2 gives 10993)
+         expected: within
+         actual:   14085 bytes, over 11300
+355:     FAIL AC-4: no file under .claude or scripts points at text CLAUDE.md no longer holds
+         expected: 
+         actual:   scripts/plan.sh: points at text CLAUDE.md no longer holds
+358:     FAIL AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer line
+         expected: cm.two-stories: no line in the always-loaded text points at .claude/skills/parallel-stories/SKILL.md
+         actual:   
+423:     FAIL CLAUDE.md lines 116-118 are still the selftest-needed.sh, --suites and --changed lines, byte for byte
+         expected: bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+         bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         [...]
+430:     FAIL .claude/harness/procedure.md's declaration line 1 appears exactly once
+         expected: 1
+         actual:   0
+433:     FAIL .claude/harness/procedure.md's declaration line 2 appears exactly once
+         expected: 1
+         actual:   0
+436:     FAIL .claude/harness/procedure.md's declaration line 3 appears exactly once
+         expected: 1
+         actual:   0
+439:     FAIL .claude/harness/procedure.md: the declaration is its own paragraph, its six lines together with a blank line before and after
+         expected: []
+         [`--suites` maps a changed path to every suite whose source names it, ending]
+         [where the path ends, comments and test data included. A path a suite names]
+         [...]
+449:     FAIL .claude/agents/test-developer.md's declaration line 1 appears exactly once
+         expected: 1
+         actual:   0
+452:     FAIL .claude/agents/test-developer.md's declaration line 2 appears exactly once
+         expected: 1
+         actual:   0
+455:     FAIL .claude/agents/test-developer.md's declaration line 3 appears exactly once
+         expected: 1
+         actual:   0
+458:     FAIL .claude/agents/test-developer.md: the declaration is its own paragraph, its six lines together with a blank line before and after
+         expected: []
+         [`--suites` maps a changed path to every suite whose source names it, ending]
+         [where the path ends, comments and test data included. A path a suite names]
+         [...]
+468:     FAIL .claude/agents/lead-po.md's declaration line 1 appears exactly once
+         expected: 1
+         actual:   0
+471:     FAIL .claude/agents/lead-po.md's declaration line 2 appears exactly once
+         expected: 1
+         actual:   0
+474:     FAIL .claude/agents/lead-po.md's declaration line 3 appears exactly once
+         expected: 1
+         actual:   0
+477:     FAIL .claude/agents/lead-po.md: the declaration is its own paragraph, its six lines together with a blank line before and after
+         expected: []
+         [`--suites` maps a changed path to every suite whose source names it, ending]
+         [where the path ends, comments and test data included. A path a suite names]
+         [...]
+505:     FAIL CLAUDE.md holds none of the six lines of the --suites paragraph: it moved to its homes and was not copied
+         expected: 0
+         actual:   6
+508:     FAIL .claude/harness/procedure.md's declaration line 4 (the fixture-only rule) appears exactly once
+         expected: 1
+         actual:   0
+511:     FAIL .claude/harness/procedure.md's declaration line 5 appears exactly once
+         expected: 1
+         actual:   0
+514:     FAIL .claude/harness/procedure.md's declaration line 6 appears exactly once
+         expected: 1
+         actual:   0
+517:     FAIL .claude/agents/test-developer.md's declaration line 4 (the fixture-only rule) appears exactly once
+         expected: 1
+         actual:   0
+520:     FAIL .claude/agents/test-developer.md's declaration line 5 appears exactly once
+         expected: 1
+         actual:   0
+523:     FAIL .claude/agents/test-developer.md's declaration line 6 appears exactly once
+         expected: 1
+         actual:   0
+526:     FAIL .claude/agents/lead-po.md's declaration line 4 (the fixture-only rule) appears exactly once
+         expected: 1
+         actual:   0
+529:     FAIL .claude/agents/lead-po.md's declaration line 5 appears exactly once
+         expected: 1
+         actual:   0
+532:     FAIL .claude/agents/lead-po.md's declaration line 6 appears exactly once
+         expected: 1
+         actual:   0
+```
+
+Every red line is an assertion over the real tree reading text GREEN has
+not moved yet: the registry still homes the three rules in `CLAUDE.md`, the
+skill does not exist, the homes do not hold the paragraphs, `CLAUDE.md` is
+14,085 bytes and `scripts/plan.sh:741` still names "the worktree recipe in
+CLAUDE.md". None is a load error: every suite ran to its summary line.
+
+### The AC-4 real-tree probe (Deferred verifications, preamble)
+
+After RED corrected the suite referrers (`attest.test.sh` 1358, 1530, 1849;
+`plan.test.sh` 2419; `selftest-needed.test.sh` 1068-1071, 1482-1484), the
+real-tree assertion is red with exactly one line:
+
+    FAIL AC-4: no file under .claude or scripts points at text CLAUDE.md no longer holds
+         expected: 
+         actual:   scripts/plan.sh: points at text CLAUDE.md no longer holds
+
+No other line: C-3 missed no referrer. GREEN's edit of `scripts/plan.sh`
+line 741 (name the skill, drop "CLAUDE.md" or the phrase from that line)
+clears it.
+
+### What GREEN must write, exactly
+
+The suites pin these by exact line or exact normalised text. Proven: RED
+made these moves by hand in a scratch copy of this tree and the three story
+suites went green there (`rules-trim: 186 passed, 0 failed`,
+`selftest-needed: 1576 passed, 0 failed` before the one control added
+afterwards, `attest`: no failure but two `README:` rows about
+`.claude/state/README.md`, which the scratch copy did not carry).
+
+1. **`CLAUDE.md`**: lines 81-140 (`## Two stories at once` through the
+   blank line before `## Where things live`) become C-2's 16 lines exactly
+   (the story's C-2 block, de-indented; the last a blank line). Delete
+   lines 194-200 (the `--suites` paragraph and its blank line) and 218-224
+   (the `--fast` paragraph and its blank line). Result: **10,993 bytes**,
+   and lines **116-118** are the `selftest-needed.sh`, `--suites` and
+   `--changed` command lines (both measured in the scratch copy). The
+   section reader takes `## Two stories at once` up to the next `## ` line,
+   bracketed per line, and compares with C-2 whole.
+2. **`.claude/skills/parallel-stories/SKILL.md`** (new): frontmatter
+   opening `---` on line 1, a line exactly `name: parallel-stories`, a
+   single-line `description:` that contains the lower-case fixed string
+   `before starting a second story in a second worktree`, closing `---`;
+   then lines 83-139 of today's `CLAUDE.md` word for word (all 12 units of
+   `cm.two-stories`; `rules_map_problems` checks them, normalised).
+3. **`.claude/agents/test-developer.md`**: both paragraphs, the `--suites`
+   one (CLAUDE.md 194-199) and the `--fast` one (218-223), each pasted at
+   column 0 with `CLAUDE.md`'s own line breaks and a blank line before and
+   after. **`lead-po.md`**: the `--suites` paragraph. **`feature-developer.md`**:
+   the `--fast` paragraph. The six `--suites` lines must each appear
+   **exactly once** in each of its homes, consecutive, blank line before
+   and after (`h154_decl096`, `h154_decl115`).
+4. **`.claude/harness/procedure.md`**: which block is which part is
+   `scripts/procedure.sh`'s MARKS, and it is offset by one from the
+   heading's first word: **part `RED` is the block that opens
+   `**RED → GREEN.**`**, part `GREEN` the one opening `**GREEN → GATES.**`,
+   part `GATES` the one opening `**GATES → REVIEW.**`. So the `--fast`
+   paragraph goes into the `**RED → GREEN.**` block and again into the
+   `**GREEN → GATES.**` block; the `--suites` paragraph goes into the
+   `**GATES → REVIEW.**` block, once only in the whole file (the
+   per-line counts read `procedure.md` whole and expect 1). The scratch
+   copy put each at the end of its block, before the next marker line, and
+   `green_close_problems`' regions stayed silent there; the `--fast`
+   paragraph holds none of `gates.sh --fast`, `feature-developer` or a
+   `**X → Y.**` line, so anywhere inside the block is safe for that guard.
+5. **`.claude/tests/rules-map.conf`**: the three `rule` rows' home columns
+   per C-1 (in C-1's order: AC-1's control line prints it), the one
+   `pointer` row exactly as C-1 writes it, and header lines 44-47
+   rewritten. The suite's `RULE_ROWS`/`OTHER_ROWS` already hold the target.
+6. **`scripts/plan.sh`** line 741: the comment names the skill, not
+   CLAUDE.md (C-3).
+7. **`.claude/harness/VERSION`**: 177.
+
+Byte budget (C-6 ceilings, all within in the scratch copy):
+`test-developer.md` 13,685 (ceiling 14,071), `feature-developer.md` 11,439
+(12,240), `lead-po.md` 18,749 (19,534); parts RED, GREEN, GATES +399,
++399, +415 under +1,500.
+
+### Export shape the tests pin
+
+No module is imported: these are prose files. What the tests read, as fact:
+
+- `rules_map_problems <root> [<reading>]`, `rules_map_rows`,
+  `rules_map_other_rows` (unchanged, `rules-trim.test.sh`); new in the same
+  suite: `old_address_problems <root>` (C-3), `h154_cm <label> <root>`
+  (8 `left_pin`s), `h154_copy`, `h154_without`, `h154_section`,
+  `h154_bytes`, `h154_within`, `h154_file_within`, `h154_parts_root`,
+  `h154_part_within`, `h154_occ`, `h154_cut`. Constants: `RULE_ROWS`,
+  `OTHER_ROWS`, `RULE_CONSUMERS`, `UNCLEAR_CM_ROWS`, `H154_C2`,
+  `H154_TRIGGER`, `H154_KEPT`, `H154_FILE_CEILS`, `H154_PART_CEILS`,
+  `H154_CM_CEIL=11300`.
+- `selftest-needed.test.sh`: `cm096` and `cm115` keep their signatures
+  (`<label> <root> <CLAUDE.md file>`); new `h154_decl096 <home> <file>`,
+  `h154_decl115 <home> <file>`, `H154_SUITES_HOMES` (C-1's order).
+- `attest.test.sh`: `green_close_problems <root>` keeps its signature and
+  message; new constant `PROC_MD`.
+- `_lib.sh`: `LEFT_SINCE_CLAUDE_MD="HARNESS-154"`.
+
+Not constrained: where inside each agent file the paragraphs go; where
+inside its procedure block each goes; the skill's heading and any text
+after the 57 lines; the skill's description beyond the fixed string; the
+wording of `plan.sh`'s comment and of the registry header.
+
+### Passed on arrival, and what earns each
+
+| Assertion | Earned by |
+|---|---|
+| "AC-2: the real registry's consumer column is RULE_CONSUMERS ..." | "AC-2 control: a copy of the registry with role:test-developer removed from cm.run.suites no longer equals RULE_CONSUMERS: it differs in exactly that row" (and the control that the expectation differs in one row) |
+| "AC-2: the four unclear rules of CLAUDE.md still have CLAUDE.md as their only home" | "AC-2 control: a copy of the registry giving cm.run.queue a second home is no longer the four rows" |
+| `h154_cm`'s three "CLAUDE.md still holds "<rule>" word for word, exactly once" | "AC-5 control: a rule doubled is counted twice"; "AC-5: C-2's text holds each of the three kept rules exactly once" (the same counter over C-2's text) |
+| the 5 agent-file and 9 procedure-part ceilings | "AC-6 control: a file of 11301 bytes is over 11300, one of 11300 is within"; the CRLF control; "AC-6 control: the RED part ... with 1,600 bytes added is over its ceiling"; "AC-7 control: on a bootstrapped tree an agent file over its ceiling is still judged" |
+| `h154_decl096`'s "is gone" and "still claims" pins, x3 homes | "HARNESS-154 AC-3 control: the old line 3 added at one home fails that home's two is-gone pins, and nothing else" |
+| the two `rules_map_problems` real-tree assertions | DV-1 (GATES); measured by RED on the scratch copy: 3 red, see DV-1 |
+| attest's three new `--paragraph alone` regressions | run against `green_close_problems` as it stood before this story (its loop over `CLAUDE.md` and the two skills only), in a scratch copy: all three red, `attest: 258 passed, 5 failed` (the other two the scratch copy's missing `README.md`): |
+| all fixture assertions of the AC-4 scan | each is its own control pair: the one-line control against the silent cases (no `CLAUDE.md`, split lines, case, a staying rule, excluded paths), and "the same tree plus a file beside an excluded one ... is one line" against the exclusion case |
+
+The old-guard run, pasted:
+
+    FAIL AC-8: .claude/agents/feature-developer.md's --fast paragraph alone
+         expected: .claude/agents/feature-developer.md: still says GREEN ends with --fast
+         actual:   
+    FAIL AC-8: .claude/agents/test-developer.md's --fast paragraph alone
+         expected: .claude/agents/test-developer.md: still says GREEN ends with --fast
+         actual:   
+    FAIL AC-8: .claude/harness/procedure.md's --fast paragraph alone
+         expected: .claude/harness/procedure.md: still says GREEN ends with --fast
+         actual:   
+
+### Negative controls: expected values
+
+Measured by RED (bash on this host). The rules-trim, attest and
+selftest-needed suites all load and run in RED, so unlike an import
+failure these controls **did execute**; the ones over a copy of the real
+tree (AC-1, AC-5) are red until GREEN and are claims until then.
+
+| Control | Threshold / expectation | Measured in RED | After GREEN (scratch copy) |
+|---|---|---|---|
+| AC-1: real-tree copy, `--fast` paragraph removed from `feature-developer.md` | exactly the `cm.run.fast: role:feature-developer is not given ...` line | empty (old registry homes it in CLAUDE.md) | exactly that line |
+| AC-2: registry copy without `role:test-developer` on `cm.run.suites` | RULE_CONSUMERS with exactly that row changed | as expected | as expected |
+| AC-2: `cm.run.queue` given a second home | the four rows with that row changed | as expected | as expected |
+| AC-3 (selftest-needed): line 2 reworded at a fixture home | exactly 2 FAIL titles (line 2, paragraph) | 2 | 2 |
+| AC-3: old line 3 added at a fixture home | exactly 2 FAIL titles (is gone, still claims) | 2 | 2 |
+| AC-3: line 5 reworded | exactly 1 FAIL title | 1 | 1 |
+| cm115: template CLAUDE.md holding line 5 | exactly cm115's title | 1 title | 1 title |
+| AC-3 (attest): `RED and GREEN` at FD / TD / procedure.md | one line naming that file | one line each | one line each |
+| AC-4: the fixture line "see `CLAUDE.md`, \"Two stories at once\"" | exactly one line | one line | one line |
+| AC-4: real tree | empty | `scripts/plan.sh: ...` only | empty |
+| AC-5: real-tree copy with the trigger deleted | exactly the `cm.two-stories: no line ...` line | empty (no pointer row yet) | exactly that line |
+| AC-6: 11,301 / 11,300 bytes | over / within at 11,300 | `11301 bytes, over 11300 \| within` | same |
+| AC-6: 113 CRLF lines of 100 bytes | 11,300 counted, within | `within 11300` | same |
+| AC-6: RED part + 1,600 bytes | over 3,532 (2,032 + 1,600 = 3,632) | over | over (2,431 + 1,600) |
+| AC-7: `h154_cm` counts | `8 \| 8 0 \| 8 0` | `8 \| 8 0 \| 8 0` | same |
+| AC-7: bootstrapped tree, FD of 12,241 bytes | `bootstrapped \| 12241 bytes, over 12240` | as expected | same |
+| DV-1 (GATES) | 3 red, `rules-trim: 183 passed, 3 failed` | not runnable in RED | 3 red, 183/3, in the scratch copy |
+
+### C-8, the callers, checked against the tree with `grep -n`
+
+- `LEFT_SINCE_CLAUDE_MD`: exactly C-8's list (attest 1766, 2343; lib.test
+  1261-1262; mutate 958; reporting 421, 450; rules-trim 1896, 1903, 1906,
+  1909, 1910; run-queue 1987, 2499; selftest-needed 892, 1067, 1481; story
+  499, 524), before RED's edits. RED adds readers in `rules-trim`
+  (`h154_cm`, the AC-7 assertion) and `selftest-needed` (the adopted-tree
+  count, the cm115 control root); all pass it to `left_reading` except the
+  AC-7 assertion, which prints it.
+- `RULE_ROWS`, `OTHER_ROWS`: exactly 1619, 1623, 1803-1818; RED adds the
+  `RULE_CONSUMERS` cut check and the `OTHER_ROWS` trigger check.
+- `green_close_problems`: 1625, 1767, 1775, 2343 as listed, and also
+  through `expect_gc` at 2314 and 2319 (HARNESS-147's two cases), which
+  C-8 did not list; both build on `gc_tree`, which now also writes the two
+  agent files and `procedure.md`, and both stay silent.
+- `cm096`, `cm115`: exactly 1112, 1487, 1497, 1498; RED adds three calls
+  (the adopted fixture) and two `cm115` calls in `h154_fails` controls.
+
+### Files touched by RED
+
+`.claude/tests/rules-trim.test.sh`, `.claude/tests/selftest-needed.test.sh`,
+`.claude/tests/attest.test.sh`, `.claude/tests/plan.test.sh`,
+`.claude/tests/_lib.sh`, `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh`, and this story (`## Contract` C-3 and C-4
+amended in place, `## Deferred verifications` DV-1 restated, `## Test
+plan`, this section). Nothing GREEN owns was written.
+
+### Found on the way
+
+- C-4's claim that `procedure_view` already covers the `--fast` homes in
+  `procedure.md` did not hold for this guard; amended (C-4).
+- DV-1 sees 3 red, not 2; restated with the reason (DV-1).
+- `cm115` keeps one `left_pin` ("moved, not copied"); triple `4 2 1`
+  (C-4 amendment).
+- Part names are offset from the headings (point 4 above): an easy place
+  for GREEN to put a paragraph in the wrong block.
+- `shipped-docs.test.sh` reads `.claude/skills`; a new skill may need a
+  line there or in its manifest. Not checked by RED; GREEN runs it.
+- Timings: `rules-trim` took about 48 s locally on a loaded host (two
+  other runs on it); no test here carries a timeout.
 
 ## Regressions
 
@@ -626,6 +1143,7 @@ name, below the table.
 
 ## Notes
 
+- RED verified by the orchestrator (2026-12-11): `attest.sh check` was `fresh` for both the suite command and `gates.sh --fast` on tree f3052536, so neither was re-run. Log `.claude/state/attest-logs/20261211T023629Z.1760.log`: 35 assertions red plus 2 floor lines (rules-trim 174/12, selftest-needed 1554/23; attest, plan, floors green), every one reading the real tree GREEN has not changed (registry rows vs RULE_ROWS, CLAUDE.md size and lines, missing skill and homes, AC-4 `scripts/plan.sh`); no load error. `--fast`: exit 0, every gate unconfigured. Only RED's files changed (C-0). AC-1's real-tree assertion passes on arrival by construction; DV-1 earns it in GATES.
 - Planned 2026-12-08 from the runtime audit, round 2, "careful" group.
 - **Re-planned 2026-12-10 against HARNESS-153 as merged (`fdaa67b`).** The
   first plan predates HARNESS-153's return R-2 and its diff review. What

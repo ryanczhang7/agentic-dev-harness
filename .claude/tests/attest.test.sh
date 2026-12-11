@@ -1350,13 +1350,16 @@ expect_one "a missing site is reported, once" "$R" ".claude/commands/complete-st
 CLAUDE_MD="CLAUDE.md"
 TDD_SKILL=".claude/skills/tdd-cycle/SKILL.md"
 QG_SKILL=".claude/skills/quality-gates/SKILL.md"
+PROC_MD=".claude/harness/procedure.md"
 
 # Sayings that GREEN ends with --fast (AC-8), matched against a file flattened
 # to one line. Each is the shape of a sentence the tree held when HARNESS-134
 # entered RED: complete-story's and tdd-cycle's first bullet (1), tdd-cycle's
 # "End RED and GREEN with" (2), quality-gates' "GREEN ends with `--fast`" (3),
-# CLAUDE.md's --fast comment (4) and its "`--fast` exists because" paragraph
-# (5). "RED ends with `--fast`" matches none: (3) needs GREEN as the subject
+# CLAUDE.md's --fast comment (4) and the paragraph that opens
+# "`--fast` exists because" (5), which HARNESS-154 moved out of that file
+# into the two developer agent files and the RED and GREEN procedure parts
+# (story C-1). "RED ends with `--fast`" matches none: (3) needs GREEN as the subject
 # and --fast inside the code span that directly follows "with".
 FC_RES=(
   'RED and GREEN (each |both )?end with'
@@ -1510,12 +1513,22 @@ green_close_problems() {
     if [ "$HAS_SL" = 0 ]; then printf '%s: has no `## Orchestrating` section\n' "$LEADPO"
     else close_story_problem "$LEADPO" "${SL[@]}"; fi
   fi
-  # CLAUDE.md and the two skills, whole (AC-8).
-  for f in "$CLAUDE_MD" "$TDD_SKILL" "$QG_SKILL"; do
+  # CLAUDE.md, the two skills and, since HARNESS-154 (story C-1, C-4), the two
+  # developer agent files, whole (AC-8): the "`--fast` exists because"
+  # paragraph moved out of CLAUDE.md into both agent files.
+  for f in "$CLAUDE_MD" "$TDD_SKILL" "$QG_SKILL" "$TD" "$FD"; do
     if [ ! -f "$root/$f" ]; then printf '%s: file is missing\n' "$f"; continue; fi
     load "$root/$f"; flat_lines "${LN[@]}"
     says_green_fast "$FL" && printf '%s: still says GREEN ends with --fast\n' "$f"
   done
+  # HARNESS-154: the same paragraph's other two homes are procedure:RED and
+  # procedure:GREEN, so procedure.md is read whole as well. Only when present:
+  # procedure_view treats it as optional, and the regions above already said
+  # what a tree without it lacks.
+  if [ -f "$root/$PROC_MD" ]; then
+    load "$root/$PROC_MD"; flat_lines "${LN[@]}"
+    says_green_fast "$FL" && printf '%s: still says GREEN ends with --fast\n' "$PROC_MD"
+  fi
   return 0
 }
 
@@ -1527,7 +1540,10 @@ green_close_problems() {
 #     over an indented continuation line, and names feature-developer only in
 #     the dispatch step.
 #   * complete-story: "RED ends with `bash scripts/gates.sh --fast`".
-#   * CLAUDE.md: "— for RED" and "`--fast` exists because RED".
+#   * CLAUDE.md: "— for RED". The paragraph that opens "`--fast` exists
+#     because RED" is in its HARNESS-154 homes instead: both developer
+#     agent files and procedure.md, which holds no `**X → Y.**` line, so
+#     procedure_view's regions are advance-story's alone.
 #   * tdd-cycle: "GREEN ends with `bash scripts/attest.sh -- bash scripts/gates.sh`".
 #   * quality-gates: "because RED ends with `--fast`".
 gc_tree() {
@@ -1595,9 +1611,21 @@ EOF
 
 bash scripts/gates.sh --fast     # every gate not marked `slow` — for RED
 
-`--fast` exists because RED otherwise only ever runs the test command. GREEN
-closes with the full run.
 EOF
+  local h
+  for h in "$TD" "$FD" "$PROC_MD"; do
+    mkdir -p "$r/${h%/*}"
+    cat > "$r/$h" <<'EOF'
+# A home of the --fast paragraph
+
+`--fast` exists because RED otherwise only ever runs the test command, while
+the gates judge those tests with a slower one — the same suite under coverage
+instrumentation. GREEN closes with the full run, which GATES does not repeat
+while its record is fresh. A gate is in `--fast` unless
+a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
+recorded: it is not a full run.
+EOF
+  done
   cat > "$r/$TDD_SKILL" <<'EOF'
 7. RED ends with `bash scripts/gates.sh --fast`, and GREEN ends with
    `bash scripts/attest.sh -- bash scripts/gates.sh`.
@@ -1845,8 +1873,19 @@ expect_gc "AC-8 control: CLAUDE.md's two places as they are today: exactly one l
   "CLAUDE.md: still says GREEN ends with --fast"
 R="$(gc_regress cm-comment "$CLAUDE_MD" '{ sub(/— for RED$/, "— for RED and GREEN"); print }')"
 expect_gc "AC-8: CLAUDE.md's --fast comment alone" "$R" "CLAUDE.md: still says GREEN ends with --fast"
-R="$(gc_regress cm-para "$CLAUDE_MD" '{ sub(/exists because RED otherwise only ever runs/, "exists because RED and GREEN otherwise only ever run"); print }')"
-expect_gc "AC-8: CLAUDE.md's --fast paragraph alone" "$R" "CLAUDE.md: still says GREEN ends with --fast"
+# HARNESS-154 AC-3 (C-4): the paragraph left that file for four homes, and the
+# same one-line regression is made at each home the guard reads whole; the
+# title names the home where it named the old one. Before HARNESS-154 the
+# guard did not read these files, so each of these is red against the guard
+# as it stood (the handoff carries that run).
+R="$(gc_regress fd-para "$FD" '{ sub(/exists because RED otherwise only ever runs/, "exists because RED and GREEN otherwise only ever run"); print }')"
+expect_gc "AC-8: $FD's --fast paragraph alone" "$R" "$FD: still says GREEN ends with --fast"
+R="$(gc_regress td-para "$TD" '{ sub(/exists because RED otherwise only ever runs/, "exists because RED and GREEN otherwise only ever run"); print }')"
+expect_gc "AC-8: $TD's --fast paragraph alone" "$R" "$TD: still says GREEN ends with --fast"
+R="$(gc_regress proc-para "$PROC_MD" '{ sub(/exists because RED otherwise only ever runs/, "exists because RED and GREEN otherwise only ever run"); print }')"
+expect_gc "AC-8: $PROC_MD's --fast paragraph alone" "$R" "$PROC_MD: still says GREEN ends with --fast"
+R="$WORK/gc-no-proc"; rm -rf "$R"; gc_tree "$R"; rm -f "$R/$PROC_MD"
+expect_gc "HARNESS-154: a tree without procedure.md is not reported for it (procedure_view reads it only when present)" "$R" ""
 R="$(gc_replace td-today "$TDD_SKILL" "$WORK/td.today")"
 expect_gc "AC-8 control: tdd-cycle's two places as they are today: exactly one line" "$R" \
   ".claude/skills/tdd-cycle/SKILL.md: still says GREEN ends with --fast"

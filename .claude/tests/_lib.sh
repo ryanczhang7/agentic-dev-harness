@@ -640,7 +640,9 @@ $3"
 # Nothing enforces either. And the story file a constant names must never be
 # pruned from this repository: without it this tree reads adopted and every pin
 # stands down in silence.
-LEFT_SINCE_CLAUDE_MD="HARNESS-145"
+# HARNESS-154 moved three paragraphs out of CLAUDE.md and changed the text
+# the pins there expect (story C-7).
+LEFT_SINCE_CLAUDE_MD="HARNESS-154"
 # HARNESS-137 added the `# Format:  repeated-by` line of project.conf, the one
 # line gates.test.sh's doc143 pins there, and nothing has changed it since.
 LEFT_SINCE_PROJECT_CONF="HARNESS-137"

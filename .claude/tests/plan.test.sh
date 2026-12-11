@@ -2416,7 +2416,8 @@ describe "after: closing a story names what to run next, and what can run alongs
 
 # WHY. Every closing report used to be reconstructed by hand from five commands
 # - `next`, `waves`, `conflicts --pairs`, the epic rule in advance-story.md and
-# the worktree recipe in CLAUDE.md - and came out different every time. `after`
+# the worktree recipe now in .claude/skills/parallel-stories/SKILL.md - and
+# came out different every time. `after`
 # is the whole answer in one report, and `phase.sh set <id> DONE` prints it.
 #
 # LAST IN THE FILE, like the blocks above it: every fixture starts from `fresh`.
