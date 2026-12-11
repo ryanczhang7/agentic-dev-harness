@@ -4,8 +4,8 @@ title: CLAUDE.md keeps what every turn needs, and the rest is delivered where it
 slug: claude-md-keeps-what-every-turn-needs-an
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-154-claude-md-keeps-what-every-turn-needs-an
 depends_on: [HARNESS-153]      # true ordering: it moves text under the check HARNESS-153 builds. It shares procedure.md, the two developer agent files, lead-po.md, plan.sh, the floors files and VERSION with HARNESS-147 to 152, 155 and 156: collisions, which touches: declares
 touches: [CLAUDE.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, .claude/skills/parallel-stories/SKILL.md, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/attest.test.sh, .claude/tests/plan.test.sh, .claude/tests/_lib.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1157,6 +1157,31 @@ plan`, this section). Nothing GREEN owns was written.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-11), at 0c4723b, `git diff origin/main...HEAD` (merge-base fdaa67b)
+
+Dispatched by the orchestrator: a fresh `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override in its brief. It changed no file; its one experiment ran in a detached copy outside the worktree, since removed (worktree list checked by the orchestrator afterwards).
+
+**Findings:** none.
+
+**What it checked**
+
+- **Where the paragraphs landed.** `scripts/procedure.sh` cuts parts at the `**X → Y.**` markers. `--fast` at `procedure.md:194` is in part RED and at `:315` in part GREEN; `--suites` at `:512` is in part GATES, matching the registry rows. Each paragraph is true where it now sits; none names a neighbour that stayed behind. The commands they explain are still in the `CLAUDE.md` command block.
+- **The `attest` guard still reads its regions correctly.** The `--fast` paragraph inside the RED → GREEN region says `` `--fast` exists ``, so it does not trip the check that refuses `gates.sh --fast` there.
+- **Nothing still points at the old place.** Searched `.claude/`, `scripts/`, `docs/wiki/` (audits aside, dated records), `README.md` and `.github/` for `CLAUDE.md` next to worktree, `UNKNOWN`, `touches:`, `DRIFT`, `--fast`, `--suites` or `fixture-only` wording. Every remaining mention is about text that stayed (`lib.sh:857`, `check-sigpipe.sh:41`) or says the text moved (`attest.test.sh:1359`, `1543`).
+- **The AC-4 scan can fail, on real lines.** In a detached copy: the old comment put back at `scripts/plan.sh:741` and a `CLAUDE.md, "Two stories at once"` line added to the real `story-authoring/SKILL.md`; `rules-trim` went `185 passed, 1 failed`, the AC-4 assertion naming exactly those two files.
+- **The new `UNKNOWN` paragraph is accurate.** `scripts/plan.sh:629-657`: a pair is `UNKNOWN` when either story declares no paths, and the exit is `[ "$conflicts" -eq 0 ]`.
+- **The skill loads.** Same `name` / `description` frontmatter shape as `diff-review`; the runtime lists `parallel-stories` among the session's skills.
+- **A consumer refresh.** `refresh-harness.sh` replaces `.claude/skills`, `.claude/agents`, `.claude/tests` and `procedure.md`, and leaves `CLAUDE.md`; on the `bootstrapped` and `adopted` readings `rules_map_problems` takes `CLAUDE.md` as holding the trigger line (`rules-trim.test.sh:1480`) and the `CLAUDE.md` pins go through `left_pin`.
+- **The phase split.** `git diff 384ae5a 48e5cfc -- .claude/tests` touches only `rules-map.conf` (C-0).
+
+**Notes, not findings.** A session started before GREEN keeps the old `CLAUDE.md` text in context until it restarts. The reviewer saw the gate record on attest tree `32fe03b1…` and `## Notes` naming the stamp tree `34b396ab…` and did not read the freshness line; the orchestrator did: `fresh`, `exit: 0` (the two hashes are attest's tree and `gates.sh`'s `TREE=` stamp, which `.claude/state/last-gate-run` gives as `34b396ab…`, `RESULT=pass`).
+
+Not checked by the reviewer: the full self-test and gates on this tree.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1203,6 +1228,7 @@ plan`, this section). Nothing GREEN owns was written.
 
 ## Notes
 
+- Self-test at GATES → REVIEW (2026-12-11): `selftest-needed: run` (16 harness paths). `--floors` named attest, floors, rules-trim, selftest-needed; not re-run one by one, because one attested run of all four (with plan) was still `fresh` on this tree, 32fe03b1: `exit: 0`, `last: 5 harness suite(s) passed.` (rules-trim 186/0, selftest-needed 1577/0, attest 263/0, floors 9/0). Then `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`: header `selftest: --changed — every suite: .claude/tests/_lib.sh is read by every suite`; `fresh`, `exit: 0`, `duration: 1313s`, `last: 38 harness suite(s) passed.` (floors audit: all 38 met, 10818 executed, 10817 declared); log `.claude/state/attest-logs/20261211T060650Z.1592.log`. Diff review round 1: `Verdict: Ship.`, no findings.
 - GATES (2026-12-11): GREEN's full gate run stands, tree 34b396ab304c5a87a65d121fd602904ba78b7206; not run again.
 - RED verified by the orchestrator (2026-12-11): `attest.sh check` was `fresh` for both the suite command and `gates.sh --fast` on tree f3052536, so neither was re-run. Log `.claude/state/attest-logs/20261211T023629Z.1760.log`: 35 assertions red plus 2 floor lines (rules-trim 174/12, selftest-needed 1554/23; attest, plan, floors green), every one reading the real tree GREEN has not changed (registry rows vs RULE_ROWS, CLAUDE.md size and lines, missing skill and homes, AC-4 `scripts/plan.sh`); no load error. `--fast`: exit 0, every gate unconfigured. Only RED's files changed (C-0). AC-1's real-tree assertion passes on arrival by construction; DV-1 earns it in GATES.
 - Planned 2026-12-08 from the runtime audit, round 2, "careful" group.
