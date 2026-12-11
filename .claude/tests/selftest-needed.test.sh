@@ -1062,36 +1062,19 @@ CM_GATES_HEAD='`gates.sh` judges the **code**'
 CM_P4='A suite'"'"'s `# fixture-only: <path>` line says it only writes its own copy of'
 CM_P5='that path: the suite is then not selected for it, unless its source also'
 CM_P6='names the path under `$REPO_ROOT/`.'
+# HARNESS-154 (story C-1, C-4; PO-4 decided): the paragraph moved out of
+# CLAUDE.md to its three homes, procedure:GATES, the test-developer's file and
+# the lead-po's. cm096 keeps the two pins that are about CLAUDE.md's own
+# command block, still through left_pin; the six-line pins and the two "is
+# gone" pins are made per home by h154_decl096 below, plain, because a
+# refresh replaces those files. "The declaration sits in ## Running things"
+# is retired: where the paragraph lives is now the registry's cm.run.suites
+# row, which rules-trim's rules_map_problems holds. The line numbers of the
+# last pin moved from 160-162 to 116-118: `## Two stories at once` shrank from
+# 60 lines to 16 (story C-2).
 cm096() {
   local _r _t _l="${1:+[$1] }"
   _r="$(left_reading "$2" "$LEFT_SINCE_CLAUDE_MD")"; _t="$(cm_text "$3")"
-  left_pin "$_r" "${_l}CLAUDE.md's declaration line 1 appears exactly once" 1 "$(cm_count "$CM_P1" "$_t")"
-  left_pin "$_r" "${_l}CLAUDE.md's declaration line 2 appears exactly once" 1 "$(cm_count "$CM_P2" "$_t")"
-  left_pin "$_r" "${_l}CLAUDE.md's declaration line 3 appears exactly once" 1 "$(cm_count "$CM_P3" "$_t")"
-  left_pin "$_r" "${_l}CLAUDE.md's old declaration line 3 (ending \`does not reach \`all\`.\`) is gone" 0 "$(cm_count "$CM_O3" "$_t")"
-  left_pin "$_r" "${_l}no line of CLAUDE.md still claims a test-data mention does not reach \`all\`" 0 \
-    "$(awk 'index($0, "does not reach `all`") { c++ } END { print c + 0 }' <<CM_CLAIM
-$_t
-CM_CLAIM
-)"
-  left_pin "$_r" "${_l}the declaration is its own paragraph directly before the one beginning \`gates.sh\` judges the **code**" "[]
-[$CM_P1]
-[$CM_P2]
-[$CM_P3]
-[$CM_P4]
-[$CM_P5]
-[$CM_P6]
-[]" "$(awk -v g="$CM_GATES_HEAD" '
-    { b[NR] = $0 }
-    substr($0, 1, length(g)) == g { for (i = NR - 8; i < NR; i++) print "[" b[i] "]"; exit }' <<CM_BEFORE
-$_t
-CM_BEFORE
-)"
-  left_pin "$_r" "${_l}the declaration sits in ## Running things" "## Running things" \
-    "$(awk -v l="$CM_P1" '/^## / { h = $0 } $0 == l { print h; exit }' <<CM_HEAD
-$_t
-CM_HEAD
-)"
   left_pin "$_r" "${_l}the code block holding --suites still closes directly into the \`mutate.sh\` exists paragraph" "
 \`mutate.sh\` exists because" "$(awk -v a="$CM_L1" '
     f == 0 && $0 == a { f = 1; next }
@@ -1101,9 +1084,9 @@ CM_HEAD
 $_t
 CM_FENCE
 )"
-  left_pin "$_r" "${_l}CLAUDE.md lines 160-162 are still the selftest-needed.sh, --suites and --changed lines, byte for byte" "$CM_ANCHOR
+  left_pin "$_r" "${_l}CLAUDE.md lines 116-118 are still the selftest-needed.sh, --suites and --changed lines, byte for byte" "$CM_ANCHOR
 $CM_L1
-$CM_L2" "$(awk 'NR >= 160 && NR <= 162' <<CM_LINENO
+$CM_L2" "$(awk 'NR >= 116 && NR <= 118' <<CM_LINENO
 $_t
 CM_LINENO
 )"
@@ -1111,6 +1094,66 @@ CM_LINENO
 n0=$((_pass + _fail))
 cm096 "" "$REPO_ROOT" "$REPO_ROOT/CLAUDE.md"
 cm145_real096="$((_pass + _fail - n0))"
+
+# h154_decl096 <home> <file>   The pins cm096 made over CLAUDE.md, made over
+# one home of the paragraph: lines 1-3 once each, the old line 3 and its claim
+# gone, and the six lines one paragraph of their own. Plain assert_eq: the
+# homes are files a refresh REPLACES, judged on every tree. Titles name the
+# home where they named CLAUDE.md.
+h154_decl096() {
+  local _h="$1" _t; _t="$(cm_text "$2")"
+  assert_eq "$_h's declaration line 1 appears exactly once" 1 "$(cm_count "$CM_P1" "$_t")"
+  assert_eq "$_h's declaration line 2 appears exactly once" 1 "$(cm_count "$CM_P2" "$_t")"
+  assert_eq "$_h's declaration line 3 appears exactly once" 1 "$(cm_count "$CM_P3" "$_t")"
+  assert_eq "$_h's old declaration line 3 (ending \`does not reach \`all\`.\`) is gone" 0 "$(cm_count "$CM_O3" "$_t")"
+  assert_eq "no line of $_h still claims a test-data mention does not reach \`all\`" 0 \
+    "$(awk 'index($0, "does not reach `all`") { c++ } END { print c + 0 }' <<H154_CLAIM
+$_t
+H154_CLAIM
+)"
+  # PO-4 (a): the neighbour in CLAUDE.md is no longer the point; the six lines
+  # together, a blank line before and after, are.
+  assert_eq "$_h: the declaration is its own paragraph, its six lines together with a blank line before and after" "[]
+[$CM_P1]
+[$CM_P2]
+[$CM_P3]
+[$CM_P4]
+[$CM_P5]
+[$CM_P6]
+[]" "$(awk -v p="$CM_P1" '
+    { b[NR] = $0 }
+    $0 == p && !s { s = NR }
+    END { if (s) for (i = s - 1; i <= s + 6; i++) print "[" b[i] "]" }' <<H154_PARA
+$_t
+H154_PARA
+)"
+}
+# The homes, story C-1's order (procedure:GATES is read as the whole file; which
+# part holds it is rules_map_problems' question).
+H154_SUITES_HOMES=".claude/harness/procedure.md .claude/agents/test-developer.md .claude/agents/lead-po.md"
+for h154_h in $H154_SUITES_HOMES; do h154_decl096 "$h154_h" "$REPO_ROOT/$h154_h"; done
+
+# AC-3 controls, on a home built from the pinned lines (the real homes do not
+# hold the paragraph until GREEN). Run in a subshell so that the counters and
+# the FAIL lines are the control's, not the suite's: compliant, it fails
+# nothing; with line 2 reworded, exactly the assertions that read line 2 fail.
+H154_HOME="$WORK/h154-home.md"
+# h154_home [<line 2> [<line 5>]]   The fixture home, a line replaced when given.
+h154_home() { printf '%s\n' '# a home' '' "$CM_P1" "${1:-$CM_P2}" "$CM_P3" "$CM_P4" "${2:-$CM_P5}" "$CM_P6" '' 'Next paragraph.' > "$H154_HOME"; }
+h154_fails() { ( _pass=0; _fail=0; VERBOSE=; "$@" ) | awk 'substr($0, 1, 9) == "    FAIL " { print substr($0, 10) }'; }
+h154_home
+assert_eq "HARNESS-154 AC-3: a home holding the paragraph as C-1 pastes it fails none of h154_decl096's six assertions" \
+  "" "$(h154_fails h154_decl096 fixture-home "$H154_HOME")"
+h154_home 'where the path ends, comments and test data excluded. A path a suite names'
+assert_eq "HARNESS-154 AC-3 control: line 2 reworded at one home fails that home's line-2 pin and its paragraph pin, and nothing else" \
+  "fixture-home's declaration line 2 appears exactly once
+fixture-home: the declaration is its own paragraph, its six lines together with a blank line before and after" \
+  "$(h154_fails h154_decl096 fixture-home "$H154_HOME")"
+h154_home; printf '\n%s\n' "$CM_O3" >> "$H154_HOME"
+assert_eq "HARNESS-154 AC-3 control: the old line 3 added at one home fails that home's two is-gone pins, and nothing else" \
+  "fixture-home's old declaration line 3 (ending \`does not reach \`all\`.\`) is gone
+no line of fixture-home still claims a test-data mention does not reach \`all\`" \
+  "$(h154_fails h154_decl096 fixture-home "$H154_HOME")"
 
 # ===========================================================================
 # HARNESS-115. A suite that names a path only to write its own fixture copy
@@ -1476,16 +1519,47 @@ $SNH_TEXT
 SNH_DECL
 )"
 
+# HARNESS-154 (story C-1, C-4): lines 4-6 are pinned per home by h154_decl115
+# below, plain. What cm115 keeps over CLAUDE.md is the other half of a move:
+# the paragraph is no longer there, so it was moved and not copied. One
+# left_pin, where there were three.
 cm115() {
   local _r _t _l="${1:+[$1] }"
   _r="$(left_reading "$2" "$LEFT_SINCE_CLAUDE_MD")"; _t="$(cm_text "$3")"
-  left_pin "$_r" "${_l}CLAUDE.md's declaration line 4 (the fixture-only rule) appears exactly once" 1 "$(cm_count "$CM_P4" "$_t")"
-  left_pin "$_r" "${_l}CLAUDE.md's declaration line 5 appears exactly once" 1 "$(cm_count "$CM_P5" "$_t")"
-  left_pin "$_r" "${_l}CLAUDE.md's declaration line 6 appears exactly once" 1 "$(cm_count "$CM_P6" "$_t")"
+  left_pin "$_r" "${_l}CLAUDE.md holds none of the six lines of the --suites paragraph: it moved to its homes and was not copied" 0 \
+    "$(( $(cm_count "$CM_P1" "$_t") + $(cm_count "$CM_P2" "$_t") + $(cm_count "$CM_P3" "$_t") + $(cm_count "$CM_P4" "$_t") + $(cm_count "$CM_P5" "$_t") + $(cm_count "$CM_P6" "$_t") ))"
 }
 n0=$((_pass + _fail))
 cm115 "" "$REPO_ROOT" "$REPO_ROOT/CLAUDE.md"
 cm145_real115="$((_pass + _fail - n0))"
+
+# h154_decl115 <home> <file>   cm115's three pins as they were, over one home.
+h154_decl115() {
+  local _h="$1" _t; _t="$(cm_text "$2")"
+  assert_eq "$_h's declaration line 4 (the fixture-only rule) appears exactly once" 1 "$(cm_count "$CM_P4" "$_t")"
+  assert_eq "$_h's declaration line 5 appears exactly once" 1 "$(cm_count "$CM_P5" "$_t")"
+  assert_eq "$_h's declaration line 6 appears exactly once" 1 "$(cm_count "$CM_P6" "$_t")"
+}
+for h154_h in $H154_SUITES_HOMES; do h154_decl115 "$h154_h" "$REPO_ROOT/$h154_h"; done
+h154_home
+assert_eq "HARNESS-154 AC-3: the fixture home fails none of h154_decl115's three assertions" \
+  "" "$(h154_fails h154_decl115 fixture-home "$H154_HOME")"
+h154_home "" 'that path: the suite is then selected for it, unless its source also'
+assert_eq "HARNESS-154 AC-3 control: line 5 reworded at one home fails that home's line-5 pin, and nothing else" \
+  "fixture-home's declaration line 5 appears exactly once" "$(h154_fails h154_decl115 fixture-home "$H154_HOME")"
+# cm115's control: a template reading over a CLAUDE.md that
+# holds the paragraph's line 5 fails exactly cm115's one pin. The root is a
+# fixture that reads template on every tree (it holds the story file
+# LEFT_SINCE_CLAUDE_MD names), so the control runs on a consumer's tree too.
+H154_TPL="$WORK/h154-template"; mkdir -p "$H154_TPL/docs/backlog/stories"
+: > "$H154_TPL/docs/backlog/stories/$LEFT_SINCE_CLAUDE_MD.md"
+printf '%s\n' '# house rules' '' "$CM_P5" > "$WORK/h154-claude-copy.md"
+assert_eq "HARNESS-154 control: a CLAUDE.md that still holds one line of the paragraph, read as the template, fails cm115's one pin" \
+  "CLAUDE.md holds none of the six lines of the --suites paragraph: it moved to its homes and was not copied" \
+  "$(h154_fails cm115 "" "$H154_TPL" "$WORK/h154-claude-copy.md")"
+printf '%s\n' '# house rules' > "$WORK/h154-claude-copy.md"
+assert_eq "HARNESS-154: the same CLAUDE.md without that line, read as the template, fails nothing" \
+  "" "$(h154_fails cm115 "" "$H154_TPL" "$WORK/h154-claude-copy.md")"
 # HARNESS-145 C-2: a bootstrapped consumer whose CLAUDE.md is its own, with
 # none of the pinned text. The three blocks execute as many assertions there
 # as on the real tree, and fail none.
@@ -1497,7 +1571,18 @@ n0=$((_pass + _fail)); cm094 consumer-fixture "$CM145" "$CM145/CLAUDE.md"; cm145
 n0=$((_pass + _fail)); cm096 consumer-fixture "$CM145" "$CM145/CLAUDE.md"; cm145_fix096="$((_pass + _fail - n0))"
 n0=$((_pass + _fail)); cm115 consumer-fixture "$CM145" "$CM145/CLAUDE.md"; cm145_fix115="$((_pass + _fail - n0))"
 assert_eq "HARNESS-145 AC-5: the three CLAUDE.md blocks execute as many assertions on a consumer's tree as on this one, and fail none there (real | consumer | failed)" \
-  "4 9 3 | 4 9 3 | 0" "$cm145_real094 $cm145_real096 $cm145_real115 | $cm145_fix094 $cm145_fix096 $cm145_fix115 | $((_fail - f0))"
+  "4 2 1 | 4 2 1 | 0" "$cm145_real094 $cm145_real096 $cm145_real115 | $cm145_fix094 $cm145_fix096 $cm145_fix115 | $((_fail - f0))"
+# HARNESS-154 (C-4, AC-7): the triple was 4 9 3. cm094 is unchanged (4
+# left_pins); cm096 keeps 2 of its 9 (the code-block pin and the line-number
+# pin): 6 became h154_decl096's plain per-home pins and one (## Running
+# things) is retired; cm115 keeps 1 where it had 3, all three per home now.
+# Counted as the left_pin calls in each function's body. The same on an
+# adopted tree: no BOOTSTRAPPED and no story file LEFT_SINCE_CLAUDE_MD names.
+CM154="$WORK/cm154-adopted"; mkdir -p "$CM154"; printf '%s\n' '# house rules' > "$CM154/CLAUDE.md"
+f0=$_fail; n0=$((_pass + _fail))
+cm094 adopted-fixture "$CM154" "$CM154/CLAUDE.md"; cm096 adopted-fixture "$CM154" "$CM154/CLAUDE.md"; cm115 adopted-fixture "$CM154" "$CM154/CLAUDE.md"
+assert_eq "HARNESS-154 AC-7: on an adopted tree the three CLAUDE.md blocks execute 7 assertions, one per pin, and fail none (assertions | failed)" \
+  "7 | 0" "$((_pass + _fail - n0)) | $((_fail - f0))"
 
 # advance-story.md's step 2 of GATES -> REVIEW is a reflowed paragraph, so
 # its clause is matched in the step's text with its lines joined by single

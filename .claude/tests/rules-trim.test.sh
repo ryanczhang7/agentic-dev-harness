@@ -911,14 +911,14 @@ RULE_ROWS='cm.intro | all | CLAUDE.md
 cm.loop | all | CLAUDE.md
 cm.law | all | CLAUDE.md
 cm.phase-lock | all | CLAUDE.md
-cm.two-stories | on-event:second-worktree | CLAUDE.md
+cm.two-stories | on-event:second-worktree | .claude/skills/parallel-stories/SKILL.md
 cm.where | all | CLAUDE.md
 cm.run | all | CLAUDE.md
 cm.run.mutate | unclear | CLAUDE.md
-cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po | CLAUDE.md
+cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po | procedure:GATES, .claude/agents/test-developer.md, .claude/agents/lead-po.md
 cm.run.code-vs-commit | unclear | CLAUDE.md
 cm.run.ci-local | unclear | CLAUDE.md
-cm.run.fast | role:test-developer, role:feature-developer, orchestrator:RED, orchestrator:GREEN | CLAUDE.md
+cm.run.fast | role:test-developer, role:feature-developer, orchestrator:RED, orchestrator:GREEN | .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN
 cm.run.queue | unclear | CLAUDE.md
 cm.context | all | CLAUDE.md
 cm.reporting | all | CLAUDE.md
@@ -942,7 +942,50 @@ ru.reporting | all | rules.md'
 # or `pointer` row adds it here too, in the same commit: a `changed` row with
 # a one-word needle drops a paragraph, and without this it would be an edit in
 # one file (diff review round 1, finding 1).
-OTHER_ROWS=''
+#
+# HARNESS-154 (story C-1): three rows above moved their homes out of
+# CLAUDE.md, and the one `pointer` row is cm.two-stories' trigger line.
+OTHER_ROWS='pointer | cm.two-stories | .claude/skills/parallel-stories/SKILL.md | Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.'
+
+# HARNESS-154 C-5 (settled: read out): RULE_ROWS at fdaa67b with the home
+# column cut, `<rule id> | <consumers>`. A move changes where a rule lives,
+# never who acts on it (AC-2): this column is HARNESS-153's as merged (its
+# C-3 as amended by return R-2), and the real registry must still say it.
+RULE_CONSUMERS='cm.intro | all
+cm.loop | all
+cm.law | all
+cm.phase-lock | all
+cm.two-stories | on-event:second-worktree
+cm.where | all
+cm.run | all
+cm.run.mutate | unclear
+cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po
+cm.run.code-vs-commit | unclear
+cm.run.ci-local | unclear
+cm.run.fast | role:test-developer, role:feature-developer, orchestrator:RED, orchestrator:GREEN
+cm.run.queue | unclear
+cm.context | all
+cm.reporting | all
+ru.path-ownership | all
+ru.bootstrap | role:lead-po
+ru.portability | unclear
+ru.classify | role:test-developer
+ru.models.why | all
+ru.models | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW, role:lead-po
+ru.phase-permissions | all
+ru.red-manifest | role:test-developer
+ru.red-manifest.stop | role:test-developer, orchestrator:RED
+ru.non-negotiables | all
+ru.history | reference
+ru.mutation-budget | unclear
+ru.reporting | all'
+
+# HARNESS-154 AC-2: the four `unclear` rules of CLAUDE.md keep it as their
+# only home, in rules_map_rows' shape and registry order.
+UNCLEAR_CM_ROWS='cm.run.mutate | unclear | CLAUDE.md
+cm.run.code-vs-commit | unclear | CLAUDE.md
+cm.run.ci-local | unclear | CLAUDE.md
+cm.run.queue | unclear | CLAUDE.md'
 
 # C-3's Units column, per rule, in RULE_ROWS's order.
 RULE_UNITS='cm.intro 2
@@ -1806,7 +1849,7 @@ assert_eq "AC-5: the real registry's rule rows equal RULE_ROWS, row for row" \
 # C-4, "the 28 rule rows of C-3 and nothing else". The rule-row count is in
 # the actual value so that a registry that is missing or reads as nothing is
 # "0 rule rows", not an empty list that equals an empty OTHER_ROWS.
-assert_eq "AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (no changed or pointer row today): a changed row is an edit in two files" \
+assert_eq "AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (one pointer row today): a changed row is an edit in two files" \
   "$(count_lines "$RULE_ROWS") rule rows; other rows: [$OTHER_ROWS]" \
   "$(count_lines "$(rules_map_rows "$REPO_ROOT")") rule rows; other rows: [$(rules_map_other_rows "$REPO_ROOT")]"
 
@@ -1858,8 +1901,10 @@ assert_eq "AC-6: the check over the real tree starts at most 10 external process
 
 d="$(rm_case trace-small)"; tf="$WORK/rm-small.trace"; rm_trace "$tf" "$d" 3
 n_small="$(rm_total "$tf")"
-assert_eq "AC-6: the count does not grow with the corpus: 0 over the 91-unit real tree, 0 over the three-unit fixture" \
-  "0 0" "$n_real $n_small"
+# HARNESS-154 (C-4): the real registry names three procedure parts
+# (GATES, RED, GREEN), so the real tree costs one mkdir and three bash.
+assert_eq "AC-6: the count does not grow with the corpus: 4 over the 91-unit real tree (one mkdir, three bash for its three procedure parts), 0 over the three-unit fixture" \
+  "4 0" "$n_real $n_small"
 
 d="$(rm_case trace-one-part)"; rm_procedure "$d"
 rm_map "$d" 'rule | fx.a | all | CLAUDE.md' 'rule | fx.b | orchestrator:GATES | procedure:GATES'
@@ -1915,5 +1960,344 @@ assert_eq "AC-7, C-6: on a bootstrapped reading CLAUDE.md is taken to hold every
 subst "$d/$RM_MAP" "| $FX_TRIGGER" '| Before you open a second worktree, read .claude/skills/other/SKILL.md first.'
 assert_eq "AC-7, AC-4: a trigger line that names another path is still reported on a bootstrapped reading" \
   "fx.b: no line in the always-loaded text points at $FX_SKILL" "$(rm_run "$d" bootstrapped)"
+
+
+# ===========================================================================
+# HARNESS-154. CLAUDE.md keeps what every turn needs: cm.two-stories moves to
+# a pointer home (the parallel-stories skill), cm.run.suites and cm.run.fast
+# to the homes their consumers are given, each word for word (story C-1). The
+# registry rows above (RULE_ROWS, OTHER_ROWS) are the move; the check above is
+# what holds it (AC-1). Below: the consumer column did not shrink (AC-2), the
+# old addresses are gone (AC-4), the pointer and the three rules that stay
+# (AC-5), the bytes (AC-6), and the stand-down on a consumer's tree (AC-7).
+# Every constant is the story's Contract, read out.
+# ===========================================================================
+
+H154_SKILL=".claude/skills/parallel-stories/SKILL.md"
+H154_FD=".claude/agents/feature-developer.md"
+H154_TRIGGER='Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.'
+# C-2: `## Two stories at once` as it stays in CLAUDE.md, 16 lines, 781 bytes,
+# the last a blank line (H154_C2 holds the 15 lines before it).
+H154_C2='## Two stories at once
+
+**One worktree, one story, one lock.** The lock is already per-worktree:
+`.claude/state/*` is gitignored and a git worktree has its own working
+directory, so each gets its own `current-story.env`, its own gate stamp and its
+own copy of the harness. Nothing is shared and nothing coordinates them.
+
+**`UNKNOWN` is not `clear`.** `bash scripts/plan.sh conflicts` reports each
+pair of stories as `CONFLICT`, `clear` or `UNKNOWN`, and `UNKNOWN` means a
+story declared nothing to judge. Never read `UNKNOWN` as permission. The
+command exits non-zero only on a real `CONFLICT`, precisely so that the
+ordinary unjudgeable case does not train you to ignore it.
+
+Before starting a second story in a second worktree, read
+`.claude/skills/parallel-stories/SKILL.md`.'
+# AC-5: the three rules an agent holds before it has read the skill.
+H154_KEPT=('**One worktree, one story, one lock.**' '**`UNKNOWN` is not `clear`.**' 'Never read `UNKNOWN` as permission.')
+# AC-1's and DV-1's message, and AC-5's: rules_map_problems' own, whole.
+H154_FAST_LINE='cm.run.fast: role:feature-developer is not given .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN'
+H154_PTR_LINE="cm.two-stories: no line in the always-loaded text points at $H154_SKILL"
+# cm.run.fast's paragraph, first and last line, as CLAUDE.md holds it (DV-1's
+# mutate.sh range).
+H154_FAST_FIRST='`--fast` exists because RED otherwise only ever runs the test command, while'
+H154_FAST_LAST='recorded: it is not a full run.'
+# C-6 (settled: read out): `<file> <baseline at fdaa67b> <ceiling>`, bytes
+# with CRs removed; ceiling = baseline + 1,200 for an agent file, + 1,500 for
+# a procedure part. CLAUDE.md's is PO-3's.
+H154_CM_CEIL=11300
+H154_FILE_CEILS='.claude/agents/test-developer.md 12871 14071
+.claude/agents/feature-developer.md 11040 12240
+.claude/agents/lead-po.md 18334 19534
+.claude/agents/lead-designer.md 2675 3875
+.claude/agents/mutation-tester.md 2741 3941'
+H154_PART_CEILS='head 2301 3801
+PLANNED 8649 10149
+RED 2032 3532
+GREEN 7297 8797
+GATES 12860 14360
+REVIEW 3102 4602
+returns 3291 4791
+rules 4819 6319
+finish 339 1839'
+
+# --- AC-4: the old-address scan (story C-3) ---------------------------------
+#
+# old_address_problems <root>   One line per file,
+# `<path relative to root>: points at text CLAUDE.md no longer holds`, in
+# LC_ALL=C path order, for every regular file under <root>/.claude and
+# <root>/scripts with a line that holds `CLAUDE.md` and, on the same line, one
+# of H154_OLD_NEEDLES (fixed strings, case-sensitive). Not scanned:
+# .claude/state/**, .claude/worktrees/**, and the three files that carry the
+# phrases as data (this suite, the corpus, the registry). Silent on a compliant
+# tree; always returns 0.
+#
+# KNOWN LIMIT: a reference whose `CLAUDE.md` and needle fall on different
+# lines is not seen (a control below pins that it is not).
+H154_OLD_NEEDLES=('Two stories at once' 'worktree recipe' 'declaration line' '--fast paragraph' '`--fast` exists because')
+H154_OLD_SKIP=" .claude/tests/rules-trim.test.sh .claude/tests/rules-corpus.txt .claude/tests/rules-map.conf "
+old_address_problems() { # <root>
+  local root="$1" d f
+  local -a dirs=() all=() files=()
+  for d in .claude scripts; do [ -d "$root/$d" ] && dirs+=("$d"); done
+  [ "${#dirs[@]}" -gt 0 ] || return 0
+  mapfile -t all < <(cd "$root" && find "${dirs[@]}" \( -path .claude/state -o -path .claude/worktrees \) -prune -o -type f -print 2>/dev/null | LC_ALL=C sort)
+  for f in "${all[@]}"; do
+    case "$H154_OLD_SKIP" in *" $f "*) continue ;; esac
+    files+=("$f")
+  done
+  [ "${#files[@]}" -gt 0 ] || return 0
+  ( cd "$root" && awk -v n1="${H154_OLD_NEEDLES[0]}" -v n2="${H154_OLD_NEEDLES[1]}" -v n3="${H154_OLD_NEEDLES[2]}" \
+      -v n4="${H154_OLD_NEEDLES[3]}" -v n5="${H154_OLD_NEEDLES[4]}" '
+    FNR == 1 { hit = 0 }
+    !hit && index($0, "CLAUDE.md") && (index($0, n1) || index($0, n2) || index($0, n3) || index($0, n4) || index($0, n5)) {
+      print FILENAME ": points at text CLAUDE.md no longer holds"; hit = 1
+    }' "${files[@]}" )
+  return 0
+}
+h154_oa() { local d="$WORK/oa-$1"; rm -rf "$d"; mkdir -p "$d/.claude/tests" "$d/scripts"; printf '%s' "$d"; }
+h154_oa_line() { printf '%s: points at text CLAUDE.md no longer holds' "$1"; }
+
+# --- AC-5, AC-6, AC-7: the CLAUDE.md side, one left_pin each ----------------
+
+# h154_occ <needle> <text>   How many times the fixed string occurs.
+h154_occ() {
+  local t="$2" n=0
+  [ -n "$1" ] || { printf 0; return 0; }
+  while [ "${t#*"$1"}" != "$t" ]; do t="${t#*"$1"}"; n=$((n + 1)); done
+  printf '%d' "$n"
+}
+# h154_bytes <file>   Its size in bytes with every CR removed (C-6).
+h154_bytes() { local n; n="$(tr -d '\r' < "$1" | wc -c)"; printf '%d' "$((n))"; }
+# h154_within <bytes> <ceiling>   `within`, or `<bytes> bytes, over <ceiling>`.
+h154_within() { if [ "$1" -le "$2" ]; then printf within; else printf '%s bytes, over %s' "$1" "$2"; fi; }
+# h154_file_within <root> <path> <ceiling>   h154_within for a file of the
+# tree, or `file is missing`.
+h154_file_within() {
+  if [ -f "$1/$2" ]; then h154_within "$(h154_bytes "$1/$2")" "$3"; else printf 'file is missing'; fi
+}
+# h154_section <file>   `## Two stories at once` up to the next `## ` line,
+# each line bracketed (so the trailing blank line is visible), CRs removed.
+h154_section() {
+  tr -d '\r' < "$1" | awk '/^## / { if (on) exit; if ($0 == "## Two stories at once") on = 1 } on { print "[" $0 "]" }'
+}
+H154_C2_WANT="$(printf '%s\n' "$H154_C2" | awk '{ print "[" $0 "]" } END { print "[]" }')"
+
+# h154_copy <from root> <to root>   The files rules_map_problems reads, copied;
+# one that is absent is not created.
+h154_copy() {
+  local f a
+  rm -rf "$2"
+  for f in CLAUDE.md "$RULES" "$RM_CORPUS" "$RM_MAP" "$RM_PROC_SH" "$RM_PROC_LIB" "$RM_PROC_MD" "$H154_SKILL"; do
+    [ -f "$1/$f" ] || continue
+    mkdir -p "$2/$(dirname "$f")"; cp "$1/$f" "$2/$f"
+  done
+  for a in $RM_AGENTS; do
+    f=".claude/agents/$a.md"
+    [ -f "$1/$f" ] || continue
+    mkdir -p "$2/.claude/agents"; cp "$1/$f" "$2/$f"
+  done
+}
+# h154_without <file> <first line> <last line>   Delete the lines from the
+# first one EQUAL to <first line> through the next one EQUAL to <last line>.
+h154_without() {
+  awk -v a="$2" -v b="$3" '!on && $0 == a { on = 1 } !on { print } on && $0 == b { on = 0 }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+
+# h154_cm <label> <root>   Every HARNESS-154 assertion on CLAUDE.md's wording
+# or size, each through left_pin: EXACTLY ONE assertion on every reading, the
+# reading computed inside from <root> (AC-7). An empty label gives the titles
+# the real tree runs under.
+h154_cm() {
+  local _r _l="${1:+[$1] }" _f="$2/CLAUDE.md" _t="" _d k
+  _r="$(left_reading "$2" "$LEFT_SINCE_CLAUDE_MD")"
+  [ -f "$_f" ] && { rm_words "$_f"; _t="$RM_T"; }
+  left_pin "$_r" "${_l}AC-5: CLAUDE.md holds C-2's trigger line, naming $H154_SKILL, exactly once" \
+    1 "$(h154_occ "$H154_TRIGGER" "$_t")"
+  for k in "${H154_KEPT[@]}"; do
+    left_pin "$_r" "${_l}AC-5: CLAUDE.md still holds \"$k\" word for word, exactly once" 1 "$(h154_occ "$k" "$_t")"
+  done
+  left_pin "$_r" "${_l}C-2: CLAUDE.md's ## Two stories at once is C-2's 16 lines, byte for byte, the last blank" \
+    "$H154_C2_WANT" "$([ -f "$_f" ] && h154_section "$_f")"
+  left_pin "$_r" "${_l}AC-6: CLAUDE.md is at most $H154_CM_CEIL bytes (PO-3; C-2 gives 10993)" \
+    within "$(h154_file_within "$2" CLAUDE.md "$H154_CM_CEIL")"
+  left_pin "$_r" "${_l}AC-4: no file under .claude or scripts points at text CLAUDE.md no longer holds" \
+    "" "$(old_address_problems "$2")"
+  _d="$WORK/h154-ptr-${1:-real}"; h154_copy "$2" "$_d"
+  [ -f "$_d/CLAUDE.md" ] && h154_without "$_d/CLAUDE.md" 'Before starting a second story in a second worktree, read' '`.claude/skills/parallel-stories/SKILL.md`.'
+  left_pin "$_r" "${_l}AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer line" \
+    "$H154_PTR_LINE" "$(rules_map_problems "$_d" template)"
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154: the pinned values are the Contract's"
+
+assert_eq "C-5: RULE_CONSUMERS is 28 rows and is RULE_ROWS with its home column cut, row for row" \
+  "28
+$RULE_CONSUMERS" "$(count_lines "$RULE_CONSUMERS")
+$(while IFS= read -r l; do printf '%s\n' "${l% | *}"; done <<<"$RULE_ROWS")"
+assert_eq "C-2: H154_C2 and its trailing blank line are 16 lines and 781 bytes" \
+  "16 781" "$(printf '%s\n\n' "$H154_C2" | awk 'END { print NR }') $(printf '%s\n\n' "$H154_C2" | wc -c | tr -d ' ')"
+assert_eq "C-6: every agent ceiling is its baseline + 1200 and every part ceiling its baseline + 1500" \
+  "5 9" "$(awk '$3 == $2 + 1200 { n++ } END { print n + 0 }' <<<"$H154_FILE_CEILS") $(awk '$3 == $2 + 1500 { n++ } END { print n + 0 }' <<<"$H154_PART_CEILS")"
+assert_eq "C-1: OTHER_ROWS' trigger line is H154_TRIGGER, and names the skill" \
+  "pointer | cm.two-stories | $H154_SKILL | $H154_TRIGGER" "$OTHER_ROWS"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154 AC-1: every moved paragraph is given to everyone who acts on it"
+
+# The real-tree half is HARNESS-153 AC-7's two assertions below (both
+# readings). The control is a copy of the real tree with cm.run.fast's
+# paragraph removed from the feature-developer's file alone, read as adopted
+# so that it holds on every tree: the file is one a refresh replaces.
+d="$WORK/h154-ac1"; h154_copy "$REPO_ROOT" "$d"
+h154_without "$d/$H154_FD" "$H154_FAST_FIRST" "$H154_FAST_LAST"
+assert_eq "AC-1 control: the real tree with cm.run.fast's paragraph removed from $H154_FD alone gives exactly one line, its consumer not given the rule's homes" \
+  "$H154_FAST_LINE" "$(rules_map_problems "$d" adopted)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154 AC-2: the consumers did not shrink"
+
+h154_cut() { local l; while IFS= read -r l; do [ -n "$l" ] && printf '%s\n' "${l% | *}"; done <<<"$1"; }
+assert_eq "AC-2: the real registry's consumer column is RULE_CONSUMERS (HARNESS-153's as merged), all 28 rows" \
+  "$RULE_CONSUMERS" "$(h154_cut "$(rules_map_rows "$REPO_ROOT")")"
+assert_eq "AC-2: the four unclear rules of CLAUDE.md still have CLAUDE.md as their only home" \
+  "$UNCLEAR_CM_ROWS" "$(rules_map_rows "$REPO_ROOT" | awk -F ' [|] ' '$2 == "unclear" && substr($1, 1, 3) == "cm." { print }')"
+d="$WORK/h154-ac2"; rm -rf "$d"; mkdir -p "$d/.claude/tests"; cp "$REPO_ROOT/$RM_MAP" "$d/$RM_MAP"
+subst "$d/$RM_MAP" 'orchestrator:GATES, role:test-developer, role:lead-po' 'orchestrator:GATES, role:lead-po'
+want="$(rm_swap 'cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po' 'cm.run.suites | orchestrator:GATES, role:lead-po' "$RULE_CONSUMERS")"
+assert_eq "AC-2 control: the expectation differs from RULE_CONSUMERS in exactly one row" \
+  "1" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$RULE_CONSUMERS") | awk '/^</ { n++ } END { print n + 0 }')"
+assert_eq "AC-2 control: a copy of the registry with role:test-developer removed from cm.run.suites no longer equals RULE_CONSUMERS: it differs in exactly that row" \
+  "$want" "$(h154_cut "$(rules_map_rows "$d")")"
+cp "$REPO_ROOT/$RM_MAP" "$d/$RM_MAP"
+awk -F '|' 'BEGIN { OFS = "|" } { if ($1 ~ /^rule *$/ && $2 ~ /^ *cm[.]run[.]queue *$/) $4 = $4 ", .claude/agents/lead-po.md"; print }' "$d/$RM_MAP" > "$d/$RM_MAP.new" && mv "$d/$RM_MAP.new" "$d/$RM_MAP"
+assert_eq "AC-2 control: a copy of the registry giving cm.run.queue a second home is no longer the four rows" \
+  "$(rm_swap 'cm.run.queue | unclear | CLAUDE.md' 'cm.run.queue | unclear | CLAUDE.md, .claude/agents/lead-po.md' "$UNCLEAR_CM_ROWS")" \
+  "$(rules_map_rows "$d" | awk -F ' [|] ' '$2 == "unclear" && substr($1, 1, 3) == "cm." { print }')"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154 AC-4: nothing points at the old place"
+
+d="$(h154_oa control)"; printf '%s\n' 'see `CLAUDE.md`, "Two stories at once"' > "$d/.claude/x.md"
+assert_eq "AC-4 control: a fixture file holding the line see \`CLAUDE.md\`, \"Two stories at once\" gives exactly one line" \
+  "$(h154_oa_line .claude/x.md)" "$(old_address_problems "$d")"
+d="$(h154_oa each)"
+printf '%s\n' 'the worktree recipe in CLAUDE.md' > "$d/scripts/a.sh"
+printf '%s\n' "CLAUDE.md's declaration line 2" > "$d/.claude/tests/b.test.sh"
+printf '%s\n' "CLAUDE.md's --fast paragraph alone" > "$d/.claude/c.md"
+printf '%s\n' 'CLAUDE.md: "`--fast` exists because RED"' > "$d/scripts/d.sh"
+printf '%s\n' 'CLAUDE.md, Two stories at once' > "$d/.claude/tests/a.conf"
+assert_eq "AC-4: each of C-3's five needles, on a line with CLAUDE.md, is one line per file, in LC_ALL=C path order (.claude before scripts)" \
+  "$(h154_oa_line .claude/c.md)
+$(h154_oa_line .claude/tests/a.conf)
+$(h154_oa_line .claude/tests/b.test.sh)
+$(h154_oa_line scripts/a.sh)
+$(h154_oa_line scripts/d.sh)" "$(old_address_problems "$d")"
+d="$(h154_oa twice)"; printf '%s\n' 'CLAUDE.md, Two stories at once' 'x' 'the worktree recipe in CLAUDE.md' > "$d/scripts/a.sh"
+assert_eq "AC-4: two old addresses in one file are one line" "$(h154_oa_line scripts/a.sh)" "$(old_address_problems "$d")"
+d="$(h154_oa crlf)"; printf 'x\r\nthe worktree recipe in CLAUDE.md\r\n' > "$d/scripts/a.sh"
+assert_eq "AC-4: a CRLF file is scanned the same" "$(h154_oa_line scripts/a.sh)" "$(old_address_problems "$d")"
+d="$(h154_oa no-cm)"; printf '%s\n' 'see "Two stories at once" in the skill' 'the worktree recipe' > "$d/scripts/a.sh"
+assert_eq "AC-4: a needle on a line without CLAUDE.md is not an old address" "" "$(old_address_problems "$d")"
+d="$(h154_oa split)"; printf '%s\n' 'see CLAUDE.md,' '"Two stories at once"' > "$d/scripts/a.sh"
+assert_eq "AC-4, C-3 known limit: CLAUDE.md and the needle on different lines are not seen" "" "$(old_address_problems "$d")"
+d="$(h154_oa case)"; printf '%s\n' 'CLAUDE.md, two stories at once' 'CLAUDE.md: the Worktree Recipe' > "$d/scripts/a.sh"
+assert_eq "AC-4: the needles are case-sensitive" "" "$(old_address_problems "$d")"
+d="$(h154_oa cm-only)"; printf '%s\n' 'One worktree, one story, one lock (CLAUDE.md)' > "$d/scripts/a.sh"
+assert_eq "AC-4: CLAUDE.md with a rule that stays (.claude/hooks/lib.sh's shape) is not an old address" "" "$(old_address_problems "$d")"
+d="$(h154_oa skipped)"; mkdir -p "$d/.claude/state" "$d/.claude/worktrees/w/scripts" "$d/docs"
+for f in .claude/state/a.log .claude/worktrees/w/scripts/a.sh .claude/tests/rules-trim.test.sh .claude/tests/rules-corpus.txt .claude/tests/rules-map.conf docs/a.md; do
+  printf '%s\n' 'CLAUDE.md, Two stories at once' > "$d/$f"
+done
+assert_eq "AC-4: state, worktrees, the three data files and anything outside .claude and scripts are not scanned" "" "$(old_address_problems "$d")"
+printf '%s\n' 'CLAUDE.md, Two stories at once' > "$d/.claude/tests/rules-trim.test.sh.orig"
+assert_eq "AC-4 control: the same tree plus a file beside an excluded one, under another name, is one line" \
+  "$(h154_oa_line .claude/tests/rules-trim.test.sh.orig)" "$(old_address_problems "$d")"
+d="$WORK/oa-empty"; rm -rf "$d"; mkdir -p "$d"
+assert_eq "AC-4: a tree with neither .claude nor scripts is silent" "" "$(old_address_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154 AC-5: the pointer says when, and the skill says it too"
+
+assert_eq "AC-5 (C-2): $H154_SKILL's frontmatter names it parallel-stories" \
+  1 "$([ -f "$REPO_ROOT/$H154_SKILL" ] && tr -d '\r' < "$REPO_ROOT/$H154_SKILL" | awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } $0 == "name: parallel-stories" { n++ } END { print n + 0 }' || printf 'file is missing')"
+assert_eq "AC-5 (C-2): $H154_SKILL's description says when to read it, in the trigger line's words" \
+  yes "$([ -f "$REPO_ROOT/$H154_SKILL" ] && tr -d '\r' < "$REPO_ROOT/$H154_SKILL" | awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } substr($0, 1, 12) == "description:" && index($0, "before starting a second story in a second worktree") { y = 1 } END { print (y ? "yes" : "no") }' || printf 'file is missing')"
+
+d="$(h154_oa kept)"; printf '%s\n' "$H154_C2" '' > "$d/CLAUDE.md"
+assert_eq "AC-5: C-2's text holds each of the three kept rules exactly once" \
+  "1 1 1" "$(rm_words "$d/CLAUDE.md"; for k in "${H154_KEPT[@]}"; do printf '%s ' "$(h154_occ "$k" "$RM_T")"; done | sed 's/ $//')"
+assert_eq "AC-5: C-2's text holds the trigger line exactly once, normalised as the registry's pointer row is" \
+  "1" "$(rm_words "$d/CLAUDE.md"; h154_occ "$H154_TRIGGER" "$RM_T")"
+assert_eq "C-2: the section reader gives C-2's text back from a file holding it" \
+  "$H154_C2_WANT" "$(printf '# x\n\n%s\n\n## Where things live\n' "$H154_C2" > "$d/CLAUDE.md"; h154_section "$d/CLAUDE.md")"
+assert_eq "C-2 control: the same file with one more line in the section does not" \
+  "differs" "$(printf '# x\n\n%s\n\nmore\n\n## Where things live\n' "$H154_C2" > "$d/CLAUDE.md"; [ "$(h154_section "$d/CLAUDE.md")" != "$H154_C2_WANT" ] && printf differs)"
+assert_eq "AC-5 control: a rule doubled is counted twice" \
+  "2" "$(h154_occ "${H154_KEPT[0]}" "${H154_KEPT[0]} and again ${H154_KEPT[0]}")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154 AC-6: the saving, and the bytes went to their consumers"
+
+d="$WORK/h154-bytes"; rm -rf "$d"; mkdir -p "$d"
+printf '%*s' 11300 '' > "$d/at"; printf '%*s' 11301 '' > "$d/over"
+awk 'BEGIN { for (i = 0; i < 113; i++) { s = sprintf("%099d", i); printf "%s\r\n", s } }' > "$d/crlf"
+assert_eq "AC-6 control: a file of 11301 bytes is over 11300, one of 11300 is within" \
+  "11301 bytes, over 11300 | within" "$(h154_file_within "$d" over 11300) | $(h154_file_within "$d" at 11300)"
+assert_eq "AC-6, C-6: bytes are counted with CRs removed: 113 CRLF lines of 100 bytes are 11300" \
+  "within 11300" "$(h154_file_within "$d" crlf 11300) $(h154_bytes "$d/crlf")"
+
+while read -r f base ceil; do
+  assert_eq "AC-6: $f grew by at most 1200 bytes over its $base at fdaa67b (ceiling $ceil)" \
+    within "$(h154_file_within "$REPO_ROOT" "$f" "$ceil")"
+done <<<"$H154_FILE_CEILS"
+
+# A part's size: procedure.sh's output for it in a stub root, as
+# rm_read_parts builds one (HARNESS-153 C-5), counted with CRs removed.
+h154_parts_root() { # <root> <stub dir>
+  rm -rf "$2"; mkdir -p "$2/scripts" "$2/.claude/hooks" "$2/.claude/harness" "$2/docs/backlog/stories"
+  rm_copy "$1/$RM_PROC_SH" "$2/$RM_PROC_SH"; rm_copy "$1/$RM_PROC_LIB" "$2/$RM_PROC_LIB"; rm_copy "$1/$RM_PROC_MD" "$2/$RM_PROC_MD"
+  printf -- '---\nid: %s\ntype: feature\nphase: PLANNED\n---\n' "$RM_STUB" > "$2/docs/backlog/stories/$RM_STUB.md"
+}
+h154_part_within() { # <stub dir> <part> <ceiling>
+  local o="$WORK/h154-part.out"
+  bash "$1/$RM_PROC_SH" "$RM_STUB" --parts "$2" > "$o" 2>/dev/null
+  if [ "$(head -c "${#RM_OPEN}" "$o")" = "$RM_OPEN" ]; then printf 'procedure.sh printed every block'; return 0; fi
+  h154_within "$(h154_bytes "$o")" "$3"
+}
+h154_parts_root "$REPO_ROOT" "$WORK/h154-parts"
+while read -r p base ceil; do
+  assert_eq "AC-6: procedure part $p grew by at most 1500 bytes over its $base at fdaa67b (ceiling $ceil)" \
+    within "$(h154_part_within "$WORK/h154-parts" "$p" "$ceil")"
+done <<<"$H154_PART_CEILS"
+d="$WORK/h154-parts-big"; h154_parts_root "$REPO_ROOT" "$d"
+awk '{ print } /^\*\*RED → GREEN\.\*\*/ && !done { for (i = 0; i < 20; i++) print "padding padding padding padding padding padding padding padding padding padding"; done = 1 }' \
+  "$REPO_ROOT/$RM_PROC_MD" > "$d/$RM_PROC_MD"
+assert_eq "AC-6 control: the RED part (the RED → GREEN block) with 1,600 bytes added is over its ceiling" \
+  "over" "$(r="$(h154_part_within "$d" RED 3532)"; case "$r" in *", over 3532") printf over ;; *) printf '%s' "$r" ;; esac)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-154 AC-5, AC-6, AC-4 over the real CLAUDE.md, and AC-7: one assertion each on every reading"
+
+n0=$((_pass + _fail))
+h154_cm "" "$REPO_ROOT"
+h154_real="$((_pass + _fail - n0))"
+
+d="$WORK/h154-boot"; rm -rf "$d"; mkdir -p "$d/.claude/harness"
+printf 'BOOTSTRAPPED=yes\n' > "$d/.claude/harness/project.conf"; printf '# house rules\n' > "$d/CLAUDE.md"
+f0=$_fail; n0=$((_pass + _fail)); h154_cm bootstrapped-fixture "$d"; h154_boot="$((_pass + _fail - n0)) $((_fail - f0))"
+d="$WORK/h154-adopted"; rm -rf "$d"; mkdir -p "$d"
+f0=$_fail; n0=$((_pass + _fail)); h154_cm adopted-fixture "$d"; h154_adopted="$((_pass + _fail - n0)) $((_fail - f0))"
+assert_eq "AC-7: h154_cm executes 8 assertions on the real tree, on a bootstrapped tree and on an adopted one (CLAUDE.md absent), failing none on the last two (real | bootstrapped n failed | adopted n failed)" \
+  "8 | 8 0 | 8 0" "$h154_real | $h154_boot | $h154_adopted"
+assert_eq "AC-7, C-7: LEFT_SINCE_CLAUDE_MD is HARNESS-154, and this tree reads template by it" \
+  "HARNESS-154 template" "$LEFT_SINCE_CLAUDE_MD $(left_reading "$REPO_ROOT" "$LEFT_SINCE_CLAUDE_MD")"
+
+d="$WORK/h154-boot-agent"; rm -rf "$d"; mkdir -p "$d/.claude/harness" "$d/.claude/agents"
+printf 'BOOTSTRAPPED=yes\n' > "$d/.claude/harness/project.conf"
+printf '%*s' 12241 '' > "$d/$H154_FD"
+assert_eq "AC-7 control: on a bootstrapped tree an agent file over its ceiling is still judged (the agent files are not the project's own)" \
+  "bootstrapped | 12241 bytes, over 12240" "$(left_reading "$d" "$LEFT_SINCE_CLAUDE_MD") | $(h154_file_within "$d" "$H154_FD" 12240)"
 
 summary "rules-trim"

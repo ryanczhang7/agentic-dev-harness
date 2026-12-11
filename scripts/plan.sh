@@ -738,7 +738,7 @@ cmd_waves() {
 #
 # THE CLOSING REPORT (HARNESS-018). Every time a story closed, the answer to
 # "what next" was rebuilt by hand from `next`, `waves`, `conflicts --pairs`,
-# the epic rule in advance-story.md and the worktree recipe in CLAUDE.md, and
+# the epic rule in advance-story.md and the parallel-stories skill, and
 # came out different each time. This is that answer in one report, and
 # `phase.sh set <id> DONE` prints it.
 #

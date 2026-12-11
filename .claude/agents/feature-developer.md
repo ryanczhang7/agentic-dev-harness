@@ -90,6 +90,13 @@ time — and the two are one line each and look identical in a diff.
    the whole-suite test command when a configured gate runs it word for
    word. `--fast` and `--gate <id>` are for a tree you are still changing.
 
+`--fast` exists because RED otherwise only ever runs the test command, while
+the gates judge those tests with a slower one — the same suite under coverage
+instrumentation. GREEN closes with the full run, which GATES does not repeat
+while its record is fresh. A gate is in `--fast` unless
+a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
+recorded: it is not a full run.
+
 **When you are dispatched for GATES**, you run `scripts/gates.sh` without
 `--fast`, and fix what it reports. It writes the summary into the story's
 `## Gate results` itself, stamped with the code it ran against — do not paste
