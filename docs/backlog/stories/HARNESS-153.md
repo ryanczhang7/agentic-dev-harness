@@ -5,7 +5,7 @@ slug: every-always-loaded-rule-has-an-id-its-c
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-153-every-always-loaded-rule-has-an-id-its-c
 depends_on: []      # none. HARNESS-154, 155 and 156 depend on this one. It shares the floors files and VERSION with HARNESS-147 to 152 and 157 to 160: collisions, which touches: declares
 touches: [.claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -218,9 +218,9 @@ which is the order of the registry and of the list the suite carries.
 | `cm.where` | 1 | 143-150 | `all` |
 | `cm.run` | 3 | 154-155, 157-186, 232-233 | `all` |
 | `cm.run.mutate` | 1 | 188-192 | `unclear` |
-| `cm.run.suites` | 1 | 194-199 | `orchestrator:GATES`, `role:test-developer` |
-| `cm.run.code-vs-commit` | 1 | 201-205 | `orchestrator:GATES` |
-| `cm.run.ci-local` | 1 | 207-216 | `orchestrator:GATES` |
+| `cm.run.suites` | 1 | 194-199 | `orchestrator:GATES`, `role:test-developer`, `role:lead-po` |
+| `cm.run.code-vs-commit` | 1 | 201-205 | `unclear` |
+| `cm.run.ci-local` | 1 | 207-216 | `unclear` |
 | `cm.run.fast` | 1 | 218-223 | `role:test-developer`, `role:feature-developer`, `orchestrator:RED`, `orchestrator:GREEN` |
 | `cm.run.queue` | 1 | 225-230 | `unclear` |
 | `cm.context` | 1 | 237-239 | `all` |
@@ -250,6 +250,8 @@ story` calls itself "the one place the budget is stated" and is cited by
 name from commands, skills, the story template and the agents. `unclear`
 keeps them where they are.
 
+*Amended in RED (return R-2), 2026-12-10, diff review round 1, finding 2:* `cm.run.suites` gains `role:lead-po` (a planner applies its `fixture-only` rule, as C-6 "The suite's own header" does), and `cm.run.code-vs-commit` and `cm.run.ci-local` were `orchestrator:GATES` and are `unclear` (a session opening a PR outside the story loop, a harness refresh, prints no procedure block and acts on both: the reason `cm.run.queue` is `unclear`).
+
 **C-4. The two files.**
 
 `.claude/tests/rules-corpus.txt`: one line per unit, `<unit id><TAB><normalised
@@ -270,7 +272,11 @@ or dropped because the home already says it, in which case the needle is
 the text that says it. A unit with a `changed` row for a home is judged in
 that home by the needle alone. There is no way to drop a unit with no
 needle. In this story the real registry has the 28 `rule` rows of C-3 and
-nothing else.
+nothing else. *Amended in RED (return R-1), 2026-12-10, diff review round 1,
+finding 1:* "nothing else" is asserted. The suite carries the registry's
+non-`rule` rows a second time, as `OTHER_ROWS` (empty here), and the real
+registry's must equal it, so a `changed` row, whose needle can be one word,
+is an edit in two files like a dropped consumer.
 
 **C-5. Tokens, and what delivers to whom.**
 
@@ -355,6 +361,14 @@ always returning 0. Pure bash over the files (`mapfile`, `[[ $J ==
 - Constants: `RULES_MAP_UNITS` (91 by C-2; a fixture assigns its own count
   around the call, `RULES_MAP_UNITS=3 rules_map_problems "$d"`), and
   `RULE_ROWS`, C-3's 28 rows in `rules_map_rows`' shape.
+- *Amended in RED (return R-1), 2026-12-10, diff review round 1, finding 1:*
+  `rules_map_other_rows <root>` - every non-comment, non-blank registry row
+  whose first field is not `rule` (`pointer`, `changed`, or a misspelt kind
+  `rm_parse` skips), in the order written, fields trimmed and joined with
+  ` | `; a row that joins to nothing is printed as written. Constant
+  `OTHER_ROWS`, empty. The assertion compares `<n> rule rows; other rows:
+  [<rows>]` for both, so a missing or empty registry reads `0 rule rows` and
+  cannot equal the empty list.
 
 Messages. `<homes>` is the row's home list joined with `, `. The six the
 criteria give are theirs word for word; the rest are settled here.
@@ -527,6 +541,15 @@ older assertion names it. Dry-run on a copy of `7591d0f`'s file with
 `rules-trim: <floor - 2> passed, 2 failed`. RED writes the floor into this
 line: the floor is 113, so `rules-trim: 111 passed, 2 failed`. Paste the failing assertions and `mutate.sh`'s restore line here.
 
+*Restated at the return to RED (R-1, R-2), 2026-12-10:* the floor is now
+114, so **`rules-trim: 112 passed, 2 failed`**, the same two real-tree
+assertions. Predicted by reading, not run: R-1's new assertion reads only
+`rules-map.conf`, which this mutation does not touch, and R-2 changed three
+consumer lists that the real-tree verdict still finds delivered (every home
+is `CLAUDE.md`, which delivers to `unclear` and `role:lead-po`). The result
+below was taken at 113 and stands for that tree; GATES re-runs it on the
+new one.
+
 **DV-1 result (GATES, 2026-12-10): caught, as predicted.** Run by the orchestrator on the GREEN commit `6a26f2c`: exactly the two real-tree assertions red, each printing `ru.phase-permissions/2: not in rules.md`; `rules.md` restored and verified.
 
 ```
@@ -575,6 +598,16 @@ restore line here.
 
 
 **DV-3 command and expectation, copied from RED's handoff:** `` bash scripts/mutate.sh .claude/tests/rules-trim.test.sh 's/^rm_delivers() {$/rm_delivers() { return 0;/' -- bash scripts/selftest.sh rules-trim ``, expected 7 red (`rules-trim: 106 passed, 7 failed`): the planned 5 plus AC-4's third control counted as two assertions (`all`, `unclear`) and "AC-3: one line per consumer not given the rule".
+
+*Restated at the return to RED (R-1, R-2), 2026-12-10:* the same command
+(its target line `rm_delivers() {` is unchanged and still unique), the same
+seven, **`rules-trim: 107 passed, 7 failed`** at floor 114. Predicted by
+reading, not run: the new assertion calls `rules_map_rows` and
+`rules_map_other_rows`, neither of which calls `rm_delivers`; R-2 changed
+real-registry rows, and the seven are fixture controls; the real-tree
+verdicts stay silent because with every home `CLAUDE.md` or `rules.md`
+`rm_delivers` already answers yes for each real consumer. The result below
+was taken at 113 and stands for that tree; GATES re-runs it on the new one.
 
 **DV-3 result (GATES, 2026-12-10): caught, as predicted.** Exactly the seven named, no real-tree assertion red; the suite file restored and verified. `bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation; nothing of a previous run is in the tree.`
 
@@ -656,6 +689,7 @@ name, below the table.
 - PLANNED re-check (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; dispatched from `/advance-story` in `D:/adh-HARNESS-153` at `7591d0f`, no override in its brief.
 - RED (2026-12-10): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 - GREEN (2026-12-10): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- DIFF-REVIEW round 1 (2026-12-10): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; Verdict: Ship, findings 1 and 2 (Should fix, RED) taken.- RED, return R-1/R-2 (2026-12-10/11): two `test-developer` dispatches (edits, then runs), each planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatches report; no override.
 ## Out of scope
 
 - **Moving any text.** `CLAUDE.md`, `rules.md`, the agent files and
@@ -694,13 +728,14 @@ over the real tree and over three-unit fixtures built under the suite's
 | AC-2: nothing is lost | 8 | deleted from home; present only in a non-declared (always-loaded) file; default reading is template (CLAUDE.md unit lost is reported); `changed` needle absent; `changed` needle present after rewording (silent); same rewording with no row is lost; `changed` row naming a non-home; unit found in a rule's second home (silent) | AC-2, AC-7 |
 | AC-3: nothing is unreachable | 11 | `role:test-developer` only in feature-developer's file; in its own file (silent); one line per consumer not given; `reference` via an agent file (silent); `all` only in `procedure:GATES`; `orchestrator:GATES` via `procedure:GATES` and `orchestrator:RED` via `procedure:returns` (silent, read through procedure.sh); procedure.sh failing open is one line; `unclear` in an agent file; split rule (one unit only in a non-delivering home); spread rule (two delivering homes, neither holding both) | AC-3, C-5 |
 | AC-4: a pointer is a line that names the file | 6 | pointer rule silent; trigger absent; trigger naming another path; no `pointer` row; pointer home for `all`; for `unclear` | AC-4 |
-| AC-5: closed and recorded twice | 10 | real rows equal RULE_ROWS; the control's expectation differs from RULE_ROWS; real registry with `role:test-developer` deleted from `cm.run.suites` gives exactly that changed row; unknown consumer; bad `on-event:` name; unknown home (an agent file not among the five); unknown procedure part; unit with no rule row; rule row with no unit; rule listed twice | AC-5 |
+| AC-5: closed and recorded twice | 11 | real rows equal RULE_ROWS; real registry has RULE_ROWS' 28 rule rows and, besides them, exactly OTHER_ROWS (empty; R-1); the control's expectation differs from RULE_ROWS; real registry with `role:test-developer` deleted from `cm.run.suites` gives exactly that changed row; unknown consumer; bad `on-event:` name; unknown home (an agent file not among the five); unknown procedure part; unit with no rule row; rule row with no unit; rule listed twice | AC-5 |
 | AC-6: processes, not time | 7 | real-tree trace reached the body (`rm_words` traced); real tree at most 10; 0 on the real tree and 0 on the three-unit fixture; one part = mkdir 1, bash 1, total 2; nine parts silent and exactly 10; control: a grep-per-unit loop counts at least 91 | AC-6 |
 | AC-7: a consumer's own CLAUDE.md is not judged | 7 | the two real-tree verdicts of C-6 (`adopted` by `assert_eq`, `template` through `left_pin`); bootstrapped fixture missing a CLAUDE.md unit silent; same with a rules.md unit deleted prints it; adopted fixture with no CLAUDE.md silent; bootstrapped reading takes CLAUDE.md to hold the trigger line; a trigger naming another path is still reported | AC-7, AC-4 |
 
 `selftest-needed.test.sh`: three expectations move (C-6 as amended), no
 assertion written; `floors.conf` and `floors.test.sh`: `rules-trim` 50 ->
-113, `selftest-needed` 1547 -> 1553.
+113, `selftest-needed` 1547 -> 1553. On the return to RED (R-1), `rules-trim`
+113 -> 114: one assertion in the AC-5 describe, 64 new in all.
 
 ## Handoff: RED -> GREEN
 
@@ -1012,6 +1047,38 @@ HARNESS-154 to 156: a move edits the home column of `rules-map.conf` and
 holding no `|` and no `$1` if the home is a procedure part; and
 `LEFT_SINCE_CLAUDE_MD` stays `HARNESS-145` until a story changes CLAUDE.md.
 
+**Return R-1/R-2 (diff review round 1, findings 1 and 2).** What changed,
+all in test paths and this story: `rules-trim.test.sh` gains one assertion
+(`AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them,
+exactly OTHER_ROWS ...`), the helper `rules_map_other_rows` and
+`OTHER_ROWS=''`; `RULE_ROWS` and `rules-map.conf` widen the consumers of
+`cm.run.suites` (adds `role:lead-po`), `cm.run.code-vs-commit` and
+`cm.run.ci-local` (both now `unclear`); the AC-5 control substitutes the
+whole `cm.run.suites` list; floor `rules-trim` 113 -> 114 in `floors.conf`
+and `floors.test.sh`; Contract C-3, C-4 and C-6 amended in place. Details
+and the earning mutations, both red exactly as predicted, are in
+`## Regressions`, R-1 and R-2. Runs on this tree (test-developer, Opus 5.5,
+2026-12-11, all local):
+
+| Command | Summary | attest `last:` | Log |
+|---|---|---|---|
+| `bash scripts/attest.sh -- bash scripts/selftest.sh rules-trim` | `rules-trim: 114 passed, 0 failed`, floor 114 met | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261211T000930Z.1956.log` |
+| R-1 mutation (`mutate.sh`, not attested) | `rules-trim: 113 passed, 1 failed` | n/a | backup `.claude_tests_rules-map.conf.20261211T001050Z.1839.bak`, restored |
+| R-2 mutation (`mutate.sh`, not attested) | `rules-trim: 112 passed, 2 failed` | n/a | backup `.claude_tests_rules-map.conf.20261211T001203Z.3184.bak`, restored |
+| `bash scripts/mutate.sh --check` | `no stranded mutation` | n/a | n/a |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh floors` | `floors: 9 passed, 0 failed` | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261211T001311Z.1565.log` |
+| `bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed` | `selftest-needed: 1553 passed, 0 failed` (863 s) | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261211T001333Z.2151.log` |
+| `bash scripts/attest.sh -- bash scripts/gates.sh --fast` | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | same | `.claude/state/attest-logs/20261211T002805Z.877.log` |
+
+The `selftest-needed` run is clean. An earlier run that overlapped the
+staging of these edits printed one failure, `FAIL C-2: an unmapped
+h115-aa.conf before P3 in sort order gives the reason, as today [from
+subdir]: stderr is exactly the pinned text` (`1552 passed, 1 failed`). It
+did not come back on the finished tree, and its cause is not known.
+**GREEN is a no-op for this return:** VERSION is already 176, and
+everything that changed is in `.claude/tests` or this story, none of it
+GREEN's to write.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1049,6 +1116,300 @@ holding no `|` and no `$1` if the home is a procedure part; and
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (a `changed` or `pointer` row in the registry is pinned nowhere)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2), 2026-12-10, diff review round 1, finding 1.
+
+- **Which test, and what was wrong:** AC-5's "recorded twice" equality
+  (`AC-5: the real registry's rule rows equal RULE_ROWS, row for row`)
+  compares only the `rule` rows. Nothing pins the real registry's `changed`
+  and `pointer` rows, so one `changed` row with a one-word needle drops a
+  paragraph with the suite green: in the reviewer's clone, `rules.md` lines
+  131-132 deleted and `changed | ru.phase-permissions/2 | rules.md | the |
+  trimmed` appended gave `rules-trim: 113 passed, 0 failed`.
+- **How found:** diff review round 1, finding 1.
+- **What it asserts now:** one new assertion in the AC-5 describe of
+  `.claude/tests/rules-trim.test.sh`, `AC-5 (C-4): the real registry is
+  RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (no changed or
+  pointer row today): a changed row is an edit in two files`. It compares
+  `<count of RULE_ROWS> rule rows; other rows: [<OTHER_ROWS>]`, i.e. `28 rule
+  rows; other rows: []`, against the same string built from the real
+  registry by `rules_map_rows` and the new `rules_map_other_rows`, which
+  prints every non-comment, non-blank row whose first field is not `rule`
+  (`pointer`, `changed`, or a misspelt kind `rm_parse` would skip), fields
+  trimmed and joined with ` | `, and a row that joins to nothing as written.
+  The rule-row count is what makes the needle sharp: a missing or empty
+  registry reads `0 rule rows` and does not pass by matching the empty list.
+  `OTHER_ROWS=''` sits beside `RULE_ROWS`; Contract C-4 and C-6 amended in
+  place. Floor `rules-trim` 113 -> 114 in `floors.conf` (history paragraph
+  appended to HARNESS-153's) and `floors.test.sh`.
+  Measured outside the suite (the helpers extracted into a scratch shell, on
+  copies of the edited registry; the suite was not run): real registry `28
+  rule rows; other rows: []` (pass); reviewer's row appended `28 rule rows;
+  other rows: [changed | ru.phase-permissions/2 | rules.md | the | trimmed]`
+  (fail); empty file and missing file `0 rule rows; other rows: []` (fail);
+  a bare ` | ` row appended `28 rule rows; other rows: [ | ]` (fail).
+- **What earns it:** the reviewer's row appended to the real registry,
+  through `mutate.sh`, pasted here after the runs (this dispatch ran
+  nothing):
+
+      bash scripts/mutate.sh .claude/tests/rules-map.conf '$a changed | ru.phase-permissions/2 | rules.md | the | trimmed' -- bash scripts/selftest.sh rules-trim
+
+  Dry run, `sed --sandbox -e` on a copy of the edited registry outside the
+  worktree: one line added after the last line (76), nothing else changed
+  (`diff`: `76a77 > changed | ru.phase-permissions/2 | rules.md | the |
+  trimmed`). The paragraph is not deleted: the row alone must turn the new
+  assertion red. **Predicted: `rules-trim: 113 passed, 1 failed`**, only
+  the new assertion. Nothing else reads the row so as to fail:
+  `rules_map_rows` and so AC-5's equality and its control see only `rule`
+  rows; the two real-tree verdicts see a `changed` row for a home of
+  `ru.phase-permissions` whose needle `the` is in `rules.md`, which is
+  silent (that silence is finding 1); AC-6's real-tree counts gain no
+  procedure part.
+
+  **Run 2026-12-11 (test-developer, Opus 5.5): `rules-trim: 113 passed, 1
+  failed`, as predicted**, the new assertion alone; restore verified by
+  `cmp`. The floor line below it is the floor check counting the failed
+  assertion out of the units of work, not a second assertion. Output,
+  verbatim, the unchanged pass headings between the `running` line and the
+  AC-4 heading cut:
+
+  ```
+  === mutate: .claude/tests/rules-map.conf (1 line(s) changed by $a changed | ru.phase-permissions/2 | rules.md | the | trimmed) ===
+    77 + changed | ru.phase-permissions/2 | rules.md | the | trimmed
+
+  === mutate: running bash scripts/selftest.sh rules-trim ===
+
+    HARNESS-153 AC-4: a pointer is a line that names the file
+
+    HARNESS-153 AC-5: the registry is closed and recorded twice
+      FAIL AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (no changed or pointer row today): a changed row is an edit in two files
+           expected: 28 rule rows; other rows: []
+           actual:   28 rule rows; other rows: [changed | ru.phase-permissions/2 | rules.md | the | trimmed]
+
+    HARNESS-153 AC-6: it costs processes, not time, and few
+
+    HARNESS-153 AC-7: a consumer's own CLAUDE.md is not judged
+
+  rules-trim: 113 passed, 1 failed
+  FAIL rules-trim  did 113 units of work, below the floor of 114 in .claude/tests/floors.conf
+
+  assertion floors: 0 of 1 suite(s) met their declared floor.
+  1 of 1 harness suite(s) FAILED.
+
+  === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-153/.claude/state/mutations/.claude_tests_rules-map.conf.20261211T001050Z.1839.bak) ===
+  ```
+
+### R-2 (three consumer rows leave out someone who acts on the rule)
+
+- **Adjudicated R-2:** `fable` (resolved Fable 5.2), 2026-12-10, diff review round 1, finding 2.
+
+- **Which test, and what was wrong:** the `RULE_ROWS` / `rules-map.conf`
+  rows for `cm.run.suites` (missing `role:lead-po`, who applies the
+  `fixture-only` rule when planning), `cm.run.code-vs-commit` and
+  `cm.run.ci-local` (only `orchestrator:GATES`, though a session opening a PR
+  outside the story loop acts on both). Moved per these rows, the rule would
+  leave someone who acts on it with the check silent.
+- **How found:** diff review round 1, finding 2.
+- **What it asserts now:** `RULE_ROWS` and `rules-map.conf` both read
+  `cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po |
+  CLAUDE.md`, `cm.run.code-vs-commit | unclear | CLAUDE.md` and
+  `cm.run.ci-local | unclear | CLAUDE.md`, so AC-5's equality pins the new
+  consumers. Contract C-3's table amended in place, with the reason. The
+  AC-5 control now substitutes the whole list, `orchestrator:GATES,
+  role:test-developer, role:lead-po` -> `orchestrator:GATES, role:lead-po`,
+  in the copied registry and the matching `cm.run.suites | ... |` row in its
+  expectation: it still deletes exactly one rule's `role:` consumer (the
+  test developer's), and the old literal, a prefix of the new list, would
+  have left the expectation equal to `RULE_ROWS` and turned "the
+  expectation itself differs" red. No assertion added or removed by R-2.
+  Measured outside the suite (helpers extracted, the edited registry): the
+  control's expectation differs from `RULE_ROWS` and equals the copied
+  registry's rows, differing in row 9 only.
+- **What earns it:** `role:lead-po` dropped from the real registry's
+  `cm.run.suites` row, through `mutate.sh`, pasted here after the runs (this
+  dispatch ran nothing):
+
+      bash scripts/mutate.sh .claude/tests/rules-map.conf '/^rule | cm\.run\.suites /s/, role:lead-po//' -- bash scripts/selftest.sh rules-trim
+
+  Dry run, `sed --sandbox -e` on a copy of the edited registry outside the
+  worktree: exactly line 57 changed, `orchestrator:GATES,
+  role:test-developer, role:lead-po` -> `orchestrator:GATES,
+  role:test-developer`. **Predicted: `rules-trim: 112 passed, 2 failed`**:
+  AC-5's equality (`AC-5: the real registry's rule rows equal RULE_ROWS, row
+  for row`), and the AC-5 control `... it differs in exactly that row`,
+  because the control copies the mutated registry, its substitution finds
+  no `role:lead-po` to keep and matches nothing, so the copy reads
+  `orchestrator:GATES, role:test-developer` against an expectation of
+  `orchestrator:GATES, role:lead-po` (measured outside the suite: that
+  comparison fails). The real-tree verdicts stay silent (`CLAUDE.md`
+  delivers to every consumer) and the R-1 assertion counts rule rows, still
+  28.
+
+  **Run 2026-12-11 (test-developer, Opus 5.5): `rules-trim: 112 passed, 2
+  failed`, as predicted**, those two assertions alone; restore verified by
+  `cmp`. Each failure prints all 28 rows on both sides; the output below is
+  filtered by `grep -E '=== mutate|^  57 [-+:]|FAIL|expected:|actual:|cm\.run\.suites|passed|floor|^  57:'`,
+  so of each 28-row block only the first row (on the `expected:` /
+  `actual:` line) and the `cm.run.suites` row are shown, which is the only
+  row that differs. Verbatim otherwise:
+
+  ```
+  === mutate: .claude/tests/rules-map.conf (1 line(s) changed by /^rule | cm\.run\.suites /s/, role:lead-po//) ===
+    57 - rule | cm.run.suites         | orchestrator:GATES, role:test-developer, role:lead-po | CLAUDE.md
+    57 + rule | cm.run.suites         | orchestrator:GATES, role:test-developer | CLAUDE.md
+  === mutate: running bash scripts/selftest.sh rules-trim ===
+      FAIL AC-5: the real registry's rule rows equal RULE_ROWS, row for row
+           expected: cm.intro | all | CLAUDE.md
+           cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po | CLAUDE.md
+           actual:   cm.intro | all | CLAUDE.md
+           cm.run.suites | orchestrator:GATES, role:test-developer | CLAUDE.md
+      FAIL AC-5 control: the real registry with one rule's role: consumer deleted no longer equals RULE_ROWS - it differs in exactly that row
+           expected: cm.intro | all | CLAUDE.md
+           cm.run.suites | orchestrator:GATES, role:lead-po | CLAUDE.md
+           actual:   cm.intro | all | CLAUDE.md
+           cm.run.suites | orchestrator:GATES, role:test-developer | CLAUDE.md
+  rules-trim: 112 passed, 2 failed
+  FAIL rules-trim  did 112 units of work, below the floor of 114 in .claude/tests/floors.conf
+  assertion floors: 0 of 1 suite(s) met their declared floor.
+  1 of 1 harness suite(s) FAILED.
+  === mutate: command exited 1; restored (verified byte-for-byte against /d/adh-HARNESS-153/.claude/state/mutations/.claude_tests_rules-map.conf.20261211T001203Z.3184.bak) ===
+    57: rule | cm.run.suites         | orchestrator:GATES, role:test-developer, role:lead-po | CLAUDE.md
+  ```
+
+  `bash scripts/mutate.sh --check` afterwards: `mutate: no stranded
+  mutation; nothing of a previous run is in the tree.`
+
+## Diff review
+
+### Round 1
+
+Dispatched at GATES → REVIEW, 2026-12-10, as a fresh `lead-po` on the
+DIFF-REVIEW row, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`),
+as the dispatch reports; no override in its brief. It ran beside the
+`--changed` self-test, wrote nothing in the worktree, and experimented in a
+clone at the session scratchpad (`t/c`). Its report, as returned:
+
+**What this change does.** It records the 91 paragraph units of `CLAUDE.md`
+and `.claude/harness/rules.md` as they stood at `7591d0f`, and a registry of
+who acts on each of 28 rules and which file holds it. Two new functions in
+`.claude/tests/rules-trim.test.sh` fail when a unit is gone from its declared
+home or a home does not reach a declared consumer. Nothing moves yet; the
+suite also stops declaring `CLAUDE.md` fixture-only, and floors and VERSION
+follow.
+
+**What was checked.**
+
+- The whole diff; `rules_map_problems`, `rules_map_rows` and every helper
+  line by line; all 63 new assertions.
+- Vacuous matches: every one of the 91 units occurs exactly once in its
+  home's normalised text, so no unit is satisfied by a second copy. The
+  shortest is `cm.intro/2`, the `@.claude/harness/rules.md` include line,
+  which is also unique.
+- Procedure parts: `procedure.sh` finds its root from its own path, so the
+  scratch root is self-contained. A non-zero exit or empty output reads as
+  an empty part and the units report as lost: fail-closed. The fail-open
+  print is caught and tested.
+- AC-6: the counts are as the Contract says (0, 0, 2, 10), and the grep
+  control sees the per-unit fork.
+- Suite selection, in the clone: a change to each of `CLAUDE.md`,
+  `rules.md`, `procedure.md`, `scripts/procedure.sh`, `.claude/hooks/lib.sh`,
+  the `lead-po`, `test-developer` and `feature-developer` agent files,
+  `rules-corpus.txt`, `rules-map.conf` and `_spawns.sh` selects `rules-trim`.
+  `lead-designer.md` and `mutation-tester.md` do not, which is correct today:
+  no registry row names them and the check never reads them; a row that does
+  puts the path into `RULE_ROWS` and so into the suite's source.
+- `ru.classify`'s consumer was put to the user on 2026-12-10 and kept; not
+  re-raised.
+
+**Should fix**
+
+1. **A one-word `changed` row drops a paragraph, in one file, with the suite
+   green** (`.claude/tests/rules-trim.test.sh:1213-1220`, `1761-1762`;
+   `.claude/tests/rules-map.conf`)
+   - **What this is:** a `changed` row lets a unit differ from the corpus: the
+     unit is then judged by a needle found in its home.
+   - **Problem:** any needle passes, and nothing pins the real registry's
+     non-`rule` rows. In the clone, `rules.md` lines 131-132 (DV-1's
+     paragraph) deleted and `changed | ru.phase-permissions/2 | rules.md | the
+     | trimmed` appended to `rules-map.conf` gave `rules-trim: 113 passed, 0
+     failed`. AC-5's "an edit in two files" covers `rule` rows only; Contract
+     C-4's "the 28 `rule` rows and nothing else" has no assertion.
+   - **Fix:** in `.claude/tests/rules-trim.test.sh`, assert the real
+     registry's `changed` and `pointer` rows equal a list the suite carries
+     (empty today), as `RULE_ROWS` does for `rule` rows. Raise the floor by
+     one in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+     Earn the new assertion with the mutation above.
+   - **If we skip it:** HARNESS-154 to 156 add `changed` rows, and a rule
+     reworded away there needs only a short needle in the data file to pass.
+   - **Route:** RED
+
+2. **Three consumer rows leave out someone who acts on the rule**
+   (`.claude/tests/rules-map.conf`, rows `cm.run.suites`,
+   `cm.run.code-vs-commit`, `cm.run.ci-local`; `RULE_ROWS` in
+   `.claude/tests/rules-trim.test.sh`)
+   - **What this is:** the consumer column says who must still be given a
+     rule after a later story moves it.
+   - **Problem:** `cm.run.suites` lists the GATES orchestrator and the test
+     developer, but the planning `lead-po` acts on it (this story's own
+     Contract C-6, "The suite's own header", is a planner applying the
+     `fixture-only` rule); moved to `procedure:GATES` plus
+     `test-developer.md`, the planner no longer gets it.
+     `cm.run.code-vs-commit` and `cm.run.ci-local` list only
+     `orchestrator:GATES`, but a session opening a PR outside the story loop
+     (a harness refresh) prints no procedure block and would lose both - the
+     reason C-3 gives for keeping `cm.run.queue` `unclear`.
+   - **Fix:** add `role:lead-po` to `cm.run.suites`; make the other two
+     `unclear`, in `.claude/tests/rules-map.conf` and `RULE_ROWS` in
+     `.claude/tests/rules-trim.test.sh`. The AC-5 control at lines 1766-1767
+     substitutes the literal `orchestrator:GATES, role:test-developer`, so it
+     follows. Contract C-3 amended in place with the reason. No assertion
+     count changes.
+   - **If we skip it:** nothing breaks here, since nothing moves; HARNESS-154
+     can then move these three paragraphs out of `CLAUDE.md` with the check
+     silent. If declined, carry it into HARNESS-154's brief.
+   - **Route:** RED
+
+**Nice to have**
+
+3. **Half the suite's time is the AC-6 block**
+   (`.claude/tests/rules-trim.test.sh:1801-1837`)
+   - **What this is:** the block that traces the check under `set -x` and
+     counts the processes it starts.
+   - **Problem:** profiled in the clone while the worktree's self-test ran:
+     the suite took 83 s, this block 39.5 s, the other seven new blocks 23 s.
+   - **Fix:** call `spawn_tally` once per trace and reuse it; trace the
+     nine-part case once instead of running the check twice.
+   - **If we skip it:** about 40 s more per local self-test run on this host;
+     little on CI.
+   - **Route:** RED
+
+4. **A `procedure.sh` that errors is reported as lost units, with no cause**
+   (`.claude/tests/rules-trim.test.sh:1244`)
+   - **What this is:** the call that asks `procedure.sh` for one part in a
+     scratch root holding three copied files.
+   - **Problem:** its stderr goes to `/dev/null` and its exit status is not
+     read; if `lib.sh` ever needs a fourth file at load, every unit homed in
+     a procedure part prints `not in procedure:<part>` with nothing naming
+     the error. Fail-closed, so nothing passes wrongly.
+   - **Fix:** on a non-zero exit print one line, `procedure:<part>:
+     procedure.sh exited <n>`, beside the fail-open line, with one fixture.
+   - **If we skip it:** a slower diagnosis on the day it happens; no real
+     registry row names a procedure part yet.
+   - **Route:** RED
+
+Not checked: the suite on Linux CI (Windows only), and the full self-test,
+which was the orchestrator's run in progress.
+
+Verdict: Ship.
+
+**Orchestrator's disposition, round 1.** Findings 1 and 2 (Should fix,
+`RED`) are taken: one return to RED, entries R-1 and R-2 under
+`## Regressions`. Each Fix names only `.claude/tests/` files, which
+`classify.sh` calls `harness` (writable in RED). Findings 3 and 4 are
+Nice-to-have and are listed only. No `GATES` finding, so no
+`Carried to GREEN:` line.
 
 ## Gate results
 
@@ -1173,3 +1534,5 @@ decisions, numbered. The acceptance criteria were not changed.
 - RED (2026-12-10), orchestrator check: `attest.sh check` on tree `5f263587`, each `status: ok`, `exit: 0`: `selftest.sh rules-trim` (log `20261210T223704Z.273.log`, `rules-trim: 113 passed, 0 failed`), `selftest-needed` (`20261210T223744Z.2022.log`), `floors` (`20261210T224356Z.19491.log`), `shipped-docs` (`20261210T224402Z.19878.log`), `gates.sh --fast` (`20261210T224414Z.1107.log`, `All required gates passed (0 ran, 5 unconfigured, 0 known).`). Step 1's log `20261210T221812Z.1787.log` reads `rules-trim: 74 passed, 39 failed`, 39 FAIL lines, and no error but the `command not found` for the two undefined functions: the controls were red for want of the check. `git diff 53c8e89 --cached` touches nothing under `scripts/`, `CLAUDE.md`, `.claude/harness/` or `.claude/agents/`. I ran nothing myself. DV-3's expected count is 7 per the handoff (not the planned 5); GATES copies it into the DV block.
 - GREEN (2026-12-10), orchestrator check: staged diff is `.claude/harness/VERSION` 175 -> 176 only (origin/main at 175); `git diff 225c819 -- .claude/tests` is empty. `attest.sh check` on tree `d992f8a5`, both `status: ok`, `exit: 0`: `selftest.sh rules-trim` (log `20261210T232051Z.5680.log`, `rules-trim: 113 passed, 0 failed`, floor met) and `gates.sh` (log `20261210T232231Z.505.log`, `All required gates passed (0 ran, 7 unconfigured, 0 known).`); `## Gate results` is on the stamp's tree `31d2e81a`. The developer re-measured the per-unit grep counter control at 91, as the handoff records. I ran nothing myself.
 - GATES (2026-12-10): GREEN's full gate run stands, tree 31d2e81a72808e3caf6cb80b3ec03090b2f98bc8; not run again. DV-1 (111/2), DV-2 (identical, 91 lines, 36,724 bytes) and DV-3 (106/7) run by the orchestrator, results under `## Deferred verifications`; `mutate.sh --check` clean.
+- GATES → REVIEW, round 1 (2026-12-10): `selftest-needed` answered `run`; `--floors` named `floors`, `rules-trim`, `selftest-needed`. `floors` (9/0) and `rules-trim` passed alone. The diff review returned with two Should-fix `RED` findings while `selftest-needed` ran, so the story returned to RED (R-1, R-2). I stopped the background chain before its `--changed` run started, since that run would have judged a superseded tree; the `selftest-needed` run already in flight finished on its own: `selftest-needed: 1552 passed, 1 failed`, `FAIL C-2: an unmapped h115-aa.conf before P3 in sort order gives the reason, as today [from subdir]: stderr is exactly the pinned text`. It ran while the first R-1/R-2 dispatch edited the tree; its cause is not known. The same suite on the finished tree: 1553/0 (log `20261211T001333Z.2151.log`).
+- RED return (2026-12-11), orchestrator check: `attest.sh check` on tree `3b0bd473`, each `status: ok`, `exit: 0`: `rules-trim` (114/0), `floors`, `selftest-needed` (1553/0), `gates.sh --fast`. `mutate.sh --check` clean. Staged diff: the three registry rows as finding 2 asks, `OTHER_ROWS` and its assertion (finding 1), floors `rules-trim` 113 -> 114. I ran nothing myself.

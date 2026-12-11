@@ -71,7 +71,8 @@
 #     to it holds every unit of the rule; a pointer home is named by a line of
 #     the always-loaded text;
 #   - the registry is closed (known tokens, one row per rule) and its `rule`
-#     rows equal RULE_ROWS below, so a consumer dropped is an edit in two files.
+#     rows equal RULE_ROWS below, so a consumer dropped is an edit in two files;
+#     its other rows equal OTHER_ROWS, so a `changed` row added is one too.
 # It reads CLAUDE.md, rules.md, the agent files, and a part of
 # .claude/harness/procedure.md by asking scripts/procedure.sh in a scratch root
 # with a stub story (story Contract C-5): it re-implements no marker. On a
@@ -914,9 +915,9 @@ cm.two-stories | on-event:second-worktree | CLAUDE.md
 cm.where | all | CLAUDE.md
 cm.run | all | CLAUDE.md
 cm.run.mutate | unclear | CLAUDE.md
-cm.run.suites | orchestrator:GATES, role:test-developer | CLAUDE.md
-cm.run.code-vs-commit | orchestrator:GATES | CLAUDE.md
-cm.run.ci-local | orchestrator:GATES | CLAUDE.md
+cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po | CLAUDE.md
+cm.run.code-vs-commit | unclear | CLAUDE.md
+cm.run.ci-local | unclear | CLAUDE.md
 cm.run.fast | role:test-developer, role:feature-developer, orchestrator:RED, orchestrator:GREEN | CLAUDE.md
 cm.run.queue | unclear | CLAUDE.md
 cm.context | all | CLAUDE.md
@@ -934,6 +935,14 @@ ru.non-negotiables | all | rules.md
 ru.history | reference | rules.md
 ru.mutation-budget | unclear | rules.md
 ru.reporting | all | rules.md'
+
+# C-4: every row of the registry that is not a `rule` row, in
+# rules_map_other_rows' shape and order. "The real registry has the 28 `rule`
+# rows of C-3 and nothing else", so empty. A later story that adds a `changed`
+# or `pointer` row adds it here too, in the same commit: a `changed` row with
+# a one-word needle drops a paragraph, and without this it would be an edit in
+# one file (diff review round 1, finding 1).
+OTHER_ROWS=''
 
 # C-3's Units column, per rule, in RULE_ROWS's order.
 RULE_UNITS='cm.intro 2
@@ -1260,6 +1269,39 @@ rules_map_rows() { # <root>
   rm_parse "$1"
   for i in "${!RR_ID[@]}"; do
     printf '%s | %s | %s\n' "${RR_ID[i]}" "${RR_CONS[i]}" "${RR_HOMES[i]}"
+  done
+  return 0
+}
+
+# rules_map_other_rows <root>   Every row of the registry whose first field is
+# not `rule` - `pointer`, `changed`, or a kind misspelt, which rm_parse would
+# skip - in the order written, each field trimmed and the fields joined with
+# ` | `. Comments and blank lines are not rows. Compared against OTHER_ROWS
+# (diff review round 1, finding 1).
+rules_map_other_rows() { # <root>
+  local -a rows=() f=()
+  local l i out raw
+  [ -f "$1/$RM_MAP" ] || return 0
+  mapfile -t rows < "$1/$RM_MAP"
+  for l in "${rows[@]}"; do
+    l="${l%$'\r'}"
+    rm_trim "$l"
+    [ -n "$RM_T" ] || continue
+    [ "${RM_T:0:1}" = "#" ] && continue
+    raw="$RM_T"
+    f=()
+    IFS='|' read -r -a f <<<"$l"
+    rm_trim "${f[0]-}"
+    [ "$RM_T" = rule ] && continue
+    out=""
+    for i in "${!f[@]}"; do
+      rm_trim "${f[i]}"
+      if [ "$i" = 0 ]; then out="$RM_T"; else out="$out | $RM_T"; fi
+    done
+    # A row that joins to nothing (a bare `|`) is still a row: print it as
+    # written, so it cannot vanish from the comparison.
+    [ -n "$out" ] || out="$raw"
+    printf '%s\n' "$out"
   done
   return 0
 }
@@ -1761,10 +1803,17 @@ describe "HARNESS-153 AC-5: the registry is closed and recorded twice"
 assert_eq "AC-5: the real registry's rule rows equal RULE_ROWS, row for row" \
   "$RULE_ROWS" "$(rules_map_rows "$REPO_ROOT")"
 
+# C-4, "the 28 rule rows of C-3 and nothing else". The rule-row count is in
+# the actual value so that a registry that is missing or reads as nothing is
+# "0 rule rows", not an empty list that equals an empty OTHER_ROWS.
+assert_eq "AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (no changed or pointer row today): a changed row is an edit in two files" \
+  "$(count_lines "$RULE_ROWS") rule rows; other rows: [$OTHER_ROWS]" \
+  "$(count_lines "$(rules_map_rows "$REPO_ROOT")") rule rows; other rows: [$(rules_map_other_rows "$REPO_ROOT")]"
+
 d="$WORK/rm-real-registry"; rm -rf "$d"; mkdir -p "$d/.claude/tests"
 cp "$REPO_ROOT/$RM_MAP" "$d/$RM_MAP"
-subst "$d/$RM_MAP" 'orchestrator:GATES, role:test-developer' 'orchestrator:GATES'
-want="$(rm_swap 'cm.run.suites | orchestrator:GATES, role:test-developer |' 'cm.run.suites | orchestrator:GATES |' "$RULE_ROWS")"
+subst "$d/$RM_MAP" 'orchestrator:GATES, role:test-developer, role:lead-po' 'orchestrator:GATES, role:lead-po'
+want="$(rm_swap 'cm.run.suites | orchestrator:GATES, role:test-developer, role:lead-po |' 'cm.run.suites | orchestrator:GATES, role:lead-po |' "$RULE_ROWS")"
 assert_eq "AC-5 control: the expectation itself differs from RULE_ROWS" "differs" "$([ "$want" != "$RULE_ROWS" ] && printf differs)"
 assert_eq "AC-5 control: the real registry with one rule's role: consumer deleted no longer equals RULE_ROWS - it differs in exactly that row" \
   "$want" "$(rules_map_rows "$d")"
