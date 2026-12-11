@@ -5,7 +5,7 @@ slug: claude-md-keeps-what-every-turn-needs-an
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-154-claude-md-keeps-what-every-turn-needs-an
 depends_on: [HARNESS-153]      # true ordering: it moves text under the check HARNESS-153 builds. It shares procedure.md, the two developer agent files, lead-po.md, plan.sh, the floors files and VERSION with HARNESS-147 to 152, 155 and 156: collisions, which touches: declares
 touches: [CLAUDE.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/feature-developer.md, .claude/agents/lead-po.md, .claude/skills/parallel-stories/SKILL.md, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/attest.test.sh, .claude/tests/plan.test.sh, .claude/tests/_lib.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -495,6 +495,32 @@ same `sed` range: `rules-trim: 183 passed, 3 failed`, those three titles,
 each showing the `cm.run.fast` line. It is a claim about the shipped tree
 until GATES runs it.
 
+**DV-1 result (GATES, 2026-12-11, orchestrator, on commit 48e5cfc):** caught, as predicted. `rules-trim: 183 passed, 3 failed`, exactly the three titles restated above, each showing the `cm.run.fast` line; the file restored and verified; `bash scripts/mutate.sh --check` clean afterwards.
+
+    === mutate: .claude/agents/feature-developer.md (6 line(s) changed by /^`--fast` exists because RED otherwise only ever runs the test command, while$/,/^recorded: it is not a full run\.$/d) ===
+      93 - `--fast` exists because RED otherwise only ever runs the test command, while
+      94 - the gates judge those tests with a slower one — the same suite under coverage
+      95 - instrumentation. GREEN closes with the full run, which GATES does not repeat
+      96 - while its record is fresh. A gate is in `--fast` unless
+      97 - a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
+      98 - recorded: it is not a full run.
+    
+        FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted (the files a refresh replaces, judged everywhere), prints nothing
+             expected: 
+             actual:   cm.run.fast: role:feature-developer is not given .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN
+        FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as the template (CLAUDE.md included), prints nothing
+             expected: 
+             actual:   cm.run.fast: role:feature-developer is not given .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN
+    
+      HARNESS-154 AC-5, AC-6, AC-4 over the real CLAUDE.md, and AC-7: one assertion each on every reading
+        FAIL AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer line
+             expected: cm.two-stories: no line in the always-loaded text points at .claude/skills/parallel-stories/SKILL.md
+             actual:   cm.two-stories: no line in the always-loaded text points at .claude/skills/parallel-stories/SKILL.md
+             cm.run.fast: role:feature-developer is not given .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN
+    
+    rules-trim: 183 passed, 3 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_agents_feature-developer.md.20261211T033348Z.1744.bak) ===
+
 **DV-2. Every old assertion is still there.** Run
 `VERBOSE=1 bash scripts/selftest.sh selftest-needed attest rules-trim` on
 `fdaa67b` and on the story's tree, and compare the assertion titles. Every
@@ -505,6 +531,27 @@ half. **Owner: GATES.** Paste the two counts per suite and the list of
 titles that changed. Baseline floors: `rules-trim` 114, `selftest-needed`
 1553, `attest` 260. RED's floors, and the titles RED changed or retired,
 are in `## Test plan`.
+
+**DV-2 result (GATES, 2026-12-11, orchestrator):** holds. `VERBOSE=1 bash scripts/selftest.sh selftest-needed attest rules-trim` on `fdaa67b` (a detached worktree) and on commit 48e5cfc, both exit 0, no FAIL in either; titles compared as sorted `ok` lines with `comm -23`.
+
+    before (fdaa67b): attest 260/0, rules-trim 114/0, selftest-needed 1553/0 - 1927 titles
+    after  (48e5cfc): attest 263/0, rules-trim 186/0, selftest-needed 1577/0 - 2026 titles
+    baseline titles absent after: 29; titles new after: 127
+
+The 29, each accounted for:
+
+- `CLAUDE.md's declaration line 1..6 appears exactly once`, `... old declaration line 3 ... is gone`, `no line of CLAUDE.md still claims ...` (8): now one per home, `CLAUDE.md` replaced by `.claude/harness/procedure.md`, `.claude/agents/test-developer.md`, `.claude/agents/lead-po.md`, all passing.
+- `the declaration is its own paragraph directly before the one beginning gates.sh ...`: changed per C-4 / PO-4 to `<home>: the declaration is its own paragraph, its six lines together ...`, three homes, passing.
+- `the declaration sits in ## Running things`: retired per C-4 / PO-4 (Test plan line 75).
+- `CLAUDE.md lines 160-162 ...`: now `CLAUDE.md lines 116-118 ...` (C-4), plain and `[consumer-fixture]`/`[adopted-fixture]`.
+- The 12 `[consumer-fixture] CLAUDE.md ...` stand-down titles: these never judged (left_pin on a bootstrapped tree); after the move the CLAUDE.md pins they shadowed are gone, and the remaining stand-down is cm115's single "moved, not copied" left_pin (C-4 amendment, triple `4 2 1`).
+- `AC-5 (C-4): ... (no changed or pointer row today) ...`: now `(one pointer row today)` (C-4, Test plan line 24).
+- `AC-6: the count does not grow ... 0 over the 91-unit real tree ...`: now `4 over ...` (C-4, Test plan line 26).
+- `AC-7: on an adopted tree (no BOOTSTRAPPED, no HARNESS-145 story file) ...`: now `HARNESS-154` (AC-7, `LEFT_SINCE_CLAUDE_MD`).
+- `AC-8: CLAUDE.md's --fast paragraph alone`: now three, one per home of the `--fast` paragraph (C-4 amendment, attest).
+- Two `CLAUDE_PROJECT_DIR=...` titles: identical but for a `mktemp` path (`/tmp/tmp.aWHSPAS24Y` vs `/tmp/tmp.PQHolGjKT7`), not a change.
+
+No baseline title is gone without one of these reasons. Floors did not go down (Test plan).
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 only.
 
@@ -1156,6 +1203,7 @@ plan`, this section). Nothing GREEN owns was written.
 
 ## Notes
 
+- GATES (2026-12-11): GREEN's full gate run stands, tree 34b396ab304c5a87a65d121fd602904ba78b7206; not run again.
 - RED verified by the orchestrator (2026-12-11): `attest.sh check` was `fresh` for both the suite command and `gates.sh --fast` on tree f3052536, so neither was re-run. Log `.claude/state/attest-logs/20261211T023629Z.1760.log`: 35 assertions red plus 2 floor lines (rules-trim 174/12, selftest-needed 1554/23; attest, plan, floors green), every one reading the real tree GREEN has not changed (registry rows vs RULE_ROWS, CLAUDE.md size and lines, missing skill and homes, AC-4 `scripts/plan.sh`); no load error. `--fast`: exit 0, every gate unconfigured. Only RED's files changed (C-0). AC-1's real-tree assertion passes on arrival by construction; DV-1 earns it in GATES.
 - Planned 2026-12-08 from the runtime audit, round 2, "careful" group.
 - **Re-planned 2026-12-10 against HARNESS-153 as merged (`fdaa67b`).** The
