@@ -42,7 +42,11 @@ TodoWrite and Glob from the developer agents), by the user on 2026-12-09
 (HARNESS-151); item 10, its first sentence for `CLAUDE.md` only, by the user on
 2026-12-10 (HARNESS-154: three paragraphs move; the four `unclear` ones stay,
 and the shortfall against the item's figure is accepted and recorded when
-HARNESS-154 to 156 close). The other items are still proposed.
+HARNESS-154 to 156 close); item 10, its first sentence for `rules.md`, by the user on
+2026-12-16 (HARNESS-155: five rules move, among them `ru.models` and `ru.classify`;
+`ru.history` and the two `unclear` rules stay; HARNESS-154's ceilings on
+`test-developer.md`, `lead-po.md` and the procedure's `rules` part are raised).
+The other items are still proposed.
 
 **Consumer gates and CI, one line each**
 1. **Declare `repeated-by | unit | coverage` in all four consumers**
