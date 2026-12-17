@@ -4,8 +4,8 @@ title: rules.md keeps what every agent needs, and role and phase rules move to t
 slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
 touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, scripts/check-grep-count.sh, .claude/skills/tdd-cycle/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -575,7 +575,7 @@ value is a literal of this section or a message of the checks
 C-2's two paragraphs, C-5's list and C-6's numbers are **settled**: read
 them out, do not re-derive them.
 
-**C-10. The `policy` guard refuses a dispatch, not a mention (PO-7).**
+**C-10. The `policy` guard refuses every mention of `mutation-tester` but the one `ru.models` sentence (PO-8, superseding PO-7).**
 *Amended in RED (2026-12-16), reason PO-7.* `ru.models` moves word for word
 into `procedure:rules` (C-1). Its line "as do `test-developer`,
 `feature-developer` and `mutation-tester`; the planning commands ..." names
@@ -886,6 +886,7 @@ name, below the table.
 - GREEN after return R-1/R-2 (2026-12-17): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`); carried round 1 findings 3 and 4; no override. Orchestrator check: `git diff 96fbb4c -- .claude/tests` empty; five comment or index lines changed in place; `attest.sh check` `fresh`, exit 0, for the eight-suite run and `gates.sh` (All required gates passed).
 - DIFF-REVIEW round 2 (2026-12-17): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override.
 - RED return R-3 (2026-12-17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`); no override. GREEN after R-3: a no-op, not dispatched (source untouched; the suites and `gates.sh --fast` fresh and green, verified by the orchestrator).
+- DIFF-REVIEW round 3 (2026-12-17): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override. Verdict: Ship.
 
 ## Out of scope
 
@@ -1775,6 +1776,32 @@ Verdict: fix 1 first.
 
 **Routing (orchestrator).** Both findings are `RED` on `.claude/tests/policy.test.sh` (`harness`). Two rounds running each found dispatch spellings the patterns missed, so before following the label the orchestrator put the guard's design to the user: keep adding patterns, or go back to refusing every mention with an allow-list for the one `ru.models` sentence. The user chose the allow-list (PO-8, 2026-12-17). One return, R-3, covers both findings by replacing the patterns; it resolves finding 1 (no spelling can pass) and finding 2 (no negation rule remains). The `--changed` self-test started at 5a0cd00 is left running; its record will not be read for a verdict.
 
+### Round 3 (2026-12-17), at 8a83ddc, `git diff 5a0cd00 8a83ddc -- .claude/tests` (the R-3 fix)
+
+Dispatched by the orchestrator: a fresh `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override in its brief. It changed no file in the worktree and started no run; experiments in a `git archive` copy in its own scratchpad, since removed.
+
+**Should fix:**
+
+1. **Two behaviours C-10 now claims have no test that fails when they break** (`.claude/tests/policy.test.sh:89-108`, `names_mutation_tester`)
+   - **Problem:** replacing `index(tolower($0), ...)` with `index($0, ...)` leaves `policy: 44 passed, 0 failed` (a `Mutation-Tester` would then pass); changing the removal loop from `while` to `if` also leaves 44/0 (a second copy of the allowed sentence would then be refused, the loud side).
+   - **Fix (as proposed):** a must-print case with `Mutation-Tester`, a must-stay-silent case with the sentence twice, each earned by that mutation; floor 46.
+   - **If we skip it:** a later edit can drop the case-folding and the suite stays green. `main` never refused a capitalised name either, so nothing is lost against `main`; only C-10's "in any case" is unpinned.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **C-10's heading still states the superseded design** (story line 578: "The `policy` guard refuses a dispatch, not a mention (PO-7).")
+   - **Fix:** reword the heading to name the allow-list and PO-8. No code or test change.
+   - **Route:** GATES
+
+**Checked and found sound:** the real tree is silent (44/0; with all three files converted to CRLF, still 44/0); the files read and the refusal message are byte-identical to `main`'s; a mention is refused in every spelling tried (before, after and between two copies of the sentence, near-copies, capitalised, upper-case, plural, `subagent_type: "mutation-tester"`, CRLF, no final newline, a 3 MB line); the allowed sentence is matched exactly (refused lower-cased, with a non-breaking space, without its period, with a clause appended, with a `>` inside; silent rewrapped with CR only, tabs, CRLF); the strip cannot hide a neighbouring mention; spellings `main` also passed (`mutation_tester`, "the Mutation Tester", the name split at its hyphen) are unchanged; the fixtures discriminate (dropping CR, tab or space-squeeze 43/1; never stripping 41/3; never refusing 18/26); no reference to the removed machinery remains; floors 44 in both files.
+
+Not checked: `mawk` or BSD awk (GNU Awk 5.4.1 only; the one-liner uses `index`, `tolower`, `ENVIRON`, `substr`); the running self-test; the story's diff beyond C-10, R-3, PO-7/PO-8 and the Test plan's R-3 paragraph.
+
+Verdict: Ship.
+
+**Routing (orchestrator).** Verdict Ship. Finding 2 is made here, a story-file edit (docs), which moves no gated path. Finding 1 (`RED`, Should fix) is declined for this story: it pins behaviour `main` never had (case-folding goes beyond `main`'s `grep -F`), the reviewer found nothing lost against `main`, and a fourth return would cost another full cycle for two fixtures. C-10's "in any case" is therefore stated, not pinned; offered to the user as a follow-up.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1880,6 +1907,7 @@ and re-probed on line 169.
 
 ## Notes
 
+- Self-test at GATES → REVIEW (2026-12-17), at 8a83ddc: ``; `attest.sh check` `fresh`, `exit: 0`, `duration: 1318s`, `last: 38 harness suite(s) passed.` Floor suites (`--floors`: dispatch, floors, policy, rules-trim) passed in the fresh R-3 run (policy 44/0). Diff review round 3: Verdict: Ship.
 - Return R-3 verified by the orchestrator (2026-12-17): `attest.sh check` `fresh`, exit 0, for `selftest.sh policy floors rules-trim dispatch` (policy 44/0) and `gates.sh --fast`; both probes' output pasted under R-3; `mutate.sh --check` clean; no source path in the return's diff. The `--changed` self-test at 5a0cd00 had passed (38 suites, 1358 s) but is superseded by R-3.
 - PO-8 (the user, 2026-12-17): after diff review round 2 found two more dispatch spellings the pattern guard missed and one more negation gap, the user chose to replace the patterns with an allow-list: `policy` refuses every `mutation-tester` in the text `/advance-story` and `/complete-story` read, as on `main`, except the exact `ru.models` sentence that lists the agents and their models. This supersedes PO-7's dispatch-not-mention design; it is return R-3. The `--changed` self-test at 5a0cd00 (started before round 2 reported) is not read for a verdict, since R-3 moves a gated path.
 - GATES after return R-1/R-2 (2026-12-17): GREEN's full gate run stands, tree 9c578004ffdcd1ae123a6212d7e8849110af7147; not run again. DV-1 and DV-2 stand: the return touched only `policy.test.sh`, the floors and five comment lines, none of which `rules-trim` or `dispatch` read for the verdicts DV-1 and DV-2 judged. `--floors` names dispatch, floors, policy, rules-trim; all four passed in the fresh eight-suite run (policy 35/0).
