@@ -431,7 +431,7 @@ masked_lines() {
 # harness_shell_files [pathspec...]   Every harness *.sh that classify.sh lists,
 # one per line, optionally narrowed to a pathspec.
 #
-# THROUGH classify.sh, not a private tree walk - rules.md, "a test that needs
+# THROUGH classify.sh, not a private tree walk - .claude/agents/test-developer.md, "a test that needs
 # this answer asks for it". classify enumerates through git, so a file written
 # five minutes ago and never committed is still returned and build output is
 # not. Note `.claude/tests/**` classifies as HARNESS, not test: a guard written
@@ -739,7 +739,7 @@ _WC_AWK='
 # write_candidates <masked command>   Which paths this command would WRITE.
 #
 # THE phase lock's decision procedure, and the one place it lives - the rule
-# rules.md already states for classify.sh: a caller that needs this answer asks
+# .claude/agents/test-developer.md states for classify.sh: a caller that needs this answer asks
 # for it rather than carrying a second copy of the rules. Input is
 # mask_shell_quotes output, so a quoted span has already become data. Nothing
 # here consults the filesystem: a file being created does not exist yet.

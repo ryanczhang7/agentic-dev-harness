@@ -5,7 +5,7 @@ slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
 touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -778,6 +778,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-check (2026-12-16): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. It re-planned the story against HARNESS-153 and 154 as merged (`3b20e2f`) and left PO-1 to PO-6 for the user.
 - RED (2026-12-16/17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. One dispatch, resumed once with the user's PO-7 decision.
+- GREEN (2026-12-17): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh`, exit 0, for `gates.sh` (log line 17, All required gates passed), for the seven story suites (`7 harness suite(s) passed.`) and for the other 31 suites (`31 harness suite(s) passed.`), so none was re-run; `git diff beb7f30 -- .claude/tests ':!.claude/tests/rules-map.conf'` empty; the hook and script edits are five comment lines, one line each; rules.md 18,171 bytes, 276 lines. Three further stale comments (lib.sh 140, 376; plan.sh 170) are outside C-3 and left for the diff review.
 
 ## Out of scope
 
@@ -1389,10 +1390,21 @@ suites above are the only judges and nothing here was hidden from a gate.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-17T03:55:44Z
+    commit: beb7f30 (working tree had uncommitted changes)
+    tree:   0ec3800f26ab6024ec3c633073171f6f995dc7b0
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1614,3 +1626,15 @@ written to option (a) of each. None was decided by the planning dispatch.
 - Epic: `epic:` is empty and `docs/backlog/epics/` holds no epic for this
   round, so there is no done-when to check the criteria against; the
   source is the audit's item 10.
+- GREEN (feature-developer, Opus 5.5 `claude-opus-5-5`, no override,
+  2026-12-16): made the handoff's eight moves on the repo with RED's
+  `green-moves.sh` (anchors and line numbers re-checked first; the GREEN
+  files were unchanged from `3b20e2f` at `beb7f30`), then wrote by hand
+  `cases.md` lines 3-8, 12 and 25, `rules-map.conf`'s header (a HARNESS-155
+  sentence before "A move edits the home column") and `VERSION` 178.
+  `rules.md` 18,171 bytes, 276 lines; `test-developer.md` 17,199;
+  `lead-po.md` 21,519. Found and not fixed (outside C-3, no needle sees
+  them): `.claude/hooks/lib.sh` 140 and 376 and `scripts/plan.sh` 170 say
+  `rules.md` warns about a private copy per caller; that warning left with
+  `ru.classify` and is now in `test-developer.md`. Follow-up, like the five
+  comments above.

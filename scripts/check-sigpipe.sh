@@ -73,7 +73,7 @@
 # not make somebody write down why is a hatch nobody reviews.
 #
 # SCOPE. The files are the ones `scripts/classify.sh --list harness` returns,
-# filtered to `*.sh`. It is not a private tree walk on purpose (rules.md, "A test
+# filtered to `*.sh`. It is not a private tree walk on purpose (.claude/agents/test-developer.md, "A test
 # that needs this answer asks for it"): classify enumerates through git, so a file
 # written five minutes ago and never committed is still scanned.
 

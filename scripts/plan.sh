@@ -101,7 +101,7 @@ field() { printf '%s' "$1" | awk -F'|' -v n="$2" '{ gsub(/^[[:space:]]+|[[:space
 #
 # FACTORED OUT RATHER THAN COPIED. contract_unenforced has read these since
 # release 23 to decide the RED model, and cmd_conflicts now reads the same list
-# to decide whether two stories would fight. rules.md: a test that needs this
+# to decide whether two stories would fight. .claude/agents/test-developer.md: a test that needs this
 # answer asks for it. Two extractors would eventually disagree about what a
 # story touches, and the one that mattered would be whichever ran last.
 #

@@ -246,7 +246,7 @@ case "$TOOL" in
     MASKED="$(printf '%s' "$CMD" | mask_shell_quotes)"
     # Which paths this command would write, ASKED rather than re-derived. The
     # rules live in lib.sh's write_candidates - one parser, one place, the rule
-    # rules.md states for classify.sh - so a test that needs this answer can ask
+    # .claude/agents/test-developer.md states for classify.sh - so a test that needs this answer can ask
     # for the same one the lock uses. The answer is a verdict line followed by
     # `TARGET` or `TARGET<TAB>ROLE` lines, target first so the filter below can
     # keep anchoring on the path.
