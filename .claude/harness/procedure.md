@@ -198,6 +198,12 @@ while its record is fresh. A gate is in `--fast` unless
 a `slow` line in `project.conf` says otherwise, and a `--fast` run is never
 recorded: it is not a full run.
 
+**When RED needs something the manifest cannot carry, it stops and says so.**
+The orchestrator changes phase deliberately, the dependency goes in, and the
+story records why. What RED does *not* do is meet a refusal and reach for a
+different tool — that is law 5, and a refusal with no sanctioned next step is
+exactly the condition under which an agent invents one.
+
 **GREEN → GATES.** GREEN closed with the full gate run; GATES runs it again
 only when that record no longer describes the tree. In this order:
 
@@ -680,6 +686,40 @@ Rules for you as orchestrator:
 - Stop and ask the user on any product ambiguity. Do not invent scope. A
   subagent that escalates a scope question instead of resolving it quietly has
   done the right thing; answer it rather than sending it back.
+
+The roles split by kind of work, a decision rather than a default. The user's
+split of 2026-11-11: `/advance-story`, `/complete-story` and `/security-audit`
+declare `opus`, as do `test-developer`, `feature-developer` and
+`mutation-tester`; the planning commands, `lead-po` and `lead-designer` declare
+`fable`. Inside a story `fable` is reached by dispatch, on the PLANNED,
+DIFF-REVIEW, REVIEW and ADJUDICATE rows: a `lead-po` plans, reviews the diff,
+reads PR feedback, judges a contract claim. The reason is usage: an orchestrating
+session re-sends its whole context every turn and mostly runs a script, checks
+a record and dispatches, so that high-volume work moves to `opus` and `fable`
+keeps the highest-leverage judgement (release 78 had the orchestrating
+commands on `fable`; `models.conf`'s header has the earlier history). What
+survives every change is the asymmetry: GREEN and GATES stay on the model
+judged stronger at the work, because a weaker model's failure there, reaching
+green by weakening a test, is the one this harness exists to prevent.
+
+Change it deliberately, per role, and record the decision and the outcome. What
+you may not do is leave it unstated: a session setting or an explicit override
+can still win, and the orchestrator cannot see which did (the case: `tdd-cycle`,
+`reference/cases.md`, ""The default model" against itself"). Hence the other
+half of the rule: **`lead-po` records the resolved model of every dispatch, by
+name, in the story.**
+
+**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
+fresh each story.** `bash scripts/plan.sh write <id>` renders it into the
+story's `## Model guidance` at the end of PLANNED, once the contract exists. Its
+rows split by kind of work, as above: PLANNED, DIFF-REVIEW, REVIEW, ADJUDICATE
+on `fable`, each a `lead-po` dispatch, every phase that writes or tests code on
+`opus`, with no row moving with the story. GREEN and GATES never move to a
+model judged weaker at the work, because a weaker model's failure there is
+reaching green by weakening a test. A story that wants a different answer says
+so in its own `## Model guidance` with a success condition that could come out
+either way - it does not edit the policy file. And the plan is still not the
+record: what each dispatch RESOLVED to goes in underneath it, by name.
 
 Finish by reporting, as `rules.md`, "Reporting to the user" says: the phase you
 moved from and to, what changed, the real command output that justifies it, and

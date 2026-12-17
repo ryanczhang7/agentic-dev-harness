@@ -34,6 +34,14 @@ refuses the PR if a changed source file is missing from it. Nothing in SCAFFOLD
 forces a test to exist, so the inventory is where you show you wrote them
 anyway.
 
+That is the only time
+the Lead PO writes outside docs and `project.conf`, and it is not free: every
+production file written must be named in the story's `## Scaffold inventory`,
+with the test that covers it, and `check-boundaries.sh` refuses the PR if a
+changed source file is missing from that list. A table that quietly contradicts
+the command that invokes it teaches agents the table is advisory; this
+paragraph is here so that it does not.
+
 Outside that story: you must not write source or test files. The phase lock will stop you; treat
 that as confirmation, not an obstacle.
 
@@ -121,6 +129,40 @@ question for the user goes in your report, and the orchestrator puts it to
 them. `## Orchestrating` below is the orchestrator's work: the session running
 `/advance-story` or `/complete-story` acts as the lead-po orchestrator and
 follows it, on `opus`.
+
+The roles split by kind of work, a decision rather than a default. The user's
+split of 2026-11-11: `/advance-story`, `/complete-story` and `/security-audit`
+declare `opus`, as do `test-developer`, `feature-developer` and
+`mutation-tester`; the planning commands, `lead-po` and `lead-designer` declare
+`fable`. Inside a story `fable` is reached by dispatch, on the PLANNED,
+DIFF-REVIEW, REVIEW and ADJUDICATE rows: a `lead-po` plans, reviews the diff,
+reads PR feedback, judges a contract claim. The reason is usage: an orchestrating
+session re-sends its whole context every turn and mostly runs a script, checks
+a record and dispatches, so that high-volume work moves to `opus` and `fable`
+keeps the highest-leverage judgement (release 78 had the orchestrating
+commands on `fable`; `models.conf`'s header has the earlier history). What
+survives every change is the asymmetry: GREEN and GATES stay on the model
+judged stronger at the work, because a weaker model's failure there, reaching
+green by weakening a test, is the one this harness exists to prevent.
+
+Change it deliberately, per role, and record the decision and the outcome. What
+you may not do is leave it unstated: a session setting or an explicit override
+can still win, and the orchestrator cannot see which did (the case: `tdd-cycle`,
+`reference/cases.md`, ""The default model" against itself"). Hence the other
+half of the rule: **`lead-po` records the resolved model of every dispatch, by
+name, in the story.**
+
+**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
+fresh each story.** `bash scripts/plan.sh write <id>` renders it into the
+story's `## Model guidance` at the end of PLANNED, once the contract exists. Its
+rows split by kind of work, as above: PLANNED, DIFF-REVIEW, REVIEW, ADJUDICATE
+on `fable`, each a `lead-po` dispatch, every phase that writes or tests code on
+`opus`, with no row moving with the story. GREEN and GATES never move to a
+model judged weaker at the work, because a weaker model's failure there is
+reaching green by weakening a test. A story that wants a different answer says
+so in its own `## Model guidance` with a success condition that could come out
+either way - it does not edit the policy file. And the plan is still not the
+record: what each dispatch RESOLVED to goes in underneath it, by name.
 
 ## Orchestrating
 

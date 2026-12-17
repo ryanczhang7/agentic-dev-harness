@@ -137,7 +137,7 @@ json_is_true() {
 # HARNESS_SUBST_AWK   The paren matcher for the inside of a `$( ... )`, as awk
 # source that a caller PREPENDS to its own program. ONE copy, two callers:
 # mask_shell_quotes below (where a quoted substitution ends) and
-# check-grep-count.sh unwrap_quoted_subst (which quotes to blank). rules.md is
+# check-grep-count.sh unwrap_quoted_subst (which quotes to blank). .claude/agents/test-developer.md is
 # explicit about what happens to a rule that gets a private copy per caller,
 # and HARNESS-060 measured the cost here: with a separate copy in the guard, the
 # guard suite stayed green with this matcher broken.
@@ -373,7 +373,7 @@ unmask_shell_quotes() {
 # lines still sees the continuation marker.
 #
 # It lives here rather than in either guard because there are now two of them -
-# check-sigpipe.sh and check-grep-count.sh - and rules.md is explicit about what
+# check-sigpipe.sh and check-grep-count.sh - and .claude/agents/test-developer.md is explicit about what
 # happens to a rule that gets a private copy per caller.
 #
 # TWO TRAPS FOR CONSUMERS, both found by a consuming project reading masked text
@@ -431,7 +431,7 @@ masked_lines() {
 # harness_shell_files [pathspec...]   Every harness *.sh that classify.sh lists,
 # one per line, optionally narrowed to a pathspec.
 #
-# THROUGH classify.sh, not a private tree walk - rules.md, "a test that needs
+# THROUGH classify.sh, not a private tree walk - .claude/agents/test-developer.md, "a test that needs
 # this answer asks for it". classify enumerates through git, so a file written
 # five minutes ago and never committed is still returned and build output is
 # not. Note `.claude/tests/**` classifies as HARNESS, not test: a guard written
@@ -739,7 +739,7 @@ _WC_AWK='
 # write_candidates <masked command>   Which paths this command would WRITE.
 #
 # THE phase lock's decision procedure, and the one place it lives - the rule
-# rules.md already states for classify.sh: a caller that needs this answer asks
+# .claude/agents/test-developer.md states for classify.sh: a caller that needs this answer asks
 # for it rather than carrying a second copy of the rules. Input is
 # mask_shell_quotes output, so a quoted span has already become data. Nothing
 # here consults the filesystem: a file being created does not exist yet.

@@ -101,7 +101,7 @@ field() { printf '%s' "$1" | awk -F'|' -v n="$2" '{ gsub(/^[[:space:]]+|[[:space
 #
 # FACTORED OUT RATHER THAN COPIED. contract_unenforced has read these since
 # release 23 to decide the RED model, and cmd_conflicts now reads the same list
-# to decide whether two stories would fight. rules.md: a test that needs this
+# to decide whether two stories would fight. .claude/agents/test-developer.md: a test that needs this
 # answer asks for it. Two extractors would eventually disagree about what a
 # story touches, and the one that mattered would be whichever ran last.
 #
@@ -167,7 +167,7 @@ contract_writes() { # <file>
 # everything - UNKNOWN reported as clear, by default.
 #
 # frontmatter_list is the reader depends_on uses; a second YAML reader here
-# would be the private copy rules.md warns about.
+# would be the private copy .claude/agents/test-developer.md warns about.
 story_touches() { # <file>
   frontmatter_list "$1" touches | sort -u
 }

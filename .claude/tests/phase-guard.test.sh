@@ -1144,7 +1144,7 @@ describe "HARNESS-010 AC-6 and C-4: the hook asks lib.sh rather than re-deriving
 set_phase "$FIX" RED
 
 # C-4 and AC-6. The parser is a named function of lib.sh that the hook ASKS -
-# the rule rules.md already states for classify.sh - and C-5 checked the callers
+# the rule agents/test-developer.md states for classify.sh - and C-5 checked the callers
 # against the tree: `grep -rn CANDIDATES .claude/ scripts/` returns two lines,
 # both in phase-guard.sh, and nothing else reads them. RED re-checked that and
 # it still holds.

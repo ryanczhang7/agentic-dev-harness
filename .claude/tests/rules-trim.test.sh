@@ -94,7 +94,11 @@ trap 'rm -rf "$WORK"' EXIT
 # planner's estimate of 280 was wrong: GREEN measured 369 on 2026-11-03 with
 # every C-2 case moved, and the user set 370 (Amendments, A-1). Raising it
 # later is this one line.
-CAP=370
+#
+# HARNESS-155 (PO-4, decided by the user 2026-12-16): 285. Five rules moved
+# out to the role and phase that act on them, and C-2 of that story gives 276
+# lines. Lowered, never raised, by that story.
+CAP=285
 
 RULES=".claude/harness/rules.md"
 CASES=".claude/skills/tdd-cycle/reference/cases.md"
@@ -115,16 +119,14 @@ WHOLE='# Path ownership
 
 # C-1, line prefixes at column 0. Each was read out of rules.md at release 105
 # and begins exactly one line of it there.
+#
+# HARNESS-155 (story C-4): 26 of the 32 stay here. The other six moved with
+# their rules and are read at column 0 of every home the registry gives the
+# rule, H155_HOME_PREFIXES below: 26 + 5 + 1 + 2 = 34 checks for 32 lines.
 PREFIXES='**The bootstrap exception.**
 **`.gitignore` has no single owner.**
 **Portability.**
-**A test that needs this answer asks for it; it does not reimplement it.**
-**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
-**RED may declare a test dependency, and only a test dependency.**
-**When RED needs something the manifest cannot carry, it stops and says so.**
 **A gate failure whose only legal fix is a write the current phase forbids is a
-- **Lockfiles are permitted unchecked.**
-- **Some ecosystems have no in-file split at all**
 - **That is a property of the assertion, not of the phase or the run.**
 - **An assertion'"'"'s needle is part of the assertion, and a needle that cannot
 - **A rule is probed against the tree it judges, not only against fixtures you
@@ -162,9 +164,11 @@ on HARNESS-014 the
 The backup path is explicit rather than `$TMPDIR`'
 
 # AC-3: the sections a case moved out of, and the budget section.
-POINTED='Path ownership
-The model each agent runs on
-Non-negotiables
+#
+# HARNESS-155 (PO-5, story C-4): two. `Path ownership`'s only pointer was in
+# ru.classify and the model section's only one in ru.models; both left
+# rules.md with their rule, and are read in its homes (H155_HOME_POINTERS).
+POINTED='Non-negotiables
 Mutation work per story'
 
 # HARNESS-092 C-1: the eight pointer texts of rules.md, in file order, read out
@@ -180,6 +184,37 @@ Three guards green over a tree they could not see
 Negative zero: narrow the generator, not the comparison
 A backup that went to an unset $TMPDIR
 HARNESS-014: eighteen mutations, no defect'
+
+# --- HARNESS-155 (story C-4, AC-3, AC-5): where the moved text is read --------
+# Five rules left rules.md for the homes the registry gives them (C-1). Their
+# opening lines and their case pointers are read there, a `procedure:` home as
+# the whole of procedure.md (which part holds it is rules_map_problems'
+# question). A line about a home begins with the home's path.
+H155_TD=".claude/agents/test-developer.md"
+H155_PO=".claude/agents/lead-po.md"
+H155_PM=".claude/harness/procedure.md"
+# The homes, in the order their lines are reported.
+H155_HOMES="$H155_TD $H155_PO $H155_PM"
+# `<home>|<opening line>`: the six moved openers, in every home of their rule.
+H155_HOME_PREFIXES='.claude/agents/test-developer.md|**A test that needs this answer asks for it; it does not reimplement it.**
+.claude/agents/test-developer.md|**RED may declare a test dependency, and only a test dependency.**
+.claude/agents/test-developer.md|- **Lockfiles are permitted unchecked.**
+.claude/agents/test-developer.md|- **Some ecosystems have no in-file split at all**
+.claude/agents/test-developer.md|**When RED needs something the manifest cannot carry, it stops and says so.**
+.claude/agents/lead-po.md|**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
+.claude/harness/procedure.md|**When RED needs something the manifest cannot carry, it stops and says so.**
+.claude/harness/procedure.md|**The per-phase plan is `.claude/harness/models.conf`, not a judgement made'
+# PO-5: the six pointer texts rules.md keeps, in file order - the last six of
+# POINTERS - and `<home>|<text>` for the two that left with their rules.
+H155_RU_POINTERS='Four needles that could not fail
+Three guards green over a tree they could not see
+Three guards green over a tree they could not see
+Negative zero: narrow the generator, not the comparison
+A backup that went to an unset $TMPDIR
+HARNESS-014: eighteen mutations, no defect'
+H155_HOME_POINTERS='.claude/agents/test-developer.md|Four private copies of "a source module"
+.claude/agents/lead-po.md|"The default model" against itself
+.claude/harness/procedure.md|"The default model" against itself'
 
 # --- reading -----------------------------------------------------------------
 
@@ -318,9 +353,13 @@ resolves() {
 }
 
 # pointer_list <root>   The pointer texts of <root>'s rules.md, one per line.
-pointer_list() {
+pointer_list() { pointer_list_file "$1/$RULES"; }
+
+# pointer_list_file <file>   The pointer texts of any file, one per line
+# (HARNESS-155: a home of a moved rule is read the way rules.md is).
+pointer_list_file() {
   local p out=""
-  load "$1/$RULES"; joined; pointer_texts
+  load "$1"; joined; pointer_texts
   for p in "${P[@]}"; do out="$out${out:+$'\n'}$p"; done
   printf '%s' "$out"
 }
@@ -368,6 +407,27 @@ LIST
   local p
   for p in "${P[@]}"; do
     resolves "$p" || printf 'rules.md: points at "%s", not a ## heading of cases.md\n' "$p"
+  done
+
+  # HARNESS-155 (C-4): the homes of the moved rules, in H155_HOMES' order.
+  # Each opener of H155_HOME_PREFIXES at column 0 of its home; every pointer
+  # in a home resolves, as rules.md's do. A missing home reads as empty, so
+  # each of its openers is reported. H (cases.md's headings) is still set.
+  local h hp
+  for h in $H155_HOMES; do
+    load "$root/$h"
+    while IFS= read -r line; do
+      hp="${line%%|*}"
+      [ "$hp" = "$h" ] || continue
+      prefix_count "${line#*|}"
+      [ "$N" -ge 1 ] || printf '%s: missing line "%s"\n' "$h" "${line#*|}"
+    done <<LIST
+$H155_HOME_PREFIXES
+LIST
+    joined; pointer_texts
+    for p in "${P[@]}"; do
+      resolves "$p" || printf '%s: points at "%s", not a ## heading of cases.md\n' "$h" "$p"
+    done
   done
 
   # AC-3 (cases.md half)
@@ -422,13 +482,51 @@ TEXT
 # files. Built, not copied: in RED the real tree is what is not compliant.
 #
 # Deliberate shapes, each pinning a region rule:
-#   - `# Path ownership` holds a ``` fence with a `# ` shell comment BEFORE its
-#     pointer: the section ends at the next heading, not at the comment;
+#   - `# Non-negotiables` holds a ``` fence with a `# ` shell comment BEFORE its
+#     pointers: the section ends at the next heading, not at the comment
+#     (HARNESS-155: it was `# Path ownership`, which is no longer a pointed
+#     section; that one keeps its fence too);
 #   - the needles in cases.md sit under `## ` headings, after a preamble that
 #     names none of them, with a fence holding a `## ` comment in one section.
+#
+# HARNESS-155: the six moved openers stand in the three homes, not in
+# rules.md. The fixture's rules.md keeps all six pointers in its prose, so the
+# HARNESS-092 extraction cases below run on it unchanged; the homes carry no
+# pointer, and the cases that need one add it.
 compliant_fixture() { # <dir>
   local d="$1"
-  mkdir -p "$d/.claude/harness" "$d/.claude/skills/tdd-cycle/reference"
+  mkdir -p "$d/.claude/harness" "$d/.claude/skills/tdd-cycle/reference" "$d/.claude/agents"
+  cat > "$d/$H155_TD" <<'EOF'
+# Test Developer
+
+**A test that needs this answer asks for it; it does not reimplement it.**
+Ask classify.sh.
+
+**RED may declare a test dependency, and only a test dependency.** Dev block.
+
+- **Lockfiles are permitted unchecked.** No split to read.
+- **Some ecosystems have no in-file split at all** - go.mod.
+
+**When RED needs something the manifest cannot carry, it stops and says so.**
+EOF
+  cat > "$d/$H155_PO" <<'EOF'
+# Lead PO
+
+**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
+fresh each story.** Record what each dispatch resolved to.
+EOF
+  cat > "$d/$H155_PM" <<'EOF'
+**RED → GREEN.** Check the handoff.
+
+**When RED needs something the manifest cannot carry, it stops and says so.**
+
+Rules for you as orchestrator:
+
+**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
+fresh each story.**
+
+Finish by reporting.
+EOF
   cat > "$d/$RULES" <<'EOF'
 # Path ownership
 
@@ -447,14 +545,12 @@ compliant_fixture() { # <dir>
 bash scripts/classify.sh --list source src
 ```
 
-**A test that needs this answer asks for it; it does not reimplement it.**
 Ask classify.sh (the case: `tdd-cycle`, `reference/cases.md`, "Four private
 copies of "a source module"").
 
 # The model each agent runs on
 
-**The per-phase plan is `.claude/harness/models.conf`, not a judgement made
-fresh each story.** Record what each dispatch resolved to (the case:
+Record what each dispatch resolved to (the case:
 `tdd-cycle`, `reference/cases.md`, ""The default model" against itself").
 
 # Phase permissions
@@ -463,13 +559,8 @@ fresh each story.** Record what each dispatch resolved to (the case:
 |---|---|---|
 | `RED` | test | failing tests only |
 
-**RED may declare a test dependency, and only a test dependency.** Dev block
+Manifests take a dev block
 (the case: `reference/cases.md`, ""The default model" against itself").
-
-- **Lockfiles are permitted unchecked.** No split to read.
-- **Some ecosystems have no in-file split at all** - go.mod.
-
-**When RED needs something the manifest cannot carry, it stops and says so.**
 
 **A gate failure whose only legal fix is a write the current phase forbids is a
 return to RED.**
@@ -477,6 +568,11 @@ return to RED.**
 # Non-negotiables
 
 - A test that has never been observed to fail is not a test.
+
+```bash
+# a shell comment inside a fence, not a heading
+```
+
 - **That is a property of the assertion, not of the phase or the run.** Earn it.
 - A gate that has never been observed to fail is not a gate.
 - **An assertion's needle is part of the assertion, and a needle that cannot
@@ -619,9 +715,18 @@ pad_to() {
 describe "the pinned lists are the Contract's, whole"
 
 n_whole="$(count_lines "$WHOLE")"; n_pref="$(count_lines "$PREFIXES")"
-n_need="$(count_lines "$NEEDLES")"; n_ptr="$(count_lines "$POINTED")"; n_ptrs="$(count_lines "$POINTERS")"
-assert_eq "C-1: 8 whole lines (6 headings, 2 table headers) and 32 prefixes; C-2: 11 needles; AC-3: 4 pointed sections; HARNESS-092 C-1: 8 pointer texts" \
-  "8 32 11 4 8" "$n_whole $n_pref $n_need $n_ptr $n_ptrs"
+n_need="$(count_lines "$NEEDLES")"; n_ptr="$(count_lines "$POINTED")"; n_ptrs="$(count_lines "$H155_RU_POINTERS")"
+n_hpref="$(count_lines "$H155_HOME_PREFIXES")"; n_hptrs="$(count_lines "$H155_HOME_POINTERS")"
+# Distinct opening lines over rules.md's and the homes' lists, and distinct
+# pointer texts the homes add to rules.md's: the moves split the lists, they
+# drop no line of either (HARNESS-155 AC-3, AC-5).
+n_open="$( { printf '%s\n' "$PREFIXES"; while IFS= read -r l; do printf '%s\n' "${l#*|}"; done <<<"$H155_HOME_PREFIXES"; } | awk 'NF && !s[$0]++ { n++ } END { print n + 0 }')"
+n_allptr="$(( n_ptrs + $(while IFS= read -r l; do printf '%s\n' "${l#*|}"; done <<<"$H155_HOME_POINTERS" | awk 'NF && !s[$0]++ { n++ } END { print n + 0 }') ))"
+assert_eq "C-1: 8 whole lines (6 headings, 2 table headers); HARNESS-155 C-4: 26 prefixes read in rules.md and 8 opener checks in the homes, 32 distinct opening lines in all; C-2: 11 needles; AC-3: 2 pointed sections; HARNESS-092 C-1, HARNESS-155 PO-5: 6 pointer texts in rules.md and 3 in the homes, 8 pointers in all" \
+  "8 26 8 32 11 2 6 3 8" "$n_whole $n_pref $n_hpref $n_open $n_need $n_ptr $n_ptrs $n_hptrs $n_allptr"
+assert_eq "HARNESS-155 PO-5: HARNESS-092's eight pointer texts are the two that left with their rules, in their old order, then the six rules.md keeps" \
+  "$POINTERS" "$(while IFS= read -r l; do printf '%s\n' "${l#*|}"; done <<<"$H155_HOME_POINTERS" | awk '!s[$0]++')
+$H155_RU_POINTERS"
 
 # ---------------------------------------------------------------------------
 describe "the real tree (red until GREEN moves the cases)"
@@ -635,14 +740,20 @@ assert_eq "AC-3: rules.md no longer carries any C-2 case needle" \
   "" "$(only 'rules.md: still carries ' "$OUT")"
 assert_eq "AC-3: cases.md carries every C-2 case needle, each under a ## heading" \
   "" "$(only 'cases.md: ' "$OUT")"
-assert_eq "AC-3: each of the four sections a case left points at reference/cases.md" \
+assert_eq "AC-3: each of the two sections of rules.md a case left, and that kept its rule, points at reference/cases.md" \
   "" "$(while IFS= read -r l; do case "$l" in *' does not point at '*) printf '%s\n' "$l" ;; esac; done <<< "$OUT")"
 assert_eq "AC-4: tdd-cycle's SKILL.md lists reference/cases.md under ## Details" \
   "" "$(only 'SKILL.md: ' "$OUT")"
-assert_eq "HARNESS-092 AC-6: the pointer texts of rules.md are exactly C-1's eight, in file order" \
-  "$POINTERS" "$(pointer_list "$REPO_ROOT")"
-assert_eq "HARNESS-092 AC-1: every pointer in rules.md names a ## heading of cases.md" \
-  "" "$(only 'rules.md: points at ' "$OUT")"
+assert_eq "HARNESS-092 AC-6, HARNESS-155 PO-5: the pointer texts of rules.md are the last six of C-1's eight, in file order" \
+  "$H155_RU_POINTERS" "$(pointer_list "$REPO_ROOT")"
+while IFS= read -r l; do
+  assert_eq "HARNESS-155 AC-5: ${l%%|*} holds the pointer \"${l#*|}\" its moved rule carried, and no other" \
+    "${l#*|}" "$(pointer_list_file "$REPO_ROOT/${l%%|*}")"
+done <<<"$H155_HOME_POINTERS"
+assert_eq "HARNESS-092 AC-1: every pointer in rules.md and in the homes of the moved rules names a ## heading of cases.md" \
+  "" "$(while IFS= read -r l; do case "$l" in *': points at "'*'", not a ## heading of cases.md') printf '%s\n' "$l" ;; esac; done <<< "$OUT")"
+assert_eq "HARNESS-155 AC-3: every moved rule's opening line is at column 0 of each home its rule moved to (8 checks; a procedure: home is read as procedure.md)" \
+  "" "$(for h in $H155_HOMES; do only "$h: missing line " "$OUT"; printf '\n'; done | awk 'NF')"
 assert_eq "rules_trim_problems over the real tree prints nothing: every rule kept, every case moved and pointed at" \
   "" "$OUT"
 
@@ -679,10 +790,12 @@ d="$(fresh_case bold)"; subst "$d/$RULES" '**Portability.**' '**Portable.**'
 assert_eq "a reworded bold paragraph opener is reported, naming it" \
   'rules.md: missing line "**Portability.**"' "$(rules_trim_problems "$d")"
 
+# HARNESS-155 (C-4): the per-phase-plan opener left rules.md with ru.models,
+# so the control is made in the fixture's lead-po.md, one of its two homes.
 d="$(fresh_case bold-rewrapped)"
-subst "$d/$RULES" 'not a judgement made' 'not a'$'\n''judgement made'
+subst "$d/$H155_PO" 'not a judgement made' 'not a'$'\n''judgement made'
 assert_eq "a wrapped opener whose first line is broken differently is reported: GREEN keeps today's break" \
-  'rules.md: missing line "**The per-phase plan is `.claude/harness/models.conf`, not a judgement made"' \
+  '.claude/agents/lead-po.md: missing line "**The per-phase plan is `.claude/harness/models.conf`, not a judgement made"' \
   "$(rules_trim_problems "$d")"
 
 d="$(fresh_case labelled-indented)"; subst "$d/$RULES" '- **Plain words.**' '  - **Plain words.**'
@@ -746,12 +859,14 @@ LIST
 assert_eq "with no cases.md, each of the fixture's 6 pointers is reported, then each of the 11 needles missing, in Contract order" \
   "$want" "$(rules_trim_problems "$d")"
 
+# HARNESS-155 (C-4): the model section is no longer a pointed section (its
+# pointer left with ru.models), so the pointer that moves is the budget's.
 d="$(fresh_case pointer-moved)"
-subst "$d/$RULES" '`tdd-cycle`, `reference/cases.md`, ""The default model" against itself").' '`tdd-cycle`).'
-subst "$d/$RULES" '- **Some ecosystems have no in-file split at all** - go.mod.' \
-  '- **Some ecosystems have no in-file split at all** - go.mod (`reference/cases.md`).'
+subst "$d/$RULES" 'The budget (the case: `tdd-cycle`, `reference/cases.md`, "HARNESS-014: eighteen mutations, no defect").' 'The budget (the case: `tdd-cycle`).'
+subst "$d/$RULES" '- **Lead with the outcome.** What is now true.' \
+  '- **Lead with the outcome.** What is now true (`reference/cases.md`).'
 assert_eq "a section whose pointer moved to the next section is reported, naming the section" \
-  'rules.md: The model each agent runs on does not point at reference/cases.md' "$(rules_trim_problems "$d")"
+  'rules.md: Mutation work per story does not point at reference/cases.md' "$(rules_trim_problems "$d")"
 
 d="$(fresh_case pointer-bare)"
 subst "$d/$RULES" 'The budget (the case: `tdd-cycle`, `reference/cases.md`, "HARNESS-014: eighteen mutations, no defect").' 'The budget (the case: `cases.md`).'
@@ -887,6 +1002,65 @@ assert_eq "C-2: a pointer line comes after the rules.md lines and before the cas
   'rules.md: still carries "IMPLAUSIBLE: sed -i option"'$'\n'"$(pt 'Four needles')"$'\n''cases.md: missing "keeping `-0` out of the coordinate generator"' \
   "$(rules_trim_problems "$d")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-155 (story C-4, AC-3, AC-5): the openers and pointers of the moved
+# rules are read in their homes. Each case is the compliant fixture with one
+# site changed, and the whole report compared.
+describe "HARNESS-155 AC-3, AC-5  a moved rule's opener and pointer are read in its homes"
+
+# hm <home> <opener>   The one line the guard prints for an opener missing from
+# a home.
+hm() { printf '%s: missing line "%s"' "$1" "$2"; }
+H155_RED_MAY='**RED may declare a test dependency, and only a test dependency.**'
+H155_WHEN_RED='**When RED needs something the manifest cannot carry, it stops and says so.**'
+H155_PLAN='**The per-phase plan is `.claude/harness/models.conf`, not a judgement made'
+
+d="$(fresh_case h155-reworded)"; subst "$d/$H155_TD" "$H155_RED_MAY" '**RED may declare test dependencies only.**'
+assert_eq "HARNESS-155 AC-3: an opener reworded in its home is reported once, with the home's path" \
+  "$(hm "$H155_TD" "$H155_RED_MAY")" "$(rules_trim_problems "$d")"
+
+d="$(fresh_case h155-one-of-two)"; drop "$d/$H155_PM" "$H155_WHEN_RED"
+assert_eq "HARNESS-155 AC-3: an opener of a two-home rule missing from one home is reported for that home only" \
+  "$(hm "$H155_PM" "$H155_WHEN_RED")" "$(rules_trim_problems "$d")"
+
+d="$(fresh_case h155-indented)"; subst "$d/$H155_PO" "$H155_PLAN" "  $H155_PLAN"
+assert_eq "HARNESS-155 AC-3: a home's opener is pinned at column 0: an indented copy does not count" \
+  "$(hm "$H155_PO" "$H155_PLAN")" "$(rules_trim_problems "$d")"
+
+d="$(fresh_case h155-left-behind)"; drop "$d/$H155_TD" '- **Lockfiles are permitted unchecked.**'
+printf '%s\n' '- **Lockfiles are permitted unchecked.** Still here.' >> "$d/$RULES"
+assert_eq "HARNESS-155 AC-3: an opener left in rules.md and not in its home is missing from the home: rules.md does not stand in for it" \
+  "$(hm "$H155_TD" '- **Lockfiles are permitted unchecked.**')" "$(rules_trim_problems "$d")"
+
+d="$(fresh_case h155-home-absent)"; rm -f "$d/$H155_TD"
+assert_eq "HARNESS-155 AC-3: with no test-developer.md, each of its five openers is reported, in list order" \
+  "$(while IFS= read -r l; do [ "${l%%|*}" = "$H155_TD" ] && { hm "$H155_TD" "${l#*|}"; printf '\n'; }; done <<<"$H155_HOME_PREFIXES" | awk 'NF')" \
+  "$(rules_trim_problems "$d")"
+
+d="$(fresh_case h155-ptr-ok)"
+printf '\n%s\n%s\n' 'Ask it (the case: `tdd-cycle`, `reference/cases.md`, "Four private' 'copies of "a source module"").' >> "$d/$H155_TD"
+assert_eq "HARNESS-155 AC-5: a wrapped pointer in a home that names a ## heading of cases.md is silent, and is extracted whole" \
+  'silent | Four private copies of "a source module"' "$([ -z "$(rules_trim_problems "$d")" ] && printf silent) | $(pointer_list_file "$d/$H155_TD")"
+
+d="$(fresh_case h155-ptr-bad)"
+printf '\n%s\n' 'Record it (the case: `tdd-cycle`, `reference/cases.md`, ""The default modle" against itself").' >> "$d/$H155_PO"
+assert_eq "HARNESS-155 AC-5: a pointer in a home that names no ## heading is reported once, with the home's path" \
+  '.claude/agents/lead-po.md: points at ""The default modle" against itself", not a ## heading of cases.md' "$(rules_trim_problems "$d")"
+
+d="$(fresh_case h155-order)"
+subst "$d/$RULES" '**Portability.**' '**Portable.**'
+drop "$d/$H155_PM" "$H155_PLAN"; subst "$d/$H155_PO" "$H155_PLAN" '**The plan.**'
+subst "$d/$H155_TD" "$H155_RED_MAY" '**RED may.**'
+printf '\n%s\n' 'See (`reference/cases.md`, "No such case").' >> "$d/$H155_TD"
+drop "$d/$CASES" 'keeping `-0` out of the coordinate generator'
+assert_eq "HARNESS-155 C-4: the home lines come after the rules.md lines and before cases.md's, homes in the order test-developer, lead-po, procedure, each its openers then its pointers" \
+  'rules.md: missing line "**Portability.**"
+'"$(hm "$H155_TD" "$H155_RED_MAY")"'
+.claude/agents/test-developer.md: points at "No such case", not a ## heading of cases.md
+'"$(hm "$H155_PO" "$H155_PLAN")"'
+'"$(hm "$H155_PM" "$H155_PLAN")"'
+cases.md: missing "keeping `-0` out of the coordinate generator"' "$(rules_trim_problems "$d")"
+
 # ===========================================================================
 # HARNESS-153. Every always-loaded rule has an id, its consumers and a home,
 # and a check fails when one is lost or unreachable. The constants are the
@@ -923,14 +1097,14 @@ cm.run.queue | unclear | CLAUDE.md
 cm.context | all | CLAUDE.md
 cm.reporting | all | CLAUDE.md
 ru.path-ownership | all | rules.md
-ru.bootstrap | role:lead-po | rules.md
+ru.bootstrap | role:lead-po | .claude/agents/lead-po.md
 ru.portability | unclear | rules.md
-ru.classify | role:test-developer | rules.md
+ru.classify | role:test-developer | .claude/agents/test-developer.md
 ru.models.why | all | rules.md
-ru.models | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW, role:lead-po | rules.md
+ru.models | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW, role:lead-po | procedure:rules, .claude/agents/lead-po.md
 ru.phase-permissions | all | rules.md
-ru.red-manifest | role:test-developer | rules.md
-ru.red-manifest.stop | role:test-developer, orchestrator:RED | rules.md
+ru.red-manifest | role:test-developer | .claude/agents/test-developer.md
+ru.red-manifest.stop | role:test-developer, orchestrator:RED | .claude/agents/test-developer.md, procedure:RED
 ru.non-negotiables | all | rules.md
 ru.history | reference | rules.md
 ru.mutation-budget | unclear | rules.md
@@ -945,6 +1119,9 @@ ru.reporting | all | rules.md'
 #
 # HARNESS-154 (story C-1): three rows above moved their homes out of
 # CLAUDE.md, and the one `pointer` row is cm.two-stories' trigger line.
+# HARNESS-155 (story C-1): five more moved out of rules.md (ru.bootstrap,
+# ru.classify, ru.models, ru.red-manifest, ru.red-manifest.stop), homes in
+# C-1's order; no row was added here.
 OTHER_ROWS='pointer | cm.two-stories | .claude/skills/parallel-stories/SKILL.md | Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.'
 
 # HARNESS-154 C-5 (settled: read out): RULE_ROWS at fdaa67b with the home
@@ -1903,8 +2080,9 @@ d="$(rm_case trace-small)"; tf="$WORK/rm-small.trace"; rm_trace "$tf" "$d" 3
 n_small="$(rm_total "$tf")"
 # HARNESS-154 (C-4): the real registry names three procedure parts
 # (GATES, RED, GREEN), so the real tree costs one mkdir and three bash.
-assert_eq "AC-6: the count does not grow with the corpus: 4 over the 91-unit real tree (one mkdir, three bash for its three procedure parts), 0 over the three-unit fixture" \
-  "4 0" "$n_real $n_small"
+# HARNESS-155 (C-4): ru.models adds procedure:rules, a fourth part: 5.
+assert_eq "AC-6: the count does not grow with the corpus: 5 over the 91-unit real tree (one mkdir, four bash for its four procedure parts), 0 over the three-unit fixture" \
+  "5 0" "$n_real $n_small"
 
 d="$(rm_case trace-one-part)"; rm_procedure "$d"
 rm_map "$d" 'rule | fx.a | all | CLAUDE.md' 'rule | fx.b | orchestrator:GATES | procedure:GATES'
@@ -2002,24 +2180,31 @@ H154_PTR_LINE="cm.two-stories: no line in the always-loaded text points at $H154
 # mutate.sh range).
 H154_FAST_FIRST='`--fast` exists because RED otherwise only ever runs the test command, while'
 H154_FAST_LAST='recorded: it is not a full run.'
-# C-6 (settled: read out): `<file> <baseline at fdaa67b> <ceiling>`, bytes
-# with CRs removed; ceiling = baseline + 1,200 for an agent file, + 1,500 for
-# a procedure part. CLAUDE.md's is PO-3's.
+# C-6 (settled: read out): `<file> <baseline> <where the baseline was read>
+# <ceiling>`, bytes with CRs removed; ceiling = baseline + 1,200 for an agent
+# file, + 1,500 for a procedure part. CLAUDE.md's is PO-3's.
+#
+# HARNESS-155 (C-6, PO-2, decided by the user 2026-12-16): four rows carry
+# that story's ceilings instead, each the size at 3b20e2f plus its allowance:
+# test-developer.md 13685 + 3700, lead-po.md 18749 + 3000, part rules
+# 4819 + 2500, part RED 2431 + 600 (tightened from 3532). The other ten rows
+# are HARNESS-154's, unchanged. A later story that adds past a ceiling raises
+# its row and says why.
 H154_CM_CEIL=11300
-H154_FILE_CEILS='.claude/agents/test-developer.md 12871 14071
-.claude/agents/feature-developer.md 11040 12240
-.claude/agents/lead-po.md 18334 19534
-.claude/agents/lead-designer.md 2675 3875
-.claude/agents/mutation-tester.md 2741 3941'
-H154_PART_CEILS='head 2301 3801
-PLANNED 8649 10149
-RED 2032 3532
-GREEN 7297 8797
-GATES 12860 14360
-REVIEW 3102 4602
-returns 3291 4791
-rules 4819 6319
-finish 339 1839'
+H154_FILE_CEILS='.claude/agents/test-developer.md 13685 3b20e2f 17385
+.claude/agents/feature-developer.md 11040 fdaa67b 12240
+.claude/agents/lead-po.md 18749 3b20e2f 21749
+.claude/agents/lead-designer.md 2675 fdaa67b 3875
+.claude/agents/mutation-tester.md 2741 fdaa67b 3941'
+H154_PART_CEILS='head 2301 fdaa67b 3801
+PLANNED 8649 fdaa67b 10149
+RED 2431 3b20e2f 3031
+GREEN 7297 fdaa67b 8797
+GATES 12860 fdaa67b 14360
+REVIEW 3102 fdaa67b 4602
+returns 3291 fdaa67b 4791
+rules 4819 3b20e2f 7319
+finish 339 fdaa67b 1839'
 
 # --- AC-4: the old-address scan (story C-3) ---------------------------------
 #
@@ -2034,24 +2219,39 @@ finish 339 1839'
 #
 # KNOWN LIMIT: a reference whose `CLAUDE.md` and needle fall on different
 # lines is not seen (a control below pins that it is not).
+#
+# HARNESS-155 (story C-3): old_address_problems <root> [<name> <needle>...].
+# With <root> alone it is the scan above, word for word. Given a <name> and
+# any number of needles, it is the same scan for that name: a line holding
+# <name> and, on the same line, one of the needles, every one a fixed string,
+# case-sensitive, reported as `<path>: points at text <name> no longer holds`.
+# The name and the needles reach awk through its environment, so nothing in
+# them is an escape sequence.
 H154_OLD_NEEDLES=('Two stories at once' 'worktree recipe' 'declaration line' '--fast paragraph' '`--fast` exists because')
 H154_OLD_SKIP=" .claude/tests/rules-trim.test.sh .claude/tests/rules-corpus.txt .claude/tests/rules-map.conf "
-old_address_problems() { # <root>
-  local root="$1" d f
-  local -a dirs=() all=() files=()
+old_address_problems() { # <root> [<name> <needle>...]
+  local root="$1" d f name nl
+  local -a dirs=() all=() files=() needles=()
+  if [ "$#" -ge 2 ]; then name="$2"; shift 2; needles=("$@")
+  else name="CLAUDE.md"; needles=("${H154_OLD_NEEDLES[@]}")
+  fi
   for d in .claude scripts; do [ -d "$root/$d" ] && dirs+=("$d"); done
   [ "${#dirs[@]}" -gt 0 ] || return 0
+  [ "${#needles[@]}" -gt 0 ] || return 0
   mapfile -t all < <(cd "$root" && find "${dirs[@]}" \( -path .claude/state -o -path .claude/worktrees \) -prune -o -type f -print 2>/dev/null | LC_ALL=C sort)
   for f in "${all[@]}"; do
     case "$H154_OLD_SKIP" in *" $f "*) continue ;; esac
     files+=("$f")
   done
   [ "${#files[@]}" -gt 0 ] || return 0
-  ( cd "$root" && awk -v n1="${H154_OLD_NEEDLES[0]}" -v n2="${H154_OLD_NEEDLES[1]}" -v n3="${H154_OLD_NEEDLES[2]}" \
-      -v n4="${H154_OLD_NEEDLES[3]}" -v n5="${H154_OLD_NEEDLES[4]}" '
+  printf -v nl '%s\n' "${needles[@]}"
+  ( cd "$root" && OA_NAME="$name" OA_NEEDLES="${nl%$'\n'}" awk '
+    BEGIN { name = ENVIRON["OA_NAME"]; n = split(ENVIRON["OA_NEEDLES"], nd, "\n") }
     FNR == 1 { hit = 0 }
-    !hit && index($0, "CLAUDE.md") && (index($0, n1) || index($0, n2) || index($0, n3) || index($0, n4) || index($0, n5)) {
-      print FILENAME ": points at text CLAUDE.md no longer holds"; hit = 1
+    !hit && index($0, name) {
+      for (i = 1; i <= n; i++) if (nd[i] != "" && index($0, nd[i])) {
+        print FILENAME ": points at text " name " no longer holds"; hit = 1; break
+      }
     }' "${files[@]}" )
   return 0
 }
@@ -2138,8 +2338,9 @@ $RULE_CONSUMERS" "$(count_lines "$RULE_CONSUMERS")
 $(while IFS= read -r l; do printf '%s\n' "${l% | *}"; done <<<"$RULE_ROWS")"
 assert_eq "C-2: H154_C2 and its trailing blank line are 16 lines and 781 bytes" \
   "16 781" "$(printf '%s\n\n' "$H154_C2" | awk 'END { print NR }') $(printf '%s\n\n' "$H154_C2" | wc -c | tr -d ' ')"
-assert_eq "C-6: every agent ceiling is its baseline + 1200 and every part ceiling its baseline + 1500" \
-  "5 9" "$(awk '$3 == $2 + 1200 { n++ } END { print n + 0 }' <<<"$H154_FILE_CEILS") $(awk '$3 == $2 + 1500 { n++ } END { print n + 0 }' <<<"$H154_PART_CEILS")"
+assert_eq "C-6, HARNESS-155 C-6: three agent ceilings are their fdaa67b baseline + 1200 and seven part ceilings their fdaa67b baseline + 1500; test-developer.md, lead-po.md and parts RED and rules are their 3b20e2f size + 3700, 3000, 600 and 2500" \
+  "3 7 | .claude/agents/test-developer.md 13685+3700 .claude/agents/lead-po.md 18749+3000 | RED 2431+600 rules 4819+2500" \
+  "$(awk '$3 == "fdaa67b" && $4 == $2 + 1200 { n++ } END { print n + 0 }' <<<"$H154_FILE_CEILS") $(awk '$3 == "fdaa67b" && $4 == $2 + 1500 { n++ } END { print n + 0 }' <<<"$H154_PART_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_FILE_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_PART_CEILS")"
 assert_eq "C-1: OTHER_ROWS' trigger line is H154_TRIGGER, and names the skill" \
   "pointer | cm.two-stories | $H154_SKILL | $H154_TRIGGER" "$OTHER_ROWS"
 
@@ -2248,8 +2449,10 @@ assert_eq "AC-6 control: a file of 11301 bytes is over 11300, one of 11300 is wi
 assert_eq "AC-6, C-6: bytes are counted with CRs removed: 113 CRLF lines of 100 bytes are 11300" \
   "within 11300" "$(h154_file_within "$d" crlf 11300) $(h154_bytes "$d/crlf")"
 
-while read -r f base ceil; do
-  assert_eq "AC-6: $f grew by at most 1200 bytes over its $base at fdaa67b (ceiling $ceil)" \
+# HARNESS-155 (C-4): the allowance and the commit are the row's own, so a
+# HARNESS-154 row keeps its title word for word.
+while read -r f base at ceil; do
+  assert_eq "AC-6: $f grew by at most $((ceil - base)) bytes over its $base at $at (ceiling $ceil)" \
     within "$(h154_file_within "$REPO_ROOT" "$f" "$ceil")"
 done <<<"$H154_FILE_CEILS"
 
@@ -2267,15 +2470,17 @@ h154_part_within() { # <stub dir> <part> <ceiling>
   h154_within "$(h154_bytes "$o")" "$3"
 }
 h154_parts_root "$REPO_ROOT" "$WORK/h154-parts"
-while read -r p base ceil; do
-  assert_eq "AC-6: procedure part $p grew by at most 1500 bytes over its $base at fdaa67b (ceiling $ceil)" \
+while read -r p base at ceil; do
+  assert_eq "AC-6: procedure part $p grew by at most $((ceil - base)) bytes over its $base at $at (ceiling $ceil)" \
     within "$(h154_part_within "$WORK/h154-parts" "$p" "$ceil")"
 done <<<"$H154_PART_CEILS"
 d="$WORK/h154-parts-big"; h154_parts_root "$REPO_ROOT" "$d"
 awk '{ print } /^\*\*RED → GREEN\.\*\*/ && !done { for (i = 0; i < 20; i++) print "padding padding padding padding padding padding padding padding padding padding"; done = 1 }' \
   "$REPO_ROOT/$RM_PROC_MD" > "$d/$RM_PROC_MD"
+# HARNESS-155: the ceiling is read from the table (3031 since that story).
+h154_red_ceil="$(awk '$1 == "RED" { print $4 }' <<<"$H154_PART_CEILS")"
 assert_eq "AC-6 control: the RED part (the RED → GREEN block) with 1,600 bytes added is over its ceiling" \
-  "over" "$(r="$(h154_part_within "$d" RED 3532)"; case "$r" in *", over 3532") printf over ;; *) printf '%s' "$r" ;; esac)"
+  "over" "$(r="$(h154_part_within "$d" RED "$h154_red_ceil")"; case "$r" in *", over $h154_red_ceil") printf over ;; *) printf '%s' "$r" ;; esac)"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-154 AC-5, AC-6, AC-4 over the real CLAUDE.md, and AC-7: one assertion each on every reading"
@@ -2299,5 +2504,206 @@ printf 'BOOTSTRAPPED=yes\n' > "$d/.claude/harness/project.conf"
 printf '%*s' 12241 '' > "$d/$H154_FD"
 assert_eq "AC-7 control: on a bootstrapped tree an agent file over its ceiling is still judged (the agent files are not the project's own)" \
   "bootstrapped | 12241 bytes, over 12240" "$(left_reading "$d" "$LEFT_SINCE_CLAUDE_MD") | $(h154_file_within "$d" "$H154_FD" 12240)"
+
+
+# ===========================================================================
+# HARNESS-155. rules.md keeps what every agent needs, and five rules move to
+# the role and phase that act on them (story C-1): ru.bootstrap and ru.models
+# to lead-po.md, ru.classify, ru.red-manifest and ru.red-manifest.stop to
+# test-developer.md, ru.models to the procedure's `rules` part and
+# ru.red-manifest.stop to its RED part, each word for word. The registry
+# rows (RULE_ROWS) are the move and HARNESS-153's check holds it (AC-1, AC-4);
+# the openers and pointers follow the text (AC-3, AC-5, in the HARNESS-087
+# block above); below are the controls on copies of the real tree, the
+# consumers that may not move (AC-2), the old addresses (AC-6) and the bytes
+# (AC-7). Every constant is the story's Contract, read out. No assertion here
+# goes through left_pin (C-7): rules.md, procedure.md and the agent files are
+# replaced by a refresh, so they are judged on every reading.
+# ===========================================================================
+
+# AC-7, C-6, PO-4 (settled: read out). C-2 gives 18171 bytes and 276 lines;
+# the line bound is CAP, above.
+H155_RU_CEIL=18500
+# AC-1's control line: rules_map_problems' own message, whole, homes in C-1's
+# order.
+H155_STOP_LINE='ru.red-manifest.stop: orchestrator:RED is not given .claude/agents/test-developer.md, procedure:RED'
+# ru.red-manifest.stop's paragraph, first and last line, as rules.md holds it
+# today and every home holds it after the move (DV-1's mutate.sh range).
+H155_STOP_FIRST='**When RED needs something the manifest cannot carry, it stops and says so.**'
+H155_STOP_LAST='exactly the condition under which an agent invents one.'
+# AC-2 (PO-3): the rows that may not move, in rules_map_rows' shape and
+# registry order.
+H155_STAY_ROWS='ru.portability | unclear | rules.md
+ru.history | reference | rules.md
+ru.mutation-budget | unclear | rules.md'
+# AC-4: the eight rules that stay, 39 units.
+H155_STAY_RULES='ru.path-ownership ru.portability ru.models.why ru.phase-permissions ru.non-negotiables ru.history ru.mutation-budget ru.reporting'
+# AC-4's control: ru.non-negotiables/5, first and last line in rules.md.
+H155_NN5_FIRST='  Three defences, cheapest first: anchor the match'
+H155_NN5_LAST='  load-bearing whether or not it looks it.'
+# C-3: the old addresses of the moved paragraphs, on a line naming rules.md.
+H155_OLD_NEEDLES=('RED may declare' 'test dependency' 'manifest cannot carry' 'Lockfiles are permitted' '__probe_' 'for classify.sh' 'test that needs' 'roles split by kind' 'GREEN and GATES never move' '**The per-phase plan' 'only time the Lead PO')
+# AC-6: the sentence the five agent files cite, and what keeps it true of
+# rules.md: ru.models.why's sentence, and C-2's words.
+H155_CITE='`.claude/harness/rules.md` says why, and says that the orchestrator records the model it actually resolved'
+H155_RECORDS='records the model each dispatch resolved to'
+
+# h155_copy <from root> <to root>   h154_copy's files, plus the two
+# rules_trim_problems reads besides them (cases.md and tdd-cycle's SKILL.md).
+h155_copy() {
+  local f
+  h154_copy "$1" "$2"
+  for f in "$CASES" "$SKILL"; do
+    [ -f "$1/$f" ] || continue
+    mkdir -p "$2/$(dirname "$f")"; cp "$1/$f" "$2/$f"
+  done
+}
+# h155_cut <file> <first> <last>   Delete the lines from the first one BEGINNING
+# with <first> through the next one EQUAL to <last>.
+h155_cut() {
+  awk -v a="$2" -v b="$3" '!on && substr($0, 1, length(a)) == a { on = 1 } !on { print } on && $0 == b { on = 0 }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+h155_oa_line() { printf '%s: points at text rules.md no longer holds' "$1"; }
+h155_oa() { old_address_problems "$1" rules.md "${H155_OLD_NEEDLES[@]}"; }
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155: the pinned values are the Contract's"
+
+assert_eq "C-3: eleven old-address needles for rules.md; AC-4: the eight rules that stay are 39 units of RULE_UNITS" \
+  "11 | 8 39" "${#H155_OLD_NEEDLES[@]} | $(awk -v keep=" $H155_STAY_RULES " 'index(keep, " " $1 " ") { r++; u += $2 } END { print r + 0, u + 0 }' <<<"$RULE_UNITS")"
+assert_eq "AC-4: in RULE_ROWS each of the eight rules that stay has rules.md as its only home" \
+  "8" "$(awk -F ' [|] ' -v keep=" $H155_STAY_RULES " 'index(keep, " " $1 " ") && $3 == "rules.md" { n++ } END { print n + 0 }' <<<"$RULE_ROWS")"
+assert_eq "C-1: RULE_ROWS homes the five moved rules in C-1's homes, in C-1's order, and nothing of them in rules.md" \
+  "ru.bootstrap | .claude/agents/lead-po.md
+ru.classify | .claude/agents/test-developer.md
+ru.models | procedure:rules, .claude/agents/lead-po.md
+ru.red-manifest | .claude/agents/test-developer.md
+ru.red-manifest.stop | .claude/agents/test-developer.md, procedure:RED" \
+  "$(awk -F ' [|] ' '$1 == "ru.bootstrap" || $1 == "ru.classify" || $1 == "ru.models" || $1 == "ru.red-manifest" || $1 == "ru.red-manifest.stop" { print $1 " | " $3 }' <<<"$RULE_ROWS")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155 AC-1: every moved paragraph is given to everyone who acts on it"
+
+# The real-tree half is HARNESS-153 AC-7's two assertions above (both
+# readings). The control is a copy of the real tree with ru.red-manifest.stop's
+# paragraph removed from procedure.md alone, read as adopted so that it holds
+# on every tree: procedure.md is one a refresh replaces.
+d="$WORK/h155-ac1"; h154_copy "$REPO_ROOT" "$d"
+h154_without "$d/$RM_PROC_MD" "$H155_STOP_FIRST" "$H155_STOP_LAST"
+assert_eq "AC-1 control: the real tree with ru.red-manifest.stop's paragraph removed from procedure.md alone gives exactly one line, orchestrator:RED not given the rule's homes" \
+  "$H155_STOP_LINE" "$(rules_map_problems "$d" adopted)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155 AC-2: the consumers did not shrink, and three rules may not move"
+
+# The consumer column is HARNESS-154's AC-2 assertion above, unchanged
+# (RULE_CONSUMERS). The control here takes a consumer away from a rule this
+# story moves.
+assert_eq "AC-2 (PO-3): ru.portability, ru.history and ru.mutation-budget still have rules.md as their only home" \
+  "$H155_STAY_ROWS" "$(rules_map_rows "$REPO_ROOT" | awk -F ' [|] ' '$1 == "ru.portability" || $1 == "ru.history" || $1 == "ru.mutation-budget" { print }')"
+d="$WORK/h155-ac2"; rm -rf "$d"; mkdir -p "$d/.claude/tests"; cp "$REPO_ROOT/$RM_MAP" "$d/$RM_MAP"
+awk -F '|' 'BEGIN { OFS = "|" } { if ($1 ~ /^rule *$/ && $2 ~ /^ *ru[.]models *$/) sub(/, role:lead-po/, "", $3); print }' "$d/$RM_MAP" > "$d/$RM_MAP.new" && mv "$d/$RM_MAP.new" "$d/$RM_MAP"
+want="$(rm_swap 'ru.models | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW, role:lead-po' 'ru.models | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW' "$RULE_CONSUMERS")"
+assert_eq "AC-2 control: the expectation differs from RULE_CONSUMERS in exactly the ru.models row" \
+  "ru.models" "$(diff <(printf '%s\n' "$want") <(printf '%s\n' "$RULE_CONSUMERS") | awk '/^</ { n++; r = $2 } END { print (n == 1 ? r : n " rows") }')"
+assert_eq "AC-2 control: a copy of the registry with role:lead-po removed from ru.models no longer equals RULE_CONSUMERS: it differs in exactly that row" \
+  "$want" "$(h154_cut "$(rules_map_rows "$d")")"
+cp "$REPO_ROOT/$RM_MAP" "$d/$RM_MAP"
+awk -F '|' 'BEGIN { OFS = "|" } { if ($1 ~ /^rule *$/ && $2 ~ /^ *ru[.]history *$/) $4 = $4 ", .claude/agents/lead-po.md"; print }' "$d/$RM_MAP" > "$d/$RM_MAP.new" && mv "$d/$RM_MAP.new" "$d/$RM_MAP"
+assert_eq "AC-2 control: a copy of the registry giving ru.history a second home is no longer the three rows" \
+  "$(rm_swap 'ru.history | reference | rules.md' 'ru.history | reference | rules.md, .claude/agents/lead-po.md' "$H155_STAY_ROWS")" \
+  "$(rules_map_rows "$d" | awk -F ' [|] ' '$1 == "ru.portability" || $1 == "ru.history" || $1 == "ru.mutation-budget" { print }')"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155 AC-3: the opening lines follow the text"
+
+# The real-tree and fixture halves are in the HARNESS-087 block above. The
+# control is a copy of the real tree, so the opener is pinned where GREEN
+# pastes it and not only where a fixture says it is.
+d="$WORK/h155-ac3"; h155_copy "$REPO_ROOT" "$d"
+subst "$d/$H155_TD" '**RED may declare a test dependency, and only a test dependency.**' '**RED may declare test dependencies, and only those.**'
+assert_eq "AC-3 control: the real tree with the opener \"**RED may declare a test dependency, and only a test dependency.**\" reworded in test-developer.md gives exactly one line" \
+  '.claude/agents/test-developer.md: missing line "**RED may declare a test dependency, and only a test dependency.**"' \
+  "$(rules_trim_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155 AC-4: everything that stays is still in rules.md"
+
+# The real-tree half is HARNESS-153 AC-7's two assertions above: a staying
+# unit lost from rules.md is a line there. The control cuts one, on a copy.
+d="$WORK/h155-ac4"; h154_copy "$REPO_ROOT" "$d"
+h155_cut "$d/$RULES" "$H155_NN5_FIRST" "$H155_NN5_LAST"
+assert_eq "AC-4 control: the real tree with \"Three defences, cheapest first\" to \"load-bearing whether or not it looks it.\" cut from rules.md gives exactly one line" \
+  "ru.non-negotiables/5: not in rules.md" "$(rules_map_problems "$d" adopted)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155 AC-6: nothing points at the old place"
+
+assert_eq "AC-6: no file under .claude or scripts points at text rules.md no longer holds" \
+  "" "$(h155_oa "$REPO_ROOT")"
+
+d="$(h154_oa h155-control)"; printf '%s\n' '`rules.md`, "RED may declare a test dependency"' > "$d/.claude/x.md"
+assert_eq "AC-6 control: a fixture file holding the line \`rules.md\`, \"RED may declare a test dependency\" gives exactly one line" \
+  "$(h155_oa_line .claude/x.md)" "$(h155_oa "$d")"
+
+d="$(h154_oa h155-each)"
+i=0; want=""
+for n in "${H155_OLD_NEEDLES[@]}"; do
+  i=$((i + 1)); printf -v nf 'scripts/n%02d.sh' "$i"; printf 'see rules.md: %s\n' "$n" > "$d/$nf"
+  want="$want${want:+$'\n'}$(h155_oa_line "$nf")"
+done
+assert_eq "AC-6, C-3: each of the eleven needles, on a line with rules.md, is one line per file, in LC_ALL=C path order" \
+  "$want" "$(h155_oa "$d")"
+
+d="$(h154_oa h155-two-names)"
+printf '%s\n' 'CLAUDE.md, Two stories at once' > "$d/scripts/a.sh"
+printf '%s\n' 'rules.md: a test that needs this answer asks for it' > "$d/scripts/b.sh"
+printf '%s\n' 'CLAUDE.md: a test that needs this answer' 'rules.md, Two stories at once' > "$d/scripts/c.sh"
+assert_eq "C-3: one argument is HARNESS-154's scan, unchanged; a name and needles scan for that name alone (one-argument | rules.md)" \
+  "$(h154_oa_line scripts/a.sh) | $(h155_oa_line scripts/b.sh)" "$(old_address_problems "$d") | $(h155_oa "$d")"
+
+d="$(h154_oa h155-quiet)"
+printf '%s\n' 'see test-developer.md: RED may declare a test dependency' 'rules.md: red may declare' 'rules.md, "Reporting to the user"' > "$d/scripts/a.sh"
+printf '%s\n' 'rules.md, "A test' 'that needs this answer asks for it"' > "$d/scripts/b.sh"
+printf '%s\n' 'rules.md' > "$d/scripts/c.sh"
+assert_eq "AC-6, C-3: a needle without rules.md, a needle in another case, a section that stays, a citation split over two lines (the known limit) and rules.md alone are not old addresses" \
+  "" "$(h155_oa "$d")"
+assert_eq "C-3: a name given with no needles finds nothing" "" "$(old_address_problems "$d" rules.md)"
+
+d="$(h154_oa h155-escape)"; printf '%s\n' 'rules.md: **The per-phase plan' > "$d/scripts/a.sh"; printf '%s\n' 'rules.md: *The per-phase plan' > "$d/scripts/b.sh"
+assert_eq "C-3: a needle is a fixed string: \`**The per-phase plan\` matches itself and not a line with one star" \
+  "$(h155_oa_line scripts/a.sh)" "$(h155_oa "$d")"
+
+# The sentence the five agent files cite stays true of rules.md.
+for a in $RM_AGENTS; do
+  assert_eq "AC-6: .claude/agents/$a.md still cites $H155_CITE" \
+    1 "$(rm_words "$REPO_ROOT/.claude/agents/$a.md"; h154_occ "$H155_CITE" "$RM_T")"
+done
+h155_why="$(awk -F '\t' '$1 == "ru.models.why/1" { print $2 }' "$REPO_ROOT/$RM_CORPUS" | tr -d '\r')"
+assert_eq "AC-6: rules.md holds ru.models.why's sentence (\"Every definition in .claude/agents/ declares model: ...\") and C-2's \"$H155_RECORDS\", each exactly once" \
+  "1 1" "$(rm_words "$REPO_ROOT/$RULES"; printf '%s %s' "$(h154_occ "$h155_why" "$RM_T")" "$(h154_occ "$H155_RECORDS" "$RM_T")")"
+d="$WORK/h155-why"; rm -rf "$d"; mkdir -p "$d"; printf '%s\n' 'The per-phase plan is models.conf, and the orchestrator' 'records the model each dispatch' 'resolved to, by name.' > "$d/r.md"
+assert_eq "AC-6 control: C-2's words are found wrapped across lines, and ru.models.why's sentence is not found in a file without it" \
+  "1 0" "$(rm_words "$d/r.md"; printf '%s %s' "$(h154_occ "$H155_RECORDS" "$RM_T")" "$(h154_occ "$h155_why" "$RM_T")")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-155 AC-7: the saving, and where the bytes went"
+
+# The homes' ceilings are HARNESS-154's AC-6 rows above, four of them raised
+# (PO-2); the line bound is CAP, in HARNESS-087's AC-1.
+assert_eq "AC-7: rules.md is at most $H155_RU_CEIL bytes (PO-4; C-2 gives 18171)" \
+  within "$(h154_file_within "$REPO_ROOT" "$RULES" "$H155_RU_CEIL")"
+d="$WORK/h155-bytes"; rm -rf "$d"; mkdir -p "$d"
+printf '%*s' "$H155_RU_CEIL" '' > "$d/at"; printf '%*s' "$((H155_RU_CEIL + 1))" '' > "$d/over"
+assert_eq "AC-7 control: a file of 18501 bytes is over 18500, one of 18500 is within" \
+  "18501 bytes, over 18500 | within" "$(h154_file_within "$d" over "$H155_RU_CEIL") | $(h154_file_within "$d" at "$H155_RU_CEIL")"
+got=""
+while read -r f base at ceil; do
+  [ "$at" = 3b20e2f ] || continue
+  printf '%*s' "$((ceil + 1))" '' > "$d/over"; printf '%*s' "$ceil" '' > "$d/at"
+  got="$got${got:+ | }${f##*/} $(h154_file_within "$d" over "$ceil"), $(h154_file_within "$d" at "$ceil")"
+done <<<"$H154_FILE_CEILS"
+assert_eq "AC-7 control: one byte over each raised agent-file ceiling is over it, the ceiling itself within" \
+  "test-developer.md 17386 bytes, over 17385, within | lead-po.md 21750 bytes, over 21749, within" "$got"
 
 summary "rules-trim"

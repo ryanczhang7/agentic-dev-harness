@@ -145,7 +145,7 @@ boundaries 751
 briefs 31
 ci-local 52
 classify 77
-dispatch 343
+dispatch 354
 doctor 184
 floors 9
 gate-reminder 172
@@ -159,13 +159,13 @@ new-story 80
 phase 73
 phase-guard 388
 plan 318
-policy 17
+policy 44
 procedure 744
 profiles 132
 proven-tree 202
 refresh 226
 reporting 31
-rules-trim 186
+rules-trim 226
 run-lock 230
 run-queue 1027
 security-audit 52
