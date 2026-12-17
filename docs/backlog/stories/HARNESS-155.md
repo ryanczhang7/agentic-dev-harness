@@ -5,7 +5,7 @@ slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
 touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, scripts/check-grep-count.sh, .claude/skills/tdd-cycle/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -589,6 +589,46 @@ moves made by hand on a scratch copy, it printed
 `policy.test.sh` is RED's, and it is in Writes, `touches:` and C-0's RED
 row.
 
+*Amended in R-3 (RED, 2026-12-17), reason PO-8 (the user's decision after
+diff review round 2, findings 1 and 2).* The guard no longer tells a
+dispatch from a mention. It is an **allow-list of one sentence**, and what
+it refuses and passes is now exactly this:
+
+- The check is `names_mutation_tester` in `policy.test.sh`. It reads the
+  same text as before: `/advance-story`'s command file plus `procedure.md`
+  (`procedure_view`), and `/complete-story`'s command file.
+- It flattens that text: CR, LF and tab become a space, and runs of spaces
+  become one. Case is kept.
+- It removes every occurrence of each sentence in `ALLOWED_MENTIONS`, as a
+  fixed string, compared byte for byte (case, backticks and punctuation
+  included). Today the list holds one sentence, `ru.models`' list of agents
+  and their models (`procedure.md:690-694`), flattened:
+  "The user's split of 2026-11-11: `/advance-story`, `/complete-story` and
+  `/security-audit` declare `opus`, as do `test-developer`,
+  `feature-developer` and `mutation-tester`; the planning commands,
+  `lead-po` and `lead-designer` declare `fable`."
+- **Refused**: any `mutation-tester` (in any case) left after that. This is
+  `main`'s rule (HARNESS-015) with one exception. A dispatch in any
+  spelling, a negation, a conditional, a list and a near-copy of the allowed
+  sentence with one word changed are all refused alike.
+- **Passed**: the allowed sentence, however it is wrapped.
+- A mention needed somewhere else later is added to `ALLOWED_MENTIONS`
+  deliberately, by its exact flattened text, in a story that says why.
+- The message is unchanged: ``<file>: dispatches `mutation-tester`; only
+  /audit-mutations may``. So is the `--gate mutation` refusal.
+- `DISPATCH_RES`, `dispatches_mutation_tester` and `negated` are removed.
+  What PO-7 and R-1/R-2 said below about needles, negations and known
+  limits no longer applies.
+- The fixture cases: five that were silent now print the one line (the
+  negations, the bold negation, the list, "hand it off to / send it to",
+  "no ... dispatch"). Nine are new: the allowed sentence rewrapped is silent;
+  a one-word near-copy is refused; round 2's three routing spellings and
+  four negation sentences are refused. The `policy` floor goes from 35 to
+  44. Probes against the real `procedure.md` are in `## Regressions` R-3.
+
+*Superseded by the R-3 amendment above (kept for the record): the PO-7 and
+R-1/R-2 design, from here to the end of C-10.*
+
 The check is `dispatches_mutation_tester`. It flattens the site's text to
 one lower-case line, so a dispatch wrapped across lines is still one, and
 then applies three extended regexes (`DISPATCH_RES`). The guard
@@ -844,6 +884,8 @@ name, below the table.
 - GREEN (2026-12-17): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh`, exit 0, for `gates.sh` (log line 17, All required gates passed), for the seven story suites (`7 harness suite(s) passed.`) and for the other 31 suites (`31 harness suite(s) passed.`), so none was re-run; `git diff beb7f30 -- .claude/tests ':!.claude/tests/rules-map.conf'` empty; the hook and script edits are five comment lines, one line each; rules.md 18,171 bytes, 276 lines. Three further stale comments (lib.sh 140, 376; plan.sh 170) are outside C-3 and left for the diff review.
 - DIFF-REVIEW round 1 (2026-12-17): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). RED return R-1/R-2 (2026-12-17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), one dispatch resumed once for the runs after the old self-test released the lock; no override in either brief.
 - GREEN after return R-1/R-2 (2026-12-17): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`); carried round 1 findings 3 and 4; no override. Orchestrator check: `git diff 96fbb4c -- .claude/tests` empty; five comment or index lines changed in place; `attest.sh check` `fresh`, exit 0, for the eight-suite run and `gates.sh` (All required gates passed).
+- DIFF-REVIEW round 2 (2026-12-17): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override.
+- RED return R-3 (2026-12-17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`); no override. GREEN after R-3: a no-op, not dispatched (source untouched; the suites and `gates.sh --fast` fresh and green, verified by the orchestrator).
 
 ## Out of scope
 
@@ -885,7 +927,7 @@ none lowered):
 | `lib` | 356 | 356 | 356 passed, 0 failed (one comment line) | - |
 | `phase-guard` | 388 | 388 | 388 passed, 0 failed (one comment line) | - |
 | `sigpipe` | 91 | 91 | 91 passed, 0 failed (one comment line) | - |
-| `policy` | 17 | 26, then 35 in R-1/R-2 | 26 passed, 0 failed (C-10, PO-7); 35 passed, 0 failed after R-1/R-2 (outside copy of f7aa910) | 26 passed, 0 failed; 35 after R-1/R-2 |
+| `policy` | 17 | 26, then 35 in R-1/R-2, then 44 in R-3 | 26 passed, 0 failed (C-10, PO-7); 35 passed, 0 failed after R-1/R-2 (outside copy of f7aa910); 44 passed, 0 failed after R-3 (worktree) | 26 passed, 0 failed; 35 after R-1/R-2; 44 after R-3 |
 | `floors` | 9 | 9 | 9 passed, 0 failed | 9 passed, 0 failed |
 
 ### `rules-trim.test.sh`
@@ -1031,6 +1073,44 @@ How each is earned:
   line in `procedure.md` was mutated, and the real-tree assertion went red.
 - **The refusing fixture cases were watched red on first run.** They
   assert the line that the compliant fixture does not print.
+
+#### R-3 (return to RED, 2026-12-17, PO-8): the allow-list
+
+*The table above and the paragraph after it describe PO-7 and R-1/R-2; R-3
+supersedes the rows marked below.* `policy_problems` now refuses every
+`mutation-tester` in the text `/advance-story` and `/complete-story` read,
+except the exact flattened `ru.models` sentence (`ALLOWED_MENTIONS`,
+`names_mutation_tester`; C-10 as amended in R-3). `DISPATCH_RES`,
+`dispatches_mutation_tester` and `negated` are gone. The message and the
+`--gate mutation` refusal are unchanged; so is every row above that is
+not listed here.
+
+Rows whose expectation and title changed (silent before, now the
+complete-story line):
+
+| Title before | Title now | Value now |
+|---|---|---|
+| "HARNESS-155 PO-7: a negated dispatch (`Never dispatch`, `do not delegate to`) is not a dispatch: silent" | "HARNESS-155 R-3: a negated dispatch (`Never dispatch`, `do not delegate to`) is a mention outside the allow-list: exactly one line" | the complete-story line |
+| "HARNESS-155 PO-7: `Do **not**` wrapped before `dispatch the **mutation-tester** subagent` is a negation for both needles: silent" | "HARNESS-155 R-3: `Do **not**` wrapped before `dispatch the **mutation-tester** subagent` is a mention outside the allow-list: exactly one line" | the complete-story line |
+| "HARNESS-155 PO-7: the name in a list, with no dispatch verb before it and no subagent after it, is silent" | "HARNESS-155 R-3: the name in a list that is not the allowed ru.models sentence is refused: exactly one line" | the complete-story line |
+| "HARNESS-155 R-2: `Do not hand it off to` and `never send it to` the mutation-tester are negated dispatches: silent" | "HARNESS-155 R-3: `Do not hand it off to` and `never send it to` the mutation-tester are mentions outside the allow-list: exactly one line" | the complete-story line |
+| "HARNESS-155 R-2: `no `mutation-tester` dispatch` is a negated dispatch: silent" | "HARNESS-155 R-3: `no `mutation-tester` dispatch` is a mention outside the allow-list: exactly one line" | the complete-story line |
+
+New rows:
+
+| Assertion (title) | Value |
+|---|---|
+| "HARNESS-155 R-3: the allowed ru.models sentence wrapped differently (a tab, CRLF, other line breaks) is still the allowed sentence: silent" | empty |
+| "HARNESS-155 R-3: a near-copy of the allowed sentence with one word changed (`declare `fable`, as do ... `mutation-tester``) is refused: exactly one line, naming /advance-story" | the advance-story line |
+| "HARNESS-155 R-3: /complete-story saying "<spelling>" is refused: exactly one line" x3 (``GATES takes GATES' own routes: the mutation-tester, or RED.``, ``and takes its own routes now (the mutation-tester, or RED).``, ``the fresh `fable` dispatch that judged the claim, a `mutation-tester` on the ADJUDICATE row.``) | the complete-story line |
+| "HARNESS-155 R-3: /complete-story saying "<spelling>" is refused: exactly one line" x4 (`When the audit has not run, a mutation-tester subagent is started.`, `Do not wait: the **mutation-tester** subagent runs next.`, `If the gate is not green the mutation-tester subagent takes it.`, ``What the failure dispatch could not fix, the `mutation-tester` subagent takes.``) | the complete-story line |
+
+None of these titles is in the baseline (3b20e2f): every one renamed was
+added by this story, so DV-2's comparison against the baseline is
+unaffected; against f7aa910 it loses five titles and gains fourteen, each
+listed here. Count 35 -> 44, `policy: 44 passed, 0 failed` in the worktree;
+floor 35 -> 44 in `floors.conf` and `floors.test.sh`. Earned in
+`## Regressions` R-3.
 
 ### Title comparison for DV-2 (preview, not the GATES run)
 
@@ -1568,6 +1648,61 @@ policy: 33 passed, 2 failed
 
 Carried to GREEN: round 1, findings 3, 4
 
+
+### R-3 (the policy guard is an allow-list of one mention, not a set of dispatch patterns)
+
+- **Adjudicated R-3:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-17, diff review round 2, findings 1, 2
+- Which test: `.claude/tests/policy.test.sh`, `dispatches_mutation_tester` and `negated` as R-1 and R-2 left them. Round 2 found two more real dispatch spellings in `procedure.md` (446 and 406, "own routes: the feature-developer, or RED"; `story-authoring/reference/sections.md:169`, "a `lead-po` on the ADJUDICATE row") that pass with the name swapped, and a negation gap for the agent-then-noun pattern. Two rounds each found spellings the previous patterns missed.
+- Decision: PO-8 (the user, 2026-12-17): replace the patterns with an allow-list. The guard refuses every `mutation-tester` in the text `/advance-story` and `/complete-story` read, as on `main`, except the exact `ru.models` sentence that lists agents and their models.
+- Asserts now (RED, 2026-12-17, test-developer, Opus 5.5 `claude-opus-5-5`, no override): `policy_problems` refuses every `mutation-tester` (any case) in `procedure_view` (advance-story.md + procedure.md) and in complete-story.md, except the sentences in `ALLOWED_MENTIONS`, today one: `ru.models`' "The user's split of 2026-11-11: ... declare `fable`." (`procedure.md:690-694`). The text is flattened first (CR, LF, tab to a space; runs of spaces to one), then each allowed sentence is removed as an exact fixed string, then the remainder is searched. `DISPATCH_RES`, `dispatches_mutation_tester` and `negated` are deleted, not left dead; the check is `names_mutation_tester`. The message (``<file>: dispatches `mutation-tester`; only /audit-mutations may``) is unchanged. Fixture cases: every former must-print case still prints (PO-7's wrapped dispatch and four spellings, R-1's five, R-2's two, HARNESS-015's "/advance-story dispatching mutation-tester"). Five former must-stay-silent cases were mere mentions and now print exactly the one complete-story line, with their expectation and title rewritten (`Never dispatch` / `do not delegate to`; `Do **not**`\n`dispatch ... subagent`; the list `lead-po`, `mutation-tester` and `test-developer`; `Do not hand it off to` / `never send it to`; `no `mutation-tester` dispatch`). `ru.models`' paragraph in a fixture procedure.md stays silent, and a new case rewraps the sentence (tab, CRLF, different breaks) and stays silent. New must-print cases: round 2 finding 1's three spellings ("own routes: the mutation-tester, or RED", "own routes now (the mutation-tester, or RED", "a `mutation-tester` on the ADJUDICATE row"), finding 2's four negation sentences, and a near-copy of the allowed sentence with one word changed (`declare `opus`, as do` -> `declare `fable`, as do`), refused naming /advance-story. `policy` 35 -> 44, floor 35 -> 44 in `floors.conf` and `floors.test.sh`. Worktree run: `bash scripts/attest.sh -- bash scripts/selftest.sh policy floors rules-trim dispatch`, `last: 4 harness suite(s) passed.`, log `.claude/state/attest-logs/20261217T055311Z.296066.log`: policy 44/0, floors 9/0, rules-trim 226/0, dispatch 354/0.
+- Earned by: two probes on the real `procedure.md`, each through `mutate.sh`, in the worktree on 2026-12-17. (a) Round 2's spelling on line 446, `feature-developer` swapped for `mutation-tester`: against the R-1/R-2 patterns this left `policy: 35 passed, 0 failed` (round 2, finding 1); against the allow-list the real-tree assertion goes red with exactly the one line. (b) One word changed inside the allowed `ru.models` sentence (line 692, `as do` -> `as does`): the real-tree assertion goes red with exactly the one line, so the allow-list is matched by exact text and is what keeps the real tree silent. In both, the floor line is a consequence of the one failure (43 passed against a floor of 44), not a second finding. The five rewritten fixture cases were not run separately against the R-1/R-2 guard in this return; what is observed is that the R-1/R-2 guard printed nothing for exactly those inputs (they asserted empty and passed, `policy: 35 passed, 0 failed`, R-2), so their new expectation, the one line, is one that guard did not meet. The nine new cases were written against the allow-list and passed on their first run; the near-copy case and probe (b) are what show the allowed sentence is matched exactly rather than vacuously.
+
+```
+$ bash scripts/mutate.sh .claude/harness/procedure.md "446s/own routes: the feature-developer, or RED/own routes: the mutation-tester, or RED/" -- bash scripts/selftest.sh policy
+=== mutate: .claude/harness/procedure.md (1 line(s) changed by 446s/own routes: the feature-developer, or RED/own routes: the mutation-tester, or RED/) ===
+  446 -    takes GATES' own routes: the feature-developer, or RED if a test is
+  446 +    takes GATES' own routes: the mutation-tester, or RED if a test is
+=== mutate: running bash scripts/selftest.sh policy ===
+=== policy ===
+  the real tree (AC-4, AC-6)
+    FAIL policy_problems over the real tree prints nothing: one budget, in rules.md, and every site defers to it
+         expected: 
+         actual:   .claude/commands/advance-story.md: dispatches `mutation-tester`; only /audit-mutations may
+  the fixture: compliant by construction, then one site regressed (AC-4 control)
+  each rule fires on its own file, and on nothing else
+  the count rule's word boundaries are pinned
+policy: 43 passed, 1 failed
+FAIL policy  did 43 units of work, below the floor of 44 in .claude/tests/floors.conf
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_harness_procedure.md.20261217T055539Z.1899.bak) ===
+  446:    takes GATES' own routes: the feature-developer, or RED if a test is
+```
+
+```
+$ bash scripts/mutate.sh .claude/harness/procedure.md '692s/declare `opus`, as do/declare `opus`, as does/' -- bash scripts/selftest.sh policy
+=== mutate: .claude/harness/procedure.md (1 line(s) changed by 692s/declare `opus`, as do/declare `opus`, as does/) ===
+  692 - declare `opus`, as do `test-developer`, `feature-developer` and
+  692 + declare `opus`, as does `test-developer`, `feature-developer` and
+=== mutate: running bash scripts/selftest.sh policy ===
+=== policy ===
+  the real tree (AC-4, AC-6)
+    FAIL policy_problems over the real tree prints nothing: one budget, in rules.md, and every site defers to it
+         expected: 
+         actual:   .claude/commands/advance-story.md: dispatches `mutation-tester`; only /audit-mutations may
+  the fixture: compliant by construction, then one site regressed (AC-4 control)
+  each rule fires on its own file, and on nothing else
+  the count rule's word boundaries are pinned
+policy: 43 passed, 1 failed
+FAIL policy  did 43 units of work, below the floor of 44 in .claude/tests/floors.conf
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_harness_procedure.md.20261217T055618Z.1760.bak) ===
+  692: declare `opus`, as do `test-developer`, `feature-developer` and
+```
+
+  The suite's passing lines are omitted from both (filtered with `grep -v`). `bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation; nothing of a previous run is in the tree.`
+
 ## Diff review
 
 ### Round 1 (2026-12-17), at f7aa910, `git diff origin/main...HEAD` (merge-base 3b20e2f)
@@ -1612,6 +1747,34 @@ Not checked: a real consumer refresh; the running self-test; the new fixtures li
 Verdict: fix 1 first.
 
 **Routing (orchestrator).** `bash scripts/classify.sh` gives `harness` for every path the fixes name (`policy.test.sh`, `floors.conf`, `.claude/hooks/lib.sh`, `scripts/plan.sh`, `scripts/check-grep-count.sh`, `.claude/skills/tdd-cycle/SKILL.md`), so the lock permits both phases and the labels decide. Findings 1 and 2 (`RED`) return the story to RED as R-1 and R-2; findings 3 and 4 (`GATES`) are both fixed, carried to the GREEN that follows. The `--changed` self-test started at 2026-12-17T04:40:05Z at f7aa910 is left running; its record will not be read for a verdict, since R-1 and R-2 move a gated path.
+
+### Round 2 (2026-12-17), at 5a0cd00, `git diff f7aa910 5a0cd00` (the fixes for round 1)
+
+Dispatched by the orchestrator: a fresh `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override in its brief. It changed no file in the worktree and started no run; its experiments ran in a `git archive` copy in its own scratchpad, since removed.
+
+**Must fix:**
+
+1. **The guard still passes a routing spelling that `procedure.md` itself uses, twice** (`.claude/tests/policy.test.sh:106-109`, `DISPATCH_RES`)
+   - **Problem:** `procedure.md:446` "takes GATES' own routes: the feature-developer, or RED" and `procedure.md:406` "own routes now (the feature-developer, or RED", with the name swapped to `mutation-tester` on either line of a copy's real `procedure.md`, leave the suite at `policy: 35 passed, 0 failed`. `story-authoring/reference/sections.md:169`, "the fresh `fable` dispatch that judged the claim, a `lead-po` on the ADJUDICATE row", also passes. R-1's search did not report these; C-10 lists only "into the X brief" as uncovered.
+   - **Fix (as proposed):** two more patterns (`[:(] ?(articles )+mutation-tester`, `mutation-tester on the <word> row`), fixture cases, a probe on line 446 or 406, floor raised, C-10 amended.
+   - **If we skip it:** an edit can route a failing suite to the mutation tester in the procedure's own words, and the guard stays green.
+   - **Route:** RED
+
+**Should fix:**
+
+2. **For the agent-then-noun pattern, a negator two words back still drops a true dispatch** (`.claude/tests/policy.test.sh:121-129`, `negated`)
+   - **Problem:** "When the audit has not run, a mutation-tester subagent is started.", "Do not wait: the **mutation-tester** subagent runs next.", "If the gate is not green the mutation-tester subagent takes it." and "What the failure dispatch could not fix, the `mutation-tester` subagent takes." all pass. Round 1's finding 2, still open for one pattern.
+   - **Fix (as proposed):** count the word before the match only when the match opens with a dispatch verb; two must-print fixture cases; floor raised.
+   - **Route:** RED
+
+**Checked and found sound:** round 1's findings 1 and 2 as written are resolved (the seven named spellings and two conditionals are refused); no false trip on the real tree (35/0, the only `mutation-tester` in the three files being the `ru.models` list at `procedure.md:693`); of 58 agent-naming sentences across commands, procedure, agents and skills with the name swapped, 30 refused, the 28 passed read as mentions, frontmatter, the declared "into the X's brief" and one correctly negated line, beyond finding 1; the over-refusal ("do not send the work to the X", "belongs to the X") is acceptable for this guard; round 1's findings 3 and 4 are resolved (`test-developer.md:97` and :106-110 hold what the four comments cite; `SKILL.md:494` reads correctly); floors 35 in both files.
+
+Not checked: the self-test running in the worktree; the story file's own diff beyond the sections named.
+
+Verdict: fix 1 first.
+
+**Routing (orchestrator).** Both findings are `RED` on `.claude/tests/policy.test.sh` (`harness`). Two rounds running each found dispatch spellings the patterns missed, so before following the label the orchestrator put the guard's design to the user: keep adding patterns, or go back to refusing every mention with an allow-list for the one `ru.models` sentence. The user chose the allow-list (PO-8, 2026-12-17). One return, R-3, covers both findings by replacing the patterns; it resolves finding 1 (no spelling can pass) and finding 2 (no negation rule remains). The `--changed` self-test started at 5a0cd00 is left running; its record will not be read for a verdict.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1717,6 +1880,9 @@ and re-probed on line 169.
 
 ## Notes
 
+- Return R-3 verified by the orchestrator (2026-12-17): `attest.sh check` `fresh`, exit 0, for `selftest.sh policy floors rules-trim dispatch` (policy 44/0) and `gates.sh --fast`; both probes' output pasted under R-3; `mutate.sh --check` clean; no source path in the return's diff. The `--changed` self-test at 5a0cd00 had passed (38 suites, 1358 s) but is superseded by R-3.
+- PO-8 (the user, 2026-12-17): after diff review round 2 found two more dispatch spellings the pattern guard missed and one more negation gap, the user chose to replace the patterns with an allow-list: `policy` refuses every `mutation-tester` in the text `/advance-story` and `/complete-story` read, as on `main`, except the exact `ru.models` sentence that lists the agents and their models. This supersedes PO-7's dispatch-not-mention design; it is return R-3. The `--changed` self-test at 5a0cd00 (started before round 2 reported) is not read for a verdict, since R-3 moves a gated path.
+- GATES after return R-1/R-2 (2026-12-17): GREEN's full gate run stands, tree 9c578004ffdcd1ae123a6212d7e8849110af7147; not run again. DV-1 and DV-2 stand: the return touched only `policy.test.sh`, the floors and five comment lines, none of which `rules-trim` or `dispatch` read for the verdicts DV-1 and DV-2 judged. `--floors` names dispatch, floors, policy, rules-trim; all four passed in the fresh eight-suite run (policy 35/0).
 - GREEN after the return (2026-12-17, feature-developer, Claude Opus 5.5 `claude-opus-5-5`, no override): diff review round 1, findings 3 and 4 fixed, words within each line, no line added or removed. `rules.md` -> `.claude/agents/test-developer.md` in the comments at `.claude/hooks/lib.sh` 140 and 376, `scripts/plan.sh` 170 and `scripts/check-grep-count.sh` 70 (test-developer.md:97 holds the "asks for it; it does not reimplement it" rule they cite); `.claude/skills/tdd-cycle/SKILL.md` 494 now reads "rules in `rules.md` and the agent files". Both new paths joined `touches:`, `**Writes:**` and C-0's GREEN row. No suite pins any of the five lines (grep of `.claude/tests` and `scripts/*.sh`); `git diff 96fbb4c -- .claude/tests` empty.
 - Return to RED R-1/R-2 verified by the orchestrator (2026-12-17): the `--changed` self-test started at f7aa910 exited 0 (38 passed) but its record is `void: tree changed during the run`, as expected, and is not used. `attest.sh check` `fresh`, exit 0, for `bash scripts/selftest.sh policy floors rules-trim dispatch` (`4 harness suite(s) passed.`, policy 35/0) and for `gates.sh --fast`; both probes' `mutate.sh` output pasted under R-1 and R-2; `mutate.sh --check` clean. Source untouched by the return.
 - GATES (2026-12-17): GREEN's full gate run stands, tree 0ec3800f26ab6024ec3c633073171f6f995dc7b0; not run again.
