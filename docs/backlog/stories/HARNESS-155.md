@@ -5,7 +5,7 @@ slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
 touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -712,6 +712,30 @@ Any other difference fails. RED cannot run the "after" half. **Owner:
 GATES.** Paste the two counts per suite (floors today: `rules-trim` 186 (226 after RED),
 `dispatch` 343 (354 after RED)) and the list of titles that changed. This is a comparison,
 not a mutation.
+
+**DV-1 result (GATES, 2026-12-17, orchestrator, on commit 91f9f46):** caught, as RED restated. `rules-trim: 217 passed, 9 failed`, the nine titles listed above, in that order; the file restored and verified; `bash scripts/mutate.sh --check` clean afterwards.
+
+    === mutate: .claude/agents/test-developer.md (5 line(s) changed by /^\*\*When RED needs something the manifest cannot carry, it stops and says so\.\*\*$/,/^exactly the condition under which an agent i
+    === mutate: running bash scripts/selftest.sh rules-trim ===
+        FAIL HARNESS-155 AC-3: every moved rule's opening line is at column 0 of each home its rule moved to (8 checks; a procedure: home is read as procedure.md)
+        FAIL rules_trim_problems over the real tree prints nothing: every rule kept, every case moved and pointed at
+        FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted (the files a refresh replaces, judged everywhere), prints nothing
+        FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as the template (CLAUDE.md included), prints nothing
+        FAIL AC-1 control: the real tree with cm.run.fast's paragraph removed from .claude/agents/feature-developer.md alone gives exactly one line, its consumer not given the rule's homes
+        FAIL AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer line
+        FAIL AC-1 control: the real tree with ru.red-manifest.stop's paragraph removed from procedure.md alone gives exactly one line, orchestrator:RED not given the rule's homes
+        FAIL AC-3 control: the real tree with the opener "**RED may declare a test dependency, and only a test dependency.**" reworded in test-developer.md gives exactly one line
+        FAIL AC-4 control: the real tree with "Three defences, cheapest first" to "load-bearing whether or not it looks it." cut from rules.md gives exactly one line
+    rules-trim: 217 passed, 9 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_agents_test-developer.md.20261217T040558Z.1508.bak) ===
+
+**DV-2 result (GATES, 2026-12-17, orchestrator):** holds. `VERBOSE=1 bash scripts/selftest.sh rules-trim dispatch` on `3b20e2f` (a detached worktree, since removed) and on 91f9f46, both exit 0, no FAIL; titles compared as sorted `ok` lines with `comm -23`.
+
+    before (3b20e2f): rules-trim 186/0, dispatch 343/0
+    after  (91f9f46): rules-trim 226/0, dispatch 354/0
+    baseline titles absent after: 24; titles new after: 75
+
+Each of the 24 is a title the Test plan marks as changing, with its replacement present and passing after: the 370-line cap and its "exactly 370 lines" control (now 285); "four sections" a case left (now two); HARNESS-092 AC-1 and AC-6 (the homes named; six pointer texts); the C-1 count line; HARNESS-154's four ceiling titles for lead-po.md, test-developer.md, parts RED and rules, and the C-6 ceiling rule (raised under PO-2); the corpus count (4 to 5); HARNESS-101's AC-7 control, its six "the section without" and two "still saying" titles (now one line per home of the model split); HARNESS-101 row_problems and HARNESS-102 AC-1 (now over both homes). No baseline title is gone without a Test plan entry; no floor went down.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1, and RED's one probe
 of the scan.
@@ -1493,6 +1517,7 @@ and re-probed on line 169.
 
 ## Notes
 
+- GATES (2026-12-17): GREEN's full gate run stands, tree 0ec3800f26ab6024ec3c633073171f6f995dc7b0; not run again.
 - RED verified by the orchestrator (2026-12-17): `attest.sh check` `fresh` for `bash scripts/selftest.sh rules-trim dispatch lib phase-guard sigpipe policy floors` (tree c7e23a6d, exit 1, `2 of 7 harness suite(s) FAILED.`) and for `gates.sh --fast` (exit 0, all unconfigured), so neither was re-run. Log `.claude/state/attest-logs/20261217T031130Z.1253.log`: rules-trim 211/15, dispatch 350/4; lib, phase-guard, sigpipe, policy (26/0), floors green; no load error. All 19 FAIL titles read the real tree (or a copy) where nothing has moved: caps, registry rows, homes' openers and pointers, the AC-6 old-address scan, the model-split regions. `mutate.sh --check` clean.
 - Planned 2026-12-08 from the runtime audit, round 2, "careful" group.
 - **Re-planned 2026-12-16 against HARNESS-153 and HARNESS-154 as merged
