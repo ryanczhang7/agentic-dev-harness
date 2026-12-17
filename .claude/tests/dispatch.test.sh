@@ -1941,6 +1941,18 @@ L_CB_GR_NONE="$COMPLETE: has no GATES → REVIEW bullet"
 L_SK_DESC_NONE="$SKILL: has no description in its frontmatter"
 L_SK_WHO_NONE="$SKILL: has no ## Who runs it section"
 L_RU_NONE="$RULES: has no # The model each agent runs on section"
+# HARNESS-155 (story C-4, AC-5, PO-5): the paragraphs that say how the roles
+# split (ru.models) left rules.md for two homes, lead-po.md and the
+# procedure's `rules` part. RU_NEEDLES and RU_NOT are judged over the MODEL
+# SPLIT in each home: from the line beginning SPLIT_START to the end of the
+# paragraph beginning SPLIT_END, flattened. A needle elsewhere in the home
+# does not count. rules.md keeps the section heading and L_RU_NONE.
+PROC=".claude/harness/procedure.md"
+SPLIT_HOMES=("$LEADPO" "$PROC")
+SPLIT_START='The roles split by kind of work,'
+SPLIT_END='**The per-phase plan is'
+SPLIT_LAB='the model split'
+l_split_none() { printf '%s: has no model split' "$1"; }
 r_say() { printf '%s: %s does not say `%s`' "$1" "$2" "$3"; }
 r_still() { printf '%s: %s still says `%s`' "$1" "$2" "$3"; }
 
@@ -2008,6 +2020,27 @@ para_region() {
     [ "$prev_blank" = 1 ] && [ "${l:0:2}" = "**" ] && break
     G="$G"$'\n'"$l"
     if blank "$l"; then prev_blank=1; else prev_blank=0; fi
+  done
+  return 0
+}
+
+# split_region   G := the model split of the file in LN (HARNESS-155): from
+# the line beginning SPLIT_START to the end of the paragraph beginning
+# SPLIT_END (the blank line after it, or EOF). It also ends before the next
+# line beginning `#`, so a home that lost its per-phase paragraph does not
+# read on into the next section. HAS_G := 1 when the first line exists.
+split_region() {
+  local l on=0 last=0
+  G=""; HAS_G=0
+  for l in "${LN[@]}"; do
+    if [ "$on" = 0 ]; then
+      [ "${l:0:${#SPLIT_START}}" = "$SPLIT_START" ] && { on=1; HAS_G=1; G="$l"; }
+      continue
+    fi
+    [ "${l:0:1}" = "#" ] && break
+    [ "$last" = 1 ] && blank "$l" && break
+    [ "${l:0:${#SPLIT_END}}" = "$SPLIT_END" ] && last=1
+    G="$G"$'\n'"$l"
   done
   return 0
 }
@@ -2139,12 +2172,23 @@ row_problems() {
   else
     load "$root/$RULES"
     h1_section "$RU_HEAD"
-    if [ "$HAS_SEC" = 0 ]; then printf '%s\n' "$L_RU_NONE"
-    else
-      must_say "$RULES" "$RU_HEAD" "$SEC" "${RU_NEEDLES[@]}"
-      must_not "$RULES" "$RU_HEAD" "$SEC" "${RU_NOT[@]}"
-    fi
+    [ "$HAS_SEC" = 1 ] || printf '%s\n' "$L_RU_NONE"
   fi
+  # HARNESS-155: the split, in each of its homes. A missing lead-po.md is
+  # reported once, below, as it always was.
+  for k in "${SPLIT_HOMES[@]}"; do
+    if [ ! -f "$root/$k" ]; then
+      [ "$k" = "$LEADPO" ] || printf '%s: file is missing\n' "$k"
+      continue
+    fi
+    load "$root/$k"
+    split_region
+    if [ "$HAS_G" = 0 ]; then l_split_none "$k"; printf '\n'
+    else
+      must_say "$k" "$SPLIT_LAB" "$G" "${RU_NEEDLES[@]}"
+      must_not "$k" "$SPLIT_LAB" "$G" "${RU_NOT[@]}"
+    fi
+  done
   if [ ! -f "$root/$MODELS" ]; then
     printf '%s: file is missing\n' "$MODELS"
   else
@@ -2306,29 +2350,49 @@ write_r_skill() {
   } > "$1/$SKILL"
 }
 
+# HARNESS-155 (C-4): the two bodies are model splits now - a paragraph
+# beginning SPLIT_START, then one beginning SPLIT_END - written into the
+# fixture's lead-po.md and procedure.md, which rules.md no longer holds.
 R_RU_GOOD="$(cat <<'EOF'
-Every definition declares `model:`. Since 2026-11-11 `/advance-story`,
-`/complete-story` and `/security-audit` declare `opus`; `fable` is reached
+The roles split by kind of work, a decision rather than a default. Since
+2026-11-11 `/advance-story`, `/complete-story` and `/security-audit` declare
+`opus`.
+
+**The per-phase plan is `.claude/harness/models.conf`.** `fable` is reached
 inside a story by dispatch, on the PLANNED, DIFF-REVIEW, REVIEW and ADJUDICATE
 rows.
 EOF
 )"
 R_RU_TODAY="$(cat <<'EOF'
-Every definition declares `model:`. The planning roles (`lead-po`,
-`lead-designer`) and the orchestrating commands
-declare `fable`. Its rows: PLANNED and REVIEW on `fable`, every phase
+The roles split by kind of work, a decision. The planning roles and the
+orchestrating commands declare `fable`.
+
+**The per-phase plan is `.claude/harness/models.conf`.** Its rows: PLANNED and REVIEW on `fable`, every phase
 that writes or tests code on `opus`.
 EOF
 )"
-# write_r_rules <dir> <section-body>   The section sits between two others,
-# each of which carries the section's needles and its forbidden words.
+# Text before and after a split, carrying every needle and forbidden word, so
+# a split read from too early or on too long is seen.
+R_SPLIT_BEFORE='Not here: advance-story, complete-story, security-audit, DIFF-REVIEW, 2026-11-11, ADJUDICATE,
+and the orchestrating commands, PLANNED and REVIEW on.'
+R_SPLIT_AFTER='And again: advance-story, complete-story, security-audit, DIFF-REVIEW, ADJUDICATE,
+2026-11-11, and the orchestrating commands, PLANNED and REVIEW on.'
+# write_r_rules <dir> <split-body>   rules.md keeps the section heading between
+# two others; the split goes into procedure.md and lead-po.md, each between
+# text carrying its needles (lead-po.md's after a `##` heading, procedure.md's
+# as the next paragraph). The fixture remembers the body in .r-split, so that
+# write_r_leadpo, in either order, writes lead-po.md with it.
 write_r_rules() {
   [ -d "$1/.claude/harness" ] || mkdir -p "$1/.claude/harness"
+  printf '%s\n' "$2" > "$1/.r-split"
   {
-    printf '# Path ownership\n\nNot here: advance-story, complete-story, security-audit, DIFF-REVIEW, 2026-11-11, ADJUDICATE,\nand the orchestrating commands, PLANNED and REVIEW on.\n\n'
-    printf '%s\n\n%s\n\n' "$RU_HEAD" "$2"
-    printf '# Phase permissions\n\nAnd again: advance-story, complete-story, security-audit, DIFF-REVIEW, ADJUDICATE,\n2026-11-11, and the orchestrating commands, PLANNED and REVIEW on.\n'
+    printf '# Path ownership\n\n%s\n\n' "$R_SPLIT_BEFORE"
+    printf '%s\n\nThe split is in the procedure and in lead-po.md.\n\n' "$RU_HEAD"
+    printf '# Phase permissions\n\n%s\n' "$R_SPLIT_AFTER"
   } > "$1/$RULES"
+  printf 'Rules for you as orchestrator:\n\n%s\n\n%s\n\n%s\n\nFinish by reporting.\n' \
+    "$R_SPLIT_BEFORE" "$2" "$R_SPLIT_AFTER" > "$1/$PROC"
+  r_leadpo_file "$1"
 }
 
 R_MC_GOOD="$(cat <<'EOF'
@@ -2355,9 +2419,21 @@ write_r_models() {
 }
 
 R_LP_GOOD='The diff review reaches you as a dispatch on the DIFF-REVIEW row; you report back.'
-# write_r_leadpo <dir> <paragraph>
+# write_r_leadpo <dir> <paragraph>   HARNESS-155: remembered in .r-lp, and
+# lead-po.md written with the split write_r_rules left, if any.
 write_r_leadpo() {
-  printf -- '---\nname: lead-po\nmodel: fable\n---\n\n## Orchestrating\n\n%s\n' "$2" > "$1/$LEADPO"
+  printf '%s\n' "$2" > "$1/.r-lp"
+  r_leadpo_file "$1"
+}
+# r_leadpo_file <dir>   lead-po.md from the remembered paragraph and split.
+r_leadpo_file() {
+  local p="" s=""
+  [ -f "$1/.r-lp" ] && p="$(cat "$1/.r-lp")"
+  [ -f "$1/.r-split" ] && s="$(cat "$1/.r-split")"
+  {
+    printf -- '---\nname: lead-po\nmodel: fable\n---\n\n## Orchestrating\n\n%s\n' "$p"
+    [ -z "$s" ] || printf '\n## Models\n\n%s\n\n%s\n\n## After\n\n%s\n' "$R_SPLIT_BEFORE" "$s" "$R_SPLIT_AFTER"
+  } > "$1/$LEADPO"
 }
 
 r_compliant() { # <dir>
@@ -2378,7 +2454,7 @@ r_case() { # <name>   d := a new compliant HARNESS-101 fixture.
 # ---------------------------------------------------------------------------
 describe "HARNESS-101 the real tree: who is dispatched on which row (AC-3, AC-4, AC-6, AC-7)"
 
-assert_eq "HARNESS-101: row_problems over the real tree prints nothing: advance-story's PLANNED → RED dispatches a lead-po on the PLANNED row; GATES → REVIEW step 1 dispatches a lead-po on the DIFF-REVIEW row, read from \`bash scripts/plan.sh models\`, with a Route checked by \`bash scripts/classify.sh\`, and not on the GATES row; REVIEW → DONE has PR feedback read by a lead-po on the REVIEW row with a Route; complete-story's bullets say the same; diff-review's description and ## Who runs it name the lead-po on the DIFF-REVIEW row and no feature-developer; rules.md's model section states the 2026-11-11 split; models.conf's header names DIFF-REVIEW; lead-po.md names the DIFF-REVIEW row; and (HARNESS-102) advance-story's PLANNED → RED says \`read what it returned\`, complete-story's dispatch bullet says \`before you commit at PLANNED\`, the PR-feedback paragraph \`records a departure for that row\`, and rules.md's model section names ADJUDICATE" \
+assert_eq "HARNESS-101: row_problems over the real tree prints nothing: advance-story's PLANNED → RED dispatches a lead-po on the PLANNED row; GATES → REVIEW step 1 dispatches a lead-po on the DIFF-REVIEW row, read from \`bash scripts/plan.sh models\`, with a Route checked by \`bash scripts/classify.sh\`, and not on the GATES row; REVIEW → DONE has PR feedback read by a lead-po on the REVIEW row with a Route; complete-story's bullets say the same; diff-review's description and ## Who runs it name the lead-po on the DIFF-REVIEW row and no feature-developer; the model split in lead-po.md and in procedure.md states the 2026-11-11 split (HARNESS-155: it left rules.md, which keeps the section heading); models.conf's header names DIFF-REVIEW; lead-po.md names the DIFF-REVIEW row; and (HARNESS-102) advance-story's PLANNED → RED says \`read what it returned\`, complete-story's dispatch bullet says \`before you commit at PLANNED\`, the PR-feedback paragraph \`records a departure for that row\`, and the model split in both homes names ADJUDICATE" \
   "" "$(row_problems "$REPO_ROOT")"
 
 # HARNESS-102 AC-9, AC-10: one assertion per carried item over the real tree,
@@ -2393,8 +2469,33 @@ assert_eq "HARNESS-102 AC-9: complete-story's PLANNED → RED dispatch bullet, o
   "0 0" "$(grep -cxF -- "$L_CB_PL" <<< "$RT_ROWS") $(grep -cxF -- "$(r_say "$COMPLETE" 'its PLANNED → RED dispatch bullet' "$CB_PL_READ")" <<< "$RT_ROWS")"
 assert_eq "HARNESS-102 AC-10: advance-story's REVIEW → DONE region, over the real tree, says the PR-feedback dispatch's model comes from plan.sh unless \`## Model guidance\` \`records a departure for that row\`" \
   0 "$(grep -cxF -- "$(r_say "$ADVANCE" 'REVIEW → DONE' 'records a departure for that row')" <<< "$RT_ROWS")"
-assert_eq "HARNESS-102 AC-1: rules.md's # The model each agent runs on, over the real tree, names ADJUDICATE among the fable rows" \
-  0 "$(grep -cxF -- "$(r_say "$RULES" "$RU_HEAD" 'ADJUDICATE')" <<< "$RT_ROWS")"
+# HARNESS-155 (C-4): one per home of the split. A count of 0 of one exact
+# line passes for ever if the line names the wrong path, so each also counts
+# the home's `has no model split` line, and the needle is shown red on a
+# fixture below (`h155 ADJUDICATE needle`).
+for k in "${SPLIT_HOMES[@]}"; do
+  assert_eq "HARNESS-102 AC-1: $k's model split, over the real tree, names ADJUDICATE among the fable rows (its does-not-say line | its has-no-split line)" \
+    "0 0" "$(grep -cxF -- "$(r_say "$k" "$SPLIT_LAB" 'ADJUDICATE')" <<< "$RT_ROWS") $(grep -cxF -- "$(l_split_none "$k")" <<< "$RT_ROWS")"
+done
+
+# HARNESS-155 AC-5. The control is a copy of the real tree's seven files, so
+# the needles are pinned where GREEN pastes the split, and not only where a
+# fixture says it is: `2026-11-11` taken out of lead-po.md's split alone.
+# lead-po.md says it under `## When you are dispatched inside a story` too,
+# which must not count.
+d="$WORK/h155-ac5"; rm -rf "$d"
+for f in "$ADVANCE" "$COMPLETE" "$SKILL" "$RULES" "$MODELS" "$LEADPO" "$PROC"; do
+  [ -f "$REPO_ROOT/$f" ] || continue
+  mkdir -p "$d/$(dirname "$f")"; cp "$REPO_ROOT/$f" "$d/$f"
+done
+awk -v s="$SPLIT_START" -v e="$SPLIT_END" '
+  !on && index($0, s) == 1 { on = 1 }
+  on && index($0, e) == 1 { last = 1 }
+  on { gsub(/2026-11-11/, "that date") }
+  { print }
+  on && last && $0 ~ /^[ \t\r]*$/ { on = 0; last = 0 }' "$REPO_ROOT/$LEADPO" > "$d/$LEADPO"
+assert_eq "HARNESS-155 AC-5 control: the real tree with 2026-11-11 removed from the split's paragraphs in lead-po.md alone gives exactly one line" \
+  "$(r_say "$LEADPO" "$SPLIT_LAB" '2026-11-11')" "$(row_problems "$d")"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-101 the fixture: compliant by construction"
@@ -2403,7 +2504,7 @@ r_case compliant
 assert_eq "HARNESS-101: the compliant fixture is silent" "" "$(row_problems "$d")"
 
 r_case crlf
-for f in "$ADVANCE" "$COMPLETE" "$SKILL" "$RULES" "$MODELS" "$LEADPO"; do
+for f in "$ADVANCE" "$COMPLETE" "$SKILL" "$RULES" "$MODELS" "$LEADPO" "$PROC"; do
   c="$(cat "$d/$f")"; printf '%s\r\n' "${c//$'\n'/$'\r\n'}" > "$d/$f"
 done
 assert_eq "HARNESS-101: a CRLF checkout reads the same as an LF one: silent" "" "$(row_problems "$d")"
@@ -2647,33 +2748,88 @@ assert_eq "HARNESS-101 AC-4: a heading that only BEGINS \`## Who runs it\` is no
   "$L_SK_WHO_NONE" "$(row_problems "$d")"
 
 # ---------------------------------------------------------------------------
-describe "HARNESS-101 AC-7: rules.md, models.conf's header and lead-po.md state the split"
+describe "HARNESS-101 AC-7: the model split (lead-po.md and procedure.md since HARNESS-155), models.conf's header and lead-po.md state the split"
+
+# split_lines <fn> <needle>...   One <fn> line per needle per home of the
+# split, homes in SPLIT_HOMES' order (HARNESS-155).
+split_lines() {
+  local fn="$1" k w; shift
+  for k in "${SPLIT_HOMES[@]}"; do
+    for w in "$@"; do "$fn" "$k" "$SPLIT_LAB" "$w"; printf '\n'; done
+  done
+}
+# split_today   Every line the split as it read before 2026-11-11 gives, both
+# homes: each its six does-not-say lines, then its two still-says lines.
+split_today() {
+  local k w
+  for k in "${SPLIT_HOMES[@]}"; do
+    for w in "${RU_NEEDLES[@]}"; do r_say "$k" "$SPLIT_LAB" "$w"; printf '\n'; done
+    for w in "${RU_NOT[@]}"; do r_still "$k" "$SPLIT_LAB" "$w"; printf '\n'; done
+  done
+}
 
 r_case ru-today
 write_r_rules "$d" "$R_RU_TODAY"
-assert_eq "HARNESS-101 AC-7 control: the section as it reads today gives the five \"does not say\" lines and both old-split lines" \
-  "$(for w in "${RU_NEEDLES[@]}"; do r_say "$RULES" "$RU_HEAD" "$w"; printf '\n'; done)
-$(r_still "$RULES" "$RU_HEAD" 'and the orchestrating commands')
-$(r_still "$RULES" "$RU_HEAD" 'PLANNED and REVIEW on')" "$(row_problems "$d")"
+assert_eq "HARNESS-101 AC-7 control, HARNESS-155: the model split as it read before 2026-11-11, in both homes, gives each home its six \"does not say\" lines and both old-split lines" \
+  "$(split_today)" "$(row_problems "$d")"
 
 for w in "${RU_NEEDLES[@]}"; do
   r_case "ru-without-${w//[^a-zA-Z0-9]/_}"
   write_r_rules "$d" "${R_RU_GOOD//"$w"/elsewhere}"
-  assert_eq "HARNESS-101 AC-7: the section without \`$w\` gives exactly the one line (the sections around it carry it)" \
-    "$(r_say "$RULES" "$RU_HEAD" "$w")" "$(row_problems "$d")"
+  assert_eq "HARNESS-101 AC-7, HARNESS-155: the model split without \`$w\` gives one line per home, lead-po.md then procedure.md (the text around it carries it)" \
+    "$(split_lines r_say "$w")" "$(row_problems "$d")"
 done
 
 for w in "${RU_NOT[@]}"; do
   r_case "ru-with-${w//[^a-zA-Z]/_}"
   write_r_rules "$d" "$R_RU_GOOD Not: $w."
-  assert_eq "HARNESS-101 AC-7: the section still saying \`$w\` gives exactly the one line" \
-    "$(r_still "$RULES" "$RU_HEAD" "$w")" "$(row_problems "$d")"
+  assert_eq "HARNESS-101 AC-7, HARNESS-155: the model split still saying \`$w\` gives one line per home" \
+    "$(split_lines r_still "$w")" "$(row_problems "$d")"
 done
 
 r_case ru-none
 c="$(cat "$d/$RULES")"; printf '%s\n' "${c//"$RU_HEAD"/## The model each agent runs on}" > "$d/$RULES"
 assert_eq "HARNESS-101 AC-7: no line exactly \`# The model each agent runs on\` gives the one line" \
   "$L_RU_NONE" "$(row_problems "$d")"
+
+# HARNESS-155 AC-5: where the split is read.
+r_case h155-one-home
+c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"2026-11-11 \`/advance-story\`"/that date \`/advance-story\`}" > "$d/$LEADPO"
+assert_eq "HARNESS-155 AC-5: 2026-11-11 taken out of lead-po.md's split alone gives exactly that home's line: the same word before and after the split does not count" \
+  "$(r_say "$LEADPO" "$SPLIT_LAB" '2026-11-11')" "$(row_problems "$d")"
+
+for k in "${SPLIT_HOMES[@]}"; do
+  r_case "h155-no-split-${k##*/}"
+  c="$(cat "$d/$k")"; printf '%s\n' "${c//"$SPLIT_START"/The roles are split by kind of work,}" > "$d/$k"
+  assert_eq "HARNESS-155 AC-5: $k without a line beginning \`$SPLIT_START\` has no model split: one line, and its needles elsewhere do not count" \
+    "$(l_split_none "$k")" "$(row_problems "$d")"
+done
+
+r_case h155-indented
+c="$(cat "$d/$PROC")"; printf '%s\n' "${c//"$SPLIT_START"/  $SPLIT_START}" > "$d/$PROC"
+assert_eq "HARNESS-155 AC-5: the split's first line is pinned at column 0: an indented one is no split" \
+  "$(l_split_none "$PROC")" "$(row_problems "$d")"
+
+r_case h155-no-plan
+c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"**The per-phase plan is"/The per-phase plan is}" > "$d/$LEADPO"
+assert_eq "HARNESS-155 AC-5: with no paragraph beginning \`$SPLIT_END\` after it, lead-po.md's split still ends at the next heading, and the needles under that heading do not count" \
+  "" "$(row_problems "$d")"
+c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"The per-phase plan is \`.claude/harness/models.conf\`.** \`fable\` is reached"/Plan.}" > "$d/$LEADPO"
+c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"on the PLANNED, DIFF-REVIEW, REVIEW and ADJUDICATE"/on four}" > "$d/$LEADPO"
+assert_eq "HARNESS-155 AC-5 control: the same lead-po.md with DIFF-REVIEW and ADJUDICATE taken out of the split gives those two lines: the heading's text was not read" \
+  "$(r_say "$LEADPO" "$SPLIT_LAB" 'DIFF-REVIEW')
+$(r_say "$LEADPO" "$SPLIT_LAB" 'ADJUDICATE')" "$(row_problems "$d")"
+
+r_case h155-adjudicate-needle
+write_r_rules "$d" "${R_RU_GOOD//ADJUDICATE/elsewhere}"
+RT_FX="$(row_problems "$d")"
+assert_eq "HARNESS-155 (C-4): the real-tree ADJUDICATE needles are red on a fixture whose split lacks it, in each home (does-not-say | has-no-split)" \
+  "1 0 1 0" "$(for k in "${SPLIT_HOMES[@]}"; do printf '%s %s ' "$(grep -cxF -- "$(r_say "$k" "$SPLIT_LAB" 'ADJUDICATE')" <<< "$RT_FX")" "$(grep -cxF -- "$(l_split_none "$k")" <<< "$RT_FX")"; done | sed 's/ $//')"
+r_case h155-adjudicate-none
+c="$(cat "$d/$PROC")"; printf '%s\n' "${c//"$SPLIT_START"/No split.}" > "$d/$PROC"
+RT_FX="$(row_problems "$d")"
+assert_eq "HARNESS-155 (C-4): and a home with no split at all is red on the second count, not silently 0 0 (procedure.md: does-not-say | has-no-split)" \
+  "0 1" "$(grep -cxF -- "$(r_say "$PROC" "$SPLIT_LAB" 'ADJUDICATE')" <<< "$RT_FX") $(grep -cxF -- "$(l_split_none "$PROC")" <<< "$RT_FX")"
 
 r_case mc-today
 write_r_models "$d" "$R_MC_TODAY"
@@ -2689,7 +2845,8 @@ assert_eq "HARNESS-101 AC-7: lead-po.md without \`DIFF-REVIEW row\` gives the on
 # ---------------------------------------------------------------------------
 describe "HARNESS-101: missing files, and every line a tree at 9a10054 prints, in order"
 
-for f in "$ADVANCE" "$COMPLETE" "$SKILL" "$RULES" "$MODELS" "$LEADPO"; do
+# HARNESS-155: procedure.md is read for the split, so it joins the list.
+for f in "$ADVANCE" "$COMPLETE" "$SKILL" "$RULES" "$MODELS" "$LEADPO" "$PROC"; do
   r_case "missing-${f##*/}"
   rm -f "${d:?}/${f:?}"
   assert_eq "HARNESS-101: a missing $f gives only \`file is missing\`" \
@@ -2703,7 +2860,7 @@ write_r_skill "$d" "$R_SK_DESC_TODAY" "$R_SK_WHO_TODAY"
 write_r_rules "$d" "$R_RU_TODAY"
 write_r_models "$d" "$R_MC_TODAY"
 write_r_leadpo "$d" 'Long runs go to a feature-developer on the GATES row.'
-assert_eq "HARNESS-101: a tree with today's wording in all six files prints all 34 lines (31 at HARNESS-101, three more for HARNESS-102 AC-9, AC-10 and the ADJUDICATE needle), file by file in C-3's order" \
+assert_eq "HARNESS-101: a tree with today's wording in all seven files prints all 42 lines (31 at HARNESS-101, three more for HARNESS-102 AC-9, AC-10 and the ADJUDICATE needle, and eight more since HARNESS-155 reads the split in two homes), file by file in C-3's order" \
   "$(r_say "$ADVANCE" 'PLANNED → RED' 'lead-po')
 $(r_say "$ADVANCE" 'PLANNED → RED' 'PLANNED row')
 $(r_say "$ADVANCE" 'PLANNED → RED' 'read what it returned')
@@ -2727,9 +2884,7 @@ $(r_say "$SKILL" '## Who runs it' 'lead-po')
 $(r_say "$SKILL" '## Who runs it' 'DIFF-REVIEW row')
 $(r_still "$SKILL" '## Who runs it' 'feature-developer')
 $(r_still "$SKILL" '## Who runs it' 'GATES row')
-$(for w in "${RU_NEEDLES[@]}"; do r_say "$RULES" "$RU_HEAD" "$w"; printf '\n'; done)
-$(r_still "$RULES" "$RU_HEAD" 'and the orchestrating commands')
-$(r_still "$RULES" "$RU_HEAD" 'PLANNED and REVIEW on')
+$(split_today)
 $(r_say "$MODELS" 'its header comment' 'DIFF-REVIEW')
 $(r_still "$MODELS" 'its header comment' 'The orchestrating commands and the planning agents')
 $(r_say "$LEADPO" 'the file' 'DIFF-REVIEW row')" "$(row_problems "$d")"

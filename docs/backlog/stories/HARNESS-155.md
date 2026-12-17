@@ -4,11 +4,11 @@ title: rules.md keeps what every agent needs, and role and phase rules move to t
 slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
-touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # all eight gates are unconfigured here (gates.sh --list at 3b20e2f), so none can be required; the artifact is judged by the rules-trim and dispatch suites, which CI runs on the PR
 ---
 
@@ -163,7 +163,7 @@ same way.
 
 ## Contract
 
-**Writes:** `.claude/harness/rules.md`, `.claude/harness/procedure.md`, `.claude/agents/test-developer.md`, `.claude/agents/lead-po.md`, `.claude/skills/tdd-cycle/reference/cases.md`, `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh`, `.claude/tests/rules-map.conf`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/lib.test.sh`, `.claude/tests/phase-guard.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/harness/rules.md`, `.claude/harness/procedure.md`, `.claude/agents/test-developer.md`, `.claude/agents/lead-po.md`, `.claude/skills/tdd-cycle/reference/cases.md`, `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh`, `scripts/plan.sh`, `.claude/tests/rules-map.conf`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/lib.test.sh`, `.claude/tests/phase-guard.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/policy.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen once the story
@@ -183,13 +183,13 @@ for word is still that unit. `CLAUDE.md` is not written. `.claude/hooks/lib.sh`,
 and each only in the comment lines C-3 names.
 
 **C-0. The phases, since the checks live in suites.** Every Writes path
-classifies as `harness` (`bash scripts/classify.sh <path>`, run for all 17),
+classifies as `harness` (`bash scripts/classify.sh <path>`, run for all 17; and for the two RED added, `scripts/plan.sh` and `.claude/tests/policy.test.sh`, both `harness`),
 so the lock lets any phase write any of them and the split is by decision.
 
 | Phase | Who | Writes |
 |---|---|---|
-| RED | `test-developer` | `rules-trim.test.sh`, `dispatch.test.sh`, the comment lines of `lib.test.sh`, `phase-guard.test.sh` and `sigpipe.test.sh` (C-3), `floors.conf`, `floors.test.sh`. The suites load and run; the assertions over the real tree are red because nothing has moved. The handoff lists every new assertion that passed on arrival with the control that earns it |
-| GREEN | `feature-developer` | `rules.md`, `procedure.md`, `test-developer.md`, `lead-po.md`, `cases.md`, the comment lines of `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh` and `scripts/check-sigpipe.sh` (C-3), `rules-map.conf`, `VERSION` (the next release number). It shows `git diff <RED commit> -- .claude/tests ':!.claude/tests/rules-map.conf'` empty |
+| RED | `test-developer` | `rules-trim.test.sh`, `dispatch.test.sh`, the comment lines of `lib.test.sh`, `phase-guard.test.sh` and `sigpipe.test.sh` (C-3), `policy.test.sh` (C-10, PO-7; *amended in RED*), `floors.conf`, `floors.test.sh`. The suites load and run; the assertions over the real tree are red because nothing has moved. The handoff lists every new assertion that passed on arrival with the control that earns it |
+| GREEN | `feature-developer` | `rules.md`, `procedure.md`, `test-developer.md`, `lead-po.md`, `cases.md`, the comment lines of `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh` and `scripts/plan.sh` (C-3), `rules-map.conf`, `VERSION` (the next release number). It shows `git diff <RED commit> -- .claude/tests ':!.claude/tests/rules-map.conf'` empty |
 | GATES | orchestrator | DV-1, DV-2 |
 
 `rules-map.conf` sits under `.claude/tests/` and is GREEN's all the same, as
@@ -331,9 +331,20 @@ states in the handoff that this list was checked against the tree:
 | `.claude/hooks/lib.sh:742` | "the rule rules.md already states for classify.sh" (comment) | the same |
 | `.claude/hooks/phase-guard.sh:249` | "the rule rules.md states for classify.sh" (comment) | the same |
 | `scripts/check-sigpipe.sh:76-77` | "(rules.md, \"A test / that needs this answer asks for it\")" (comment, split over two lines: the scan does not see it) | the same |
-| `.claude/tests/lib.test.sh:850` | "the rule rules.md already states for classify.sh" (comment) | RED, the same way |
-| `.claude/tests/phase-guard.test.sh:1147` | the same phrase (comment) | RED |
-| `.claude/tests/sigpipe.test.sh:645` | "rules.md requires: a test that needs this answer asks for it." (comment) | RED |
+| `scripts/plan.sh:104` | "to decide whether two stories would fight. rules.md: a test that needs this" (comment) | **added by RED, 2026-12-16**: the scan's real-tree run found it (the plan's grep missed it). GREEN names `.claude/agents/test-developer.md`, words within the line, no line added or removed; `scripts/plan.sh` joins Writes and `touches:` |
+| `.claude/tests/lib.test.sh:850` | "the rule rules.md already states for classify.sh" (comment) | RED, named `agents/test-developer.md` (amended in RED, below) |
+| `.claude/tests/phase-guard.test.sh:1147` | the same phrase (comment) | RED, the same |
+| `.claude/tests/sigpipe.test.sh:645` | "rules.md requires: a test that needs this answer asks for it." (comment) | RED, the same |
+
+*Amended in RED (2026-12-16): the three suite comments name
+`agents/test-developer.md`, not `.claude/agents/test-developer.md`.* A suite
+whose source holds a path is a `--suites` mention of it (`CLAUDE.md`,
+"Running things"), so the full path in `lib.test.sh`, `phase-guard.test.sh`
+and `sigpipe.test.sh` would have selected those three suites (lib 356 and
+phase-guard 388 assertions among them) for every later change to the Test
+Developer's file, for a comment. The partial path still says where the rule
+is; the scan sees no `rules.md` on any of the three lines. The hooks and the
+two scripts are not suites, so GREEN names the full path there.
 | the five agent files, lines 12-15 | "`.claude/harness/rules.md` says why, and says that the orchestrator records the model it actually resolved" | still true (C-2's first new paragraph); not written for this |
 | `.claude/tests/plan.test.sh:531`, `860` | "rules.md wants the resolved model recorded", "the record `rules.md` requires" | still true (C-2); no needle matches; not written |
 | `.claude/harness/procedure.md:349`, `.claude/tests/dispatch.test.sh:678`, `.claude/tests/procedure.test.sh:3574`, `.claude/skills/diff-review/SKILL.md:151` | "the phase table in `rules.md`" | stays; not written |
@@ -341,10 +352,13 @@ states in the handoff that this list was checked against the tree:
 | `.claude/tests/settings.test.sh:140`, `172` | "rules.md, \"Portability\"" | stays |
 | `scripts/plan.sh:12`, `351`, `.claude/harness/models.conf:6`, `38`, `.claude/tests/plan.test.sh:7` | "`rules.md` says a model choice with no recorded verdict is folklore", "the brief out-performed the model" | **already untrue at `3b20e2f`**: `rules.md` holds neither `folklore` nor `out-performed` (`grep -c` gives 0). Not made by this story and not fixed by it; Notes |
 
-After RED's edits the scan over the real tree prints exactly
+After RED's edits the scan over the real tree prints exactly (*amended in
+RED, 2026-12-16: a third line, `scripts/plan.sh`, the referrer the table
+above gained*)
 
     .claude/hooks/lib.sh: points at text rules.md no longer holds
     .claude/hooks/phase-guard.sh: points at text rules.md no longer holds
+    scripts/plan.sh: points at text rules.md no longer holds
 
 which is GREEN's to clear, and is the scan's probe against the real tree
 (Deferred verifications). No file under `.claude/agents`,
@@ -391,6 +405,38 @@ That is 26 + 5 + 1 + 2 = 34 opener checks where there are 32.
 `compliant_fixture` (line 429) gains the three home files, and its
 `rules.md` loses what moved (its lines 450-472 hold the six openers).
 
+*Amended in RED (2026-12-16), what RED found the table above missed or
+under-said:*
+
+- The fixture's `rules.md` loses the six **openers** but keeps all six
+  **pointers**, as prose under the same sections, and the homes carry the
+  openers and no pointer. Every HARNESS-092 extraction case (lines 821-864,
+  all edits of the fixture's `rules.md` pointers) then runs unchanged, with
+  `FIX_POINTERS` as it is. The fence holding a `# ` comment that pinned
+  `h1_section`'s fence rule sat in `# Path ownership`, which is no longer a
+  pointed section; a second one now sits in `# Non-negotiables` before its
+  pointers, so the rule is still exercised.
+- "a section whose pointer moved to the next section is reported, naming the
+  section" (749-754): **value changes**, title unchanged. It moved the model
+  section's pointer, and that section is no longer pointed; the case now
+  moves `# Mutation work per story`'s pointer into `# Reporting to the user`
+  and expects `rules.md: Mutation work per story does not point at
+  reference/cases.md`.
+- "a rules.md of exactly 370 lines is within the cap" (662): **title
+  changes** with `CAP`, as row 2 above says of its value.
+- "C-6: every agent ceiling is its baseline + 1200 and every part ceiling its
+  baseline + 1500" (2141): **title and value change**. With four rows at
+  HARNESS-155's ceilings it is no longer true; the rows gained a column
+  (`<file> <baseline> <commit> <ceiling>`) and the assertion pins three agent
+  rows and seven part rows at `fdaa67b` + 1200/1500, and the four at
+  `3b20e2f` + 3700, 3000, 600, 2500. The ten HARNESS-154 loop titles are
+  word for word as before; the AC-6 control reads the RED ceiling from the
+  table.
+- `pointer_list_file <file>` is added beside `pointer_list <root>` (which now
+  calls it on `rules.md`); the home checks run after `rules.md`'s pointer
+  lines and before `cases.md`'s, homes in the order test-developer,
+  lead-po, procedure.
+
 *`rules-trim.test.sh`, HARNESS-153 and 154.*
 
 | Assertion | After |
@@ -427,6 +473,28 @@ which moves. After (PO-5):
 | "HARNESS-102 AC-1: rules.md's # The model each agent runs on, over the real tree, names ADJUDICATE among the fable rows" (2396) | **title and needle change**: one per home, the home's line in place of `rules.md`'s. Its expected value is a count of 0 of an exact line, so a needle that names the wrong path passes for ever: RED shows the new needle red on a fixture first |
 | "HARNESS-101 AC-7: rules.md, models.conf's header and lead-po.md state the split" block (2650-2676) and the block at 2730-2732 | the `rules.md` lines become the two homes' lines; `write_r_rules` (2322) and `R_RU_TODAY` (2316) write the split into the fixture's `lead-po.md` and `procedure.md`. RED lists each title |
 | "HARNESS-101: row_problems over the real tree prints nothing ..." (2381) | title names where the split is read; value unchanged |
+
+*Amended in RED (2026-12-16):*
+
+- The region also ends before the next line beginning `#`, so a home that
+  lost its per-phase paragraph does not read on into the next section of
+  `lead-po.md` (whose later sections name `advance-story`, `DIFF-REVIEW` and
+  more). In `procedure.md` no line begins `#`, so there it ends at the blank
+  line after the per-phase paragraph, or at EOF.
+- A missing `procedure.md` prints `.claude/harness/procedure.md: file is
+  missing` in the `rules.md` slot; a missing `lead-po.md` prints nothing
+  there, because the `lead-po.md` block already reports it. The
+  missing-files loop gains `procedure.md` (one assertion more) and the CRLF
+  loop converts it too.
+- The ADJUDICATE assertion counts two exact lines per home, its
+  does-not-say line and its `has no model split` line, expecting `0 0`: a
+  count of 0 of the first alone is green in RED, where no split exists. The
+  fixture shows both needles red (`1 0` per home on a split without
+  ADJUDICATE, `0 1` on a home with no split).
+- The fixture keeps the split in `.r-split` and the lead-po paragraph in
+  `.r-lp`, inside the fixture directory, so `write_r_rules` and
+  `write_r_leadpo` write `lead-po.md` whole in either order.
+- Titles, before and after, are in `## Test plan`.
 
 No other suite pins a moved paragraph (checked by phrase: `RED may
 declare`, `manifest cannot carry`, `Lockfiles are permitted`, `no in-file
@@ -507,6 +575,55 @@ value is a literal of this section or a message of the checks
 C-2's two paragraphs, C-5's list and C-6's numbers are **settled**: read
 them out, do not re-derive them.
 
+**C-10. The `policy` guard refuses a dispatch, not a mention (PO-7).**
+*Amended in RED (2026-12-16), reason PO-7.* `ru.models` moves word for word
+into `procedure:rules` (C-1). Its line "as do `test-developer`,
+`feature-developer` and `mutation-tester`; the planning commands ..." names
+the mutation tester in a list of agents and their models.
+`policy.test.sh`'s `policy_problems` (HARNESS-015) refused the bare string
+`mutation-tester` anywhere in the text `/advance-story` reads (its command
+file plus `procedure.md`) and anywhere in `/complete-story`. So with GREEN's
+moves made by hand on a scratch copy, it printed
+``.claude/commands/advance-story.md: dispatches `mutation-tester`; only
+/audit-mutations may``. The user chose to sharpen the guard (PO-7).
+`policy.test.sh` is RED's, and it is in Writes, `touches:` and C-0's RED
+row.
+
+The check is `dispatches_mutation_tester`. It flattens the site's text to
+one lower-case line, so a dispatch wrapped across lines is still one, and
+then applies three extended regexes (`DISPATCH_RES`). The guard
+**refuses** a site in any of these cases:
+
+- A dispatch verb is followed by the agent. The verbs are `dispatch`
+  (with -es, -ed, -ing), `delegate to`, `spawn` and `hand off to`. Only
+  articles and `fresh` (bold or in backticks) may stand between the verb
+  and the agent. Examples: "dispatch the **mutation-tester**", "Delegate
+  to the **mutation-tester** subagent", "Dispatch a **fresh**
+  `mutation-tester`".
+- The agent is followed by `subagent` or `dispatch`: "**mutation-tester**
+  subagent", "a `mutation-tester` dispatch".
+- `subagent_type: mutation-tester`.
+
+These are the forms the commands, `procedure.md` and the agent briefs use
+for a dispatch. The guard **lets pass** a match where one of the four
+words before it, with `*`, `_` and backticks stripped, is `not`, `never`,
+`no`, or a word ending in `n't`. Examples: "Never dispatch the ...", "do
+not delegate to the ...", "Do **not**\ndispatch the **mutation-tester**
+subagent". It also lets pass the name in a list with neither a verb before
+it nor `subagent` or `dispatch` after it, which is `ru.models`' sentence.
+
+The message is unchanged, and so is the `--gate mutation` refusal.
+`policy.test.sh` gains nine fixture cases:
+
+- `ru.models`' sentence alone in a fixture `procedure.md` is silent.
+- A wrapped dispatch beside that sentence prints exactly the one
+  `advance-story.md` line.
+- Four spellings in `complete-story.md` each print exactly the one line.
+- Two negations are silent, and so is a list.
+
+The policy floor goes from 17 to 26. The probe against a real line of the
+tree is in `## Gate probes`.
+
 ## Deferred verifications
 
 Two entries. `rules.md`, "Mutation work per story" asks for one "defect put
@@ -554,14 +671,46 @@ by hand, as HARNESS-154's RED did, and restates this paragraph. The size
 ceilings stay green (the file shrinks) and no other suite is run. Paste the
 failing assertions and `mutate.sh`'s restore line here.
 
+*Restated by RED (2026-12-16), measured on a scratch copy of the tree outside
+the repository with GREEN's moves made by hand (the handoff's "What GREEN
+must write", the RED suites copied in), running the command above there:*
+**exactly 9 assertions red, `rules-trim: 217 passed, 9 failed`**, then the
+floor line `FAIL rules-trim  did 217 units of work, below the floor of 226 in
+.claude/tests/floors.conf`, and `mutate.sh`'s `restored (verified
+byte-for-byte ...)`. The nine, in suite order:
+
+1. "HARNESS-155 AC-3: every moved rule's opening line is at column 0 of each
+   home its rule moved to ..." - `.claude/agents/test-developer.md: missing
+   line "**When RED needs something the manifest cannot carry, it stops and
+   says so.**"` (the opener check this paragraph names);
+2. "rules_trim_problems over the real tree prints nothing ..." - the same
+   line;
+3. and 4. the two "rules_map_problems over the real tree, read as adopted /
+   as the template ..." - each `ru.red-manifest.stop: role:test-developer is
+   not given .claude/agents/test-developer.md, procedure:RED`;
+5. HARNESS-154 "AC-1 control: the real tree with cm.run.fast's paragraph
+   removed ..." - its line, then the ru.red-manifest.stop line;
+6. HARNESS-154 "AC-5 control: a copy of the tree with the trigger line
+   deleted from CLAUDE.md ..." - the same shape;
+7. HARNESS-155 "AC-1 control: ... removed from procedure.md alone ..." -
+   `ru.red-manifest.stop/1: not in .claude/agents/test-developer.md,
+   procedure:RED` (the unit is now in no home);
+8. HARNESS-155 "AC-3 control: ... reworded in test-developer.md ..." - its
+   line, then the missing-opener line of 1.;
+9. HARNESS-155 "AC-4 control: ... cut from rules.md ..." - its line, then the
+   ru.red-manifest.stop line.
+
+The rules-trim floor at RED's end is **226**; with nine red, the run is 9
+below it.
+
 **DV-2. Every old assertion is still there.** Run
 `VERBOSE=1 bash scripts/selftest.sh rules-trim dispatch` on `3b20e2f` and on
 the story's tree, and compare the assertion titles. Every baseline title
 **must** appear after, passing, either unchanged, or with `rules.md`
 replaced by a home's name, or as one of the titles C-4 marks as changing.
 Any other difference fails. RED cannot run the "after" half. **Owner:
-GATES.** Paste the two counts per suite (floors today: `rules-trim` 186,
-`dispatch` 343) and the list of titles that changed. This is a comparison,
+GATES.** Paste the two counts per suite (floors today: `rules-trim` 186 (226 after RED),
+`dispatch` 343 (354 after RED)) and the list of titles that changed. This is a comparison,
 not a mutation.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1, and RED's one probe
@@ -628,6 +777,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-check (2026-12-16): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. It re-planned the story against HARNESS-153 and 154 as merged (`3b20e2f`) and left PO-1 to PO-6 for the user.
+- RED (2026-12-16/17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. One dispatch, resumed once with the user's PO-7 decision.
 
 ## Out of scope
 
@@ -651,28 +801,553 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Level: the harness self-test suites (bash), where every assertion over these
+files already lives. No gate in `project.conf` reads them (Context, "The gate
+that fails if this story breaks"). Everything is over prose, so the
+instrument is "grep for the shape" (`tdd-cycle`): whole lines, column-0
+prefixes, normalised text, byte counts, and the checks' own whole-line
+messages. Every criterion is mechanical (C-9); every expected value is a
+literal of the Contract or a message of a check.
+
+**Floors** (executed counts; raised in `floors.conf` and `floors.test.sh`,
+none lowered):
+
+| Suite | Before (3b20e2f) | After (RED) | In RED, this tree | Scratch copy with GREEN's moves |
+|---|---|---|---|---|
+| `rules-trim` | 186 | 226 | 211 passed, 15 failed | 226 passed, 0 failed |
+| `dispatch` | 343 | 354 | 350 passed, 4 failed | 354 passed, 0 failed |
+| `lib` | 356 | 356 | 356 passed, 0 failed (one comment line) | - |
+| `phase-guard` | 388 | 388 | 388 passed, 0 failed (one comment line) | - |
+| `sigpipe` | 91 | 91 | 91 passed, 0 failed (one comment line) | - |
+| `policy` | 17 | 26 | 26 passed, 0 failed (C-10, PO-7) | 26 passed, 0 failed |
+| `floors` | 9 | 9 | 9 passed, 0 failed | 9 passed, 0 failed |
+
+### `rules-trim.test.sh`
+
+HARNESS-087/092 block (the moved openers and pointers are read in their
+homes; `rules_trim_problems` gains the home loop, `pointer_list_file` is new):
+
+| Assertion (title) | AC | In RED |
+|---|---|---|
+| "C-1: 8 whole lines (6 headings, 2 table headers); HARNESS-155 C-4: 26 prefixes read in rules.md and 8 opener checks in the homes, 32 distinct opening lines in all; C-2: 11 needles; AC-3: 2 pointed sections; HARNESS-092 C-1, HARNESS-155 PO-5: 6 pointer texts in rules.md and 3 in the homes, 8 pointers in all" `8 26 8 32 11 2 6 3 8` (was `8 32 11 4 8`) | AC-3, AC-5 | pass |
+| "HARNESS-155 PO-5: HARNESS-092's eight pointer texts are the two that left with their rules, in their old order, then the six rules.md keeps" (new) | AC-5 | pass |
+| "AC-1: rules.md is at most 285 lines" (was 370) | AC-7 | **red** (370 lines) |
+| "AC-2: rules.md keeps every C-1 heading, table header and rule opener" (unchanged, over the 26) | AC-3, AC-4 | pass |
+| "AC-3: each of the two sections of rules.md a case left, and that kept its rule, points at reference/cases.md" (was "four sections") | AC-5 | pass on arrival (both sections still point) |
+| "HARNESS-092 AC-6, HARNESS-155 PO-5: the pointer texts of rules.md are the last six of C-1's eight, in file order" (was "exactly C-1's eight") | AC-5 | **red** (eight today) |
+| "HARNESS-155 AC-5: <home> holds the pointer "<text>" its moved rule carried, and no other" x3 (test-developer.md, lead-po.md, procedure.md) | AC-5 | **red** x3 |
+| "HARNESS-092 AC-1: every pointer in rules.md and in the homes of the moved rules names a ## heading of cases.md" (title names the homes) | AC-5 | pass on arrival (the homes hold no pointer yet; earned by "h155-ptr-bad" below) |
+| "HARNESS-155 AC-3: every moved rule's opening line is at column 0 of each home its rule moved to (8 checks; ...)" (new) | AC-3 | **red** |
+| "rules_trim_problems over the real tree prints nothing ..." (unchanged) | AC-3, AC-5, AC-7 | **red** |
+| "a rules.md of exactly 285 lines is within the cap" (title follows CAP) | AC-7 | pass |
+| "a wrapped opener whose first line is broken differently is reported: GREEN keeps today's break" (control now in the fixture's lead-po.md; expected line names it) | AC-3 | pass |
+| "a section whose pointer moved to the next section is reported, naming the section" (value: `Mutation work per story`) | AC-5 | pass |
+| "HARNESS-155 AC-3: an opener reworded in its home is reported once, with the home's path" | AC-3 | pass |
+| "HARNESS-155 AC-3: an opener of a two-home rule missing from one home is reported for that home only" | AC-3 | pass |
+| "HARNESS-155 AC-3: a home's opener is pinned at column 0: an indented copy does not count" | AC-3 | pass |
+| "HARNESS-155 AC-3: an opener left in rules.md and not in its home is missing from the home: rules.md does not stand in for it" | AC-3 | pass |
+| "HARNESS-155 AC-3: with no test-developer.md, each of its five openers is reported, in list order" | AC-3 | pass |
+| "HARNESS-155 AC-5: a wrapped pointer in a home that names a ## heading of cases.md is silent, and is extracted whole" | AC-5 | pass |
+| "HARNESS-155 AC-5: a pointer in a home that names no ## heading is reported once, with the home's path" | AC-5 | pass |
+| "HARNESS-155 C-4: the home lines come after the rules.md lines and before cases.md's, homes in the order test-developer, lead-po, procedure, each its openers then its pointers" | AC-3, AC-5 | pass |
+
+HARNESS-153/154 block:
+
+| Assertion (title) | AC | In RED |
+|---|---|---|
+| "AC-5: the real registry's rule rows equal RULE_ROWS, row for row" (RULE_ROWS holds C-1's five rows) | AC-1 | **red** |
+| "AC-5 control: the real registry with one rule's role: consumer deleted no longer equals RULE_ROWS - it differs in exactly that row" (unchanged; follows RULE_ROWS) | AC-2 | **red** (follows the real registry) |
+| "AC-6: the count does not grow with the corpus: 5 over the 91-unit real tree (one mkdir, four bash for its four procedure parts), 0 over the three-unit fixture" (was 4) | C-4 | **red** (`4 0`) |
+| the two "AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted / as the template ..." (unchanged) | AC-1, AC-4 | pass (old registry, old tree: consistent); DV-1 earns them |
+| "C-6, HARNESS-155 C-6: three agent ceilings are their fdaa67b baseline + 1200 and seven part ceilings their fdaa67b baseline + 1500; test-developer.md, lead-po.md and parts RED and rules are their 3b20e2f size + 3700, 3000, 600 and 2500" (was "every agent ceiling ... + 1200 ...") | AC-7 | pass |
+| "AC-6: .claude/agents/test-developer.md grew by at most 3700 bytes over its 13685 at 3b20e2f (ceiling 17385)", "... lead-po.md ... 3000 ... 18749 ... (ceiling 21749)", "AC-6: procedure part RED grew by at most 600 bytes over its 2431 at 3b20e2f (ceiling 3031)", "... part rules ... 2500 ... 4819 ... (ceiling 7319)" (titles follow the rows; the other ten are word for word) | AC-7 | pass on arrival (files are smaller today); earned by the AC-7 one-byte-over control and the RED-part 1,600-byte control |
+| "AC-6 control: the RED part (the RED → GREEN block) with 1,600 bytes added is over its ceiling" (ceiling read from the table: 3031) | AC-7 | pass |
+
+HARNESS-155 block (new):
+
+| Assertion (title) | AC | In RED |
+|---|---|---|
+| "C-3: eleven old-address needles for rules.md; AC-4: the eight rules that stay are 39 units of RULE_UNITS" `11 \| 8 39` | AC-4, AC-6 | pass |
+| "AC-4: in RULE_ROWS each of the eight rules that stay has rules.md as its only home" `8` | AC-4 | pass |
+| "C-1: RULE_ROWS homes the five moved rules in C-1's homes, in C-1's order, and nothing of them in rules.md" | AC-1 | pass |
+| "AC-1 control: the real tree with ru.red-manifest.stop's paragraph removed from procedure.md alone gives exactly one line, orchestrator:RED not given the rule's homes" | AC-1 | **red** (control over a copy of the real tree; nothing moved yet) |
+| "AC-2 (PO-3): ru.portability, ru.history and ru.mutation-budget still have rules.md as their only home" | AC-2 | pass on arrival; earned by the second control below |
+| "AC-2 control: the expectation differs from RULE_CONSUMERS in exactly the ru.models row" | AC-2 | pass |
+| "AC-2 control: a copy of the registry with role:lead-po removed from ru.models no longer equals RULE_CONSUMERS: it differs in exactly that row" | AC-2 | pass |
+| "AC-2 control: a copy of the registry giving ru.history a second home is no longer the three rows" | AC-2 | pass |
+| "AC-3 control: the real tree with the opener "**RED may declare ...**" reworded in test-developer.md gives exactly one line" | AC-3 | **red** (control over a copy of the real tree) |
+| "AC-4 control: the real tree with "Three defences, cheapest first" to "load-bearing whether or not it looks it." cut from rules.md gives exactly one line" | AC-4 | pass on arrival: the old registry and tree are consistent, so the cut gives exactly `ru.non-negotiables/5: not in rules.md` today too; it is itself the control for HARNESS-153's two real-tree verdicts |
+| "AC-6: no file under .claude or scripts points at text rules.md no longer holds" | AC-6 | **red** with exactly C-3's three lines |
+| "AC-6 control: a fixture file holding the line `rules.md`, "RED may declare a test dependency" gives exactly one line" | AC-6 | pass |
+| "AC-6, C-3: each of the eleven needles, on a line with rules.md, is one line per file, in LC_ALL=C path order" | AC-6 | pass |
+| "C-3: one argument is HARNESS-154's scan, unchanged; a name and needles scan for that name alone (one-argument \| rules.md)" | AC-6 | pass |
+| "AC-6, C-3: a needle without rules.md, a needle in another case, a section that stays, a citation split over two lines (the known limit) and rules.md alone are not old addresses" | AC-6 | pass |
+| "C-3: a name given with no needles finds nothing" | AC-6 | pass |
+| "C-3: a needle is a fixed string: `**The per-phase plan` matches itself and not a line with one star" | AC-6 | pass |
+| "AC-6: .claude/agents/<agent>.md still cites `.claude/harness/rules.md` says why, and says that the orchestrator records the model it actually resolved" x5 | AC-6 | pass on arrival (the citations are not written by this story; they are the claim AC-6 keeps true) |
+| "AC-6: rules.md holds ru.models.why's sentence (...) and C-2's "records the model each dispatch resolved to", each exactly once" `1 1` | AC-6 | **red** (`1 0`) |
+| "AC-6 control: C-2's words are found wrapped across lines, and ru.models.why's sentence is not found in a file without it" `1 0` | AC-6 | pass |
+| "AC-7: rules.md is at most 18500 bytes (PO-4; C-2 gives 18171)" | AC-7 | **red** (23987) |
+| "AC-7 control: a file of 18501 bytes is over 18500, one of 18500 is within" | AC-7 | pass |
+| "AC-7 control: one byte over each raised agent-file ceiling is over it, the ceiling itself within" | AC-7 | pass |
+
+### `dispatch.test.sh` (`row_problems` reads the split in two homes)
+
+| Before (title) | After |
+|---|---|
+| "HARNESS-101: row_problems over the real tree prints nothing: ... rules.md's model section states the 2026-11-11 split; ... and rules.md's model section names ADJUDICATE" | the same title with "the model split in lead-po.md and in procedure.md states the 2026-11-11 split (HARNESS-155: it left rules.md, which keeps the section heading)" and "the model split in both homes names ADJUDICATE" - **red** in RED |
+| "HARNESS-102 AC-1: rules.md's # The model each agent runs on, over the real tree, names ADJUDICATE among the fable rows" `0` | "HARNESS-102 AC-1: <home>'s model split, over the real tree, names ADJUDICATE among the fable rows (its does-not-say line \| its has-no-split line)" `0 0`, x2 homes - **red** x2 |
+| (new) | "HARNESS-155 AC-5 control: the real tree with 2026-11-11 removed from the split's paragraphs in lead-po.md alone gives exactly one line" - **red** (control over a copy of the real tree) |
+| "HARNESS-101: a CRLF checkout reads the same as an LF one: silent" | unchanged title; procedure.md converted too |
+| "HARNESS-101 AC-7 control: the section as it reads today gives the five "does not say" lines and both old-split lines" | "HARNESS-101 AC-7 control, HARNESS-155: the model split as it read before 2026-11-11, in both homes, gives each home its six "does not say" lines and both old-split lines" |
+| "HARNESS-101 AC-7: the section without `<w>` gives exactly the one line (the sections around it carry it)" x6 | "HARNESS-101 AC-7, HARNESS-155: the model split without `<w>` gives one line per home, lead-po.md then procedure.md (the text around it carries it)" x6 |
+| "HARNESS-101 AC-7: the section still saying `<w>` gives exactly the one line" x2 | "HARNESS-101 AC-7, HARNESS-155: the model split still saying `<w>` gives one line per home" x2 |
+| "HARNESS-101 AC-7: no line exactly `# The model each agent runs on` gives the one line" | unchanged |
+| (new) | "HARNESS-155 AC-5: 2026-11-11 taken out of lead-po.md's split alone gives exactly that home's line: the same word before and after the split does not count" |
+| (new) | "HARNESS-155 AC-5: <home> without a line beginning `The roles split by kind of work,` has no model split: one line, and its needles elsewhere do not count" x2 |
+| (new) | "HARNESS-155 AC-5: the split's first line is pinned at column 0: an indented one is no split" |
+| (new) | "HARNESS-155 AC-5: with no paragraph beginning `**The per-phase plan is` after it, lead-po.md's split still ends at the next heading, and the needles under that heading do not count" |
+| (new) | "HARNESS-155 AC-5 control: the same lead-po.md with DIFF-REVIEW and ADJUDICATE taken out of the split gives those two lines: the heading's text was not read" |
+| (new) | "HARNESS-155 (C-4): the real-tree ADJUDICATE needles are red on a fixture whose split lacks it, in each home (does-not-say \| has-no-split)" `1 0 1 0` |
+| (new) | "HARNESS-155 (C-4): and a home with no split at all is red on the second count, not silently 0 0 (procedure.md: does-not-say \| has-no-split)" `0 1` |
+| (new, in the loop) | "HARNESS-101: a missing .claude/harness/procedure.md gives only `file is missing`" |
+| "HARNESS-101: a tree with today's wording in all six files prints all 34 lines (...)" | "HARNESS-101: a tree with today's wording in all seven files prints all 42 lines (31 at HARNESS-101, three more for HARNESS-102 AC-9, AC-10 and the ADJUDICATE needle, and eight more since HARNESS-155 reads the split in two homes), file by file in C-3's order" |
+
+Every new or changed dispatch fixture case passes in RED: they are fixtures
+built compliant by construction, with one site regressed.
+
+### `lib.test.sh`, `phase-guard.test.sh`, `sigpipe.test.sh`
+
+One comment line each (C-3, as amended): lines 850, 1147 and 645 name
+`agents/test-developer.md` in place of `rules.md`; no line added or
+removed, no assertion touched.
+
+### `policy.test.sh` (C-10, PO-7; added in RED)
+
+`policy_problems` now refuses a *dispatch* of the mutation tester, using
+`dispatches_mutation_tester` and `DISPATCH_RES`, where before it refused
+the bare name. The `--gate mutation` refusal and the message are unchanged.
+The existing case "/advance-story dispatching mutation-tester" is unchanged
+and still passes. New cases, all passing on this tree:
+
+| Assertion (title) | Value |
+|---|---|
+| "HARNESS-155 PO-7: ru.models' list of agents and their models, in procedure.md, names mutation-tester and dispatches nothing: silent" | empty |
+| "HARNESS-155 PO-7: a dispatch wrapped across lines in procedure.md, beside the mention, is refused: exactly one line, naming /advance-story" | the advance-story line |
+| "HARNESS-155 PO-7: /complete-story saying "<spelling>" is a dispatch: exactly one line" x4 (`Delegate to the **mutation-tester** subagent.`, ``Dispatch a **fresh** `mutation-tester` ...``, ``Then a `mutation-tester` dispatch ...``, `... subagent_type: mutation-tester.`) | the complete-story line |
+| "HARNESS-155 PO-7: a negated dispatch (`Never dispatch`, `do not delegate to`) is not a dispatch: silent" | empty |
+| "HARNESS-155 PO-7: `Do **not**` wrapped before `dispatch the **mutation-tester** subagent` is a negation for both needles: silent" | empty |
+| "HARNESS-155 PO-7: the name in a list, with no dispatch verb before it and no subagent after it, is silent" | empty |
+
+How each is earned:
+
+- **The silent cases are earned by probe 2 in `## Gate probes`.** With the
+  old bare needle put back, all four go red.
+- **The refusal on the real tree is earned by probe 1.** A real dispatch
+  line in `procedure.md` was mutated, and the real-tree assertion went red.
+- **The refusing fixture cases were watched red on first run.** They
+  assert the line that the compliant fixture does not print.
+
+### Title comparison for DV-2 (preview, not the GATES run)
+
+Measured on two scratch copies outside the repository with
+`VERBOSE=1 bash .claude/tests/<suite>.test.sh`: one of `3b20e2f`
+(`git archive`), one with GREEN's moves made by hand and RED's suites.
+Baseline titles absent after: **rules-trim 12, dispatch 12**, every one of
+them a title the two tables above list as changing (the five HARNESS-154
+AC-6 titles count as four rows changed plus the control's unchanged title;
+the C-1/C-6/CAP/AC-3/HARNESS-092 titles; the HARNESS-101 AC-7 titles, the
+34-line title, the real-tree title and the ADJUDICATE title). No other
+baseline title is missing. Counts: rules-trim 186 -> 226, dispatch 343 ->
+354, all passing on the scratch copy.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+Written by the test-developer, 2026-12-16. Resolved model: Opus 5.5
+(`claude-opus-5-5`); the definition declares `opus`, no override was given.
+Nothing is committed and the phase is still RED.
+
+### The policy conflict: found in RED and resolved by PO-7 (C-10)
+
+GREEN's moves, made by hand on a scratch copy, turned the `policy` suite
+red. `ru.models`, pasted into `procedure.md`, names `mutation-tester` in a
+list of agents and their models, and the old guard refused that bare
+string anywhere `/advance-story` reads. The user chose to sharpen the guard
+(PO-7). RED changed `policy.test.sh` (C-10):
+
+- It refuses a dispatch: a verb such as `dispatch` followed by the agent,
+  the agent followed by `subagent` or `dispatch`, or `subagent_type:`.
+- It lets a mention or a negated dispatch pass.
+- Nine fixture cases were added, and the floor goes from 17 to 26.
+
+Results:
+
+- On this tree: `policy: 26 passed, 0 failed`.
+- On the scratch copy with GREEN's moves, where `procedure.md` holds the
+  sentence: `policy: 26 passed, 0 failed` and `floors: 9 passed, 0 failed`.
+- `## Gate probes` holds the two probes. The first is a real dispatch line
+  in `procedure.md` mutated with `mutate.sh`, which turns the real-tree
+  assertion red. The second puts the old bare needle back, which turns the
+  four silent cases red.
+
+**GREEN writes nothing for this.** The ru.models paragraph is pasted word
+for word, as C-1 says.
+
+### Commands
+
+    bash scripts/selftest.sh rules-trim dispatch lib phase-guard sigpipe policy floors
+
+This tree's run, through attest (after PO-7):
+
+    last:     2 of 7 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261217T031130Z.1253.log   (status: ok, exit 1, tree c7e23a6d72dfe378f73079652ef15ebff92d3e63; `attest.sh check` says fresh)
+
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`, re-run on the same
+tree:
+
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261217T032226Z.56638.log
+
+The earlier records, made before PO-7 on tree `c9bc10e6...`, are now stale:
+`20261216T180952Z.3228.log` and `20261216T182037Z.177169.log`.
+
+Only the two suites that judge the moved text are red: `rules-trim` (211
+passed, 15 failed) and `dispatch` (350 passed, 4 failed). Each is also below
+its raised floor, 211 against 226 and 350 against 354, because a failed
+assertion does not count as a pass. The log has 19 `FAIL` lines in all.
+`lib` 356/0, `phase-guard` 388/0, `sigpipe` 91/0, `policy` 26/0 and
+`floors` 9/0 are green.
+
+Every suite loads, so every assertion ran, including every control below.
+Each control printed a value against this tree; none was skipped by a
+suite failing at import.
+
+Other suites, run without attest. On this tree, `selftest-needed` gave
+1577 passed and 0 failed (run again after PO-7: the same), so its lists did not move, and `procedure` gave
+744 passed and 0 failed. On the scratch copy, the 27 suites that
+`--suites` can reach (it prints `all` for that diff, because of `lib.sh`)
+were all 0 failed except `policy`, before PO-7; with C-10's guard it is 26/0 there too. That includes
+`procedure` 744, `selftest-needed` 1577, `dispatch` 354 and `rules-trim`
+226.
+
+### Why these are the right failures (verbatim, from the log above)
+
+Every red is over the real tree, or a copy of it, where nothing has moved yet:
+
+    FAIL HARNESS-101: row_problems over the real tree prints nothing: advance-story's PLANNED → RED ...
+         expected:
+         actual:   .claude/agents/lead-po.md: has no model split
+         .claude/harness/procedure.md: has no model split
+    FAIL HARNESS-102 AC-1: .claude/agents/lead-po.md's model split, over the real tree, names ADJUDICATE among the fable rows (its does-not-say line | its has-no-split line)
+         expected: 0 0
+         actual:   0 1
+    FAIL HARNESS-102 AC-1: .claude/harness/procedure.md's model split, over the real tree, names ADJUDICATE among the fable rows (its does-not-say line | its has-no-split line)
+         expected: 0 0
+         actual:   0 1
+    FAIL HARNESS-155 AC-5 control: the real tree with 2026-11-11 removed from the split's paragraphs in lead-po.md alone gives exactly one line
+         expected: .claude/agents/lead-po.md: the model split does not say `2026-11-11`
+         actual:   .claude/agents/lead-po.md: has no model split
+         .claude/harness/procedure.md: has no model split
+    dispatch: 350 passed, 4 failed
+
+    FAIL AC-1: rules.md is at most 285 lines
+         actual:   rules.md: 370 lines, the cap is 285
+    FAIL HARNESS-092 AC-6, HARNESS-155 PO-5: the pointer texts of rules.md are the last six of C-1's eight, in file order
+         expected: Four needles that could not fail ... HARNESS-014: eighteen mutations, no defect   (six)
+         actual:   Four private copies of "a source module"
+         "The default model" against itself
+         Four needles that could not fail ... HARNESS-014: eighteen mutations, no defect            (eight)
+    FAIL HARNESS-155 AC-5: .claude/agents/test-developer.md holds the pointer "Four private copies of "a source module"" its moved rule carried, and no other
+         expected: Four private copies of "a source module"
+         actual:
+    FAIL HARNESS-155 AC-5: .claude/agents/lead-po.md holds the pointer ""The default model" against itself" ...   (actual: empty)
+    FAIL HARNESS-155 AC-5: .claude/harness/procedure.md holds the pointer ""The default model" against itself" ... (actual: empty)
+    FAIL HARNESS-155 AC-3: every moved rule's opening line is at column 0 of each home its rule moved to (8 checks; ...)
+         actual:   .claude/agents/test-developer.md: missing line "**A test that needs this answer asks for it; it does not reimplement it.**"
+         .claude/agents/test-developer.md: missing line "**RED may declare a test dependency, and only a test dependency.**"
+         .claude/agents/test-developer.md: missing line "- **Lockfiles are permitted unchecked.**"
+         .claude/agents/test-developer.md: missing line "- **Some ecosystems have no in-file split at all**"
+         .claude/agents/test-developer.md: missing line "**When RED needs something the manifest cannot carry, it stops and says so.**"
+         .claude/agents/lead-po.md: missing line "**The per-phase plan is `.claude/harness/models.conf`, not a judgement made"
+         .claude/harness/procedure.md: missing line "**When RED needs something the manifest cannot carry, it stops and says so.**"
+         .claude/harness/procedure.md: missing line "**The per-phase plan is `.claude/harness/models.conf`, not a judgement made"
+    FAIL rules_trim_problems over the real tree prints nothing: every rule kept, every case moved and pointed at
+         actual:   rules.md: 370 lines, the cap is 285
+         (then the eight missing-line lines above, then the three home pointer lines)
+    FAIL AC-5: the real registry's rule rows equal RULE_ROWS, row for row
+         expected: ... ru.bootstrap | role:lead-po | .claude/agents/lead-po.md ...
+         actual:   ... ru.bootstrap | role:lead-po | rules.md ...   (the five C-1 rows differ, nothing else)
+    FAIL AC-5 control: the real registry with one rule's role: consumer deleted no longer equals RULE_ROWS - it differs in exactly that row
+         (follows RULE_ROWS: it is green when the registry is)
+    FAIL AC-6: the count does not grow with the corpus: 5 over the 91-unit real tree (one mkdir, four bash for its four procedure parts), 0 over the three-unit fixture
+         expected: 5 0
+         actual:   4 0
+    FAIL AC-1 control: the real tree with ru.red-manifest.stop's paragraph removed from procedure.md alone gives exactly one line, orchestrator:RED not given the rule's homes
+         expected: ru.red-manifest.stop: orchestrator:RED is not given .claude/agents/test-developer.md, procedure:RED
+         actual:
+    FAIL AC-3 control: the real tree with the opener "**RED may declare a test dependency, and only a test dependency.**" reworded in test-developer.md gives exactly one line
+         expected: .claude/agents/test-developer.md: missing line "**RED may declare a test dependency, and only a test dependency.**"
+         actual:   rules.md: 370 lines, the cap is 285
+         (then the eight missing-line lines)
+    FAIL AC-6: no file under .claude or scripts points at text rules.md no longer holds
+         expected:
+         actual:   .claude/hooks/lib.sh: points at text rules.md no longer holds
+         .claude/hooks/phase-guard.sh: points at text rules.md no longer holds
+         scripts/plan.sh: points at text rules.md no longer holds
+    FAIL AC-6: rules.md holds ru.models.why's sentence ("Every definition in .claude/agents/ declares model: ...") and C-2's "records the model each dispatch resolved to", each exactly once
+         expected: 1 1
+         actual:   1 0
+    FAIL AC-7: rules.md is at most 18500 bytes (PO-4; C-2 gives 18171)
+         expected: within
+         actual:   23987 bytes, over 18500
+    rules-trim: 211 passed, 15 failed
+
+All of these are the criteria's own lines, and none is a load error.
+
+**AC-6's real-tree scan prints exactly C-3's referrers, as amended.** These
+are `lib.sh` (lines 434 and 742, one file line), `phase-guard.sh:249`, and
+`scripts/plan.sh:104`. The last one is a referrer the plan missed; C-3,
+Writes and `touches:` now list it. `scripts/check-sigpipe.sh:76-77` is
+split over two lines, so the scan cannot see it (the known limit). GREEN
+changes it all the same. RED's three suite comments are already changed.
+
+### Files RED touched
+
+- `.claude/tests/rules-trim.test.sh`
+- `.claude/tests/dispatch.test.sh`
+- `.claude/tests/lib.test.sh` (line 850, comment)
+- `.claude/tests/phase-guard.test.sh` (line 1147, comment)
+- `.claude/tests/sigpipe.test.sh` (line 645, comment)
+- `.claude/tests/floors.conf` (rules-trim 186 -> 226, dispatch 343 -> 354, policy 17 -> 26, each with a comment paragraph)
+- `.claude/tests/floors.test.sh` (the same two `COUNTS`, and policy 17 -> 26)
+- `.claude/tests/policy.test.sh` (C-10, PO-7: the guard refuses a dispatch, not a mention; nine fixture cases)
+- `docs/backlog/stories/HARNESS-155.md`: the Contract amendments marked
+  "*Amended in RED*" in C-3 and C-4, `scripts/plan.sh` added to Writes,
+  C-0's GREEN row and `touches:`, DV-1 restated, the DV-2 floors, `## Test
+  plan`, this section, and for PO-7: C-10, `policy.test.sh` in Writes,
+  `touches:`, C-0's RED row and the classify note, and `## Gate probes`
+
+RED did not touch any of GREEN's files.
+
+### The shape the tests pin (fact, not suggestion)
+
+The tests import no module. They read files by path, and those paths are
+the shape:
+
+- `rules.md` must have at most 285 lines and at most 18,500 bytes. It must
+  keep the 8 whole lines (`WHOLE`) and 26 column-0 openers (`PREFIXES`).
+- It must hold `ru.models.why`'s sentence once, and the words "records the
+  model each dispatch resolved to" once. These are compared after flattening
+  whitespace, so a line break may fall anywhere.
+- It must hold exactly six pointer texts, in this order: "Four needles that
+  could not fail", "Three guards green over a tree they could not see"
+  twice, "Negative zero: narrow the generator, not the comparison", "A
+  backup that went to an unset $TMPDIR", and "HARNESS-014: eighteen
+  mutations, no defect".
+- `# Non-negotiables` and `# Mutation work per story` must still point at
+  `reference/cases.md`.
+- The heading `# The model each agent runs on` stays (`RU_HEAD`).
+
+`.claude/agents/test-developer.md` must have these five openers at column 0,
+spelled exactly as in `rules.md` today:
+
+- `**A test that needs this answer asks for it; it does not reimplement it.**`
+- `**RED may declare a test dependency, and only a test dependency.**`
+- `- **Lockfiles are permitted unchecked.**`
+- `- **Some ecosystems have no in-file split at all**`
+- `**When RED needs something the manifest cannot carry, it stops and says so.**`
+
+Its only cases.md pointer must be `` `reference/cases.md`, "Four private
+copies of "a source module"" ``.
+
+`.claude/agents/lead-po.md` must have the per-phase-plan opener at column 0
+(`` **The per-phase plan is `.claude/harness/models.conf`, not a judgement
+made ``, with today's line break) and the pointer `"The default model"
+against itself` and no other. Its model split runs from the line beginning
+`The roles split by kind of work,` to the blank line after the paragraph
+beginning `**The per-phase plan is`. It stops early at any line beginning
+`#`. The split must contain `advance-story`, `complete-story`,
+`security-audit`, `DIFF-REVIEW`, `2026-11-11` and `ADJUDICATE`. It must not
+contain `and the orchestrating commands` or `PLANNED and REVIEW on`.
+
+`.claude/harness/procedure.md` has the same requirements as `lead-po.md`
+(stop opener, plan opener, pointer, model split), and it is read whole. In
+addition, `rules_map_problems` needs the stop paragraph inside part `RED`
+and `ru.models` inside part `rules`. Those parts are judged by
+`procedure.sh`'s markers.
+
+`.claude/tests/rules-map.conf`'s five rows must be exactly C-1's block. The
+test compares them through `rules_map_rows`, so the spacing is free.
+
+Size ceilings, all measured with `wc -c`:
+
+| File or part | Ceiling | Scratch measurement |
+|---|---|---|
+| `test-developer.md` | 17,385 | 17,199 |
+| `lead-po.md` | 21,749 | 21,519 |
+| part RED | 3,031 | 2,799 |
+| part rules | 7,319 | 7,144 |
+| other files and parts | HARNESS-154's ceilings | inside them |
+
+In the scratch copy, the other parts measured: head 2301, PLANNED 8649,
+GREEN 7696, GATES 13275, REVIEW 3102, returns 3291 and finish 339.
+
+No line on the old-address scan's real-tree run may hold `rules.md`
+together with any of the 11 needles in C-3. The five agent files' line
+"`.claude/harness/rules.md` says why, and says that the orchestrator records
+the model it actually resolved" must stay as it is.
+
+The tests do **not** constrain:
+
+- where inside a home a paragraph sits. The registry decides that only by
+  part, for `procedure.md`.
+- the wording of C-2's two new paragraphs, beyond "records the model each
+  dispatch resolved to" and the byte and line caps.
+- `cases.md`'s lines 3-8, 12 and 25, or `rules-map.conf`'s header lines
+  44-48. C-2 and C-0 require GREEN to write them, but no assertion reads
+  them.
+- `VERSION`.
+
+### What GREEN must write (proven on a scratch copy outside the repo)
+
+`C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\green-moves.sh <root>`
+makes exactly these moves on a copy of `3b20e2f`. With RED's suites copied
+in, that copy gives `rules-trim: 226 passed, 0 failed` and `dispatch: 354
+passed, 0 failed`. The moves:
+
+1. **`rules.md` (C-2).** Keep lines 1-21. Write the line "writes source,
+   tests and config directly, under SCAFFOLD." Keep 29-46 and 80-83. Add a
+   blank line, P1 (C-2 item 3, verbatim) and another blank line. Keep
+   118-133. Add P2 (C-2 item 4, verbatim) and a blank line. Keep 165 to the
+   end. Result: 18,171 bytes and 276 lines.
+2. **`lead-po.md`.** After line 36 (the blank line that ends its own
+   bootstrap paragraph), paste "That is the only time" followed by
+   `rules.md` 23-28, then a blank line. Before `## Orchestrating` (the end
+   of "## When you are dispatched inside a story"), paste `rules.md` 84-116
+   (the three `ru.models` paragraphs, starting at "The roles split by kind
+   of work,"), then a blank line.
+3. **`test-developer.md`.** Before `## Budget every timeout in the file,
+   hooks included`, paste `rules.md` 47-78 (classify), then a blank line.
+   Before `## A verification you cannot run, you decline in writing`, paste
+   134-157 (manifest), a blank line, 159-163 (stop) and a blank line.
+4. **`procedure.md`.** Before the line beginning `**GREEN → GATES.**`, paste
+   159-163 and a blank line. Before the line beginning `Finish by
+   reporting`, paste 84-116 and a blank line.
+5. **`rules-map.conf`.** Replace the five rows with C-1's block. Rewrite
+   header lines 44-48 to say what is now true (not tested).
+6. **Comments (C-3).** Each change replaces words within a line; no line is
+   added or removed.
+   - `lib.sh:434`: `rules.md` becomes `.claude/agents/test-developer.md`.
+   - `lib.sh:742`: "rules.md already states" becomes
+     "`.claude/agents/test-developer.md` states".
+   - `phase-guard.sh:249`: the same change as `lib.sh:742`.
+   - `check-sigpipe.sh:76`: `(rules.md, "A test` becomes
+     `(.claude/agents/test-developer.md, "A test`.
+   - `scripts/plan.sh:104`: `would fight. rules.md: a test that needs this`
+     becomes `would fight. .claude/agents/test-developer.md: a test that
+     needs this`.
+7. **`cases.md`.** Lines 3-8, 12 and 25, as C-2 says. No heading changes.
+8. **`VERSION`.** 177 becomes 178.
+
+**Line numbers are `rules.md`'s at `3b20e2f`, before it is cut.** Take the
+paragraphs out of the original before writing the new file, as the script
+does with a saved copy.
+
+### Passed on arrival, and what earns each
+
+- "AC-3: each of the two sections ... points at reference/cases.md" passes
+  on arrival, because both sections still point. It is earned by the
+  fixture case "a section whose pointer moved to the next section is
+  reported", which goes red when `Mutation work per story` loses its
+  pointer.
+- "HARNESS-092 AC-1: every pointer in rules.md and in the homes ..." passes
+  on arrival, because the homes hold no pointer yet. It is earned by
+  "HARNESS-155 AC-5: a pointer in a home that names no ## heading is
+  reported once, with the home's path".
+- The two "rules_map_problems over the real tree" verdicts and the HARNESS-155
+  AC-4 control pass on arrival, because the old registry and the old tree
+  agree. They are earned by DV-1, measured: deleting the stop paragraph from
+  the scratch `test-developer.md` turns both verdicts red.
+- AC-2's stay rows pass on arrival, because those rows are unchanged. They
+  are earned by "AC-2 control: a copy of the registry giving ru.history a
+  second home is no longer the three rows".
+- The five agent-file citations pass on arrival. This story does not write
+  that line; the assertions hold it true across the move.
+- The four raised size ceilings pass on arrival, because the files are
+  smaller today. They are earned by "AC-7 control: one byte over each raised
+  agent-file ceiling is over it", and by the HARNESS-154 RED-part control,
+  which now reads 3031 from the table.
+- In `dispatch`, every changed fixture case is compliant by construction
+  with one site regressed, and each one is red on its own site. The
+  ADJUDICATE needles are checked on a fixture (`1 0 1 0` and `0 1`). On the
+  real tree they are red now (`0 1` in each home).
+
+### Negative controls: expected and measured
+
+Each control ran on this tree in RED. "Scratch" means the copy with GREEN's
+moves applied.
+
+| Control (suite) | Expected | RED, this tree | Scratch |
+|---|---|---|---|
+| H155 AC-1: stop paragraph cut from procedure.md (rules-trim) | the one line `ru.red-manifest.stop: orchestrator:RED is not given .claude/agents/test-developer.md, procedure:RED` | empty (nothing to cut): red | exactly the line: green |
+| H155 AC-2: role:lead-po removed from ru.models in a registry copy | differs from RULE_CONSUMERS in exactly the ru.models row | exactly that row | the same |
+| H155 AC-2: ru.history given a second home | not the three stay rows | not the three | the same |
+| H155 AC-3: RED-may-declare opener reworded in test-developer.md | the one missing-line line for test-developer.md | 9 lines (the cap line, then the eight missing openers): red | exactly the line: green |
+| H155 AC-4: "Three defences" through "load-bearing" cut from rules.md | the one line `ru.non-negotiables/5: not in rules.md` | exactly the line | exactly the line |
+| H155 AC-6: fixture line `` `rules.md`, "RED may declare a test dependency" `` | one line | one | one |
+| H155 AC-6: wrapped words / no ru.models.why | `1 0` | `1 0` | `1 0` |
+| H155 AC-7: rules.md byte cap | 18501 over, 18500 within | as expected | as expected |
+| H155 AC-7: agent ceilings | 17386 over and 17385 within; 21750 over and 21749 within | as expected | as expected |
+| H154 AC-6: RED part + 1,600 bytes | over 3031 | 4031, over | 4399, over |
+| dispatch H155 AC-5: 2026-11-11 cut from lead-po.md's split | the one line `` .claude/agents/lead-po.md: the model split does not say `2026-11-11` `` | `has no model split` x2: red | exactly the line: green |
+| dispatch H155 (C-4): ADJUDICATE needles on a split without it / with no split | `1 0 1 0` / `0 1` | as expected | as expected |
+| DV-1 (stop paragraph cut from scratch test-developer.md) | 9 red, floor 226 | (RED cannot run it) | `rules-trim: 217 passed, 9 failed`, restore verified |
+
+GREEN confirms the scratch column on the real tree. A control that is green
+on scratch and red on the repo after the move means the move differs from
+the recipe above.
+
+### C-8: the caller lists, checked against the tree
+
+`grep -n` over `rules-trim.test.sh` at `3b20e2f` agrees with C-8:
+
+- `old_address_problems`: called at 2125 and 2184-2218.
+- `rules_trim_problems`: one real-tree call at 629 and 39 fixture calls from
+  654 to 888. Line 646 is a title, not a call.
+- `pointer_list`: 643 and 656.
+- `PREFIXES`: 348 and 621.
+- `POINTED`: 362 and 622.
+- `POINTERS`: 622 and 643.
+- `CAP`: 337, 630 and 661-665.
+- `RULE_ROWS`: 74 (a comment), 910, and its uses.
+- The H154 ceiling tables: 2142, 2254 and 2273.
+
+In `dispatch.test.sh`, the uses of `row_problems` and `RU_*` agree with C-8.
+`procedure.test.sh:1793` names `row_problems` only in a comment. No other
+suite calls a rules-trim function.
+
+The "No other suite pins a moved paragraph" phrase check in C-4 holds.
+
+### Discovered, and what it changes
+
+- `scripts/plan.sh:104` is a sixth referrer. It is now in C-3, Writes and
+  `touches:`.
+- The suite comments name `agents/test-developer.md`, not the full path, so
+  that `--suites` does not select three large suites for every change to
+  the Test Developer's file (C-3, amended).
+- `selftest-needed --suites` on the scratch diff prints `all`, because
+  `.claude/hooks/lib.sh` is read by every suite. A comment edit there still
+  triggers the full self-test. CI runs all suites anyway, and so should the
+  local run before the PR.
+- The dispatch model-split region also stops at a line beginning `#` (C-4,
+  amended). Without that, a `lead-po.md` that lost its per-phase paragraph
+  would read on into later sections that hold the same needles.
+
+**The shape of `gates.sh --fast`.** It ran no gate, because this repository's
+`project.conf` is not bootstrapped (`BOOTSTRAPPED=no`). All five required
+gates are UNCONFIGURED, and `mutation` runs on request only. No gate in
+`project.conf` reads these files, as the Context says, so the self-test
+suites above are the only judges and nothing here was hidden from a gate.
 
 ## Regressions
 
@@ -733,6 +1408,64 @@ name, below the table.
        * the gate output proving it failed
        * confirmation the probe was reverted -->
 
+### C-10 / PO-7: the sharpened `policy` guard, probed against a real line (RED, 2026-12-16)
+
+**Probe 1: against the real tree.** The broken thing is a real dispatch in
+`procedure.md`, which `/advance-story` reads. Line 169, "then dispatch the
+**feature-developer** subagent", was changed to name the mutation tester.
+The suite was `bash scripts/selftest.sh policy`, run through `mutate.sh`,
+which restored the file:
+
+```
+=== mutate: .claude/harness/procedure.md (1 line(s) changed by 169s/then dispatch the \*\*feature-developer\*\*/then dispatch the **mutation-tester**/) ===
+  169 - unverified claim. Set the phase, then dispatch the **feature-developer** subagent
+  169 + unverified claim. Set the phase, then dispatch the **mutation-tester** subagent
+=== mutate: running bash scripts/selftest.sh policy ===
+    FAIL policy_problems over the real tree prints nothing: one budget, in rules.md, and every site defers to it
+         expected: 
+         actual:   .claude/commands/advance-story.md: dispatches `mutation-tester`; only /audit-mutations may
+policy: 25 passed, 1 failed
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_harness_procedure.md.20261217T031000Z.542.bak) ===
+```
+
+**Probe 2: the instrument, with the old bare needle put back.** In
+`policy.test.sh`, line 160 was changed back to `grep -qF --
+'mutation-tester'`. The `ru.models` mention case goes red, and so do the
+other three cases that must stay silent. This shows the sharpening is what
+makes them silent:
+
+```
+=== mutate: .claude/tests/policy.test.sh (1 line(s) changed by s/^    site_text "\$root" "\$f" | dispatches_mutation_tester \\$/    grep -qF -- 'mutation-tester' <(site_text "$root" "$f") \\/) ===
+  160 -     site_text "$root" "$f" | dispatches_mutation_tester \
+  160 +     grep -qF -- 'mutation-tester' <(site_text "$root" "$f") \
+=== mutate: running bash scripts/selftest.sh policy ===
+    FAIL HARNESS-155 PO-7: ru.models' list of agents and their models, in procedure.md, names mutation-tester and dispatches nothing: silent
+         expected: 
+         actual:   .claude/commands/advance-story.md: dispatches `mutation-tester`; only /audit-mutations may
+    FAIL HARNESS-155 PO-7: a negated dispatch (`Never dispatch`, `do not delegate to`) is not a dispatch: silent
+         expected: 
+         actual:   .claude/commands/complete-story.md: dispatches `mutation-tester`; only /audit-mutations may
+    FAIL HARNESS-155 PO-7: `Do **not**` wrapped before `dispatch the **mutation-tester** subagent` is a negation for both needles: silent
+         expected: 
+         actual:   .claude/commands/complete-story.md: dispatches `mutation-tester`; only /audit-mutations may
+    FAIL HARNESS-155 PO-7: the name in a list, with no dispatch verb before it and no subagent after it, is silent
+         expected: 
+         actual:   .claude/commands/complete-story.md: dispatches `mutation-tester`; only /audit-mutations may
+policy: 22 passed, 4 failed
+1 of 1 harness suite(s) FAILED.
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_policy.test.sh.20261217T031025Z.844.bak) ===
+```
+
+`bash scripts/mutate.sh --check` reports: "no stranded mutation; nothing
+of a previous run is in the tree."
+
+The probe on line 601 is not used. That line reads "Do **not**\ndispatch
+the feature-developer", so the first needle went red on a negated
+dispatch. I changed the guard because of it, so that a negation in the
+four words before a match covers both needles (fixture "negated-bold"),
+and re-probed on line 169.
+
 ## Scaffold inventory
 
 <!-- REQUIRED for a bootstrap or chore story that writes production code under
@@ -748,6 +1481,7 @@ name, below the table.
 
 ## Notes
 
+- RED verified by the orchestrator (2026-12-17): `attest.sh check` `fresh` for `bash scripts/selftest.sh rules-trim dispatch lib phase-guard sigpipe policy floors` (tree c7e23a6d, exit 1, `2 of 7 harness suite(s) FAILED.`) and for `gates.sh --fast` (exit 0, all unconfigured), so neither was re-run. Log `.claude/state/attest-logs/20261217T031130Z.1253.log`: rules-trim 211/15, dispatch 350/4; lib, phase-guard, sigpipe, policy (26/0), floors green; no load error. All 19 FAIL titles read the real tree (or a copy) where nothing has moved: caps, registry rows, homes' openers and pointers, the AC-6 old-address scan, the model-split regions. `mutate.sh --check` clean.
 - Planned 2026-12-08 from the runtime audit, round 2, "careful" group.
 - **Re-planned 2026-12-16 against HARNESS-153 and HARNESS-154 as merged
   (`3b20e2f`, release 177).** The first plan predates both. What changed:
@@ -854,6 +1588,8 @@ written to option (a) of each. None was decided by the planning dispatch.
    in this story (1,593 bytes; the bound becomes 20,100), the six files
    drop out of `touches:`, and a later story settles who else acts on it.
    Not an option here: reclassifying it in this story.
+
+7. **PO-7 (decided by the user, 2026-12-16): the `policy` guard is sharpened, not the rule reworded.** Found in RED: `ru.models` moved word for word into `procedure:rules` names `mutation-tester` in a list of agents and their models, and `policy.test.sh` (HARNESS-015, lines 104-107) refuses the bare string anywhere `/advance-story` reads, so the policy suite goes red. Put to the user with three options (sharpen the guard to refuse a dispatch rather than a mention; reword the rule; keep `ru.models` in `rules.md`); the user chose the first. RED changes `policy.test.sh`, adds it to Writes, `touches:` and C-0's RED row, keeps its refusal of a real dispatch and proves it with a probe against a real line, and lets a mention pass.
 
 - The audit's figure: item 10 promises "about 44%" across both files. This
   story takes 5,816 of 23,987 bytes, 24%, from `rules.md`; with

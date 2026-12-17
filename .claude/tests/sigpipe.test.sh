@@ -642,7 +642,7 @@ assert_flagged "C-3: and the guard reports nothing in it, because its probe corp
 # CLAUDE.md already states the rule for the phase lock: quoted arguments and
 # heredoc bodies are data, not syntax. The guard honoured the heredoc half and
 # reimplemented the rest. It now reads through `mask_shell_quotes`, which
-# rules.md requires: a test that needs this answer asks for it.
+# agents/test-developer.md requires: a test that needs this answer asks for it.
 #
 # THE MASK IS NOT LINE-PRESERVING, which is why `unfold` exists and why the
 # fixture below opens with three continuations. mask_shell_quotes folds a
