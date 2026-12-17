@@ -4,8 +4,8 @@ title: rules.md keeps what every agent needs, and role and phase rules move to t
 slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
 touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, scripts/check-grep-count.sh, .claude/skills/tdd-cycle/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1907,6 +1907,7 @@ and re-probed on line 169.
 
 ## Notes
 
+- REVIEW → DONE (2026-12-17): PR #252 merged by the user at 2026-12-17T07:39:01Z, merge commit 9488517. CI on the PR head: `boundaries` pass in 7s; `gates` pass in 2m54s, its self-test step 2m48s (`38 harness suite(s) passed.`), no `timeout-minutes` on the job, so no limit within reach. No PR feedback asked for a change; no REVIEW-row dispatch. Declined round-3 finding 1 (case-folding and duplicate-sentence fixtures) left to the user as a possible follow-up.
 - Self-test at GATES → REVIEW (2026-12-17), at 8a83ddc: ``; `attest.sh check` `fresh`, `exit: 0`, `duration: 1318s`, `last: 38 harness suite(s) passed.` Floor suites (`--floors`: dispatch, floors, policy, rules-trim) passed in the fresh R-3 run (policy 44/0). Diff review round 3: Verdict: Ship.
 - Return R-3 verified by the orchestrator (2026-12-17): `attest.sh check` `fresh`, exit 0, for `selftest.sh policy floors rules-trim dispatch` (policy 44/0) and `gates.sh --fast`; both probes' output pasted under R-3; `mutate.sh --check` clean; no source path in the return's diff. The `--changed` self-test at 5a0cd00 had passed (38 suites, 1358 s) but is superseded by R-3.
 - PO-8 (the user, 2026-12-17): after diff review round 2 found two more dispatch spellings the pattern guard missed and one more negation gap, the user chose to replace the patterns with an allow-list: `policy` refuses every `mutation-tester` in the text `/advance-story` and `/complete-story` read, as on `main`, except the exact `ru.models` sentence that lists the agents and their models. This supersedes PO-7's dispatch-not-mention design; it is return R-3. The `--changed` self-test at 5a0cd00 (started before round 2 reported) is not read for a verdict, since R-3 moves a gated path.
