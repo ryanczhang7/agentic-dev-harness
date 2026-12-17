@@ -5,10 +5,10 @@ slug: rules-md-keeps-what-every-agent-needs-an
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-155-rules-md-keeps-what-every-agent-needs-an
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering: it moves text under the check HARNESS-153 builds, and reuses the scan, the helpers and the size ceilings HARNESS-154 built. It shares procedure.md, test-developer.md, lead-po.md, the registry, the floors files and VERSION with HARNESS-156 and others: collisions, which touches: declares
-touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+touches: [.claude/harness/rules.md, .claude/harness/procedure.md, .claude/agents/test-developer.md, .claude/agents/lead-po.md, .claude/skills/tdd-cycle/reference/cases.md, .claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/check-sigpipe.sh, scripts/plan.sh, scripts/check-grep-count.sh, .claude/skills/tdd-cycle/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-trim.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/lib.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/policy.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # all eight gates are unconfigured here (gates.sh --list at 3b20e2f), so none can be required; the artifact is judged by the rules-trim and dispatch suites, which CI runs on the PR
 ---
 
@@ -163,7 +163,7 @@ same way.
 
 ## Contract
 
-**Writes:** `.claude/harness/rules.md`, `.claude/harness/procedure.md`, `.claude/agents/test-developer.md`, `.claude/agents/lead-po.md`, `.claude/skills/tdd-cycle/reference/cases.md`, `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh`, `scripts/plan.sh`, `.claude/tests/rules-map.conf`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/lib.test.sh`, `.claude/tests/phase-guard.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/policy.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/harness/rules.md`, `.claude/harness/procedure.md`, `.claude/agents/test-developer.md`, `.claude/agents/lead-po.md`, `.claude/skills/tdd-cycle/reference/cases.md`, `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh`, `scripts/plan.sh`, `scripts/check-grep-count.sh`, `.claude/skills/tdd-cycle/SKILL.md`, `.claude/tests/rules-map.conf`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/lib.test.sh`, `.claude/tests/phase-guard.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/policy.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason, and GREEN builds what
 the amended block says. The acceptance criteria are frozen once the story
@@ -189,7 +189,7 @@ so the lock lets any phase write any of them and the split is by decision.
 | Phase | Who | Writes |
 |---|---|---|
 | RED | `test-developer` | `rules-trim.test.sh`, `dispatch.test.sh`, the comment lines of `lib.test.sh`, `phase-guard.test.sh` and `sigpipe.test.sh` (C-3), `policy.test.sh` (C-10, PO-7; *amended in RED*), `floors.conf`, `floors.test.sh`. The suites load and run; the assertions over the real tree are red because nothing has moved. The handoff lists every new assertion that passed on arrival with the control that earns it |
-| GREEN | `feature-developer` | `rules.md`, `procedure.md`, `test-developer.md`, `lead-po.md`, `cases.md`, the comment lines of `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh` and `scripts/plan.sh` (C-3), `rules-map.conf`, `VERSION` (the next release number). It shows `git diff <RED commit> -- .claude/tests ':!.claude/tests/rules-map.conf'` empty |
+| GREEN | `feature-developer` | `rules.md`, `procedure.md`, `test-developer.md`, `lead-po.md`, `cases.md`, the comment lines of `.claude/hooks/lib.sh`, `.claude/hooks/phase-guard.sh`, `scripts/check-sigpipe.sh`, `scripts/plan.sh` and `scripts/check-grep-count.sh` (C-3; the last, and `lib.sh` 140 and 376 and `plan.sh` 170, from diff review round 1, finding 3), line 494 of `.claude/skills/tdd-cycle/SKILL.md` (finding 4), `rules-map.conf`, `VERSION` (the next release number). It shows `git diff <RED commit> -- .claude/tests ':!.claude/tests/rules-map.conf'` empty |
 | GATES | orchestrator | DV-1, DV-2 |
 
 `rules-map.conf` sits under `.claude/tests/` and is GREEN's all the same, as
@@ -843,6 +843,7 @@ name, below the table.
 - RED (2026-12-16/17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. One dispatch, resumed once with the user's PO-7 decision.
 - GREEN (2026-12-17): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), as the dispatch itself reports; no override in its brief. Orchestrator check: `attest.sh check` `fresh`, exit 0, for `gates.sh` (log line 17, All required gates passed), for the seven story suites (`7 harness suite(s) passed.`) and for the other 31 suites (`31 harness suite(s) passed.`), so none was re-run; `git diff beb7f30 -- .claude/tests ':!.claude/tests/rules-map.conf'` empty; the hook and script edits are five comment lines, one line each; rules.md 18,171 bytes, 276 lines. Three further stale comments (lib.sh 140, 376; plan.sh 170) are outside C-3 and left for the diff review.
 - DIFF-REVIEW round 1 (2026-12-17): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`). RED return R-1/R-2 (2026-12-17): `test-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`), one dispatch resumed once for the runs after the old self-test released the lock; no override in either brief.
+- GREEN after return R-1/R-2 (2026-12-17): `feature-developer`, planned on `opus`, resolved Claude Opus 5.5 (`claude-opus-5-5`); carried round 1 findings 3 and 4; no override. Orchestrator check: `git diff 96fbb4c -- .claude/tests` empty; five comment or index lines changed in place; `attest.sh check` `fresh`, exit 0, for the eight-suite run and `gates.sh` (All required gates passed).
 
 ## Out of scope
 
@@ -1615,9 +1616,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-17T03:55:44Z
-    commit: beb7f30 (working tree had uncommitted changes)
-    tree:   0ec3800f26ab6024ec3c633073171f6f995dc7b0
+    run:    2026-12-17T05:26:38Z
+    commit: 96fbb4c (working tree had uncommitted changes)
+    tree:   9c578004ffdcd1ae123a6212d7e8849110af7147
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1716,6 +1717,7 @@ and re-probed on line 169.
 
 ## Notes
 
+- GREEN after the return (2026-12-17, feature-developer, Claude Opus 5.5 `claude-opus-5-5`, no override): diff review round 1, findings 3 and 4 fixed, words within each line, no line added or removed. `rules.md` -> `.claude/agents/test-developer.md` in the comments at `.claude/hooks/lib.sh` 140 and 376, `scripts/plan.sh` 170 and `scripts/check-grep-count.sh` 70 (test-developer.md:97 holds the "asks for it; it does not reimplement it" rule they cite); `.claude/skills/tdd-cycle/SKILL.md` 494 now reads "rules in `rules.md` and the agent files". Both new paths joined `touches:`, `**Writes:**` and C-0's GREEN row. No suite pins any of the five lines (grep of `.claude/tests` and `scripts/*.sh`); `git diff 96fbb4c -- .claude/tests` empty.
 - Return to RED R-1/R-2 verified by the orchestrator (2026-12-17): the `--changed` self-test started at f7aa910 exited 0 (38 passed) but its record is `void: tree changed during the run`, as expected, and is not used. `attest.sh check` `fresh`, exit 0, for `bash scripts/selftest.sh policy floors rules-trim dispatch` (`4 harness suite(s) passed.`, policy 35/0) and for `gates.sh --fast`; both probes' `mutate.sh` output pasted under R-1 and R-2; `mutate.sh --check` clean. Source untouched by the return.
 - GATES (2026-12-17): GREEN's full gate run stands, tree 0ec3800f26ab6024ec3c633073171f6f995dc7b0; not run again.
 - RED verified by the orchestrator (2026-12-17): `attest.sh check` `fresh` for `bash scripts/selftest.sh rules-trim dispatch lib phase-guard sigpipe policy floors` (tree c7e23a6d, exit 1, `2 of 7 harness suite(s) FAILED.`) and for `gates.sh --fast` (exit 0, all unconfigured), so neither was re-run. Log `.claude/state/attest-logs/20261217T031130Z.1253.log`: rules-trim 211/15, dispatch 350/4; lib, phase-guard, sigpipe, policy (26/0), floors green; no load error. All 19 FAIL titles read the real tree (or a copy) where nothing has moved: caps, registry rows, homes' openers and pointers, the AC-6 old-address scan, the model-split regions. `mutate.sh --check` clean.

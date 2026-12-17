@@ -67,7 +67,7 @@
 # What they must not do is keep two copies of the shared part. `masked_lines`
 # and `harness_shell_files` live in .claude/hooks/lib.sh and both guards call
 # them, so the two cannot drift about what a file's text is or what the
-# population is - which is the failure rules.md names, and which this pair would
+# population is - which is the failure .claude/agents/test-developer.md names, and which this pair would
 # have walked straight into.
 #
 # SCOPE, QUOTING AND HEREDOCS. Identical to check-sigpipe.sh and for the same

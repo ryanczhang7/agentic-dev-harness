@@ -137,7 +137,7 @@ json_is_true() {
 # HARNESS_SUBST_AWK   The paren matcher for the inside of a `$( ... )`, as awk
 # source that a caller PREPENDS to its own program. ONE copy, two callers:
 # mask_shell_quotes below (where a quoted substitution ends) and
-# check-grep-count.sh unwrap_quoted_subst (which quotes to blank). rules.md is
+# check-grep-count.sh unwrap_quoted_subst (which quotes to blank). .claude/agents/test-developer.md is
 # explicit about what happens to a rule that gets a private copy per caller,
 # and HARNESS-060 measured the cost here: with a separate copy in the guard, the
 # guard suite stayed green with this matcher broken.
@@ -373,7 +373,7 @@ unmask_shell_quotes() {
 # lines still sees the continuation marker.
 #
 # It lives here rather than in either guard because there are now two of them -
-# check-sigpipe.sh and check-grep-count.sh - and rules.md is explicit about what
+# check-sigpipe.sh and check-grep-count.sh - and .claude/agents/test-developer.md is explicit about what
 # happens to a rule that gets a private copy per caller.
 #
 # TWO TRAPS FOR CONSUMERS, both found by a consuming project reading masked text

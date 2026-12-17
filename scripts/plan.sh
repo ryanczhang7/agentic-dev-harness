@@ -167,7 +167,7 @@ contract_writes() { # <file>
 # everything - UNKNOWN reported as clear, by default.
 #
 # frontmatter_list is the reader depends_on uses; a second YAML reader here
-# would be the private copy rules.md warns about.
+# would be the private copy .claude/agents/test-developer.md warns about.
 story_touches() { # <file>
   frontmatter_list "$1" touches | sort -u
 }
