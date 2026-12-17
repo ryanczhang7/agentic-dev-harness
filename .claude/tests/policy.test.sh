@@ -72,46 +72,69 @@ site_text() {
 # and `mutation-tester`; the planning commands ..."). The bare string refused
 # that sentence, which dispatches nothing.
 #
-# A dispatch is spelled, in the commands, the procedure and the agent briefs,
-# one of three ways, and each is a needle (DISPATCH_RES, extended regexes over
-# the text flattened to one lower-case line, so a dispatch wrapped across lines
-# is still one):
+# A dispatch is spelled, in the commands, the procedure, the agent briefs and
+# the skills, one of four ways, and each is a needle (DISPATCH_RES, extended
+# regexes over the text flattened to one lower-case line, so a dispatch wrapped
+# across lines is still one):
 #   a verb then the agent:    "dispatch the **feature-developer**",
 #                             "Delegate to the **mutation-tester** subagent",
-#                             "Dispatch a **fresh** `lead-po`"
+#                             "Dispatch a **fresh** `lead-po`",
+#                             "a fresh `fable` dispatch, a `lead-po` on the ..."
+#                             "in two dispatches: the test-developer makes ..."
 #   the agent then the noun:  "**test-developer** subagent", "a `lead-po` dispatch"
 #   the Agent tool's field:   "subagent_type: mutation-tester"
-# Between the verb and the agent only articles and `fresh` may stand, so a
-# list ("as do ... and `mutation-tester`;") never reaches it. A negated verb is
-# not a dispatch: a match with `not`, `never`, `no` or a word ending in `n't`
-# among the four words before it is dropped (dispatches_mutation_tester), so
-# the needle's negation is not also a match.
-DISPATCH_RES='(dispatch(es|ed|ing)?|delegate[sd]? to|delegating to|spawn(s|ed|ing)?|hand(s|ed)? off to)( (a|an|the|one|another|fresh|new|[*`]+fresh[*`]+))* [*`"]*mutation-tester([^a-z0-9-]|$)
-[*`"]*mutation-tester[*`"]* (sub-?agent|dispatch)
-subagent_type:? *[*`"]*mutation-tester([^a-z0-9-]|$)'
+#   `to` then the agent:      "goes to a **feature-developer** on the GATES row",
+#                             "goes back to the **feature-developer**",
+#                             "dispatch it to a `mutation-tester` on the ..."
+# (R-1: the fourth is how procedure.md and complete-story.md route a failed
+# gate today; the three before it missed it.) Between the verb, or `to`, and
+# the agent only articles and `fresh` may stand, so a list ("as do ... and
+# `mutation-tester`;") never reaches it.
+#
+# Each match carries the word that governs it as its first word: the dispatch
+# verb (needle 1), the word before the agent and its articles (needle 2: "the",
+# or "dispatch" in "dispatch the X subagent"; "no" in "no X dispatch"), and the
+# verb before `to`, with any of `back`, `off`, `over`, `on`, `it`, `them`,
+# `this`, `that` between (needle 4: "goes", "goes back", "hand it off"). A
+# match is negated, and dropped, only when that first word or the one word
+# directly before it is `not`, `never`, `no` or ends in `n't`, after `*`, `_`
+# and backticks are stripped (R-2: a window of four words dropped "If the
+# record is not fresh, dispatch the X subagent", a negator governing nothing).
+# A negator that reaches the verb through some other word ("do not send the
+# work to the X") is NOT seen and the line is refused: the guard errs towards
+# refusing, which a reader sees, never towards passing, which nobody does.
+DISPATCH_RES='(dispatch(es|ed|ing)?[,:]?|delegate[sd]? to|delegating to|spawn(s|ed|ing)?|hand(s|ed)? off to)( (a|an|the|one|another|fresh|new|[*`]+fresh[*`]+))* [*`"]*mutation-tester([^a-z0-9-]|$)
+([^ ]+ )?((a|an|the|one|another|fresh|new|[*`]+fresh[*`]+) )*[*`"]*mutation-tester[*`"]* (sub-?agent|dispatch)
+subagent_type:? *[*`"]*mutation-tester([^a-z0-9-]|$)
+[^ ]*( (back|off|over|on|it|them|this|that))* to( (a|an|the|one|another|fresh|new|[*`]+fresh[*`]+))* [*`"]*mutation-tester([^a-z0-9-]|$)'
 
 # dispatches_mutation_tester   Reads text on stdin; exit 0 when it dispatches
 # the mutation tester by one of DISPATCH_RES, and that match is not negated:
-# none of the four words before it, stripped of `*`, `_` and backticks, is
-# `not`, `never`, `no` or ends in `n't` ("Do **not** dispatch the ...").
+# neither the match's first word nor the word directly before the match,
+# stripped of `*`, `_` and backticks, is `not`, `never`, `no` or ends in `n't`
+# ("Do **not** dispatch the ...", "no `mutation-tester` dispatch"). The line
+# is given a leading space so that needle 4 finds a `to` that opens the text.
 dispatches_mutation_tester() {
   tr '\n\t' '  ' | tr -s ' ' | tr '[:upper:]' '[:lower:]' \
     | RES="$DISPATCH_RES" awk '
-        function negated(before,   n, w, i, k, x) {
+        function neg(x) {
+          gsub(/[*_`]/, "", x)
+          return x == "not" || x == "never" || x == "no" || x ~ ("n" "\047" "t$")
+        }
+        function negated(before, m,   n, w) {
           n = split(before, w, " ")
-          for (i = n; i >= 1 && i > n - 4; i--) {
-            x = w[i]; gsub(/[*_`]/, "", x)
-            if (x == "not" || x == "never" || x == "no" || x ~ ("n" "\047" "t$")) return 1
-          }
-          return 0
+          if (n >= 1 && neg(w[n])) return 1
+          split(m, w, " ")
+          return neg(w[1])
         }
         {
+          $0 = " " $0
           k = split(ENVIRON["RES"], re, "\n")
           for (j = 1; j <= k; j++) {
             if (re[j] == "") continue
             s = $0; off = 0
             while (match(s, re[j])) {
-              if (!negated(substr($0, 1, off + RSTART - 1))) { found = 1; exit }
+              if (!negated(substr($0, 1, off + RSTART - 1), substr(s, RSTART, RLENGTH))) { found = 1; exit }
               off += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
             }
           }
@@ -313,6 +336,53 @@ assert_eq "HARNESS-155 PO-7: \`Do **not**\` wrapped before \`dispatch the **muta
 d="$(fresh_case list-only)"
 printf 'Agents: `lead-po`, `mutation-tester` and `test-developer` each declare a model.\n' >> "$d/$COMPLETE"
 assert_eq "HARNESS-155 PO-7: the name in a list, with no dispatch verb before it and no subagent after it, is silent" \
+  "" "$(policy_problems "$d")"
+
+# HARNESS-155 R-1 (diff review round 1, finding 1): the spellings the three
+# first needles missed. Each is a real routing sentence of the harness with
+# the agent swapped: complete-story.md:75, procedure.md:256-257 (wrapped),
+# the reviewer's "dispatch it to", the tdd-cycle skill's apposition ("a fresh
+# `fable` dispatch, a `lead-po` on the ADJUDICATE row") and procedure.md's
+# "in two dispatches: the test-developer makes its edits".
+for spelling in 'A failing gate or suite goes to a `mutation-tester` on the GATES row.' \
+                'Then dispatch it to a `mutation-tester` on the GATES row.' \
+                'The claim is judged by a fresh `opus` dispatch, a `mutation-tester` on the GATES row.' \
+                'A fix goes the same way in two
+dispatches: the mutation-tester makes its edits and returns.'; do
+  d="$(fresh_case r1-spelling)"
+  printf '%s\n' "$spelling" >> "$d/$COMPLETE"
+  assert_eq "HARNESS-155 R-1: /complete-story saying \"$spelling\" is a dispatch: exactly one line" \
+    "$COMPLETE: dispatches \`mutation-tester\`; only /audit-mutations may" "$(policy_problems "$d")"
+done
+
+d="$(fresh_case r1-goes-to-wrapped)"
+{ printf '%s\n\n' "$RU_MODELS_SENTENCE"; printf 'A required gate that failed (`exit: 1`) goes to\na **mutation-tester** on the GATES row of `models.conf`.\n'; } > "$d/.claude/harness/procedure.md"
+assert_eq "HARNESS-155 R-1: procedure.md's \`goes to\` wrapped before \`a **mutation-tester** on the GATES row\`, beside the ru.models mention, is a dispatch: exactly one line, naming /advance-story" \
+  "$ADVANCE: dispatches \`mutation-tester\`; only /audit-mutations may" "$(policy_problems "$d")"
+
+# HARNESS-155 R-2 (diff review round 1, finding 2): a negator that does not
+# govern the dispatch verb does not make it a non-dispatch.
+d="$(fresh_case r2-conditional)"
+printf 'If the record is not fresh, dispatch the **mutation-tester** subagent.\n' >> "$d/$COMPLETE"
+assert_eq "HARNESS-155 R-2: \`not\` in a condition before the dispatch (\`If the record is not fresh, dispatch the **mutation-tester** subagent.\`) is still a dispatch: exactly one line" \
+  "$COMPLETE: dispatches \`mutation-tester\`; only /audit-mutations may" "$(policy_problems "$d")"
+
+d="$(fresh_case r2-could-not-fix)"
+{ printf '%s\n\n' "$RU_MODELS_SENTENCE"; printf 'runs it; never paste or edit one. A gate the failure dispatch could not fix\ngoes back to the **mutation-tester**, unless the failure\nmeans a test is wrong.\n'; } > "$d/.claude/harness/procedure.md"
+assert_eq "HARNESS-155 R-2: procedure.md's \`could not fix\` then \`goes back to the **mutation-tester**\` is a dispatch: exactly one line, naming /advance-story" \
+  "$ADVANCE: dispatches \`mutation-tester\`; only /audit-mutations may" "$(policy_problems "$d")"
+
+# And the negations the narrower rule must still see: a negator directly
+# before the verb that reaches `to` through particles, and a `no` governing
+# the agent-then-noun needle.
+d="$(fresh_case r2-negated-to)"
+printf 'Do not hand it off to the `mutation-tester`; never send it to the **mutation-tester** either.\n' >> "$d/$COMPLETE"
+assert_eq "HARNESS-155 R-2: \`Do not hand it off to\` and \`never send it to\` the mutation-tester are negated dispatches: silent" \
+  "" "$(policy_problems "$d")"
+
+d="$(fresh_case r2-no-dispatch)"
+printf 'There is no `mutation-tester` dispatch in this command.\n' >> "$d/$COMPLETE"
+assert_eq "HARNESS-155 R-2: \`no \`mutation-tester\` dispatch\` is a negated dispatch: silent" \
   "" "$(policy_problems "$d")"
 
 d="$(fresh_case complete-runs-gate)"
