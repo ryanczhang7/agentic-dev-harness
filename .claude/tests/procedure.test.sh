@@ -2936,6 +2936,11 @@ assert_eq "AC-5 control: for route_problems, the short command file alone has no
 # ---------------------------------------------------------------------------
 describe "HARNESS-136 AC-6: complete-story reads the phase's block, and lead-po says where the procedure is"
 
+# HARNESS-156 (story C-4 a, C-5): the lead-po clause reads the section that
+# carries C-4 (a)'s pointer to `bash scripts/procedure.sh` once the
+# orchestrating section has left lead-po.md for the procedure itself.
+H156_LP_HEAD='## When you are dispatched inside a story'
+
 # h136_ac6_problems <root>   One line per AC-6 clause.
 h136_ac6_problems() {
   local root="$1" para hit=0
@@ -2959,17 +2964,17 @@ h136_ac6_problems() {
   local on=0 sec=""
   for l in "${LN[@]}"; do
     case "$l" in
-      '## Orchestrating'*) on=1; continue ;;
+      "$H156_LP_HEAD") on=1; continue ;;
       '## '*) [ "$on" = 1 ] && break ;;
     esac
     [ "$on" = 1 ] && sec="$sec $l"
   done
   squash "$sec"
-  case "$Q" in *'bash scripts/procedure.sh'*) ;; *) printf '%s: its `## Orchestrating` does not name `bash scripts/procedure.sh`\n' "$LEADPO" ;; esac
+  case "$Q" in *'bash scripts/procedure.sh'*) ;; *) printf '%s: its `%s` does not name `bash scripts/procedure.sh`\n' "$LEADPO" "$H156_LP_HEAD" ;; esac
   return 0
 }
 
-assert_eq "AC-6 h136_ac6_problems over the real tree prints nothing: complete-story permits \`$TOOL_PROC\`, carries \`$H136_CS_LINE\` once and says to read each phase's block with $H136_CS_SPAN after \`$H136_CS_SET\`; lead-po's \`## Orchestrating\` names \`bash scripts/procedure.sh\`" \
+assert_eq "AC-6 h136_ac6_problems over the real tree prints nothing: complete-story permits \`$TOOL_PROC\`, carries \`$H136_CS_LINE\` once and says to read each phase's block with $H136_CS_SPAN after \`$H136_CS_SET\`; lead-po's \`$H156_LP_HEAD\` (HARNESS-156: where its orchestrating section was) names \`bash scripts/procedure.sh\`" \
   "" "$(h136_ac6_problems "$REPO_ROOT")"
 # The control: each file as on a655175. Every `procedure.sh` in the real
 # files is made `nothing.sh`, which in RED changes nothing (a655175 names no
@@ -2983,19 +2988,19 @@ assert_eq "AC-6 control: the files as on a655175 are reported, one line per miss
   "$COMPLETE: allowed-tools lacks \`$TOOL_PROC\`
 $COMPLETE: its body does not carry \`$H136_CS_LINE\` exactly once
 $COMPLETE: does not say to read each phase's block with $H136_CS_SPAN on entering it, after \`$H136_CS_SET\`
-$LEADPO: its \`## Orchestrating\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
+$LEADPO: its \`$H156_LP_HEAD\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
 d="$WORK/h136-ac6-new"; mkdir -p "$d/.claude/commands" "$d/.claude/agents"
 { printf -- '---\ndescription: x\nallowed-tools: Read, %s\n---\n\nStory: $ARGUMENTS[0]\n\n%s\n%s\n\n' "$TOOL_PROC" "$H136_SHOW_LINE" "$H136_CS_LINE"
   printf 'Follow exactly the same per-phase procedure as `/advance-story`. On entering\n'
   printf 'each later phase, after `bash scripts/phase.sh set`, read its block with\n'
   printf '`bash scripts/procedure.sh $ARGUMENTS[0]\n--parts phase`.\n'; } > "$d/$COMPLETE"
-printf '# lead-po\n\n## Orchestrating\n\nThe procedure lives in %s; `bash scripts/procedure.sh <id>`\nprints it.\n\n## Next\n' \
+printf '# lead-po\n\n%s\n\nThe procedure lives in %s; `bash scripts/procedure.sh <id>`\nprints it.\n\n## Next\n' "$H156_LP_HEAD" \
   "$PROC" > "$d/$LEADPO"
 assert_eq "AC-6 fixture: complete-story and lead-po as C-4 and C-5 word them, the span wrapped, are silent" \
   "" "$(h136_ac6_problems "$d")"
-printf '# lead-po\n\n## Orchestrating\n\nSee advance-story.\n\n## Elsewhere\n\n`bash scripts/procedure.sh <id>`\n' > "$d/$LEADPO"
-assert_eq "AC-6 fixture: lead-po naming the script outside \`## Orchestrating\` is reported" \
-  "$LEADPO: its \`## Orchestrating\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
+printf '# lead-po\n\n%s\n\nSee advance-story.\n\n## Elsewhere\n\n`bash scripts/procedure.sh <id>`\n' "$H156_LP_HEAD" > "$d/$LEADPO"
+assert_eq "AC-6 fixture: lead-po naming the script outside \`$H156_LP_HEAD\` is reported" \
+  "$LEADPO: its \`$H156_LP_HEAD\` does not name \`bash scripts/procedure.sh\`" "$(h136_ac6_problems "$d")"
 
 
 # ===========================================================================
