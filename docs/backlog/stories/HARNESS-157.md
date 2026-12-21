@@ -409,3 +409,12 @@ name, below the table.
   stretched. AC-2 stretches them, which is why a slower host is safer after
   this story than before, at stretch above 2.
 - DV-2 and DV-6 are about two hours of local runs on a loaded host, once.
+- Plan re-checked against `main` at 05d349d (2026-12-21, orchestrator), before
+  RED. `git log 6128275..HEAD` shows no commit to `run-queue.test.sh`,
+  `scripts/run-queue.sh` or `scripts/selftest.sh`. C-2's ten waits still sit
+  at lines 701, 760, 858, 912, 1166 and 1233; `POLL=1` is still at line 89;
+  the floor is still 1027 (`floors.conf` line 68). No re-plan dispatch was
+  needed, and the 2026-12-08 PLANNED dispatch's contract stands unchanged.
+  The release this story bumps to is 180.
+  `bash scripts/plan.sh conflicts` lists 162, 163, 164, 166 and 168, which
+  share only VERSION and the floors files, so this story runs alone.
