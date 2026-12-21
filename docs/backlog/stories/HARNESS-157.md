@@ -4,8 +4,8 @@ title: The run-queue suite polls at half a second and waits half as long, and st
 slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -122,6 +122,15 @@ not.
 other process. `POLL` is held as `POLL10=5` as well, so the arithmetic
 stays integer.
 
+*Amended in RED (2026-12-21):* the margin is read in **hundredths**, not
+tenths: C-2's margins 0.75 and 0.25 are not whole tenths. The helper is two
+functions: `hold_len <intervals> <margin>` sets `HOLD_S` to
+`(intervals x POLL10 x 10 + margin in hundredths) x WAIT_STRETCH10`
+thousandths, rounded **up** to the tenth (AC-2's 4.4 s); `hold_for` calls it
+and runs the one `sleep "$HOLD_S"`. Rounding up means a stretch-1.0 wait of
+1.75 s sleeps 1.8 s and 1.25 s sleeps 1.3 s; the nominal values C-2 and
+AC-6 sum are unchanged.
+
 **C-2. The ten waits (settled: read out).** Lines at `6128275`.
 
 | Site | Today | After, at stretch 1.0 | Why that much |
@@ -152,7 +161,23 @@ file as it is then and corrects it here if not.
 | P-2 | a waiter stops waiting after one poll | `/^      sleep "\$poll"$/{n;s/^      continue$/      rm -f "$lock"/;}` | every "has not started ... over two poll intervals" assertion: three in `pair_case`, two in `changed_pair`, the reverse case, the live pid, two in `bypass_case` |
 | P-3 | the inherited variables pass with the wrong pid | `s/ && \[ "\$pid" = "\${HARNESS_RUN_QUEUE_PID:-}" \]//` | "ac6-wrong-pid: B queues behind the live holder" and its "has not started" |
 | P-4 | the take is not exclusive | `s/^    if ln "\$1" "\$2" 2>\/dev\/null; then$/    if cp -f "$1" "$2" 2>\/dev\/null; then/` | AC-2's "saw no other run in progress as it started" for B or C |
-| P-5 | a `--changed` run does not queue | in `scripts/selftest.sh`, the line that takes the queue for a `--changed` run, made a no-op; RED writes the expression | both `changed_pair` "has not started its work while A holds the queue" |
+| P-5 | a `--changed` run does not queue | **file `scripts/run-lock.sh`** (amended in RED): `s/^    "scripts\/selftest.sh --changed"\|"scripts\/selftest.sh --changed "\*) return 0 ;;$/    "scripts\/selftest.sh --changed"\|"scripts\/selftest.sh --changed "*) return 1 ;;/` - see the note below the table | both `changed_pair` "has not started its work while A holds the queue" |
+
+*Amended in RED (2026-12-21), P-5:* `scripts/selftest.sh` has no line that
+takes the queue for a `--changed` run. It calls `run_lock_acquire "$ROOT"
+"scripts/selftest.sh${*:+ $*}"` (line 629) for every run, and whether that
+run queues is decided by `run_lock_queues` in `scripts/run-lock.sh`, line
+139, the `--changed` arm. The fixture trees copy the real `scripts/`, so
+mutating that arm is the defect. In the table cell the two `|` in the
+expression are written `\|` for the markdown table only; the expression
+mutate.sh takes has a bare `|`:
+
+    s/^    "scripts\/selftest.sh --changed"|"scripts\/selftest.sh --changed "\*) return 0 ;;$/    "scripts\/selftest.sh --changed"|"scripts\/selftest.sh --changed "*) return 1 ;;/
+
+Each of the five expressions was run through `sed -e` to stdout against the
+file as it is now (no file written) and changes exactly one line: P-1
+`run-queue.sh:207`, P-2 `:343` (`continue` -> `rm -f "$lock"`), P-3 `:297`,
+P-4 `:251`, P-5 `run-lock.sh:139`.
 
 P-2 is the probe of the waits themselves. With it, B takes the queue about
 one poll after it queued, so "has not started" is caught only if the wait
@@ -165,6 +190,35 @@ case (outside the helpers and the HARNESS-132 block, by line range markers
 RED adds), and sums the `hold_for` arguments, counting a call inside a
 function once per call of that function. It runs over the real file and
 over fixture copies.
+
+*Amended in RED (2026-12-21):* **one** marker, not a range. The helpers and
+the HARNESS-132 block are both above the first queue case, so the scan
+reads from the line that begins `# === queue cases (HARNESS-157 C-4)` to the
+end of the file; a copy with no marker prints `no queue-case marker`, so the
+scan cannot pass by finding nothing. Two more readings, each a decision a
+reviewer should see:
+
+- **Only a pid holder is exempt: `sleep N & <name>=$!`.** Line 852 at
+  `6128275`, `sleep 600 & SP=$!; BG="$BG $SP"`, holds a live pid for AC-5's
+  live case; it is not one of the ten waits (the ADJUDICATE ruling in
+  `## Notes`: AC-2 means the ten waits). Every other numeric sleep is a wait
+  and is reported and summed, backgrounded or not: `sleep 3 & wait`,
+  `sleep 3 & wait $!`, `sleep 3 &` with `wait` on the next line, `sleep 3&
+  wait`, `sleep 3 &> /dev/null`, `sleep 2 && x`, and a number with no
+  leading digit, `sleep .5`. A line in a queue case that waits for a
+  holder's pid (`wait "$<name>"`, `wait $<name>`, `${<name>}`) with no
+  `kill` of that pid earlier on the same line is reported as `<line>: a wait
+  for the sleep held in $<name>, in a queue case`; the real
+  `kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null` passes.
+  *Amended again in RED (2026-12-21), with the reason:* the first version
+  exempted any `sleep N &` not followed by a second `&`, and the
+  adjudication showed that lets real waits through unreported and unsummed
+  (each shape above, and the same inside a called function), and that
+  `sleep .5` was not read as a number. Controls pin each shape.
+- **The sum counts fixed sleeps too**, so the baseline file reads as 30.5 s
+  (AC-6's control) and not as 0. `hold_for`'s nominal value uses the file's
+  own `POLL=` line; a `"$k"` argument is read from the k-th word of each call
+  line, which is how `pair_case`'s margin is counted.
 
 **C-5. Baselines (settled).** 1,027 executed assertions
 (`floors.conf` line 68). CI serial duration 94 s on 12-07 (run
@@ -287,6 +341,8 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- RED (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- ADJUDICATE (2026-12-21), AC-2 reading claim: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Rejected: reading (a) holds, no amendment (see `## Notes`).
 ## Out of scope
 
 - **Splitting the suite** (HARNESS-158) and **`SELFTEST_JOBS=5` on CI**
@@ -307,8 +363,32 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All in `.claude/tests/run-queue.test.sh`. The change is to the suite itself,
+so RED makes all of it and GREEN is a verified no-op (Context, "Shape of the
+cycle"). Level: a static `awk` over the suite's own source for what is a
+property of the text (AC-1's constant, AC-2, AC-6's sum), and one queue-on
+fixture run for what is a property of a run (AC-1's environment).
+
+| AC | Test (describe "HARNESS-157 ...") | Level | Oracle (C-6) |
+|---|---|---|---|
+| AC-1 | `h157_source_checks`: the file's `POLL=` reads 0.5 | static | mechanical |
+| AC-1 | `POLL10` is `POLL` in tenths (`0.5 5`) | in-shell | mechanical |
+| AC-1 | a queue-on run through `rq_run` sees `HARNESS_RUN_QUEUE_POLL=0.5`, `HARNESS_RUN_QUEUE_HEARTBEAT=1` | fixture run | mechanical |
+| AC-2 | no foreground numeric `sleep` below the queue-case marker | static | mechanical |
+| AC-2 | the ten waits, in call order, are C-2's: `3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75` | static | settled, read out |
+| AC-2 | `hold_len 2 0.75` at stretch 2.5 is 4.4; at 1.0 is 1.8; `hold_len 2 2.0` at 1.0 is 3.0 | in-shell | mechanical |
+| AC-2 / C-1 | `hold_for` starts one process, its `sleep` (a `bash -x` trace, `trace_externals`) | in-shell | mechanical |
+| AC-2 control | a copy with the reverse case's wait put back as `sleep 3.5`: exactly one differing line (precondition), and exactly one report, `<line>: a fixed sleep in a queue case` | static, fixture | mechanical |
+| AC-6 control | that copy sums to 18.25 s, over 17.00 | static, fixture | mechanical |
+| C-4 control | a copy without the marker prints `no queue-case marker` | static, fixture | mechanical |
+| C-4 control | a copy with twelve lines appended: of a holder `sleep 600 & h157_p=$!`, `sleep 2.5 && :`, `sleep 3 & wait`, `sleep 3 &> /dev/null`, `sleep .5`, a kill-then-wait for the holder, a bare `wait "$h157_p"`, and `sleep 3& wait $!` in a function called twice, exactly the six waits are reported, and the copy sums to 31.50 | static, fixture | mechanical |
+| C-4 control | the real holder `sleep 600 & SP=$!; ...` and `kill "$SP" ...; wait "$SP" ...` are below the marker, and the real file reports nothing | static | mechanical |
+| AC-6 | the nominal sum is 16.50, and at most 17.00 | static | mechanical |
+| AC-3 | no test of its own here: the ten waits change, no title is added to or removed from an existing case; DV-8 compares the titles at GATES | - | deferred |
+| AC-4, AC-5, AC-6's 84 s | DV-1..DV-7, at GATES | - | deferred |
+
+Eighteen new assertions; the floor goes 1027 -> 1045 in `floors.conf` and
+`floors.test.sh`.
 
 ## Handoff: RED -> GREEN
 
@@ -329,6 +409,231 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the test-developer, 2026-12-21. Dispatched on `opus`; resolved to
+Opus 5.5 (`claude-opus-5-5`); no override was stated in the brief.
+
+**What GREEN does: nothing.** This is a chore whose change is the suite (as
+HARNESS-132): RED wrote the whole change, the suite is green on this tree,
+and no production file changes (`scripts/run-queue.sh` already takes a
+fractional poll). GREEN confirms the run below on the tree it receives and
+writes nothing.
+
+**Command.**
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh run-queue floors
+
+Result on this tree, after the adjudicated narrowing of C-4 (Windows host,
+local, `WAIT_STRETCH 1.3`, 268 s):
+
+    run:      2026-12-21T16:38:41Z
+    command:  bash scripts/selftest.sh run-queue floors
+    tree:     57303db4ed8028a5aa733726efec72a2c0bd3913
+    status:   ok
+    exit:     0
+    duration: 268s
+    last:     2 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261221T163841Z.179.log
+
+    floors: 9 passed, 0 failed
+      WAIT_STRETCH 1.3
+    run-queue: 1045 passed, 0 failed
+    assertion floors: all 2 suite(s) met their declared floor (1054 assertions executed, 1054 declared).
+
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+    exit:     0
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261221T164317Z.20430.log
+
+(The first RED run, before the narrowing, was `run-queue: 1043 passed, 0
+failed`, log `.claude/state/attest-logs/20261221T162241Z.646.log`, on a tree
+that no longer exists.)
+
+The other six suites `selftest-needed.sh --suites` selects for this diff
+(doctor, grep-count, lib, shipped-docs, sigpipe, worktree), also attested:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh doctor grep-count lib shipped-docs sigpipe worktree
+    exit:     0
+    last:     6 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261221T164429Z.29995.log
+
+Every gate in `project.conf` is unconfigured, so `--fast` judges nothing
+here; the suite is the artifact (Context, "The gate that fails").
+
+**Watched to fail: the new static assertions over the baseline text.** The
+five assertions of `h157_source_checks` were run, as the suite defines them,
+over the baseline file (`git show HEAD:.claude/tests/run-queue.test.sh`,
+the text at `6128275` for these lines) with the one marker line inserted
+before `# The status each kind of full run has alone` - without it the scan
+prints `no queue-case marker` for all four region checks, which is red, but
+for the wrong reason. The driver (scratchpad, so restated here) sources
+`_lib.sh`, `eval`s the suite's lines from `# h157_scan <file> <what>` up to
+`describe "HARNESS-157`, and calls `h157_source_checks <file>`:
+
+    h157_source_checks over .../baseline-marked.sh
+        poll=1 | sleeps=[702: ...;761: ...;859: ...;913: ...;1167: ...;1234: ...;] | waits=[3.50 3.50 3.50 2.00 2.50 2.50 2.50 3.50 3.50 3.50] | sum=30.50
+      FAIL HARNESS-157 AC-1: the suite's POLL constant, which rq_run gives every queue-on run, is 0.5 seconds
+           expected: 0.5
+           actual:   1
+      FAIL HARNESS-157 AC-2: no line of a queue case holds a fixed numeric sleep: each wait is a hold_for
+           expected:
+           actual:   702: a fixed sleep in a queue case
+           761: a fixed sleep in a queue case
+           859: a fixed sleep in a queue case
+           913: a fixed sleep in a queue case
+           1167: a fixed sleep in a queue case
+           1234: a fixed sleep in a queue case
+      FAIL HARNESS-157 AC-2: the ten waits of the queue cases, in call order, are C-2's nominal seconds
+           expected: 3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75
+           actual:   3.50 3.50 3.50 2.00 2.50 2.50 2.50 3.50 3.50 3.50
+      FAIL HARNESS-157 AC-6: the ten nominal waits sum to C-2's 16.50 s
+           expected: 16.50
+           actual:   30.50
+      FAIL HARNESS-157 AC-6: the ten nominal waits sum to at most 17.00 s (30.50 s before)
+           expected: yes
+           actual:   no (30.50)
+    h157-controls: 0 passed, 5 failed
+
+The six reported lines are the baseline's 701, 760, 858, 912, 1166 and 1233,
+one later for the inserted marker; `sleep 600 &` (852) is not reported. The
+same five over the new file: `5 passed, 0 failed`.
+
+**Controls: expected and measured.** "In suite" = asserted in the 1045, green
+in the run above. "Outside" = the same function called directly on this tree.
+
+| Control | Expected | Baseline / candidate | Measured |
+|---|---|---|---|
+| AC-1 `POLL` (static) | 0.5 | baseline `POLL=1` | baseline 1 (red); new 0.5 |
+| AC-1 environment of a queue-on `rq_run` | `0.5 1` | - | in suite, green |
+| AC-2 fixed sleeps in queue cases | none | baseline: 6 lines | baseline 6 (red); new none |
+| AC-2 copy with reverse wait put back as `sleep 3.5` | exactly one line, `<n>: a fixed sleep in a queue case` | - | outside: `1409: a fixed sleep in a queue case`, the only differing line (1409); in suite, green |
+| AC-2 `hold_len 2 0.75` at stretch 2.5 | 4.4 (not 1.75) | - | outside: 4.4; in suite, green |
+| `hold_len 2 0.75` / `2 2.0` / `2 0` / `2 0.25` at stretch 1.0 | 1.8 / 3.0 / 1.0 / 1.3 | - | outside: 1.8 / 3.0 / 1.0 / 1.3 |
+| the same at stretch 1.3 (this run's) | - | - | 2.3 / 3.9 / 1.3 / 1.7 |
+| the same at stretch 4.0 (the cap) | - | - | 7.0 / 12.0 / 4.0 / 5.0 |
+| C-1 `hold_for` processes | `1 sleep=1` | - | in suite, green |
+| AC-6 sum | <= 17.00 | baseline 30.50 | baseline 30.50 (red); new 16.50 |
+| AC-6 sum of the `sleep 3.5` copy | 18.25, over 17.00 | - | outside: 18.25; in suite, green |
+| C-4 copy without the marker | `no queue-case marker` | - | outside: that line; in suite, green |
+| C-4 copy + twelve lines (L = 3032, lines L+1..L+12) | exactly L+2, L+3, L+4, L+5 (fixed), L+7 (unkilled wait for the holder), L+9 (in the function); not L+1 (holder) nor L+6 (kill-then-wait) | first version's exemption: missed L+3, L+4, L+5, L+7, L+9 | outside: `3034`, `3035`, `3036`, `3037` `: a fixed sleep in a queue case`, `3039: a wait for the sleep held in $h157_p, in a queue case`, `3041: a fixed sleep in a queue case` |
+| Sum of that copy | 31.50 (16.50 + 2.5 + 3 + 3 + 0.5 + 2 x 3) | - | outside: 31.50; waits `... 2.50 3.00 3.00 0.50 3.00 3.00` |
+| Real holder and kill-then-wait | below the marker, not reported | - | outside: `yes yes`, real file reports nothing |
+| Probe on a copy: real wait line with its `kill` removed | reported | - | outside: `1102: a wait for the sleep held in $SP, in a queue case` |
+| Probe on a copy: real holder made `sleep 600 & wait; SP=$!` | reported | - | outside: `1090: a fixed sleep in a queue case`, sum 616.50 |
+
+Note what changed in behaviour: the old fixed sleeps were **not**
+stretched, and the new waits are. At this run's 1.3 the ten waits total
+21.8 s, not 16.5; at the 4.0 cap, 66 s, longer than the old 30.5. That is
+AC-2's rule (a slow host gets a longer wait, not a blind one). AC-6's sum
+and DV-7's 84 s measure different things: the nominal sum and a CI run.
+
+**Tests, one line each** (all in describe "HARNESS-157 ...", before the
+queue-case marker so the scan never reads its own fixtures):
+
+- AC-1: the file's `POLL=` is 0.5 (`h157_source_checks`, static).
+- AC-1: `POLL10` is `POLL` in tenths, `0.5 5`.
+- AC-1: a queue-on run through `rq_run` sees `HARNESS_RUN_QUEUE_POLL=0.5` and `HARNESS_RUN_QUEUE_HEARTBEAT=1`.
+- AC-2: no foreground numeric `sleep` below the marker (static).
+- AC-2: the ten waits, in call order, are C-2's nominal values (static).
+- AC-6: their sum is 16.50, and is at most 17.00 (two assertions, static).
+- AC-2: `hold_len` at stretch 2.5 / 1.0 / 1.0 gives 4.4 / 1.8 / 3.0 (three).
+- C-1: `hold_for` starts one process, its sleep.
+- AC-2 control: the `sleep 3.5` copy differs in one line (precondition), and the scan reports exactly that line.
+- AC-6 control: that copy sums to 18.25.
+- C-4 controls: no marker is reported; over the twelve-line copy, exactly the six waits are reported and it sums to 31.50; the real holder and its kill-then-wait are in a queue case and the real file reports nothing.
+
+**AC-3.** No test of its own: the ten waits change in place and no existing
+assertion title, count or expected value changes. The only title text near a
+change is `pair_case`'s comment and its fourth argument. DV-8 compares.
+
+**Helper shape** (the names other tests or a later story might use):
+`POLL=0.5`, `POLL10=5`; `hold_len <intervals> <margin seconds>` sets
+`HOLD_S` (`d.d`), builtins only; `hold_for <intervals> <margin seconds>`
+runs `hold_len` then `sleep "$HOLD_S"`; `pair_case <label> <holder>
+<waiter> <margin>`; `h157_scan <file> poll|sleeps|waits|sum`;
+`h157_source_checks <file>`; the marker is a line beginning
+`# === queue cases (HARNESS-157 C-4)`. Not constrained: anything outside
+this suite.
+
+**Files touched.**
+
+- `.claude/tests/run-queue.test.sh`: `POLL` 1 -> 0.5 and `POLL10`; `hold_len`/`hold_for` after `wait_until`; the HARNESS-157 block and the marker after the HARNESS-132 block; the ten waits.
+- `.claude/tests/floors.conf`: run-queue 1027 -> 1045, and its note.
+- `.claude/tests/floors.test.sh`: run-queue 1027 -> 1045.
+- `.claude/harness/VERSION`: 179 -> 180 (2026-12-21).
+- This story: Contract C-1, C-3 (P-5) and C-4 amended in place, with reasons; Test plan; this handoff.
+
+**Contract amendments (read these before GATES).** C-1: margins in
+hundredths, rounded up to the tenth. C-3 P-5: the `--changed` queue decision
+is in `scripts/run-lock.sh` line 139, not `scripts/selftest.sh`; the
+expression is written there. C-4: one marker, not a range; only the pid
+holder shape `sleep N & <name>=$!` is exempt, and a wait for its pid with
+no kill before it on the line is reported; `sleep .5` is a number; the sum
+counts fixed sleeps, so the baseline reads 30.5. None of these touches an
+acceptance criterion. The AC-2 reading was put to ADJUDICATE, which ruled
+that AC-2 means the ten waits (no amendment) and found the first exemption
+too wide; the narrowing above is its finding, made in RED.
+
+**Deferred verifications: declined in RED, owner GATES.** I did not run DV-1
+to DV-8 and claim none of them. Every changed wait is a test corrected while
+its implementation exists; DV-1 to DV-5 earn those by putting each race
+back. What I did check is that each expression changes exactly one line,
+with `sed -e` to stdout (no file written):
+
+    == P-1  scripts/run-queue.sh
+    207c207
+    < run_queue_alive() { kill -0 "$1" 2>/dev/null; }
+    > run_queue_alive() { return 1; }
+    == P-2  scripts/run-queue.sh
+    343c343
+    <       continue
+    >       rm -f "$lock"
+    == P-3  scripts/run-queue.sh
+    297c297
+    <     if [ -n "$pid" ] && [ "$pid" = "${HARNESS_RUN_QUEUE_PID:-}" ] && run_queue_alive "$pid"; then
+    >     if [ -n "$pid" ] && run_queue_alive "$pid"; then
+    == P-4  scripts/run-queue.sh
+    251c251
+    <     if ln "$1" "$2" 2>/dev/null; then
+    >     if cp -f "$1" "$2" 2>/dev/null; then
+    == P-5  scripts/run-lock.sh
+    139c139
+    <     "scripts/selftest.sh --changed"|"scripts/selftest.sh --changed "*) return 0 ;;
+    >     "scripts/selftest.sh --changed"|"scripts/selftest.sh --changed "*) return 1 ;;
+
+The exact commands GATES runs:
+
+    # DV-1 (P-1)
+    bash scripts/mutate.sh scripts/run-queue.sh 's/^run_queue_alive() { kill -0 "\$1" 2>\/dev\/null; }$/run_queue_alive() { return 1; }/' -- bash scripts/selftest.sh run-queue
+    # DV-2 (P-2), three runs under four-way load
+    bash scripts/mutate.sh scripts/run-queue.sh '/^      sleep "\$poll"$/{n;s/^      continue$/      rm -f "$lock"/;}' -- bash -c 'for i in 1 2 3; do SELFTEST_JOBS=4 bash scripts/selftest.sh run-queue selftest boundaries gates; done'
+    # DV-3 (P-3)
+    bash scripts/mutate.sh scripts/run-queue.sh 's/ && \[ "\$pid" = "\${HARNESS_RUN_QUEUE_PID:-}" \]//' -- bash scripts/selftest.sh run-queue
+    # DV-4 (P-4)
+    bash scripts/mutate.sh scripts/run-queue.sh 's/^    if ln "\$1" "\$2" 2>\/dev\/null; then$/    if cp -f "$1" "$2" 2>\/dev\/null; then/' -- bash scripts/selftest.sh run-queue
+    # DV-5 (P-5)
+    bash scripts/mutate.sh scripts/run-lock.sh 's/^    "scripts\/selftest.sh --changed"|"scripts\/selftest.sh --changed "\*) return 0 ;;$/    "scripts\/selftest.sh --changed"|"scripts\/selftest.sh --changed "*) return 1 ;;/' -- bash scripts/selftest.sh run-queue
+    # DV-6, ten runs, unmutated, in the background
+    bash scripts/attest.sh -- bash -c 'for i in 1 2 3 4 5 6 7 8 9 10; do SELFTEST_JOBS=4 bash scripts/selftest.sh run-queue selftest boundaries gates; done'
+    # DV-7, once the branch is pushed
+    gh workflow run gates.yml --ref story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
+    # DV-8, baseline titles vs this tree's
+    VERBOSE=1 bash scripts/selftest.sh run-queue     # on a worktree at 05d349d, and on this tree
+
+What to expect, as claims GATES checks: under P-1 to P-5 the suite runs
+1045 assertions and the C-3 assertions are among the failures. The
+HARNESS-157 static assertions stay green under all five (they read the
+suite, not `scripts/`). Under P-2, the "has not started" assertions are the
+ones the halved waits could miss. For DV-8, the titles this story adds are
+the 18 `HARNESS-157 ...` ones; no baseline title should be missing.
+
+**Discovered.** (1) `POLL` and `POLL10` are two constants for one value; the
+AC-1 assertion `POLL10 is POLL in tenths` fails if a later change moves one
+without the other, and any change to `POLL` moves every nominal wait, which
+the AC-2 inventory assertion reads as a failure (intended: C-2's values are
+settled). (2) On a host whose `WAIT_STRETCH` hits the 4.0 cap the ten waits
+now total 66 s (formerly 30.5 s, fixed). That happens only on a stalled
+host, where the suite's other bounds are stretched as well.
 
 ## Regressions
 
@@ -418,3 +723,18 @@ name, below the table.
   The release this story bumps to is 180.
   `bash scripts/plan.sh conflicts` lists 162, 163, 164, 166 and 168, which
   share only VERSION and the floors files, so this story runs alone.
+- Adjudication (2026-12-21, `fable`, resolved claude-fable-5-2): the claim that AC-2 must change for the pid holder `sleep 600 & SP=$!` is **rejected**, no amendment. AC-2 reads as the ten waits: the baseline at `6128275` has seven numeric-sleep lines below the HARNESS-132 block (701, 760, 852, 858, 912, 1166, 1233), AC-6's baseline control of 30.5 s is the six wait lines only (630.5 with line 852), and AC-2's own control, exactly one line for one `sleep 3.5` put back, cannot hold if line 852 is reported.
+- The same adjudication found C-4's exemption too wide, which is a C-4 and test correction for RED and not a criterion change. On fixtures of its own, `h157_scan` reports nothing and sums 0.00 for `sleep 3 & wait`, `sleep 3 & wait $!`, `sleep 3 &` with `wait` on the next line, and `sleep 3 &> /dev/null`, which is a foreground sleep with a redirect. The scan should skip only the holder shape, `sleep N & <name>=$!`, report every other `sleep N &...` (`&>` included), and report a `wait "$<name>"` of a holder that has no `kill "$<name>"` before it on the same line (line 1040 has one). The control at lines 849-851 should pin `sleep 3 & wait` and `sleep 3 &> /dev/null` as reported.
+- RED verified by the orchestrator (2026-12-21), after the adjudication's
+  hole was closed. `attest.sh check` was `fresh` for both runs, so neither
+  was re-run:
+  - `selftest.sh run-queue floors`: exit 0, `2 harness suite(s) passed.`,
+    `run-queue: 1045 passed, 0 failed`. Log:
+    `attest-logs/20261221T163841Z.179.log`.
+  - `gates.sh --fast`: exit 0, with 0 gates run and 5 unconfigured.
+
+  The suite is green by design: the story's change is the test file itself,
+  so GREEN is a no-op to verify. The new static assertions were watched to
+  fail on the baseline text (`0 passed, 5 failed`; the output is in the
+  handoff). `mutate.sh --check` was clean. The floor is 1045 in both
+  floors files.

@@ -86,7 +86,8 @@ SH="$W/sh"                 # the shared run markers every tree's work.sh writes
 Q="$W/q"                   # the queue directory every queue-on run is given
 QL="$Q/run-queue.lock"     # its lock
 BG=""                      # every background pid this suite starts; reaped on EXIT
-POLL=1                     # HARNESS_RUN_QUEUE_POLL for every queue-on run
+POLL=0.5                   # HARNESS_RUN_QUEUE_POLL for every queue-on run (HARNESS-157: was 1)
+POLL10=5                   # the same, in tenths, for hold_len's integer arithmetic
 A=""; B=""; C=""           # the three trees, set below
 X=""; Y=""; Z=""           # the three --changed trees (HARNESS-111), set below
 
@@ -385,6 +386,26 @@ wait_until() {
   done
   return 0
 }
+
+# hold_len <intervals> <margin seconds>   Sets HOLD_S to (intervals x POLL +
+# margin) x WAIT_STRETCH seconds, rounded UP to the tenth (HARNESS-157 C-1,
+# AC-2), so a slow host gets a longer wait and never a blind one. Builtins
+# only: the margin is read in hundredths (0.75, 0.25), POLL as POLL10, the
+# stretch as WAIT_STRETCH10, so the product is in thousandths.
+# hold_for <intervals> <margin seconds>   Sleeps HOLD_S: one process, the sleep.
+# Every wait in a queue case is a hold_for, never a fixed sleep: the static
+# check h157_scan reads this file and reports a numeric sleep in one.
+HOLD_S=""
+hold_len() {
+  local w="${2%%.*}" f="" t
+  case "$2" in *.*) f="${2#*.}" ;; esac
+  f="${f}00"; f="${f:0:2}"
+  t=$(( ($1 * POLL10 * 10 + 10#${w:-0} * 100 + 10#$f) * WAIT_STRETCH10 ))   # thousandths of a second
+  t=$(( (t + 99) / 100 ))                                                   # tenths, rounded up
+  HOLD_S="$(( t / 10 )).$(( t % 10 ))"
+}
+hold_for() { hold_len "$1" "$2"; sleep "$HOLD_S"; }
+
 is_started()        { [ -e "$1/m/k/started" ]; }
 # is_queued <file>   0 at the first line that begins `run-queue: queued: `;
 # the answer count_re '^run-queue: queued: ' gives, read with builtins only.
@@ -678,6 +699,221 @@ assert_eq "HARNESS-132 R-5: cleanup run in a forked child of the suite's shell d
   "w $(present "$H132_R5/w"), t $(present "$H132_R5/t/m/k")"
 rm -rf "${H132_R5:?}"
 
+# ---------------------------------------------------------------------------
+# HARNESS-157 (half the poll). Every queue-on run polls every POLL = 0.5 s, and
+# every wait in a queue case is hold_for <intervals> <margin>: so many poll
+# intervals plus a margin, stretched by WAIT_STRETCH (Contract C-1, C-2). Nine
+# of the ten waits stand in front of an assertion that something has NOT
+# happened, which a too-short wait cannot fail - it passes sooner. So the waits
+# are pinned statically here, and DV-1..DV-5 earn them by putting each race back.
+#
+# h157_scan <file> <what>   C-4: one awk over a copy of this suite's source, two
+# passes. It reads the queue cases: the lines below the one line that begins
+# with the queue-case marker (above it: the helpers and the HARNESS-132 block,
+# whose own waits test the helpers and are not queue cases). <what>:
+#   poll     the value of the first POLL= line (read wherever it is)
+#   sleeps   `<line>: a fixed sleep in a queue case`, one per source line that
+#            runs `sleep <number>` (`.5` is a number), backgrounded or not:
+#            `sleep 3 & wait`, `sleep 3 &> f` and `sleep 2 && x` are waits.
+#            The one exempt shape is a pid holder, `sleep N & <name>=$!` (AC-5
+#            live's `sleep 600 & SP=$!`): not a wait, and not summed. A line
+#            that waits for a holder's pid with no kill of it earlier on the
+#            same line is reported as `<line>: a wait for the sleep held in
+#            $<name>, in a queue case` (ADJUDICATE, RED 2026-12-21).
+#   waits    the nominal seconds of every wait, hold_for and fixed sleep alike,
+#            at stretch 1.0, in call order: a wait inside a function counts once
+#            per line that calls the function, and a hold_for argument "$k" is
+#            read from the k-th word of that call.
+#   sum      their total; `?` if any could not be read.
+# A copy with no marker prints `no queue-case marker` for all but poll, so a
+# scan that has lost its region cannot pass by finding nothing.
+h157_scan() {
+  awk -v what="$2" -v mark="# === queue cases (HARNESS-157 C-4)" '
+    function hund(s,   a) {
+      if (s !~ /^([0-9]+(\.[0-9]+)?|\.[0-9]+)$/) return -1
+      split(s, a, "."); return a[1] * 100 + substr(a[2] "00", 1, 2)
+    }
+    function fmt(h) { return (h < 0) ? "?" : sprintf("%d.%02d", int(h / 100), h % 100) }
+    # wait_of <line>: 1 when it holds a wait, with WK (hold or fixed), WI and WM.
+    # 0 for no wait, and for the one exempt shape, a pid holder
+    # `sleep N & <name>=$!`, whose <name> it leaves in HOLDER.
+    function wait_of(l,   r, t, h) {
+      HOLDER = ""
+      if (match(l, /^[ \t]*hold_for[ \t]+/)) {
+        r = substr(l, RLENGTH + 1); split(r, t, /[ \t]+/)
+        WK = "hold"; WI = t[1]; WM = t[2]; gsub(/"/, "", WI); gsub(/"/, "", WM); return 1
+      }
+      if (match(l, /(^|[^A-Za-z0-9_])sleep[ \t]+"?([0-9]+(\.[0-9]+)?|\.[0-9]+)"?/)) {
+        t[1] = substr(l, RSTART, RLENGTH); sub(/^.*sleep[ \t]+/, "", t[1]); gsub(/"/, "", t[1])
+        r = substr(l, RSTART + RLENGTH)
+        if (match(r, /^[ \t]*&[ \t]*[A-Za-z_][A-Za-z0-9_]*=[$]!/)) {
+          h = substr(r, 1, RLENGTH); sub(/^[ \t]*&[ \t]*/, "", h); sub(/=[$]!$/, "", h)
+          HOLDER = h; return 0
+        }
+        WK = "fixed"; WI = ""; WM = t[1]; return 1
+      }
+      return 0
+    }
+    # held_wait <line>: the holder whose pid the line waits for with no kill of
+    # it earlier on the line, or "".
+    function held_wait(l,   h, w, k) {
+      for (h in HOLD) {
+        w = "(^|[^A-Za-z0-9_])wait[ \t]+\"?[$][{]?" h "[}]?\"?([^A-Za-z0-9_]|$)"
+        k = "(^|[^A-Za-z0-9_])kill[ \t]+(-[A-Za-z0-9]+[ \t]+)*\"?[$][{]?" h "[}]?\"?([^A-Za-z0-9_]|$)"
+        if (match(l, w) && substr(l, 1, RSTART) !~ k) return h
+      }
+      return ""
+    }
+    function arg(tok) { return (tok ~ /^\$[1-9]$/) ? A[substr(tok, 2)] : tok }
+    function value(k, i, m,   h) {
+      if (k == "fixed") return hund(m)
+      i = arg(i); h = hund(arg(m))
+      if (i !~ /^[0-9]+$/ || h < 0 || PH < 0) return -1
+      return i * PH + h
+    }
+    function emit(k, i, m,   v) {
+      v = value(k, i, m); OUT = OUT (OUT == "" ? "" : " ") fmt(v)
+      if (v < 0) BAD = 1; else SUM += v
+    }
+    NR == FNR {
+      if (P == "" && $0 ~ /^POLL=[0-9]/) { P = $0; sub(/^POLL=/, "", P); sub(/[ \t].*$/, "", P) }
+      if (!M) { if (index($0, mark) == 1) M = FNR; next }
+      if ($0 ~ /^[ \t]*#/) next
+      if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) {
+        fn = substr($0, 1, RLENGTH - 2); def[fn] = FNR
+        if ($0 ~ /\}[ \t]*$/) fn = ""
+        next
+      }
+      if ($0 ~ /^\}/) { fn = ""; next }
+      if (wait_of($0)) {
+        if (WK == "fixed") FIXED[FNR] = 1
+        if (fn != "") { n = ++NW[fn]; FK[fn, n] = WK; FI[fn, n] = WI; FM[fn, n] = WM }
+      } else if (HOLDER != "") HOLD[HOLDER] = 1
+      LAST = FNR
+      next
+    }
+    FNR == 1 { PH = hund(P); fn = "" }
+    {
+      if (!M || FNR <= M || $0 ~ /^[ \t]*#/) next
+      if ((h = held_wait($0)) != "") HELD[FNR] = h
+      if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) { fn = ($0 ~ /\}[ \t]*$/) ? "" : "in"; next }
+      if ($0 ~ /^\}/) { fn = ""; next }
+      if (fn == "" && wait_of($0)) { split("", A); emit(WK, WI, WM) }
+      if (($1 in NW) && FNR != def[$1]) {
+        split("", A)
+        for (j = 2; j <= NF; j++) { a = $j; s = (a ~ /;/); sub(/;.*$/, "", a); A[j - 1] = a; if (s) break }
+        for (n = 1; n <= NW[$1]; n++) emit(FK[$1, n], FI[$1, n], FM[$1, n])
+      }
+    }
+    END {
+      if (what == "poll") { print P; exit }
+      if (!M) { print "no queue-case marker"; exit }
+      if (what == "sleeps") {
+        for (i = M; i <= LAST; i++) {
+          if (i in FIXED) printf "%d: a fixed sleep in a queue case\n", i
+          if (i in HELD) printf "%d: a wait for the sleep held in $%s, in a queue case\n", i, HELD[i]
+        }
+      }
+      else if (what == "waits") print OUT
+      else if (what == "sum") print (BAD ? "?" : fmt(SUM))
+    }' "$1" "$1"
+}
+# h157_hund <seconds as d.dd>   The same in hundredths, or `no` if it is not one.
+h157_hund() { case "$1" in [0-9]*.[0-9][0-9]) printf '%s' "$(( 10#${1%.*} * 100 + 10#${1#*.} ))" ;; *) printf no ;; esac; }
+# h157_source_checks <file>   AC-1's constant, AC-2's waits and AC-6's sum over
+# <file>: this suite in the suite, the baseline text in the handoff's controls.
+h157_source_checks() {
+  local s h
+  assert_eq "HARNESS-157 AC-1: the suite's POLL constant, which rq_run gives every queue-on run, is 0.5 seconds" \
+    0.5 "$(h157_scan "$1" poll)"
+  assert_eq "HARNESS-157 AC-2: no line of a queue case holds a fixed numeric sleep: each wait is a hold_for" \
+    "" "$(h157_scan "$1" sleeps)"
+  assert_eq "HARNESS-157 AC-2: the ten waits of the queue cases, in call order, are C-2's nominal seconds" \
+    "3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75" "$(h157_scan "$1" waits)"
+  s="$(h157_scan "$1" sum)"; h="$(h157_hund "$s")"
+  assert_eq "HARNESS-157 AC-6: the ten nominal waits sum to C-2's 16.50 s" 16.50 "$s"
+  assert_eq "HARNESS-157 AC-6: the ten nominal waits sum to at most 17.00 s (30.50 s before)" yes \
+    "$(if [ "$h" != no ] && [ "$h" -le 1700 ]; then printf yes; else printf 'no (%s)' "$s"; fi)"
+}
+
+describe "HARNESS-157  the poll is half a second; every wait in a queue case is poll intervals plus a margin, stretched"
+
+h157_source_checks "$H132_SELF"
+assert_eq "HARNESS-157 AC-1: POLL10 is POLL in tenths" "0.5 5" "$POLL $POLL10"
+cat > "$W/h157-env.sh" <<'ENV'
+printf '%s %s\n' "${HARNESS_RUN_QUEUE_POLL-<unset>}" "${HARNESS_RUN_QUEUE_HEARTBEAT-<unset>}"
+ENV
+new_case
+rq_run p "$A" h157-env "$W/h157-env.sh"; wait_bounded "$p" 30
+assert_eq "HARNESS-157 AC-1: a queue-on run started through rq_run carries HARNESS_RUN_QUEUE_POLL=0.5 and HARNESS_RUN_QUEUE_HEARTBEAT=1" \
+  "0.5 1" "$(readf "$W/h157-env.out")"
+
+# The helper: its arithmetic at a given stretch, in a subshell, and its cost.
+h157_len() { ( WAIT_STRETCH10="$1"; hold_len "$2" "$3"; printf '%s' "$HOLD_S" ); }
+assert_eq "HARNESS-157 AC-2: hold_len 2 0.75 at WAIT_STRETCH 2.5 is 4.4 s: (2 x 0.5 + 0.75) x 2.5, rounded up to the tenth, not 1.75" \
+  4.4 "$(h157_len 25 2 0.75)"
+assert_eq "HARNESS-157 AC-2: hold_len 2 0.75 at WAIT_STRETCH 1.0 is 1.8 s: rounded up, never under the nominal 1.75" \
+  1.8 "$(h157_len 10 2 0.75)"
+assert_eq "HARNESS-157 AC-2: hold_len 2 2.0 at WAIT_STRETCH 1.0 is 3.0 s: ac1-gg's hold, the three seconds AC-3's heartbeat assertion reads" \
+  3.0 "$(h157_len 10 2 2.0)"
+( { set -x; hold_for 0 0.1; set +x; } 2> "$W/h157-hold.trace" )
+H157_T="$(trace_externals "$W/h157-hold.trace" "$H132_SELF" "$H132_LIB")"
+assert_eq "HARNESS-157 C-1: hold_for starts one process, its sleep, and no other" "1 sleep=1" \
+  "$(ext_count "$H157_T" TOTAL) sleep=$(ext_count "$H157_T" sleep)"
+
+# The scan's controls, over fixture copies of this file.
+awk '$0 ~ /^hold_for 2 0\.75 / { print "sleep 3.5   # at least two poll intervals after it queued"; next } { print }' \
+  "$H132_SELF" > "$W/h157-putback"
+H157_N="$(awk 'NR == FNR { a[FNR] = $0; next } a[FNR] != $0 { print FNR }' "$H132_SELF" "$W/h157-putback")"
+assert_eq "HARNESS-157 AC-2 control: precondition: the copy differs from this file in exactly one line, the reverse case's wait put back as sleep 3.5" \
+  1 "$(printf '%s\n' "$H157_N" | awk 'NF { n++ } END { print n + 0 }')"
+assert_eq "HARNESS-157 AC-2 control: the scan of that copy gives exactly one line, <line>: a fixed sleep in a queue case" \
+  "$H157_N: a fixed sleep in a queue case" "$(h157_scan "$W/h157-putback" sleeps)"
+assert_eq "HARNESS-157 AC-6 control: and that copy's waits sum to 18.25 s, over 17.00" 18.25 "$(h157_scan "$W/h157-putback" sum)"
+awk 'index($0, "# === queue cases (HARNESS-157 C-4)") != 1' "$H132_SELF" > "$W/h157-nomark"
+assert_eq "HARNESS-157 C-4 control: a copy without the queue-case marker is reported, never scanned as empty" \
+  "no queue-case marker" "$(h157_scan "$W/h157-nomark" sleeps)"
+# The holder exemption, over a copy with twelve lines appended (L = this
+# file's length): only `sleep N & <name>=$!` is exempt, and only a wait for
+# its pid after a kill on the same line is not a wait.
+cat "$H132_SELF" - > "$W/h157-bg" <<'BG'
+sleep 600 & h157_p=$!
+sleep 2.5 && :
+sleep 3 & wait
+sleep 3 &> /dev/null
+sleep .5
+kill "$h157_p" 2>/dev/null; wait "$h157_p" 2>/dev/null
+wait "$h157_p"
+h157_f() {
+  sleep 3& wait $!
+}
+h157_f
+h157_f
+BG
+H157_L="$(awk 'END { print NR }' "$H132_SELF")"
+# h157_below <exact line>   yes when this file holds that line, whole, below
+# the queue-case marker; no otherwise.
+h157_below() {
+  awk -v l="$1" -v mark="# === queue cases (HARNESS-157 C-4)" '
+    index($0, mark) == 1 && !m { m = NR }
+    m && NR > m && $0 == l { f = 1 }
+    END { print (f ? "yes" : "no") }' "$H132_SELF"
+}
+assert_eq "HARNESS-157 C-4 control: only a pid holder, sleep N & <name>=\$!, is exempt: sleep 2.5 &&, sleep 3 & wait, sleep 3 &> /dev/null, sleep .5, an unkilled wait for the holder and sleep 3& wait in a function are each reported" \
+  "$((H157_L + 2)): a fixed sleep in a queue case
+$((H157_L + 3)): a fixed sleep in a queue case
+$((H157_L + 4)): a fixed sleep in a queue case
+$((H157_L + 5)): a fixed sleep in a queue case
+$((H157_L + 7)): a wait for the sleep held in \$h157_p, in a queue case
+$((H157_L + 9)): a fixed sleep in a queue case" "$(h157_scan "$W/h157-bg" sleeps)"
+assert_eq "HARNESS-157 C-4 control: and that copy sums 16.50 + 2.5 + 3 + 3 + 0.5 + 2 x 3 (the function called twice) = 31.50, the holder not counted" \
+  31.50 "$(h157_scan "$W/h157-bg" sum)"
+assert_eq "HARNESS-157 C-4 control: the real holder, sleep 600 & SP=\$!, and its kill-then-wait are in a queue case and are not reported" \
+  "holder below the marker: yes, wait below the marker: yes, reported: none" \
+  "holder below the marker: $(h157_below 'sleep 600 & SP=$!; BG="$BG $SP"'), wait below the marker: $(h157_below 'kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null'), reported: $(h157_scan "$H132_SELF" sleeps | awk 'NF { n++ } END { print (n ? n : "none") }')"
+
+# === queue cases (HARNESS-157 C-4): every wait below is hold_for, never a fixed sleep ===
+
 # The status each kind of full run has alone, with the queue off: what AC-1
 # compares a queued run's status with. Measured, not assumed.
 new_case; RQ_MODE=off
@@ -686,9 +922,11 @@ new_case; RQ_MODE=off
 rq_run p "$B" solo-self scripts/selftest.sh;  wait_bounded "$p" 120; SOLO_SELF=$WRC
 
 # ---------------------------------------------------------------------------
-# pair_case <label> <holder script> <waiter script>   AC-1: A's full run holds
-# the queue; B's full run is started; B must not start its work while A holds,
-# and must run once A ends.
+# pair_case <label> <holder script> <waiter script> <margin>   AC-1: A's full
+# run holds the queue; B's full run is started; B must not start its work while
+# A holds, and must run once A ends. B is held two poll intervals plus <margin>
+# seconds after it queued (HARNESS-157 C-2): 2.0 for ac1-gg, whose stderr
+# AC-3 reads for a still-queued line with a 1 s heartbeat, 0.75 for the others.
 pair_case() {
   local lbl="$1" hs="$2" ws="$3" hp wp arc brc bto solo
   case "$ws" in gates.sh) solo="$SOLO_GATES" ;; *) solo="$SOLO_SELF" ;; esac
@@ -698,7 +936,7 @@ pair_case() {
   cp "$QL" "$W/$lbl-A.rec" 2>/dev/null || : > "$W/$lbl-A.rec"
   rq_run wp "$B" "$lbl-B" "scripts/$ws"
   wait_until 60 started_or_queued "$B" "$W/$lbl-B.err"
-  sleep 3.5   # at least two poll intervals after it queued, and AC-3's three seconds held
+  hold_for 2 "$4"   # at least two poll intervals after it queued; ac1-gg: AC-3's three seconds held
   assert_eq "$lbl: B's full $ws has not started its work while A holds the queue, over two poll intervals after it queued" \
     absent "$(present "$B/m/k/started")"
   assert_eq "$lbl: precondition: A is still running at that moment" alive "$(is_alive "$hp")"
@@ -718,9 +956,9 @@ pair_case() {
 
 describe "AC-1  a full run in another tree waits for the full run that holds the queue, then runs"
 
-pair_case ac1-gg gates.sh gates.sh;    GG_HP="$PAIR_HP"
-pair_case ac1-gs gates.sh selftest.sh; GS_HP="$PAIR_HP"
-pair_case ac1-sg selftest.sh gates.sh; SG_HP="$PAIR_HP"
+pair_case ac1-gg gates.sh gates.sh 2.0;     GG_HP="$PAIR_HP"
+pair_case ac1-gs gates.sh selftest.sh 0.75; GS_HP="$PAIR_HP"
+pair_case ac1-sg selftest.sh gates.sh 0.75; SG_HP="$PAIR_HP"
 
 # ---------------------------------------------------------------------------
 describe "AC-3  the queued run says it is queued, behind what, and that it is waiting; on stderr"
@@ -757,7 +995,7 @@ rq_run bp "$B" ac2-B scripts/gates.sh
 rq_run cp_ "$C" ac2-C scripts/gates.sh
 wait_until 60 started_or_queued "$B" "$W/ac2-B.err"
 wait_until 60 started_or_queued "$C" "$W/ac2-C.err"
-sleep 2   # two poll intervals: both have attempted the queue at least twice
+hold_for 2 0   # two poll intervals: both have attempted the queue at least twice
 touch "$A/m/k/release"
 wait_bounded "$hp" 60;  arc=$WRC
 wait_bounded "$bp" 90;  brc=$WRC
@@ -855,7 +1093,7 @@ qplant "$SP" "$PLANT_STARTED" "scripts/selftest.sh ghost" "/ghost/tree"
 before="$(qlock)"
 rq_run p "$B" ac5-live scripts/gates.sh
 wait_until 60 started_or_queued "$B" "$W/ac5-live.err"
-sleep 2.5
+hold_for 2 0.25   # at least two poll intervals after it queued
 assert_eq "AC-5 live: the run has not started its work, over two poll intervals after it queued" absent "$(present "$B/m/k/started")"
 assert_eq "AC-5 live: it names the live pid as what it waits behind" 1 \
   "$(count_line "$(q2 "$SP" "$PLANT_STARTED" /ghost/tree "scripts/selftest.sh ghost")" "$W/ac5-live.err")"
@@ -909,7 +1147,7 @@ bypass_case() {
   RQ_XLOCK="$2"; RQ_XPID="$3"
   rq_run p "$B" "$lbl" scripts/gates.sh
   wait_until 60 started_or_queued "$B" "$W/$lbl.err"
-  sleep 2.5
+  hold_for 2 0.25   # at least two poll intervals after it queued
   assert_eq "$lbl: B queues behind the live holder" 1 "$(count_line "$(q1 scripts/gates.sh)" "$W/$lbl.err")"
   assert_eq "$lbl: B has not started its work, over two poll intervals after it queued" absent "$(present "$B/m/k/started")"
   assert_eq "$lbl: the holder's lock is byte-identical" "$before" "$(qlock)"
@@ -1163,7 +1401,7 @@ changed_pair() {
   cp "$QL" "$W/$lbl-A.rec" 2>/dev/null || : > "$W/$lbl-A.rec"
   rq_run wp "$t" "$lbl-B" scripts/selftest.sh --changed
   wait_until 60 started_or_queued "$t" "$W/$lbl-B.err"
-  sleep 3.5   # at least two poll intervals after it queued
+  hold_for 2 0.75   # at least two poll intervals after it queued
   assert_eq "$lbl: precondition: $n's stdout carries the --changed header line for its selection" 1 \
     "$(count_line "$hdr" "$W/$lbl-B.out")"
   assert_eq "$lbl: $n's --changed run has not started its work while A holds the queue, over two poll intervals after it queued" \
@@ -1230,7 +1468,7 @@ assert_eq "AC-2 reverse: precondition: X's stdout carries the every-suite header
 cp "$QL" "$W/ac2r-X.rec" 2>/dev/null || : > "$W/ac2r-X.rec"
 rq_run ap "$A" ac2r-A scripts/gates.sh
 wait_until 60 started_or_queued "$A" "$W/ac2r-A.err"
-sleep 3.5   # at least two poll intervals after it queued
+hold_for 2 0.75   # at least two poll intervals after it queued
 assert_eq "AC-2 reverse: A's full gates.sh has not started its gate command while X's --changed run holds, over two poll intervals after it queued" \
   absent "$(present "$A/m/k/started")"
 assert_eq "AC-2 reverse: precondition: X's run is still running at that moment" alive "$(is_alive "$hp")"
