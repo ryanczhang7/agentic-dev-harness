@@ -209,14 +209,37 @@ phase clear >/dev/null
 # The prose sites. These are read from the REAL tree, not the fixture: they are
 # the instructions the orchestrator follows at the moment a story closes, and
 # each must tell it to relay the report by naming the command that prints it.
-for doc in .claude/commands/advance-story.md .claude/commands/complete-story.md .claude/agents/lead-po.md; do
+# HARNESS-156 (story C-5): the third site was lead-po.md, whole; its rule,
+# po.orch.close, now lives in the procedure's REVIEW part, cut as
+# `bash scripts/procedure.sh` cuts it (review_part). Read alone, not through
+# procedure_view, which the advance-story site already reads whole.
+# review_part <procedure.md>   From the line beginning `**REVIEW → DONE.**` to
+# just before the line beginning `**Returning to RED from GREEN or GATES.**`.
+review_part() {
+  awk 'index($0, "**REVIEW → DONE.**") == 1 { on = 1 } index($0, "**Returning to RED from GREEN or GATES.**") == 1 { on = 0 } on' "$1"
+}
+REVIEW_PART='.claude/harness/procedure.md, its REVIEW part'
+for doc in .claude/commands/advance-story.md .claude/commands/complete-story.md "$REVIEW_PART"; do
   # HARNESS-136: advance-story.md is read through procedure_view (_lib.sh), which
   # adds .claude/harness/procedure.md, where its procedure text now lives.
   if [ "$doc" = .claude/commands/advance-story.md ]; then txt="$(procedure_view "$REPO_ROOT")"
+  elif [ "$doc" = "$REVIEW_PART" ]; then txt="$(review_part "$REPO_ROOT/.claude/harness/procedure.md")"
   else txt="$(< "$REPO_ROOT/$doc")"; fi
   case "$txt" in *'bash scripts/plan.sh after'*) got=names ;; *) got=silent ;; esac
   assert_eq "AC-6: $doc names bash scripts/plan.sh after" "names" "$got"
 done
+# HARNESS-156 AC-3 control: the real procedure.md with `plan.sh after` changed
+# in its REVIEW part alone. The part is silent, as lead-po.md was when it lost
+# the line; the whole file still names it, which is why the site reads the
+# part and not the procedure the advance-story site already reads.
+h156_proc="$FIX/.claude/state/h156-procedure.md"
+awk 'index($0, "**REVIEW → DONE.**") == 1 { on = 1 } index($0, "**Returning to RED from GREEN or GATES.**") == 1 { on = 0 } on { gsub(/plan\.sh after/, "plan.sh AFTER") } { print }' \
+  "$REPO_ROOT/.claude/harness/procedure.md" > "$h156_proc"
+case "$(review_part "$h156_proc")" in *'bash scripts/plan.sh after'*) got=names ;; *) got=silent ;; esac
+case "$(< "$h156_proc")" in *'bash scripts/plan.sh after'*) whole=names ;; *) whole=silent ;; esac
+assert_eq "AC-6 control (HARNESS-156): the real procedure.md with \`plan.sh after\` changed in its REVIEW part alone: the REVIEW part is silent, the whole file still names it" \
+  "silent|names" "$got|$whole"
+rm -f "$h156_proc"
 
 
 # ---------------------------------------------------------------------------

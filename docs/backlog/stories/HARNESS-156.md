@@ -4,8 +4,8 @@ title: The orchestrating rules in lead-po.md move to the procedure the orchestra
 slug: the-orchestrating-rules-in-lead-po-md-mo
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-156-the-orchestrating-rules-in-lead-po-md-mo
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering, both DONE: it moves text under HARNESS-153's check, and its worktree rules go into the skill HARNESS-154 created. HARNESS-155 (DONE) wrote to the same files first; the numbers below are read after it
 touches: [.claude/agents/lead-po.md, .claude/harness/procedure.md, .claude/skills/parallel-stories/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/attest.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -310,6 +310,49 @@ Other suites read `procedure.md` whole and can refuse pasted text:
 text passes them where it is today; GREEN's closing run is what shows it
 still does.
 
+*Amended in RED (2026-12-21, test-developer), with reasons.* The list was
+checked against the tree RED started from (HEAD `70a97e8`, which differs from
+`6751f37` only in this story file) by `grep -rn` for `lead-po.md`,
+`LEADPO`, `LEAD_PO`, `Orchestrating` and `More than one worktree` over
+`.claude/` and `scripts/`. One caller was missing, and four re-points are
+built differently from the table:
+
+- **Missing: `dispatch`, `adj_problems` (HARNESS-102 AC-1).** It read
+  lead-po.md's bullet `- **A claim that the contract is wrong is adjudicated
+  by a fresh dispatch` (`po.orch.adjudicate/1`) with `CLAIM_NEEDLES` and
+  `LP_CLAIM_NOT` ('reproduce it on different inputs'). Its home,
+  `procedure:rules`, holds the bullet advance-story's half of the same guard
+  already reads (`procedure_view`'s first `- **A claim that the contract`),
+  and the registry's `changed` row names that bullet. A second read of it
+  would be the assertion dropped under another name, so `LP_CLAIM_NOT` joins
+  `ADV_CLAIM_NOT` on that bullet; lead-po.md is still read for its
+  description and dispatch section, which stay. The eight fixture cases that
+  read lead-po.md's bullet are gone (they would re-read the same bullet);
+  one real-tree control (the phrase written into the real procedure's bullet
+  gives exactly advance-story's line) and the retargeted "still says" case
+  take their place. `dispatch` keeps its floor: 354 -> 355.
+- **`attest`: a guard of its own, `home_problems`.** The two lead-po halves
+  left `attest_problems` and `green_close_problems` for `home_problems`,
+  which reads the procedure's GATES part (`po.orch.claim`, needle
+  `bash scripts/attest.sh check`) and GREEN part (`po.orch.long-runs`,
+  `close_story_problem`), each through `procedure_view` and the region
+  readers the suite has. Kept apart so a fixture that regresses a region for
+  the old guards does not trip these too.
+- **`dispatch` S-5: two homes.** The long-run, wait, rung and check needles
+  read the procedure's GATES part (from `**GATES → REVIEW.**` to
+  `**REVIEW → DONE.**`, procedure.md alone); the joint-run needle reads the
+  parallel-stories skill, whole. The joint reason keeps its place in
+  HARNESS-135 C-6's order (at most one S-5 line). The GATES part's step 2 is
+  the paragraph S-2 also reads; that overlap is the contract's choice of
+  home, not a second read of the whole procedure.
+- **`phase`, `reporting`, `story`:** the REVIEW part (`phase`, `reporting`:
+  `**REVIEW → DONE.**` to `**Returning to RED from GREEN or GATES.**`) and
+  the rules part (`story`: `Rules for you as orchestrator:` to
+  `Finish by reporting`), cut with awk as `procedure.sh` cuts them, not
+  through a stub run of `procedure.sh`. `reporting`'s and `story`'s fixtures
+  now carry a `procedure.md`, which `procedure_view` also reads for their
+  advance-story site; two of their cases changed to match (handoff).
+
 **C-6. The bounds, and the baseline (settled: read out).**
 
 | Measured on `6751f37` | Bytes | Bound after |
@@ -345,6 +388,15 @@ row raised to the part's new size, with a comment naming this story, as
 that table's header provides; AC-5's 2,500 per phase is the bound that
 binds. `H154_FILE_CEILS`' `lead-po.md` row (21,749) is left as it is.
 
+*Amended in RED (2026-12-21), the rows raised.* RED made GREEN's moves by
+hand on a scratch copy and measured the parts: `rules` 8,377 (7,144 +
+1,233), GATES 14,479 (13,275 + 1,204), GREEN 8,081 (under its 8,797),
+REVIEW 3,471 (under 4,602); PLANNED and RED unchanged. Two rows are
+raised, to the next hundred: `GATES 13275 6751f37 14500` and
+`rules 7144 6751f37 8400`. The per-phase prints on that copy: PLANNED
+22,957, RED 17,107, GREEN 22,389, GATES 28,787, REVIEW 17,779, every one
+within AC-5's bound (GATES has 63 bytes to spare).
+
 **C-7. AC-6's scan.** `old_address_problems <root> lead-po.md
 'Orchestrating' 'More than one worktree'` (`rules-trim.test.sh`, line
 2232): one line per file, `<path>: points at text lead-po.md no longer
@@ -373,6 +425,25 @@ the paragraph. **Owner: GATES.** Run it with `bash scripts/mutate.sh`
 against `bash scripts/selftest.sh rules-trim`; RED's handoff gives the
 `sed` expression's first and last line. Paste the failing assertion and
 the restore line here.
+
+*RED's addition (2026-12-21).* The rule's homes, as the registry lists them
+and the line prints them: `po.orch.discovery: orchestrator:GATES is not given
+.claude/agents/lead-po.md, procedure:GATES`. The paragraph GREEN pastes
+into the GATES part opens `- **A claim about what a runner discovers is
+checked by running the runner.**` and ends `has the case where a coverage
+threshold covered a directory no project ran.` Delete that range, and only
+that range, in the GATES part (the copy in `lead-po.md` stays):
+
+    bash scripts/mutate.sh .claude/harness/procedure.md \
+      '/^- \*\*A claim about what a runner discovers is checked by running the runner\.\*\*$/,/threshold covered a directory no project ran\.$/d' \
+      -- bash scripts/selftest.sh rules-trim
+
+Expected: both real-tree `rules_map_problems` assertions fail with exactly
+that line, and every control built on a copy of the real tree (six) shows it
+beside its own line: 8 failed. RED ran this on a scratch copy with GREEN's
+moves made by hand: 5 lines deleted, `rules-trim: 251 passed, 8 failed`,
+restored byte for byte (handoff). It is a claim about the real tree until
+GATES runs it there.
 
 **DV-2. Every old assertion is still there.** Run
 `VERBOSE=1 bash scripts/selftest.sh attest dispatch phase procedure reporting story rules-trim`
@@ -455,6 +526,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-plan (2026-12-21): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override in its brief. Re-measured against `main` at 6751f37 after HARNESS-153..155 merged.
+- RED (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 ## Out of scope
 
 - **The duplicated generator and needle material in `test-developer.md`
@@ -474,28 +546,232 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All shell, at the level where each rule lives: the registry check
+(`rules_map_problems`) over the real tree for AC-1..AC-3, and a re-pointed
+pin per suite for AC-3's callers. Every real-tree assertion has a control on
+a copy of the real tree or a fixture, and the expected value of each control
+is in the handoff.
+
+| AC | Where | What it pins |
+|---|---|---|
+| AC-1 | `rules-trim`, HARNESS-156 AC-1; `rules-corpus.txt`, 23 lines | each new corpus line is C-2's unit (bytes, opening); `cm.run.suites/1` once; control: one line dropped gives `corpus: 113 units, expected 114` |
+| AC-2 | `rules-trim`, HARNESS-153's two real-tree `rules_map_problems` assertions, over the 38-row registry; HARNESS-156 AC-2 | every `po.` unit in its homes (pasted or `changed`), every consumer given its homes; controls: GREEN part without step 4 (one line), today's defect (26 lines) |
+| AC-3 | `attest` (`home_problems`), `dispatch` (S-5, `adj_problems`), `phase` (REVIEW part), `procedure` (`h136_ac6_problems`), `reporting` (REVIEW part), `story` (rules part) | each pin that read `lead-po.md`'s two sections reads its rule's registry home |
+| AC-4 | `rules-trim`, HARNESS-156 AC-4, C-4 | headings (none old, seven in order), the kept section's three paragraphs, the dispatched section's pointer, every `role:lead-po` unit word for word; control: required_gates paragraph removed |
+| AC-5 | `rules-trim`, HARNESS-156 AC-5; HARNESS-154 C-6 ceilings | `lead-po.md` <= 12,019; each phase's print <= baseline + 2,500; control: both sections pasted into `rules` is over for every phase |
+| AC-6 | `rules-trim`, HARNESS-156 AC-6 | `old_address_problems <root> lead-po.md 'Orchestrating' 'More than one worktree'` over the real tree; fixture controls |
+| AC-7 | `rules-trim`, HARNESS-153's AC-7 assertions, now over the 114-unit registry | unchanged pins, recounted |
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+Written by the test-developer, 2026-12-21, on HEAD `70a97e8` (which differs
+from `6751f37` only in this story file: `lead-po.md`, `procedure.md` and the
+parallel-stories skill are byte for byte C-2's and C-6's, so no number in
+them is restated). Model: Opus 5.5 (`claude-opus-5-5`), the planned `opus`;
+no override in the brief.
+
+**Command.**
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh rules-trim attest dispatch phase procedure reporting story floors
+
+**RED's record.** `last:     5 of 8 harness suite(s) FAILED.` (`status: ok`, `exit: 1`, 290s, tree `503a08a`), log `.claude/state/attest-logs/20261221T075725Z.1844.log`; `attest.sh check` on that command: `fresh`.
+
+`bash scripts/attest.sh -- bash scripts/gates.sh --fast`: `last:     All required gates passed (0 ran, 5 unconfigured, 0 known).` (`exit: 0`, tree `503a08a`), log `.claude/state/attest-logs/20261221T080330Z.834.log`. This repository configures no project gate, so `--fast` runs nothing: the suites above are the only judge, and their shape is the one wanted - every red is a real-tree assertion or a control on a copy of it, no load error, no timeout.
+
+**Per suite** (passed / failed in RED; every FAIL is a real-tree assertion
+or a control built on a copy of the real tree, and each fails because the
+text has not moved yet; no suite fails to load, nothing unrelated fails):
+
+| Suite | RED | After GREEN's moves by hand (scratch copy) | FAIL titles in RED, and why it is the right failure |
+|---|---|---|---|
+| `rules-trim` | 246 / 13 | 259 / 0 | (1-2) "AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted / as the template, prints nothing": 18 lines, every one a `po.` unit or rule whose home does not hold it yet (list below). (3-8) HARNESS-153 AC-1 x2, HARNESS-154 AC-5, HARNESS-153 AC-4 and HARNESS-156's AC-2 (PO-7) and AC-4 controls: each copies the real tree, so each prints the same 18 lines beside its own expected line, which it does print. (9-12) AC-4 "no line exactly `## Orchestrating` or `## More than one worktree`", C-4 (PO-4) headings, C-4 (b), C-4 (a): lead-po.md not edited. (13) AC-5 "lead-po.md ... at most 12019": `21519 bytes, over 12019`. |
+| `attest` | 264 / 1 | 265 / 0 | "home_problems over REPO_ROOT prints nothing ...": `.claude/harness/procedure.md, its GREEN part: does not say GREEN ends with the attested full run`. The GREEN part says it only in step 4's GATES wording, not as GREEN's close; `po.orch.long-runs/1`'s GREEN needle is that sentence. |
+| `dispatch` | 355 / 0 | 355 / 0 | none: every pin it re-points is already true of the GATES part and the skill (passed on arrival; probes below) |
+| `phase` | 74 / 0 | 74 / 0 | none: the REVIEW part already names `bash scripts/plan.sh after` (passed on arrival; probe below) |
+| `procedure` | 742 / 2 | 744 / 0 | "AC-6 h136_ac6_problems over the real tree prints nothing": `lead-po.md: its ## When you are dispatched inside a story does not name bash scripts/procedure.sh` (C-4 a not written). "HARNESS-150 AC-2 control ... and nothing else": copies the real lead-po.md, so it gains that same line. |
+| `reporting` | 30 / 1 | 31 / 0 | "reporting_problems over the real tree prints nothing": `.claude/harness/procedure.md: its REVIEW part does not carry the reference: rules.md, "Reporting to the user"` (`po.orch.close/1` not pasted). |
+| `story` | 102 / 1 | 103 / 0 | "story_problems over the real tree prints nothing": `.claude/harness/procedure.md, its rules part: does not read the story by section` (`po.orch.dispatch/1` not pasted). |
+| `floors` | 9 / 0 | 9 / 0 | none |
+
+The 18 real-tree lines in RED: `po.orch.dispatch/1,2,3,5,6: not in
+procedure:rules`; `po.orch.dispatch/4,7,8: its changed text is not in
+procedure:rules`; `po.orch.close/1: not in procedure:REVIEW`;
+`po.orch.long-runs/1: its changed text is not in procedure:GREEN`;
+`po.worktrees/1..6: not in .claude/skills/parallel-stories/SKILL.md`;
+`po.orch.claim: orchestrator:GATES is not given procedure:PLANNED,
+procedure:RED, procedure:GREEN, procedure:GATES`; `po.orch.discovery:
+orchestrator:GATES is not given .claude/agents/lead-po.md, procedure:GATES`.
+That list is the whole of GREEN's job in the procedure and the skill.
+
+**What GREEN writes, and where (the shape the tests pin).** A "verbatim"
+unit is the corpus line's text (`.claude/tests/rules-corpus.txt`, the
+23 `po.` lines); the check normalises whitespace, so line breaks are free,
+words are not. A needle is the `changed` row's fourth field in
+`.claude/tests/rules-map.conf`, matched as a substring of the normalised
+part: write it exactly, punctuation included.
+
+1. **`procedure.md`, the `rules` part** (`Rules for you as orchestrator:` to
+   `Finish by reporting`): `po.orch.dispatch/1`, `/2`, `/3`, `/5`, `/6`
+   verbatim, and the three reworded rows' needles `/4`, `/7`, `/8` (C-3's
+   trap: `/7` is the agent's fact, not "you"; `/8` drops the paragraph's
+   case). `/1` names `bash scripts/story.sh section`, which `story` reads in
+   this part. RED placed the block just before the `rules` part's model
+   paragraph ("The roles split by kind of work"); the place is yours.
+   `po.orch.lock/1`, `adjudicate/1`, `mutation/1`: already said, nothing to
+   write.
+2. **The REVIEW part** (`**REVIEW → DONE.**` to `**Returning to RED from
+   GREEN or GATES.**`): `po.orch.close/1` verbatim. It carries
+   `` `rules.md`, "Reporting to the user" ``, which `reporting` reads there.
+3. **The GREEN part**: `po.orch.long-runs/1`'s GREEN needle as a paragraph
+   of its own (`The full gate run is GREEN's closing run, ...already judged
+   the code GATES holds.`). `attest`'s `home_problems` needs a block saying
+   GREEN ends with `bash scripts/attest.sh -- bash scripts/gates.sh`, and one
+   with `bash scripts/attest.sh check -- bash scripts/gates.sh` and
+   `not \`fresh\``: this paragraph is both. RED put it after step 5, so the
+   numbered steps `attest` and `dispatch` read in order are untouched. Do not
+   edit step 4: it is `po.orch.claim/2`'s GREEN needle and AC-2's control
+   deletes it.
+4. **The GATES part**: `po.orch.claim/1`, `po.orch.claim/2` and
+   `po.orch.discovery/1` verbatim (no `changed` row for GATES: the part does
+   not say them). RED put them at the end of the part. `claim/1` opens
+   "Verification is a ladder, and every rung is something you run, or have
+   run" - not the old rung sentence `dispatch` refuses.
+5. **`.claude/skills/parallel-stories/SKILL.md`**: `po.worktrees/1` to `/6`
+   verbatim. `/1` and `/6` say "as above" of text that was in lead-po.md;
+   you may add words around them (the check needs only the units).
+   `dispatch` refuses "Dispatch `bash scripts/gates.sh` there" anywhere in
+   the skill; `/6` says "run `bash scripts/gates.sh` there", which is fine.
+6. **`lead-po.md`** (C-4): headings in this order, each once: `## You
+   write`, `## Skills you rely on`, `## Interviewing`, `## Decomposing`,
+   `## When you are dispatched inside a story`, `## Rules you share with
+   the orchestrator`, `## When you are blocked`. In the dispatched section,
+   the sentence that names `## Orchestrating` goes, and the section names
+   both `bash scripts/procedure.sh` and
+   `.claude/skills/parallel-stories/SKILL.md`. The shared section holds
+   exactly three paragraphs, in this order: `cm.run.suites/1` (its six lines
+   as they are), `po.orch.discovery/1`, `po.orch.required-gates/1`. At most
+   12,019 bytes with CRs removed (RED's version: 11,082).
+7. **`VERSION`**: 179.
+
+Not constrained: where in each part a pasted unit goes (except item 3's step
+4), the wording around the skill's units, the two sentences' wording in C-4
+(a) beyond the two names, and the paragraph order inside the `rules` part.
+
+**The bounds, measured on RED's scratch copy with items 1-6 made by hand.**
+lead-po.md 11,082 (bound 12,019). Prints: PLANNED 22,957 (24,224), RED
+17,107 (18,374), GREEN 22,389 (23,271), GATES 28,787 (28,850: 63 to spare),
+REVIEW 17,779 (18,677). Parts: `rules` 8,377 and GATES 14,479; RED raised
+their `H154_PART_CEILS` rows to 8,400 and 14,500 (C-6, amended). **GATES is
+tight**: anything you add to the GATES part, `rules`, `head`, `returns` or
+`finish` beyond the verbatim units comes out of 63 bytes. If the units will
+not fit, that is C-6's stop: an `## Amendments` question, not a shorter
+paste.
+
+**Controls, expected values.** Every control below ran in RED (nothing fails
+to load here) and again on the scratch copy; GREEN confirms each against the
+real files.
+
+| Control | Expected | RED measured |
+|---|---|---|
+| `rules-trim` AC-1: corpus without `po.orch.lock/1` | first line `corpus: 113 units, expected 114` | as expected (passes) |
+| AC-2 (PO-7): GREEN part without step 4 (`H156_STEP4_FIRST` to `_LAST`) | exactly `po.orch.claim/2: its changed text is not in procedure:GREEN` | that line plus the 18 (RED); exactly that line on the copy |
+| AC-2 today's defect: units appended to a copy of lead-po.md, every `po.` rule homed there, their `changed`/`pointer` rows dropped | 26 `is not given` lines (5+5+1+2+4+5+1+1+1, and 1 for `po.worktrees`) | 26, exactly (passes in RED and on the copy) |
+| AC-4: required_gates paragraph removed from lead-po.md | exactly `po.orch.required-gates: role:lead-po is not given .claude/agents/lead-po.md, procedure:PLANNED` | that line plus the 18 (RED); exactly that line on the copy |
+| AC-5: both sections pasted after the `rules` marker | every phase over its bound | all five over (passes) |
+| AC-5: what was pasted | 11,353 bytes (C-2's 24 units, normalised; the 11,519 of C-6 is the sections with headings and breaks) | 11,353. RED's first title said 11,519 and failed on 11,353; the title was wrong, not the units: corrected before RED ended |
+| AC-6: fixture lines naming lead-po.md and a heading | one line per file | as expected (passes) |
+| HARNESS-154 AC-5: trigger line deleted from CLAUDE.md | `cm.two-stories: ...` and now `po.worktrees: no line in the always-loaded text points at .claude/skills/parallel-stories/SKILL.md` | both lines plus the 18 (RED); both, exactly, on the copy |
+| `attest` `home_problems`: compliant tree / claim only outside GATES / no GATES paragraph / GREEN part with lead-po's long-run text / without the record check / sentences only outside | silent / `procedure.md, its GATES part: does not check the record` / `procedure.md: has no **GATES → REVIEW.** part` / `..., its GREEN part: does not say GREEN ends with the attested full run` / `... does not say GATES runs the full gates again only when the record is not fresh` / the first GREEN line | all as expected |
+| `dispatch` S-5 over copies of the real files: wait paragraph last in GATES / at the head of REVIEW / old rung in / out / joint sentence in the skill / in procedure.md / no skill | the wait line / silent / the rung line / silent / the joint line / silent / `SKILL.md: file is missing` | all as expected |
+| `dispatch` adj: `reproduce it on different inputs` written into the real procedure's claim bullet | exactly advance-story's `still says` line | as expected |
+| `phase`: `plan.sh after` changed in the real REVIEW part alone | part silent, whole file still names it | `silent|names` |
+| `reporting`: reference only after the REVIEW part / no REVIEW line | `procedure.md: its REVIEW part does not carry the reference: ...` / `procedure.md: has no line beginning **REVIEW → DONE.**` | as expected |
+| `story`: needle only before / only after the rules part / no rules line | the rules-part line / same / `procedure.md: has no Rules for you as orchestrator: part` | as expected |
+
+**Passed on arrival, and what earns each.** Each was probed with
+`scripts/mutate.sh` against the real `procedure.md`, one run of the one
+suite, restored and verified byte for byte (`mutate.sh --check`: clean):
+
+    attest: '/^\*\*GATES → REVIEW\./,/^\*\*REVIEW → DONE\./s/attest\.sh check/attest.sh CHECK/g' (2 lines)
+      FAIL home_problems over REPO_ROOT prints nothing ...
+           actual:   .claude/harness/procedure.md, its GATES part: does not check the record
+      attest: 264 passed, 1 failed
+    phase: '/^\*\*REVIEW → DONE\./,/^\*\*Returning to RED from GREEN or GATES\./s/plan\.sh after/plan.sh AFTER/g' (3 lines)
+      FAIL AC-6: .claude/harness/procedure.md, its REVIEW part names bash scripts/plan.sh after
+      phase: 72 passed, 1 failed
+    dispatch: '/^\*\*GATES → REVIEW\./,/^\*\*REVIEW → DONE\./s/run_in_background/run_in_the_background/g' (1 line, 421)
+      FAIL dispatch_problems over the real tree prints nothing ...
+           actual:   .claude/commands/advance-story.md: the self-test step does not run the self-test itself
+           .claude/harness/procedure.md, its GATES part: does not run the long runs itself
+
+(The dispatch probe also turns the seven `rt-` controls red, because they
+copy the mutated file: 347 passed, 8 failed.) The `dispatch` wait, rung,
+joint and missing-skill reasons are earned by the seven `rt-` controls over
+copies of the real files; the merged adjudication needle by its real-tree
+control. `rules-trim`'s AC-1 assertions pass in RED by construction (RED
+wrote the corpus); their control is the 113/114 line. HARNESS-156 AC-6 was
+red at RED's first run (`attest`, `dispatch` and `reporting` held lines
+naming lead-po.md and the old headings) and went green when RED re-pointed
+them: that is its observed failure.
+
+**DV-1 stand-in (not DV-1).** On the scratch copy, DV-1's expression (in
+`## Deferred verifications`) deleted 5 lines and gave `rules-trim: 251
+passed, 8 failed`, both real-tree assertions printing exactly
+`po.orch.discovery: orchestrator:GATES is not given .claude/agents/lead-po.md,
+procedure:GATES`; restored byte for byte. **DV-1, DV-2 and DV-3 are GATES'.
+RED did not run them on the real tree and does not claim them.** For DV-2,
+the titles RED changed, before -> after, are all of the form "names the
+file, section or part read, or a count": `rules-trim` (38 rule rows, 114
+units, 17 other rows; RULE_CONSUMERS 38; "all 38 rows"; AC-6 trace "7 over
+the 114-unit real tree"; HARNESS-154 AC-5 "the pointer lines"; HARNESS-154
+C-6 ceilings), `attest` (the five lead-po titles become `home_problems`'
+seven), `dispatch` (real tree, the five-files list, the S-5 titles naming
+the GATES part or the skill, the adj real-tree title and the HARNESS-102
+"today" count 28 -> 20), `phase` (the third site), `procedure` (the
+titles naming the dispatched section), `reporting` (AC-5's describe and two
+titles), `story` (the titles naming the rules part). DV-2 compares the
+full lists.
+
+**C-5 checked against the tree.** Done, by `grep -rn` over `.claude/` and
+`scripts/` for `lead-po.md`, `LEADPO`, `LEAD_PO`, `Orchestrating` and
+`More than one worktree`. One caller was missing: `dispatch`'s
+`adj_problems` (lead-po.md's contract-is-wrong bullet). C-5 is amended in
+place with how it and four other re-points were built; read that block
+before you start. Callers found and left alone, because they read lead-po.md
+for text that stays: `dispatch`'s `row_problems` (`DIFF-REVIEW row`, the
+model split), `tools_problems`, `adj_problems`' description and dispatch
+section; `selftest-needed`'s `H154_SUITES_HOMES`; `plan`, `policy`,
+`boundaries`, `shipped-docs`, `refresh`, `security-audit` and
+`check-boundaries.sh`, `plan.sh`, `new-story.sh` (none reads either section).
+C-1 (a) re-checked: no `agent:` key in any command, and neither
+`CLAUDE.md` nor `procedure.md` nor the two commands name `lead-po.md`.
+
+**Contract amendments RED made, in place:** C-5 (the missing caller; the
+four re-points), C-6 (the two part ceilings raised, with the measured
+prints), DV-1 (the line's homes and the `mutate.sh` expression). Not amended
+but RED's judgement under C-3, for the diff reviewer: the 15 `changed` rows
+in `rules-map.conf` with their whys. `po.orch.claim` is `changed` in
+PLANNED, RED and GREEN (each part's own check sentences) and pasted in
+GATES; `po.orch.long-runs` is `changed` in both its homes, the GREEN needle
+being new text GREEN writes.
+
+**Doubt, for the orchestrator.** `dispatch`'s HARNESS-102 block lost eight
+assertions (seven needle cases and one "no bullet" case over lead-po.md's
+bullet) because that bullet is gone and its home is the bullet the
+advance-story half already reads. Its forbidden phrase still runs, on that
+bullet, with a real-tree control; the floor did not fall (354 -> 355). If
+AC-3's "every assertion C-5 lists still runs" is read to cover a caller C-5
+did not list, this is the place to say so.
+
+**Files RED touched.** `.claude/tests/rules-corpus.txt`,
+`.claude/tests/rules-map.conf`, `.claude/tests/rules-trim.test.sh`,
+`.claude/tests/attest.test.sh`, `.claude/tests/dispatch.test.sh`,
+`.claude/tests/phase.test.sh`, `.claude/tests/procedure.test.sh`,
+`.claude/tests/reporting.test.sh`, `.claude/tests/story.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh` (floors:
+rules-trim 259, attest 265, dispatch 355, phase 74, story 103; procedure 744
+and reporting 31 unchanged), and this story (Contract C-5, C-6, DV-1, Test
+plan, this handoff).
 
 ## Regressions
 
@@ -628,3 +904,23 @@ name, below the table.
   mutation rung is already in `procedure:rules` and will be a `changed`
   row, whose failure line has another shape; the discovery rung is in no
   part of the procedure today and is certainly pasted.
+- RED verified by the orchestrator (2026-12-21). `attest.sh check` was
+  `fresh` for both runs on tree 503a08a, so neither was re-run. The suite
+  run exited 1 with `5 of 8 harness suite(s) FAILED.` Its log
+  (`attest-logs/20261221T075725Z.1844.log`) shows 18 FAILs, every one a
+  real-tree assertion or a control built on a copy of the real tree,
+  failing because the text has not moved yet:
+  - rules-trim: 13
+  - procedure: 2
+  - attest, reporting and story: 1 each
+
+  dispatch (355), phase (74) and floors (9) passed. The log shows no load
+  error and no timeout. `gates.sh --fast`: exit 0, with 0 gates run and 5
+  unconfigured. `mutate.sh --check` was clean.
+- The RED report's decision on dispatch's `adj_problems` is accepted, and
+  needs no ruling before GREEN. lead-po.md's contract-is-wrong bullet moves
+  into the procedure's rules-part bullet, which advance-story's half of
+  `adj_problems` already reads. So adding lead-po's forbidden phrase to that
+  half's list keeps every check AC-3 protects. The eight fixture lines
+  dropped from the "today's words" control described a bullet lead-po.md
+  will no longer hold. C-5 was amended in place, with its reason, as RED may.

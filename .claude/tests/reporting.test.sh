@@ -2,7 +2,7 @@
 # Reporting guard: every site that speaks to the user carries the reporting
 # rule, and names where the one next action comes from (HARNESS-023).
 #
-# The sites are prose - rules.md, CLAUDE.md, the command files, lead-po.md - so
+# The sites are prose - rules.md, CLAUDE.md, the command files, procedure.md - so
 # nothing executes them and nothing goes red when one quietly loses the rule.
 # This is the shape `tdd-cycle` calls "code no machine you have can execute:
 # grep for the shape". It pins that the instruction is PRESENT where the
@@ -29,12 +29,15 @@ trap 'rm -rf "$WORK"' EXIT
 # --- the settled values (story Contract: read out, not re-derived) -----------
 RULES=".claude/harness/rules.md"
 CLAUDE_MD="CLAUDE.md"
-LEAD_PO=".claude/agents/lead-po.md"
+
 CMD_DIR=".claude/commands"
 
 RULES_HEADING='# Reporting to the user'
 CLAUDE_HEADING='## Reporting to the user'
-ORCH_HEADING='## Orchestrating'
+# HARNESS-156: AC-5's site is the procedure's REVIEW part (review_part).
+PROC_MD=".claude/harness/procedure.md"
+REVIEW_START='**REVIEW → DONE.**'
+REVIEW_END='**Returning to RED from GREEN or GATES.**'
 REF='`rules.md`, "Reporting to the user"'
 CLAUDE_CAP=6
 
@@ -167,6 +170,24 @@ h2_section() {
   return 0
 }
 
+# review_part   R := the procedure's REVIEW part, cut as `bash scripts/procedure.sh`
+# cuts it: from the first line of LN beginning REVIEW_START up to, not
+# including, the next line beginning REVIEW_END, or EOF. Empty when there is
+# no such line (HARNESS-156).
+review_part() {
+  local l on=0
+  R=""
+  for l in "${LN[@]}"; do
+    if [ "$on" = 0 ]; then
+      [ "${l:0:${#REVIEW_START}}" = "$REVIEW_START" ] && { on=1; R="$l"; }
+      continue
+    fi
+    [ "${l:0:${#REVIEW_END}}" = "$REVIEW_END" ] && break
+    R="$R"$'\n'"$l"
+  done
+  return 0
+}
+
 # last_paragraph   R := drop LN's trailing blank lines, then the lines after
 # the last blank line.
 last_paragraph() {
@@ -285,17 +306,19 @@ TABLE
 $NEXT_TABLE
 TABLE
 
-  # AC-5: lead-po.md's ## Orchestrating section
-  if [ ! -f "$root/$LEAD_PO" ]; then
-    printf '%s: file is missing\n' "$LEAD_PO"
+  # AC-5: the reference where the closing rule lives. HARNESS-156 (story C-5):
+  # it was lead-po.md's orchestrating section; its rule, po.orch.close, is the
+  # procedure's REVIEW part now (review_part).
+  if [ ! -f "$root/$PROC_MD" ]; then
+    printf '%s: file is missing\n' "$PROC_MD"
   else
-    load "$root/$LEAD_PO"
-    h2_section "$ORCH_HEADING"
+    load "$root/$PROC_MD"
+    review_part
     if [ -z "$R" ]; then
-      printf '%s: has no line exactly `%s`\n' "$LEAD_PO" "$ORCH_HEADING"
+      printf '%s: has no line beginning `%s`\n' "$PROC_MD" "$REVIEW_START"
     else
       has "$REF" "$R" \
-        || printf '%s: its `%s` section does not carry the reference: %s\n' "$LEAD_PO" "$ORCH_HEADING" "$REF"
+        || printf '%s: its REVIEW part does not carry the reference: %s\n' "$PROC_MD" "$REF"
     fi
   fi
   return 0
@@ -363,11 +386,6 @@ EOF
     printf 'The full rule is %s.\n\n' "$REF"
     printf '## Afterwards\n\nA following section.\nWith lines.\nMany lines.\n'
   } > "$d/$CLAUDE_MD"
-  {
-    printf -- '---\nname: lead-po\n---\n\n## Interviewing\n\nAsk things.\n\n'
-    printf '%s\n\nDispatch.\n\nMessages to the user follow %s.\n\n' "$ORCH_HEADING" "$REF"
-    printf '## When you are blocked\n\nSay so.\n'
-  } > "$d/$LEAD_PO"
   while IFS= read -r line; do
     name="${line%%|*}"; rest="${line#*|}"
     {
@@ -382,6 +400,15 @@ EOF
   done <<TABLE
 $NEXT_TABLE
 TABLE
+  # HARNESS-156: AC-5's site, the procedure's REVIEW part, then the part after
+  # it, then advance-story's last paragraph again: procedure_view reads this
+  # file after advance-story.md, so its last paragraph is the one the
+  # advance-story row judges.
+  {
+    printf '%s Merge.\n\nMessages to the user follow %s.\n\n' "$REVIEW_START" "$REF"
+    printf '%s Go back.\n\n' "$REVIEW_END"
+    awk 'index($0, "Finish by reporting") == 1 { on = 1 } on' "$d/$CMD_DIR/advance-story.md"
+  } > "$d/$PROC_MD"
 }
 
 # fresh_case <name>   A new compliant fixture; echoes its path.
@@ -419,7 +446,7 @@ describe "the real tree"
 rp145() {
   local _r _l="${1:+[$1] }" f missing=""
   _r="$(left_reading "$2" "$LEFT_SINCE_CLAUDE_MD")"
-  for f in "$RULES" "$CLAUDE_MD" "$LEAD_PO" "$CMD_DIR/advance-story.md"; do
+  for f in "$RULES" "$CLAUDE_MD" "$PROC_MD" "$CMD_DIR/advance-story.md"; do
     if [ "$f" = "$CLAUDE_MD" ]; then case "$_r" in bootstrapped|adopted) continue ;; esac; fi
     [ -f "$2/$f" ] || missing="$missing $f"
   done
@@ -594,7 +621,10 @@ assert_eq "the reference only in an earlier paragraph is reported" \
   "$(reporting_problems "$d")"
 
 d="$(fresh_case ac4-advance-independent)"
-F="$d/$CMD_DIR/advance-story.md"
+# HARNESS-156: the fixture carries procedure.md (AC-5), and procedure_view reads
+# it after advance-story.md, so advance-story's last paragraph is the copy at
+# its end, as it is in the real tree.
+F="$d/$PROC_MD"
 drop "$F" '`bash scripts/plan.sh $1`'
 assert_eq "advance-story's two needles are independent: \`plan.sh after \$1\` alone does not satisfy \`plan.sh \$1\`" \
   "$CMD_DIR/advance-story.md: its last paragraph does not name \`bash scripts/plan.sh \$1\`" \
@@ -620,19 +650,19 @@ assert_eq "with no trailing newline the last paragraph is still the last one, an
   "$(reporting_problems "$d")"
 
 # ---------------------------------------------------------------------------
-describe "AC-5  lead-po.md's ## Orchestrating section carries the reference"
+describe "AC-5  the procedure's REVIEW part carries the reference (HARNESS-156: it was lead-po.md's orchestrating section)"
 
 d="$(fresh_case ac5-other-section)"
-drop "$d/$LEAD_PO" "$REF"
-subst "$d/$LEAD_PO" 'Say so.' "Say so, as $REF says."
-assert_eq "the reference only in another section is reported" \
-  "$LEAD_PO: its \`$ORCH_HEADING\` section does not carry the reference: $REF" \
+drop "$d/$PROC_MD" 'Messages to the user follow'
+subst "$d/$PROC_MD" 'Go back.' "Go back, as $REF says."
+assert_eq "the reference only in the part after the REVIEW part is reported" \
+  "$PROC_MD: its REVIEW part does not carry the reference: $REF" \
   "$(reporting_problems "$d")"
 
 d="$(fresh_case ac5-no-section)"
-subst "$d/$LEAD_PO" "$ORCH_HEADING" '## Orchestration'
-assert_eq "a lead-po.md with no \`## Orchestrating\` section is reported" \
-  "$LEAD_PO: has no line exactly \`$ORCH_HEADING\`" \
+subst "$d/$PROC_MD" "$REVIEW_START" '**REVIEW.**'
+assert_eq "a procedure.md with no line beginning \`$REVIEW_START\` is reported" \
+  "$PROC_MD: has no line beginning \`$REVIEW_START\`" \
   "$(reporting_problems "$d")"
 
 summary "reporting"

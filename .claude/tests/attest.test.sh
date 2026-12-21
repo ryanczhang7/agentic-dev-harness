@@ -835,7 +835,9 @@ ADVANCE=".claude/commands/advance-story.md"
 # HARNESS-136: the procedure text is in .claude/harness/procedure.md; the guards
 # read it with the command file through procedure_view (_lib.sh).
 COMPLETE=".claude/commands/complete-story.md"
-LEADPO=".claude/agents/lead-po.md"
+# HARNESS-156: the lead-po agent file's two pins read the procedure parts its
+# orchestrating rules moved to (home_problems).
+HOME_MD=".claude/harness/procedure.md"
 FULL_RUN='`bash scripts/gates.sh`'
 ATTEST_FAST='bash scripts/attest.sh -- bash scripts/gates.sh --fast'
 ATTEST_RUN='bash scripts/attest.sh --'
@@ -1069,15 +1071,36 @@ attest_problems() {
     all="$(join_by ' ' "${BODY[@]}")"
     case "$all" in *"$ATTEST_CHECK"*) ;; *) printf '%s: does not check the record\n' "$COMPLETE" ;; esac
   fi
-  # lead-po.md ## Orchestrating
-  if [ ! -f "$root/$LEADPO" ]; then printf '%s: file is missing\n' "$LEADPO"
+  # HARNESS-156: the lead-po site left this guard for home_problems below, which
+  # reads the text where its rule now lives (story C-5).
+  return 0
+}
+
+# home_problems <root>   HARNESS-156 (story C-5, AC-3). The two pins this suite
+# held on the lead-po agent file's orchestrating section, each re-pointed to the
+# home the registry (.claude/tests/rules-map.conf) gives its rule, with the same
+# needles and the same verdicts:
+#   * po.orch.claim -> the procedure's GATES part (`**GATES → REVIEW.**`), the
+#     one of its four homes where the unit is pasted: it names
+#     `bash scripts/attest.sh check` (attest_problems' needle);
+#   * po.orch.long-runs -> the procedure's GREEN part (`**GREEN → GATES.**`):
+#     close_story_problem, green_close_problems' check, over its lines.
+# Both are read through procedure_view, as the regions above are. A guard of
+# its own, so a fixture that regresses a region for attest_problems or
+# green_close_problems does not trip these too, and the reverse. One line per
+# home at most; silent on a compliant tree; always returns 0.
+home_problems() {
+  local root="$1"
+  if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"; return 0; fi
+  load <(procedure_view "$root")
+  phase_region "**GATES → REVIEW.**"
+  if [ "$HAS_RG" = 0 ]; then printf '%s: has no `**GATES → REVIEW.**` part\n' "$HOME_MD"
   else
-    load "$root/$LEADPO"; section_text "## Orchestrating"
-    if [ "$HAS_SX" = 0 ]; then printf '%s: has no `## Orchestrating` section\n' "$LEADPO"
-    else
-      case "$SX" in *"$ATTEST_CHECK"*) ;; *) printf '%s: does not check the record\n' "$LEADPO" ;; esac
-    fi
+    case "$RG" in *"$ATTEST_CHECK"*) ;; *) printf '%s, its GATES part: does not check the record\n' "$HOME_MD" ;; esac
   fi
+  region_lines "**GREEN → GATES.**"
+  if [ "$HAS_RL" = 0 ]; then printf '%s: has no `**GREEN → GATES.**` part\n' "$HOME_MD"
+  else close_story_problem "$HOME_MD, its GREEN part" "${RL[@]}"; fi
   return 0
 }
 
@@ -1092,8 +1115,7 @@ attest_problems() {
 #     ## Method.
 #   * advance-story: a non-phase bold line inside PLANNED → RED before the check;
 #     the allowed-tools entry with odd spacing.
-#   * lead-po: `bash scripts/attest.sh check` split by nothing, inside the
-#     section, after a sub-list.
+#   * lead-po: none since HARNESS-156; home_problems has its own tree below.
 
 # The check entry with odd spacing (trimmed, so equal), and a near-miss for the
 # refused prefix: an entry that CONTAINS `Bash(bash scripts/attest.sh:*)` but is
@@ -1167,22 +1189,6 @@ $TOOLS_LINE
 ---
 
 - **RED and GREEN** each end with \`bash scripts/attest.sh check\`.
-EOF
-  cat > "$r/$LEADPO" <<'EOF'
----
-name: lead-po
----
-
-## Orchestrating
-
-- the story id
-
-- **A report of success is a claim;** `bash scripts/attest.sh check` is how you
-  check it without paying for the run twice; `stale` means you run it.
-
-## More than one worktree
-
-Nothing.
 EOF
 }
 
@@ -1321,13 +1327,6 @@ R="$(regress cs-check "$COMPLETE" '{ sub(/`bash scripts\/attest\.sh check`/, "`b
 expect_one "complete-story: the check named only by the frontmatter's allowed-tools entry is not a check" "$R" \
   ".claude/commands/complete-story.md: does not check the record"
 
-R="$(regress lp-check "$LEADPO" '/attest\.sh check/ { print "- **A report of success is a claim;** run it yourself."; next } { print } /^Nothing\./ { print "Use `bash scripts/attest.sh check` here." }')"
-expect_one "lead-po: the check only outside ## Orchestrating" "$R" \
-  ".claude/agents/lead-po.md: does not check the record"
-R="$(regress lp-missing "$LEADPO" '0')"
-expect_one "lead-po: an empty file has no ## Orchestrating" "$R" \
-  '.claude/agents/lead-po.md: has no `## Orchestrating` section'
-
 R="$WORK/ap-gone"; rm -rf "$R"; good_tree "$R"; rm -f "$R/$COMPLETE"
 expect_one "a missing site is reported, once" "$R" ".claude/commands/complete-story.md: file is missing"
 
@@ -1431,7 +1430,7 @@ block_with() {
   return 1
 }
 
-# close_story_problem <rel> <line>...   AC-8 for complete-story and lead-po.
+# close_story_problem <rel> <line>...   AC-8 for complete-story and (HARNESS-156) the procedure's GREEN part.
 close_story_problem() {
   local rel="$1"; shift
   flat_lines "$@"
@@ -1506,13 +1505,7 @@ green_close_problems() {
     load "$root/$COMPLETE"; body_lines
     close_story_problem "$COMPLETE" "${BODY[@]}"
   fi
-  # lead-po.md ## Orchestrating (AC-8).
-  if [ ! -f "$root/$LEADPO" ]; then printf '%s: file is missing\n' "$LEADPO"
-  else
-    load "$root/$LEADPO"; section_lines "## Orchestrating"
-    if [ "$HAS_SL" = 0 ]; then printf '%s: has no `## Orchestrating` section\n' "$LEADPO"
-    else close_story_problem "$LEADPO" "${SL[@]}"; fi
-  fi
+  # The lead-po site (AC-8) left this guard for home_problems (HARNESS-156).
   # CLAUDE.md, the two skills and, since HARNESS-154 (story C-1, C-4), the two
   # developer agent files, whole (AC-8): the "`--fast` exists because"
   # paragraph moved out of CLAUDE.md into both agent files.
@@ -1588,23 +1581,6 @@ description: y
 - **The subagent runs them; you check the record.** GATES runs the full gates
   again only when `bash scripts/attest.sh check -- bash scripts/gates.sh` is
   not `fresh` with `exit: 0`.
-EOF
-  cat > "$r/$LEADPO" <<'EOF'
----
-name: lead-po
----
-
-## Orchestrating
-
-The full gate run is GREEN's closing run,
-`bash scripts/attest.sh -- bash scripts/gates.sh`, made by the developer.
-
-It goes to a feature-developer on the GATES row only when
-`bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh`.
-
-## More than one worktree
-
-Nothing.
 EOF
   cat > "$r/$CLAUDE_MD" <<'EOF'
 # House rules
@@ -1844,7 +1820,7 @@ R="$(gc_regress gg-ungated "$ADVANCE" '/^5\. Otherwise dispatch/ { print "5. The
 expect_gc "AC-7: a region that does not say the dispatch waits on the record" "$R" \
   ".claude/commands/advance-story.md: GREEN → GATES does not say it dispatches only when the record is not fresh"
 
-# AC-8: complete-story and lead-po.
+# AC-8: complete-story (the lead-po site is home_problems', above, since HARNESS-156).
 R="$(gc_replace cs-today "$COMPLETE" "$WORK/cs.today")"
 expect_gc "AC-8 control: complete-story's two bullets as they are today: exactly one line" "$R" \
   ".claude/commands/complete-story.md: still says GREEN ends with --fast"
@@ -1857,15 +1833,77 @@ expect_gc "AC-8: complete-story without the record check" "$R" \
 R="$(gc_regress cs-green-fast "$COMPLETE" '{ sub(/GREEN ends with the full/, "GREEN ends with `--fast`, then the full"); print }')"
 expect_gc "AC-8: complete-story saying GREEN ends with \`--fast\`" "$R" \
   ".claude/commands/complete-story.md: still says GREEN ends with --fast"
-R="$(gc_replace lp-today "$LEADPO" "$WORK/lp.today")"
-expect_gc "AC-8 control: lead-po's ## Orchestrating as it is today: exactly one line" "$R" \
-  ".claude/agents/lead-po.md: does not say GREEN ends with the attested full run"
-R="$(gc_regress lp-no-check "$LEADPO" '{ sub(/^`bash scripts\/attest\.sh check -- bash scripts\/gates\.sh` is not `fresh`\./, "the record is stale."); print }')"
-expect_gc "AC-8: lead-po without the record check" "$R" \
-  ".claude/agents/lead-po.md: does not say GATES runs the full gates again only when the record is not fresh"
-R="$(gc_regress lp-out "$LEADPO" '/^## Orchestrating/ { print; print ""; print "Nothing here."; skip = 1; next } skip && /^## / { skip = 0 } !skip { print } /^Nothing\.$/ && !skip { print ""; print "GREEN closes with `bash scripts/attest.sh -- bash scripts/gates.sh`; `bash scripts/attest.sh check -- bash scripts/gates.sh` not `fresh` sends it again." }')"
-expect_gc "AC-8: lead-po with the sentences only outside ## Orchestrating" "$R" \
-  ".claude/agents/lead-po.md: does not say GREEN ends with the attested full run"
+# HARNESS-156 (story C-5, AC-3): the lead-po site's pin, re-pointed. Its rule,
+# po.orch.claim, lives in the procedure's GATES part, where home_problems reads
+# it; the needle and the verdict are attest_problems'. home_tree is compliant
+# by construction: the GREEN part carries the closing run (the paragraphs
+# gc_tree's lead-po file held before the move) and the GATES part the claim
+# bullet (good_tree's), each between other parts.
+home_tree() { # <root>
+  local r="$1"
+  rm -rf "$r"; mkdir -p "$r/.claude/commands"
+  cat > "$r/$ADVANCE" <<'EOF'
+---
+description: x
+---
+
+**RED → GREEN.** Dispatch the feature-developer.
+
+**GREEN → GATES.** Set the phase, then check GREEN's record.
+
+The full gate run is GREEN's closing run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`, made by the developer.
+
+It goes to a feature-developer on the GATES row only when
+`bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh`.
+
+**GATES → REVIEW.** Review.
+
+- the story id
+
+- **A report of success is a claim;** `bash scripts/attest.sh check` is how you
+  check it without paying for the run twice; `stale` means you run it.
+
+**REVIEW → DONE.** Nothing.
+EOF
+}
+# home_regress <name> <awk program>   A home_tree with advance-story rewritten.
+home_regress() {
+  local r="$WORK/hp-$1"
+  home_tree "$r"
+  awk "$2" "$r/$ADVANCE" > "$r/$ADVANCE.new" && mv "$r/$ADVANCE.new" "$r/$ADVANCE"
+  printf '%s' "$r"
+}
+expect_home() { assert_eq "$1" "$3" "$(home_problems "$2")"; }
+
+describe "HARNESS-156 AC-3  the lead-po pins read their rules' homes in the procedure"
+assert_eq "home_problems over REPO_ROOT prints nothing: the procedure's GATES part names \`bash scripts/attest.sh check\` (po.orch.claim), and its GREEN part says GREEN ends with the attested full run and GATES runs it again only when the record is not fresh (po.orch.long-runs)" \
+  "" "$(home_problems "$REPO_ROOT")"
+home_tree "$WORK/hp-good"
+expect_home "home_problems: a compliant tree is silent" "$WORK/hp-good" ""
+
+R="$(home_regress gates-check '/attest\.sh check` is how/ { print "- **A report of success is a claim;** run it yourself."; skip = 1; next } skip && /^  / { next } { skip = 0; print } /^\*\*REVIEW → DONE\./ { print "Use `bash scripts/attest.sh check` here." }')"
+expect_home "GATES part: the check only outside the GATES part" "$R" \
+  "$HOME_MD, its GATES part: does not check the record"
+R="$(home_regress gates-missing '{ sub(/^\*\*GATES → REVIEW\.\*\*/, "**GATES.**"); print }')"
+expect_home "GATES part: an advance-story with no GATES → REVIEW paragraph has no GATES part" "$R" \
+  "$HOME_MD: has no \`**GATES → REVIEW.**\` part"
+
+# HARNESS-156 (story C-5, AC-3): the lead-po site's three AC-8 assertions,
+# re-pointed to po.orch.long-runs' home at GREEN, the procedure's GREEN part,
+# and judged by home_problems (close_story_problem over that part's lines).
+# lp.today's section body, the long-run paragraph and the claim bullet as
+# lead-po.md held them when HARNESS-134 entered RED, is the "today" text.
+awk '/^## Orchestrating$/ { on = 1; next } /^## / { on = 0 } on { print }' "$WORK/lp.today" > "$WORK/lr.today"
+R="$(home_regress lr-today '/^\*\*GREEN → GATES\.\*\*/ { print "**GREEN → GATES.** Set the phase."; while ((getline l < "'"$WORK/lr.today"'") > 0) print l; skip = 1; next } skip && /^\*\*[^*]+ → [^*]+\.\*\*/ { skip = 0 } !skip { print }')"
+expect_home "AC-8 control: the GREEN part holding lead-po's long-run paragraph as it is today: exactly one line" "$R" \
+  "$HOME_MD, its GREEN part: does not say GREEN ends with the attested full run"
+R="$(home_regress lr-no-check '{ sub(/^`bash scripts\/attest\.sh check -- bash scripts\/gates\.sh` is not `fresh`\./, "the record is stale."); print }')"
+expect_home "AC-8: the GREEN part without the record check" "$R" \
+  "$HOME_MD, its GREEN part: does not say GATES runs the full gates again only when the record is not fresh"
+R="$(home_regress lr-out '/^\*\*GREEN → GATES\.\*\*/ { print; print ""; print "Nothing here."; skip = 1; next } skip && /^\*\*[^*]+ → [^*]+\.\*\*/ { skip = 0 } !skip { print } /^\*\*REVIEW → DONE\.\*\*/ { print ""; print "GREEN closes with `bash scripts/attest.sh -- bash scripts/gates.sh`; `bash scripts/attest.sh check -- bash scripts/gates.sh` not `fresh` sends it again." }')"
+expect_home "AC-8: the sentences only outside the GREEN part" "$R" \
+  "$HOME_MD, its GREEN part: does not say GREEN ends with the attested full run"
 
 # AC-8: CLAUDE.md and the skills.
 R="$(gc_replace cm-today "$CLAUDE_MD" "$WORK/cm.today")"

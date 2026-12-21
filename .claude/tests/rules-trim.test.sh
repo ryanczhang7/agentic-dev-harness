@@ -1077,7 +1077,11 @@ RM_PROC_MD=".claude/harness/procedure.md"
 # C-2: the corpus's unit count, cut by RED's own script from 7591d0f's
 # CLAUDE.md (36) and rules.md (48, plus the seven sentence cuts: 55). A fixture
 # assigns its own around the call.
-RULES_MAP_UNITS=91
+#
+# HARNESS-156 (story C-2, settled: read out): 23 more, the units of lead-po.md's
+# `## Orchestrating` (18, one of which, cm.run.suites/1, was a unit already)
+# and `## More than one worktree` (6) at 6751f37, cut by the same rule: 114.
+RULES_MAP_UNITS=114
 
 # C-3: the registry's `rule` rows, in rules_map_rows' shape and order. AC-5:
 # the real registry must equal this, row for row.
@@ -1108,7 +1112,17 @@ ru.red-manifest.stop | role:test-developer, orchestrator:RED | .claude/agents/te
 ru.non-negotiables | all | rules.md
 ru.history | reference | rules.md
 ru.mutation-budget | unclear | rules.md
-ru.reporting | all | rules.md'
+ru.reporting | all | rules.md
+po.orch.dispatch | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW | procedure:rules
+po.orch.lock | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW | procedure:rules
+po.orch.close | orchestrator:REVIEW | procedure:REVIEW
+po.orch.long-runs | orchestrator:GREEN, orchestrator:GATES | procedure:GREEN, procedure:GATES
+po.orch.claim | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES | procedure:PLANNED, procedure:RED, procedure:GREEN, procedure:GATES
+po.orch.adjudicate | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW | procedure:rules
+po.orch.mutation | orchestrator:GATES | procedure:rules
+po.orch.discovery | role:lead-po, orchestrator:GATES | .claude/agents/lead-po.md, procedure:GATES
+po.orch.required-gates | role:lead-po, orchestrator:PLANNED | .claude/agents/lead-po.md, procedure:PLANNED
+po.worktrees | on-event:second-worktree | .claude/skills/parallel-stories/SKILL.md'
 
 # C-4: every row of the registry that is not a `rule` row, in
 # rules_map_other_rows' shape and order. "The real registry has the 28 `rule`
@@ -1122,7 +1136,32 @@ ru.reporting | all | rules.md'
 # HARNESS-155 (story C-1): five more moved out of rules.md (ru.bootstrap,
 # ru.classify, ru.models, ru.red-manifest, ru.red-manifest.stop), homes in
 # C-1's order; no row was added here.
-OTHER_ROWS='pointer | cm.two-stories | .claude/skills/parallel-stories/SKILL.md | Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.'
+#
+# HARNESS-156 (story C-2, C-3): po.worktrees' pointer row, then the fifteen
+# `changed` rows, in the order written: where a procedure part already says
+# a unit in its own words, or a sentence changed reader. Each needle is a
+# claim the diff reviewer reads row by row (C-8); several hold a quote, so
+# the rows are a quoted heredoc.
+OTHER_ROWS="$(cat <<'ROWS'
+pointer | cm.two-stories | .claude/skills/parallel-stories/SKILL.md | Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.
+pointer | po.worktrees | .claude/skills/parallel-stories/SKILL.md | Before starting a second story in a second worktree, read `.claude/skills/parallel-stories/SKILL.md`.
+changed | po.orch.dispatch/4 | procedure:rules | - the story's `## Contract` (`Contract`) - module paths, exact signatures, the semantics behind each number, the accessible markup, the oracle partition, and the callers of any existing export whose signature changes. The PLANNED dispatch writes it before RED; RED may amend a block in place with a reason, and GREEN builds what the amended block says. See `story-authoring` | "You write it before RED" was said to a lead-po; the orchestrator reading the procedure does not write the contract, the PLANNED dispatch does. Every other word as it was
+changed | po.orch.dispatch/7 | procedure:rules | Dispatch each one on the model `## Model guidance` plans for that phase, passed explicitly - it can differ from the agent's own `model:`: `lead-po` is declared `fable` and SCAFFOLD runs it on `opus`. | "you are declared `fable` and SCAFFOLD runs you on `opus`" was said to a lead-po (story C-3); the same fact, of the agent rather than the reader
+changed | po.orch.dispatch/8 | procedure:rules | **Record the resolved model of every dispatch in the story**, by name, under `## Model guidance`, never the word "default": a subagent that was overridden is asked to say so, and you write down what actually ran. | the rest of the paragraph - an override can win and the orchestrator cannot see which did, and the case of "the default model" against itself - is ru.models' text in the same part; these are the two instructions it did not carry
+changed | po.orch.lock/1 | procedure:rules | Change phase only with `bash scripts/phase.sh set | the part says it as its first rule, and "Keep the story file current as you go" beside it; the unit's other two sentences say that the procedure lives in procedure.md and that procedure.sh prints it, which inside the procedure is the text itself
+changed | po.orch.long-runs/1 | procedure:GREEN | The full gate run is GREEN's closing run, `bash scripts/attest.sh -- bash scripts/gates.sh`, made by the GREEN dispatch; at GATES you run it again only when `bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh` with `exit: 0` or the story's `## Gate results` shows no passing run on that tree - a record that is fresh and passing already judged the code GATES holds. | the unit's last sentence, which the part lacks; its steps 4 and 5 already run the full gates through attest.sh with run_in_background, check the record, ask run-status.sh about a run this session did not start, and send a failure to a feature-developer on the GATES row. The self-test half is the GATES part's
+changed | po.orch.long-runs/1 | procedure:GATES | Run `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` yourself, detached: the Bash tool's `run_in_background` with its longest timeout, so that a tool timeout cannot kill it. | step 2 runs the self-test this way, checks it with attest.sh check, asks run-status.sh once for a run it did not start, and routes a failure; check-boundaries.sh is step 5, run by you. The full gate run's half is the GREEN part's
+changed | po.orch.claim/1 | procedure:PLANNED | When it returns, verify: read the test files it wrote, then run `bash scripts/attest.sh check -- <test command>` with the exact words it ran. | the RED dispatch's report is checked against the files and the record, not taken on its word
+changed | po.orch.claim/2 | procedure:PLANNED | **Run the command yourself only when the answer is not `fresh`** (`stale`, `void` or `none`), directly rather than through `attest.sh` (you run only its `check`), and say in the story which it was. | fresh is read for exit:, last: and the log in the next sentence; stale, void or none is run directly
+changed | po.orch.claim/1 | procedure:RED | When it returns, read the files it wrote, then `bash scripts/attest.sh check -- bash scripts/gates.sh`: `fresh`, `exit: 0` and the log's `All required gates passed` line; | the GREEN dispatch's report is checked against the files and the record, not taken on its word
+changed | po.orch.claim/2 | procedure:RED | Run a command yourself, directly, only when its answer is not `fresh`, and say in the story which it was; a `fresh` record still has to show `exit: 0` and a passing verdict. | the same rule for the GREEN dispatch's runs
+changed | po.orch.claim/1 | procedure:GREEN | When it exits, check your own run with `bash scripts/attest.sh check -- bash scripts/gates.sh`: require `fresh`, read `exit:` | at GREEN -> GATES the rungs are the record GREEN left and your own run, each checked with attest.sh check
+changed | po.orch.claim/2 | procedure:GREEN | `bash scripts/attest.sh check -- bash scripts/gates.sh`. `fresh` with `exit: 0`, `All required gates passed` in the log it names, and the story's `## Gate results` showing `result: pass` with the `tree:` of the stamp's `TREE=`: the full run GREEN made judged the code GATES holds, and it stands. | step 4: GREEN's report of a full run is checked against its record, and run again (step 5) only when the record is not fresh
+changed | po.orch.adjudicate/1 | procedure:rules | **A claim that the contract itself is wrong — an acceptance criterion, a threshold, a frozen test — is adjudicated by a fresh `lead-po` dispatch on the ADJUDICATE row of `models.conf`, not by you.** | the part's bullet says all of it and more: the brief, the reproduction on different inputs, upheld or rejected, the record, the rejected claim in ## Notes, the Route'd entry
+changed | po.orch.mutation/1 | procedure:rules | **When the claim is "this suite discriminates", the check is a mutation you run.** | the part's bullet says all of it: one mutation from the table, the single-assertion catch, the count compared, ## Notes, and mutate.sh with its verified restore
+changed | po.orch.required-gates/1 | procedure:PLANNED | if the only gate that exercises what the story builds is `optional` — a browser-driven `integration` suite, most often — put it in the story's `required_gates` now. | the PLANNED brief says it before the story leaves PLANNED, with the case of the gates going green over a story no required gate had touched
+ROWS
+)"
 
 # HARNESS-154 C-5 (settled: read out): RULE_ROWS at fdaa67b with the home
 # column cut, `<rule id> | <consumers>`. A move changes where a rule lives,
@@ -1155,7 +1194,17 @@ ru.red-manifest.stop | role:test-developer, orchestrator:RED
 ru.non-negotiables | all
 ru.history | reference
 ru.mutation-budget | unclear
-ru.reporting | all'
+ru.reporting | all
+po.orch.dispatch | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW
+po.orch.lock | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW
+po.orch.close | orchestrator:REVIEW
+po.orch.long-runs | orchestrator:GREEN, orchestrator:GATES
+po.orch.claim | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES
+po.orch.adjudicate | orchestrator:PLANNED, orchestrator:RED, orchestrator:GREEN, orchestrator:GATES, orchestrator:REVIEW
+po.orch.mutation | orchestrator:GATES
+po.orch.discovery | role:lead-po, orchestrator:GATES
+po.orch.required-gates | role:lead-po, orchestrator:PLANNED
+po.worktrees | on-event:second-worktree'
 
 # HARNESS-154 AC-2: the four `unclear` rules of CLAUDE.md keep it as their
 # only home, in rules_map_rows' shape and registry order.
@@ -1192,9 +1241,19 @@ ru.red-manifest.stop 1
 ru.non-negotiables 14
 ru.history 3
 ru.mutation-budget 5
-ru.reporting 8'
+ru.reporting 8
+po.orch.dispatch 8
+po.orch.lock 1
+po.orch.close 1
+po.orch.long-runs 1
+po.orch.claim 2
+po.orch.adjudicate 1
+po.orch.mutation 1
+po.orch.discovery 1
+po.orch.required-gates 1
+po.worktrees 6'
 
-# C-2, C-3: the 91 unit ids of the real corpus, in file order (CLAUDE.md
+# C-2, C-3: the 114 unit ids (91, and HARNESS-156's 23 after them) of the real corpus, in file order (CLAUDE.md
 # first). A rule's units need not be adjacent: cm.run/3, ru.bootstrap/1,
 # ru.phase-permissions/3 and the three ru.history units sit between others.
 RULES_MAP_IDS='cm.intro/1
@@ -1287,7 +1346,30 @@ ru.reporting/4
 ru.reporting/5
 ru.reporting/6
 ru.reporting/7
-ru.reporting/8'
+ru.reporting/8
+po.orch.dispatch/1
+po.orch.dispatch/2
+po.orch.dispatch/3
+po.orch.dispatch/4
+po.orch.dispatch/5
+po.orch.dispatch/6
+po.orch.dispatch/7
+po.orch.dispatch/8
+po.orch.lock/1
+po.orch.close/1
+po.orch.long-runs/1
+po.orch.claim/1
+po.orch.claim/2
+po.orch.adjudicate/1
+po.orch.mutation/1
+po.orch.discovery/1
+po.orch.required-gates/1
+po.worktrees/1
+po.worktrees/2
+po.worktrees/3
+po.worktrees/4
+po.worktrees/5
+po.worktrees/6'
 
 # --- HARNESS-153: the check --------------------------------------------------
 #
@@ -1835,11 +1917,11 @@ rm_total() { spawn_count "$(spawn_tally "$1")" TOTAL; }
 # ---------------------------------------------------------------------------
 describe "HARNESS-153: the pinned values are the Contract's, whole"
 
-assert_eq "C-3: 28 rule rows and 91 unit ids are pinned, and RULES_MAP_UNITS is 91" \
-  "28 91 91" "$(count_lines "$RULE_ROWS") $(count_lines "$RULES_MAP_IDS") $RULES_MAP_UNITS"
+assert_eq "C-3: 38 rule rows and 114 unit ids are pinned, and RULES_MAP_UNITS is 114" \
+  "38 114 114" "$(count_lines "$RULE_ROWS") $(count_lines "$RULES_MAP_IDS") $RULES_MAP_UNITS"
 assert_eq "C-3: the pinned unit ids give every rule C-3's unit count, rules in the order of their first unit" \
   "$RULE_UNITS" "$(rm_unit_counts "$RULES_MAP_IDS")"
-assert_eq "C-3: RULE_ROWS and the unit counts name the same 28 rules, in the same order" \
+assert_eq "C-3: RULE_ROWS and the unit counts name the same 38 rules, in the same order" \
   "$(rm_first "$RULE_UNITS")" "$(rm_first "$RULE_ROWS")"
 
 # ---------------------------------------------------------------------------
@@ -2026,7 +2108,7 @@ assert_eq "AC-5: the real registry's rule rows equal RULE_ROWS, row for row" \
 # C-4, "the 28 rule rows of C-3 and nothing else". The rule-row count is in
 # the actual value so that a registry that is missing or reads as nothing is
 # "0 rule rows", not an empty list that equals an empty OTHER_ROWS.
-assert_eq "AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (one pointer row today): a changed row is an edit in two files" \
+assert_eq "AC-5 (C-4): the real registry is RULE_ROWS' rule rows and, besides them, exactly OTHER_ROWS (two pointer rows and fifteen changed rows today): a changed row is an edit in two files" \
   "$(count_lines "$RULE_ROWS") rule rows; other rows: [$OTHER_ROWS]" \
   "$(count_lines "$(rules_map_rows "$REPO_ROOT")") rule rows; other rows: [$(rules_map_other_rows "$REPO_ROOT")]"
 
@@ -2081,8 +2163,10 @@ n_small="$(rm_total "$tf")"
 # HARNESS-154 (C-4): the real registry names three procedure parts
 # (GATES, RED, GREEN), so the real tree costs one mkdir and three bash.
 # HARNESS-155 (C-4): ru.models adds procedure:rules, a fourth part: 5.
-assert_eq "AC-6: the count does not grow with the corpus: 5 over the 91-unit real tree (one mkdir, four bash for its four procedure parts), 0 over the three-unit fixture" \
-  "5 0" "$n_real $n_small"
+# HARNESS-156: po.orch.close adds procedure:REVIEW and po.orch.claim and
+# po.orch.required-gates procedure:PLANNED, a fifth and a sixth part: 7.
+assert_eq "AC-6: the count does not grow with the corpus: 7 over the 114-unit real tree (one mkdir, six bash for its six procedure parts), 0 over the three-unit fixture" \
+  "7 0" "$n_real $n_small"
 
 d="$(rm_case trace-one-part)"; rm_procedure "$d"
 rm_map "$d" 'rule | fx.a | all | CLAUDE.md' 'rule | fx.b | orchestrator:GATES | procedure:GATES'
@@ -2176,6 +2260,9 @@ H154_KEPT=('**One worktree, one story, one lock.**' '**`UNKNOWN` is not `clear`.
 # AC-1's and DV-1's message, and AC-5's: rules_map_problems' own, whole.
 H154_FAST_LINE='cm.run.fast: role:feature-developer is not given .claude/agents/test-developer.md, .claude/agents/feature-developer.md, procedure:RED, procedure:GREEN'
 H154_PTR_LINE="cm.two-stories: no line in the always-loaded text points at $H154_SKILL"
+# HARNESS-156 (C-2): po.worktrees shares that trigger line, so deleting it
+# leaves both rules with no line pointing at the skill.
+H156_PTR_LINE="po.worktrees: no line in the always-loaded text points at $H154_SKILL"
 # cm.run.fast's paragraph, first and last line, as CLAUDE.md holds it (DV-1's
 # mutate.sh range).
 H154_FAST_FIRST='`--fast` exists because RED otherwise only ever runs the test command, while'
@@ -2190,6 +2277,12 @@ H154_FAST_LAST='recorded: it is not a full run.'
 # 4819 + 2500, part RED 2431 + 600 (tightened from 3532). The other ten rows
 # are HARNESS-154's, unchanged. A later story that adds past a ceiling raises
 # its row and says why.
+#
+# HARNESS-156 (C-6, PO-5, decided by the user 2026-12-21): two part rows this
+# story adds past are raised, each to the size RED's simulation of the move
+# measured, rounded up to the next hundred: GATES 14479 (13275 at 6751f37
+# + 1225) and rules 8377 (7144 + 1256). AC-5's 2,500 bytes per phase is the
+# bound that binds (the HARNESS-156 block below).
 H154_CM_CEIL=11300
 H154_FILE_CEILS='.claude/agents/test-developer.md 13685 3b20e2f 17385
 .claude/agents/feature-developer.md 11040 fdaa67b 12240
@@ -2200,10 +2293,10 @@ H154_PART_CEILS='head 2301 fdaa67b 3801
 PLANNED 8649 fdaa67b 10149
 RED 2431 3b20e2f 3031
 GREEN 7297 fdaa67b 8797
-GATES 12860 fdaa67b 14360
+GATES 13275 6751f37 14500
 REVIEW 3102 fdaa67b 4602
 returns 3291 fdaa67b 4791
-rules 4819 3b20e2f 7319
+rules 7144 6751f37 8400
 finish 339 fdaa67b 1839'
 
 # --- AC-4: the old-address scan (story C-3) ---------------------------------
@@ -2325,24 +2418,25 @@ h154_cm() {
     "" "$(old_address_problems "$2")"
   _d="$WORK/h154-ptr-${1:-real}"; h154_copy "$2" "$_d"
   [ -f "$_d/CLAUDE.md" ] && h154_without "$_d/CLAUDE.md" 'Before starting a second story in a second worktree, read' '`.claude/skills/parallel-stories/SKILL.md`.'
-  left_pin "$_r" "${_l}AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer line" \
-    "$H154_PTR_LINE" "$(rules_map_problems "$_d" template)"
+  left_pin "$_r" "${_l}AC-5 control: a copy of the tree with the trigger line deleted from CLAUDE.md gives exactly the pointer lines, cm.two-stories' and (HARNESS-156) po.worktrees'" \
+    "$H154_PTR_LINE
+$H156_PTR_LINE" "$(rules_map_problems "$_d" template)"
 }
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-154: the pinned values are the Contract's"
 
-assert_eq "C-5: RULE_CONSUMERS is 28 rows and is RULE_ROWS with its home column cut, row for row" \
-  "28
+assert_eq "C-5: RULE_CONSUMERS is 38 rows and is RULE_ROWS with its home column cut, row for row" \
+  "38
 $RULE_CONSUMERS" "$(count_lines "$RULE_CONSUMERS")
 $(while IFS= read -r l; do printf '%s\n' "${l% | *}"; done <<<"$RULE_ROWS")"
 assert_eq "C-2: H154_C2 and its trailing blank line are 16 lines and 781 bytes" \
   "16 781" "$(printf '%s\n\n' "$H154_C2" | awk 'END { print NR }') $(printf '%s\n\n' "$H154_C2" | wc -c | tr -d ' ')"
-assert_eq "C-6, HARNESS-155 C-6: three agent ceilings are their fdaa67b baseline + 1200 and seven part ceilings their fdaa67b baseline + 1500; test-developer.md, lead-po.md and parts RED and rules are their 3b20e2f size + 3700, 3000, 600 and 2500" \
-  "3 7 | .claude/agents/test-developer.md 13685+3700 .claude/agents/lead-po.md 18749+3000 | RED 2431+600 rules 4819+2500" \
-  "$(awk '$3 == "fdaa67b" && $4 == $2 + 1200 { n++ } END { print n + 0 }' <<<"$H154_FILE_CEILS") $(awk '$3 == "fdaa67b" && $4 == $2 + 1500 { n++ } END { print n + 0 }' <<<"$H154_PART_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_FILE_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_PART_CEILS")"
-assert_eq "C-1: OTHER_ROWS' trigger line is H154_TRIGGER, and names the skill" \
-  "pointer | cm.two-stories | $H154_SKILL | $H154_TRIGGER" "$OTHER_ROWS"
+assert_eq "C-6, HARNESS-155 C-6, HARNESS-156 C-6: three agent ceilings are their fdaa67b baseline + 1200 and six part ceilings their fdaa67b baseline + 1500; test-developer.md, lead-po.md and part RED are their 3b20e2f size + 3700, 3000 and 600; parts GATES and rules their 6751f37 size + 1225 and 1256" \
+  "3 6 | .claude/agents/test-developer.md 13685+3700 .claude/agents/lead-po.md 18749+3000 | RED 2431+600 | GATES 13275+1225 rules 7144+1256" \
+  "$(awk '$3 == "fdaa67b" && $4 == $2 + 1200 { n++ } END { print n + 0 }' <<<"$H154_FILE_CEILS") $(awk '$3 == "fdaa67b" && $4 == $2 + 1500 { n++ } END { print n + 0 }' <<<"$H154_PART_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_FILE_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_PART_CEILS") | $(awk '$3 == "6751f37" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_PART_CEILS")"
+assert_eq "C-1: OTHER_ROWS' first trigger line is H154_TRIGGER, and names the skill" \
+  "pointer | cm.two-stories | $H154_SKILL | $H154_TRIGGER" "${OTHER_ROWS%%$'\n'*}"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-154 AC-1: every moved paragraph is given to everyone who acts on it"
@@ -2360,7 +2454,7 @@ assert_eq "AC-1 control: the real tree with cm.run.fast's paragraph removed from
 describe "HARNESS-154 AC-2: the consumers did not shrink"
 
 h154_cut() { local l; while IFS= read -r l; do [ -n "$l" ] && printf '%s\n' "${l% | *}"; done <<<"$1"; }
-assert_eq "AC-2: the real registry's consumer column is RULE_CONSUMERS (HARNESS-153's as merged), all 28 rows" \
+assert_eq "AC-2: the real registry's consumer column is RULE_CONSUMERS (HARNESS-153's as merged), all 38 rows" \
   "$RULE_CONSUMERS" "$(h154_cut "$(rules_map_rows "$REPO_ROOT")")"
 assert_eq "AC-2: the four unclear rules of CLAUDE.md still have CLAUDE.md as their only home" \
   "$UNCLEAR_CM_ROWS" "$(rules_map_rows "$REPO_ROOT" | awk -F ' [|] ' '$2 == "unclear" && substr($1, 1, 3) == "cm." { print }')"
@@ -2705,5 +2799,286 @@ while read -r f base at ceil; do
 done <<<"$H154_FILE_CEILS"
 assert_eq "AC-7 control: one byte over each raised agent-file ceiling is over it, the ceiling itself within" \
   "test-developer.md 17386 bytes, over 17385, within | lead-po.md 21750 bytes, over 21749, within" "$got"
+
+
+# ===========================================================================
+# HARNESS-156. The orchestrating rules leave lead-po.md for the procedure
+# parts of the phases that act on them, and po.worktrees for the
+# parallel-stories skill (story C-2). The registry rows (RULE_ROWS,
+# OTHER_ROWS) are the move and HARNESS-153's check holds it: its two real-tree
+# assertions above are AC-2's, red until GREEN moves the text. Below: the
+# corpus (AC-1), the controls on copies of the real tree (AC-2), what
+# lead-po.md keeps (AC-4, C-4), the bytes (AC-5) and the old address (AC-6).
+# Every constant is the story's Contract, read out (C-2, C-6), not measured.
+# No assertion goes through left_pin: lead-po.md, procedure.md and the skill
+# are replaced by a refresh, so they are judged on every reading.
+# ===========================================================================
+
+H156_PO=".claude/agents/lead-po.md"
+# C-2's unit table, read out: `<unit id>|<normalised bytes>|<opening words>`.
+# Bytes are counted as C-2 counts them, LC_ALL=C.
+H156_UNITS='po.orch.dispatch/1|265|For each phase, dispatch the specialist
+po.orch.dispatch/2|28|- the story id and file path
+po.orch.dispatch/3|59|- the acceptance criteria, restated
+po.orch.dispatch/4|356|- the story'"'"'s `## Contract`
+po.orch.dispatch/5|31|- the relevant wiki constraints
+po.orch.dispatch/6|45|- the exact command to run its tests or gates
+po.orch.dispatch/7|195|Dispatch each one on the model
+po.orch.dispatch/8|555|**Record the resolved model of every dispatch in the story**
+po.orch.lock/1|447|Between phases, move the lock
+po.orch.close/1|367|When a story closes, and at the end of every run
+po.orch.long-runs/1|1274|The two long runs
+po.orch.claim/1|142|Verification is a ladder
+po.orch.claim/2|666|- **A report of success is a claim.**
+po.orch.adjudicate/1|1099|- **A claim that the contract is wrong is adjudicated by a fresh dispatch
+po.orch.mutation/1|736|- **A claim that the suite is rigorous is checked by a mutation you run.**
+po.orch.discovery/1|365|- **A claim about what a runner discovers is checked by running the runner.**
+po.orch.required-gates/1|225|When a story'"'"'s acceptance criteria can only be checked by a gate marked `optional`
+po.worktrees/1|288|**Parallelism is a capability, not the default.**
+po.worktrees/2|203|When the user has more than one worktree
+po.worktrees/3|792|**Choosing what runs together.**
+po.worktrees/4|671|**Dispatching into a worktree.**
+po.worktrees/5|657|**When one fails a gate.**
+po.worktrees/6|1474|**Two PRs at REVIEW.**'
+# AC-2's control on today's defect (C-2, PO-7): with lead-po.md every new
+# rule's only home, one line per consumer that is not role:lead-po, in
+# registry order: 26.
+H156_DEFECT="$(for r in dispatch lock; do for p in PLANNED RED GREEN GATES REVIEW; do printf 'po.orch.%s: orchestrator:%s is not given %s\n' "$r" "$p" "$H156_PO"; done; done
+printf 'po.orch.close: orchestrator:REVIEW is not given %s\n' "$H156_PO"
+for p in GREEN GATES; do printf 'po.orch.long-runs: orchestrator:%s is not given %s\n' "$p" "$H156_PO"; done
+for p in PLANNED RED GREEN GATES; do printf 'po.orch.claim: orchestrator:%s is not given %s\n' "$p" "$H156_PO"; done
+for p in PLANNED RED GREEN GATES REVIEW; do printf 'po.orch.adjudicate: orchestrator:%s is not given %s\n' "$p" "$H156_PO"; done
+printf 'po.orch.mutation: orchestrator:GATES is not given %s\n' "$H156_PO"
+printf 'po.orch.discovery: orchestrator:GATES is not given %s\n' "$H156_PO"
+printf 'po.orch.required-gates: orchestrator:PLANNED is not given %s\n' "$H156_PO"
+printf 'po.worktrees: on-event:second-worktree is not given %s\n' "$H156_PO")"
+# AC-2's control on the GREEN part (PO-7's second shape: po.orch.claim/2 has
+# a `changed` row for procedure:GREEN, whose needle is GREEN → GATES step 4).
+# The control deletes step 4 by its first and last line, as procedure.md holds
+# them at 6751f37; GREEN leaves step 4 as it is.
+H156_GREEN_LINE='po.orch.claim/2: its changed text is not in procedure:GREEN'
+H156_STEP4_FIRST='4. `bash scripts/attest.sh check -- bash scripts/gates.sh`. `fresh` with'
+H156_STEP4_LAST="   \`- GATES (<date>): GREEN's full gate run stands, tree <hash>; not run again.\`"
+# AC-4's control, and DV-1's line: rules_map_problems' own messages, whole.
+H156_RG_LINE="po.orch.required-gates: role:lead-po is not given $H156_PO, procedure:PLANNED"
+H156_DISC_LINE="po.orch.discovery: orchestrator:GATES is not given $H156_PO, procedure:GATES"
+# AC-4, C-4 (PO-4): lead-po.md's ## headings after the move, in order.
+H156_HEADINGS='You write
+Skills you rely on
+Interviewing
+Decomposing
+When you are dispatched inside a story
+Rules you share with the orchestrator
+When you are blocked'
+H156_SHARED='## Rules you share with the orchestrator'
+H156_DISPATCHED='## When you are dispatched inside a story'
+H156_KEPT=(cm.run.suites/1 po.orch.discovery/1 po.orch.required-gates/1)
+# AC-5, C-6 (settled: read out, measured on 6751f37).
+H156_PO_BASE=21519
+H156_PO_SAVE=9500
+H156_PHASE_GROW=2500
+H156_PHASE_BASE='PLANNED 21724
+RED 15874
+GREEN 20771
+GATES 26350
+REVIEW 16177'
+# AC-6, C-7 (PO-8): HARNESS-154's scan, for lead-po.md's two old headings.
+H156_OLD_NEEDLES=('Orchestrating' 'More than one worktree')
+
+# h156_corpus_text <corpus file> <unit id>   The unit's text, CR removed.
+h156_corpus_text() {
+  local l
+  while IFS= read -r l || [ -n "$l" ]; do
+    l="${l%$'\r'}"
+    [ "${l%%$'\t'*}" = "$2" ] && { printf '%s' "${l#*$'\t'}"; return 0; }
+  done < "$1"
+  return 0
+}
+# h156_bytes_of <text>   Its length in bytes.
+h156_bytes_of() { local LC_ALL=C; printf '%d' "${#1}"; }
+# h156_oa <root>   The old-address scan for lead-po.md's two headings.
+h156_oa() { old_address_problems "$1" lead-po.md "${H156_OLD_NEEDLES[@]}"; }
+h156_oa_line() { printf '%s: points at text lead-po.md no longer holds' "$1"; }
+# h156_print <stub dir> <PHASE>   The bytes procedure.sh prints for the stub
+# story at <PHASE>, CRs removed, or `printed every block`.
+h156_print() {
+  local o="$WORK/h156-print.out"
+  printf -- '---\nid: %s\ntype: feature\nphase: %s\n---\n' "$RM_STUB" "$2" > "$1/docs/backlog/stories/$RM_STUB.md"
+  bash "$1/$RM_PROC_SH" "$RM_STUB" > "$o" 2>/dev/null
+  if [ "$(head -c "${#RM_OPEN}" "$o")" = "$RM_OPEN" ]; then printf 'printed every block'; return 0; fi
+  h154_bytes "$o"
+}
+# h156_paragraphs <text>   Its paragraphs (blank-line separated), each
+# normalised as rm_norm does, one per line.
+h156_paragraphs() {
+  local l cur="" out=""
+  while IFS= read -r l; do
+    l="${l%$'\r'}"
+    if [ -z "${l//[[:space:]]/}" ]; then
+      [ -n "$cur" ] && { rm_norm "$cur"; out="$out$RM_T"$'\n'; }
+      cur=""
+    else cur="$cur $l"; fi
+  done <<TEXT
+$1
+TEXT
+  [ -n "$cur" ] && { rm_norm "$cur"; out="$out$RM_T"$'\n'; }
+  printf '%s' "$out"
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-156: the pinned values are the Contract's"
+
+assert_eq "C-2: 23 unit ids in the table, ten rules, and 26 lines in the control on today's defect" \
+  "23 10 26" "$(count_lines "$H156_UNITS") $(cut -d'|' -f1 <<<"$H156_UNITS" | sed 's,/[0-9]*$,,' | sort -u | wc -l | tr -d ' ') $(count_lines "$H156_DEFECT")"
+assert_eq "C-2: the table's unit ids are RULES_MAP_IDS' last 23, in file order" \
+  "$(cut -d'|' -f1 <<<"$H156_UNITS")" "$(tail -n 23 <<<"$RULES_MAP_IDS")"
+assert_eq "C-2: RULE_ROWS' last ten rows are the ten po. rules, and RULE_UNITS gives them 23 units" \
+  "10 23" "$(awk -F ' [|] ' 'substr($1, 1, 3) == "po." { n++ } END { print n + 0 }' <<<"$RULE_ROWS") $(awk 'substr($1, 1, 3) == "po." { u += $2 } END { print u + 0 }' <<<"$RULE_UNITS")"
+assert_eq "C-2, PO-1: cm.run.suites is still one unit, not cut a second time" \
+  "cm.run.suites 1" "$(grep '^cm\.run\.suites ' <<<"$RULE_UNITS")"
+assert_eq "C-2: po.orch.claim's homes are the four phase parts, never procedure:rules or procedure:returns (AC-2's control removes it from the GREEN part alone)" \
+  "procedure:PLANNED, procedure:RED, procedure:GREEN, procedure:GATES" "$(awk -F ' [|] ' '$1 == "po.orch.claim" { print $3 }' <<<"$RULE_ROWS")"
+assert_eq "C-2: every po. rule with role:lead-po keeps lead-po.md as a home, and no other po. rule has it" \
+  "po.orch.discovery po.orch.required-gates | po.orch.discovery po.orch.required-gates" \
+  "$(awk -F ' [|] ' 'substr($1, 1, 3) == "po." && index($2, "role:lead-po") { printf "%s%s", s, $1; s = " " }' <<<"$RULE_ROWS") | $(awk -F ' [|] ' 'substr($1, 1, 3) == "po." && index($3, ".claude/agents/lead-po.md") { printf "%s%s", s, $1; s = " " }' <<<"$RULE_ROWS")"
+assert_eq "C-2: no po. home is procedure:head or procedure:finish, which deliver to no orchestrator" \
+  "" "$(awk -F ' [|] ' 'substr($1, 1, 3) == "po." && ($3 ~ /procedure:head/ || $3 ~ /procedure:finish/) { print $1 }' <<<"$RULE_ROWS")"
+assert_eq "C-2: po.worktrees has a pointer row with cm.two-stories' trigger line, which CLAUDE.md already holds" \
+  "pointer | po.worktrees | $H154_SKILL | $H154_TRIGGER" "$(grep '^pointer | po\.worktrees ' <<<"$OTHER_ROWS")"
+assert_eq "C-3: no changed row's needle holds \`\$1\` (the check reads each part with \`\$1\` made the story id)" \
+  "" "$(awk -F ' [|] ' '$1 == "changed" && index($4, "$1") { print $2 }' <<<"$OTHER_ROWS")"
+assert_eq "C-6: the bounds are the baselines read out: lead-po.md $H156_PO_BASE - $H156_PO_SAVE = 12019, and each phase's print + $H156_PHASE_GROW" \
+  "12019 | PLANNED 24224 RED 18374 GREEN 23271 GATES 28850 REVIEW 18677" \
+  "$((H156_PO_BASE - H156_PO_SAVE)) | $(while read -r p b; do printf '%s%s %d' "${s-}" "$p" "$((b + H156_PHASE_GROW))"; s=' '; done <<<"$H156_PHASE_BASE")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-156 AC-1: the two sections are in the corpus"
+
+got=""
+while IFS='|' read -r id want open; do
+  tx="$(h156_corpus_text "$REPO_ROOT/$RM_CORPUS" "$id")"
+  b="$(h156_bytes_of "$tx")"
+  if [ "$b" != "$want" ] || [ "${tx:0:${#open}}" != "$open" ]; then got="$got${got:+ | }$id: $b bytes, opens \"${tx:0:40}\""; fi
+done <<<"$H156_UNITS"
+assert_eq "AC-1: each of the 23 new corpus lines is C-2's unit: its normalised bytes and its opening words, read out" "" "$got"
+assert_eq "AC-1: the real corpus holds cm.run.suites/1 once, and no unit of the two sections twice (the --suites paragraph is not cut a second time)" \
+  "1 | " "$(awk -F '\t' '$1 == "cm.run.suites/1" { n++ } END { print n + 0 }' "$REPO_ROOT/$RM_CORPUS") | $(tr -d '\r' < "$REPO_ROOT/$RM_CORPUS" | cut -f2 | sort | uniq -d)"
+
+d="$WORK/h156-ac1"; h154_copy "$REPO_ROOT" "$d"
+drop "$d/$RM_CORPUS" 'po.orch.lock/1'
+o="$(rules_map_problems "$d" adopted)"
+assert_eq "AC-1 control: a copy of the real tree whose corpus lacks one new line gives \`corpus: 113 units, expected 114\` first" \
+  "corpus: 113 units, expected 114" "${o%%$'\n'*}"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-156 AC-2: every paragraph is given to the orchestrator that acts on it"
+
+# The real-tree half is HARNESS-153 AC-7's two assertions above (both
+# readings): red until GREEN moves the text.
+d="$WORK/h156-ac2-green"; h154_copy "$REPO_ROOT" "$d"
+h154_without "$d/$RM_PROC_MD" "$H156_STEP4_FIRST" "$H156_STEP4_LAST"
+assert_eq "AC-2 control (PO-7): the real tree with what holds po.orch.claim removed from the procedure's GREEN part alone (GREEN → GATES step 4, its changed row's needle) gives exactly one line" \
+  "$H156_GREEN_LINE" "$(rules_map_problems "$d" adopted)"
+
+# Today's defect: lead-po.md as RED started (the real file with every po. unit
+# appended, which is what it held), and the registry with lead-po.md every
+# po. rule's only home and none of their changed or pointer rows.
+d="$WORK/h156-ac2-today"; h154_copy "$REPO_ROOT" "$d"
+while IFS='|' read -r id want open; do
+  printf '\n%s\n' "$(h156_corpus_text "$REPO_ROOT/$RM_CORPUS" "$id")" >> "$d/$H156_PO"
+done <<<"$H156_UNITS"
+tr -d '\r' < "$REPO_ROOT/$RM_MAP" | awk -F '|' -v po="$H156_PO" 'BEGIN { OFS = "|" }
+  { k = $1; gsub(/[ \t]/, "", k); r = $2; gsub(/[ \t]/, "", r)
+    if (substr(r, 1, 3) == "po." && (k == "changed" || k == "pointer")) next
+    if (k == "rule" && substr(r, 1, 3) == "po.") $4 = " " po
+    print }' > "$d/$RM_MAP"
+assert_eq "AC-2 control on today's defect: over the tree as RED started, with lead-po.md every new rule's only home, the check gives the 26 \`is not given\` lines, one per consumer that is not role:lead-po, and no other line" \
+  "$H156_DEFECT" "$(rules_map_problems "$d" adopted)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-156 AC-4, C-4: the subagent keeps what it acts on"
+
+load "$REPO_ROOT/$H156_PO"; h2_headings
+got=""
+for h in "You write" "Skills you rely on" "Interviewing" "Decomposing" "When you are dispatched inside a story" "When you are blocked"; do
+  whole_count "## $h"; got="$got${got:+ }$N"
+done
+assert_eq "AC-4: lead-po.md has each of its six headings exactly once" "1 1 1 1 1 1" "$got"
+whole_count "## Orchestrating"; n1=$N; whole_count "## More than one worktree"
+assert_eq "AC-4: lead-po.md has no line exactly \`## Orchestrating\` or \`## More than one worktree\`" "0 0" "$n1 $N"
+assert_eq "C-4 (PO-4): lead-po.md's ## headings are C-4's seven, in order: \`## Rules you share with the orchestrator\` where \`## Orchestrating\` was, \`## When you are blocked\` after it" \
+  "$H156_HEADINGS" "$(printf '%s\n' "${H[@]}")"
+h2_section "$H156_SHARED"
+want=""; for u in "${H156_KEPT[@]}"; do rm_norm "$(h156_corpus_text "$REPO_ROOT/$RM_CORPUS" "$u")"; want="$want$RM_T"$'\n'; done
+assert_eq "C-4 (b): \`$H156_SHARED\` holds exactly the three paragraphs that stay, cm.run.suites/1, po.orch.discovery/1 and po.orch.required-gates/1, in that order, each its own paragraph" \
+  "${want%$'\n'}" "$(h156_paragraphs "${R#*$'\n'}")"
+h2_section "$H156_DISPATCHED"
+assert_eq "C-4 (a): \`$H156_DISPATCHED\` names \`bash scripts/procedure.sh\` and $H154_SKILL, and no longer \`## Orchestrating\`" \
+  "yes yes no" "$(rm_norm "$R"; for k in 'bash scripts/procedure.sh' "$H154_SKILL" '## Orchestrating'; do has "$k" "$RM_T" && printf 'yes ' || printf 'no '; done | sed 's/ $//')"
+got=""
+while read -r r rest; do
+  [ -n "$r" ] || continue
+  case "$rest" in *role:lead-po*) ;; *) continue ;; esac
+  rm_words "$REPO_ROOT/$H156_PO"; all="$RM_T"
+  while IFS= read -r u; do
+    [ "${u%/*}" = "$r" ] || continue
+    rm_norm "$(h156_corpus_text "$REPO_ROOT/$RM_CORPUS" "$u")"
+    has "$RM_T" "$all" || got="$got${got:+ }$u"
+  done <<<"$RULES_MAP_IDS"
+done <<<"$(awk -F ' [|] ' '{ print $1, $2 }' <<<"$RULE_ROWS")"
+assert_eq "AC-4: lead-po.md holds every unit of every rule whose consumers include role:lead-po, word for word" "" "$got"
+
+d="$WORK/h156-ac4"; h154_copy "$REPO_ROOT" "$d"
+h154_without "$d/$H156_PO" 'When a story'"'"'s acceptance criteria can only be checked by a gate marked' 'PLANNED. Otherwise the gates go green with the story'"'"'s central claims unrun.'
+assert_eq "AC-4 control: the real tree with the required_gates paragraph removed from lead-po.md gives exactly one line" \
+  "$H156_RG_LINE" "$(rules_map_problems "$d" adopted)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-156 AC-5: the saving, net"
+
+assert_eq "AC-5: lead-po.md is at least $H156_PO_SAVE bytes smaller than its $H156_PO_BASE when RED started (at most $((H156_PO_BASE - H156_PO_SAVE)))" \
+  within "$(h154_file_within "$REPO_ROOT" "$H156_PO" "$((H156_PO_BASE - H156_PO_SAVE))")"
+h154_parts_root "$REPO_ROOT" "$WORK/h156-print"
+while read -r p b; do
+  n="$(h156_print "$WORK/h156-print" "$p")"
+  assert_eq "AC-5: what procedure.sh prints for a story at $p grew by at most $H156_PHASE_GROW bytes over its $b when RED started (at most $((b + H156_PHASE_GROW)))" \
+    within "$(case "$n" in *[!0-9]*|'') printf '%s' "$n" ;; *) h154_within "$n" "$((b + H156_PHASE_GROW))" ;; esac)"
+done <<<"$H156_PHASE_BASE"
+
+# The control: both sections pasted whole into the `rules` part, after its
+# marker line. Their text is the 24 units (C-2's 23 and cm.run.suites/1),
+# which the corpus holds after GREEN as before it.
+d="$WORK/h156-ac5-big"; h154_parts_root "$REPO_ROOT" "$d"
+{ while IFS='|' read -r id want open; do printf '%s\n\n' "$(h156_corpus_text "$REPO_ROOT/$RM_CORPUS" "$id")"; done <<<"$H156_UNITS"
+  printf '%s\n\n' "$(h156_corpus_text "$REPO_ROOT/$RM_CORPUS" cm.run.suites/1)"; } > "$WORK/h156-sections"
+awk -v f="$WORK/h156-sections" '{ print } /^Rules for you as orchestrator:/ && !done { print ""; while ((getline l < f) > 0) print l; done = 1 }' \
+  "$REPO_ROOT/$RM_PROC_MD" > "$d/$RM_PROC_MD"
+got=""
+while read -r p b; do
+  n="$(h156_print "$d" "$p")"
+  case "$n" in *[!0-9]*|'') got="$got${got:+ }$p:$n" ;; *) [ "$n" -gt "$((b + H156_PHASE_GROW))" ] && got="$got${got:+ }$p:over" || got="$got${got:+ }$p:within" ;; esac
+done <<<"$H156_PHASE_BASE"
+assert_eq "AC-5 control: a procedure with both sections pasted whole into the rules part is over the bound for every phase" \
+  "PLANNED:over RED:over GREEN:over GATES:over REVIEW:over" "$got"
+assert_eq "AC-5 control: what was pasted is C-2's 24 units whole, 11,353 normalised bytes by C-2's table (the sections' 11,519, less their two headings and the line breaks between units), so the control adds the sections and not a guess" \
+  "11353" "$(s=0; while IFS='|' read -r id want open; do s=$((s + want)); done <<<"$H156_UNITS"; printf '%d' "$((s + 413))")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-156 AC-6: nothing points at the old place"
+
+assert_eq "AC-6: no file under .claude or scripts holds a line naming lead-po.md and \`Orchestrating\` or \`More than one worktree\`" \
+  "" "$(h156_oa "$REPO_ROOT")"
+d="$(h154_oa h156-control)"; printf '%s\n' 'see lead-po.md, `## Orchestrating`' > "$d/.claude/x.md"
+assert_eq "AC-6 control: a fixture file holding the line see lead-po.md, \`## Orchestrating\` gives exactly one line naming the file" \
+  "$(h156_oa_line .claude/x.md)" "$(h156_oa "$d")"
+d="$(h154_oa h156-each)"
+printf '%s\n' 'lead-po.md: ## More than one worktree' > "$d/scripts/a.sh"
+printf '%s\n' 'the ## Orchestrating section of lead-po.md' > "$d/.claude/b.md"
+printf '%s\n' 'lead-po.md, Orchestrating' 'More than one worktree' > "$d/.claude/c.md"
+printf '%s\n' 'see Orchestrating' 'in lead-po.md' > "$d/scripts/d.sh"
+assert_eq "AC-6, C-7: each needle on a line with lead-po.md is one line per file; the name and the needle on different lines are not seen (HARNESS-154's known limit)" \
+  "$(h156_oa_line .claude/b.md)
+$(h156_oa_line .claude/c.md)
+$(h156_oa_line scripts/a.sh)" "$(h156_oa "$d")"
 
 summary "rules-trim"

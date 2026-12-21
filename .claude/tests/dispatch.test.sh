@@ -151,10 +151,14 @@ S4_START_NOT='so it comes before the self-test'
 # runs that check it start when the old self-test exits.
 S4_FIX=('dispatched at once' 'start when the old self-test exits')
 S4_FIX_NOT='stops it first'
-# S-5, lead-po. STEP_SELFTEST with its opening backtick: the check span
-# contains it without one.
-ORCH_HEAD='## Orchestrating'
-WT_HEAD='## More than one worktree'
+# S-5. STEP_SELFTEST with its opening backtick: the check span contains it
+# without one. HARNESS-156 (story C-5): S-5 was lead-po.md's
+# `## Orchestrating` and `## More than one worktree`; it reads the homes the
+# registry gives their rules now, the procedure's GATES part (po.orch.long-runs,
+# po.orch.claim) and the parallel-stories skill (po.worktrees).
+S5_PROC='.claude/harness/procedure.md'
+S5_END='**REVIEW → DONE.**'
+WT_SKILL='.claude/skills/parallel-stories/SKILL.md'
 S5_RUN=("$STEP_SELFTEST" "$BG" "$CHECK_CHANGED")
 S5_WAIT='are not yours to wait on'
 S5_JOINT='Dispatch `bash scripts/gates.sh` there'
@@ -197,14 +201,15 @@ L_S3_SUITE="$ADVANCE: GATES → REVIEW step 1 still lets the reviewer run one na
 L_S4_RUN="$COMPLETE: its GATES → REVIEW bullet does not say you run the long runs yourself"
 L_S4_START="$COMPLETE: its GATES → REVIEW bullet does not start the self-test before the review"
 L_S4_FIX="$COMPLETE: its GATES → REVIEW bullet does not say a fix is dispatched at once and checked when the old self-test exits"
-L_S5_RUN="$LEADPO: does not run the long runs itself"
-L_S5_WAIT="$LEADPO: still says the long runs are not yours to wait on"
-L_S5_JOINT="$LEADPO: still dispatches the joint gate run"
+L_S5_NOPART="$S5_PROC: has no \`**GATES → REVIEW.**\` part"
+L_S5_RUN="$S5_PROC, its GATES part: does not run the long runs itself"
+L_S5_WAIT="$S5_PROC, its GATES part: still says the long runs are not yours to wait on"
+L_S5_JOINT="$WT_SKILL: still dispatches the joint gate run"
 # Kept.
 L_BOUND="$ADVANCE: the check-boundaries step dispatches a run that takes seconds"
 L_COMMIT="$ADVANCE: the check-boundaries step does not come after the commit step"
-L_RUNG="$LEADPO: still runs every rung itself"
-L_CHECK="$LEADPO: does not name \`bash scripts/attest.sh check\`"
+L_RUNG="$S5_PROC, its GATES part: still runs every rung itself"
+L_CHECK="$S5_PROC, its GATES part: does not name \`bash scripts/attest.sh check\`"
 L_NOHEAD="$FEATDEV: has no ## Run and report section"
 l_runsay() { printf '%s: ## Run and report does not say `%s`' "$FEATDEV" "$1"; }
 # HARNESS-095 (AC-4), kept: a self-test step naming the full run and no
@@ -492,10 +497,34 @@ s4_problem() {
   return 0
 }
 
-# s5_problem   S-5, then the kept rung and check lines, over the loaded lead-po.
+# s5_part   SEC := the procedure's GATES part, read from the loaded procedure.md
+# alone, as `bash scripts/procedure.sh` cuts it: from the first line beginning
+# `**GATES → REVIEW.**` to just before the next line beginning
+# `**REVIEW → DONE.**`, or EOF. HAS_SEC := 1 when it exists (HARNESS-156).
+s5_part() {
+  local l on=0
+  SEC=""; HAS_SEC=0
+  for l in "${LN[@]}"; do
+    if [ "$on" = 0 ]; then
+      [ "${l:0:${#PARA_START}}" = "$PARA_START" ] && { on=1; HAS_SEC=1; SEC="$l"; }
+      continue
+    fi
+    [ "${l:0:${#S5_END}}" = "$S5_END" ] && break
+    SEC="$SEC"$'\n'"$l"
+  done
+  return 0
+}
+
+# s5_problem   S-5, then the kept rung and check lines, over the loaded
+# procedure.md's GATES part (HARNESS-156: po.orch.long-runs' and
+# po.orch.claim's home at GATES; they were the lead-po agent's orchestrating
+# section).
+# S-5's joint-run reason is the parallel-stories skill's, read by s5_joint
+# first, and keeps its place in C-6's order: at most one S-5 line.
 s5_problem() {
-  local p long=0 wait=0 rung=0 check=0 joint=0
-  section "$ORCH_HEAD"
+  local p long=0 wait=0 rung=0 check=0
+  s5_part
+  if [ "$HAS_SEC" = 0 ]; then printf '%s\n' "$L_S5_NOPART"; return 0; fi
   paragraphs "$SEC"
   for p in "${PG[@]}"; do
     all_in "$p" "${S5_RUN[@]}" && long=1
@@ -503,24 +532,31 @@ s5_problem() {
     case "$p" in *"$OLD_RUNG"*) rung=1 ;; esac
     case "$p" in *"$ATTEST_CHECK"*) check=1 ;; esac
   done
-  section "$WT_HEAD"
-  if [ "$HAS_SEC" = 1 ]; then
-    flat "$SEC"
-    case "$F" in *"$S5_JOINT"*) joint=1 ;; esac
-  fi
   if [ "$long" = 0 ]; then printf '%s\n' "$L_S5_RUN"
   elif [ "$wait" = 1 ]; then printf '%s\n' "$L_S5_WAIT"
-  elif [ "$joint" = 1 ]; then printf '%s\n' "$L_S5_JOINT"
+  elif [ "$S5_JOINT_HIT" = 1 ]; then printf '%s\n' "$L_S5_JOINT"
   fi
   [ "$rung" = 0 ] || printf '%s\n' "$L_RUNG"
   [ "$check" = 1 ] || printf '%s\n' "$L_CHECK"
   return 0
 }
 
+# s5_joint   S5_JOINT_HIT := 1 when the loaded parallel-stories skill, whole,
+# still dispatches the joint gate run (HARNESS-156: po.worktrees' home; it was
+# the lead-po agent's worktree section).
+s5_joint() {
+  S5_JOINT_HIT=0
+  flat "$(printf '%s\n' "${LN[@]}")"
+  case "$F" in *"$S5_JOINT"*) S5_JOINT_HIT=1 ;; esac
+  return 0
+}
+
 # dispatch_problems <root>   One line `<relative-path>: <reason>` per
 # violation; silent when compliant. Always returns 0: the output is the
 # verdict. Order: advance-story S-1, S-2, S-3, the check-boundaries step;
-# complete-story S-4; lead-po S-5, rung, check; feature-developer.
+# complete-story S-4; the procedure's GATES part S-5, rung, check, then the
+# parallel-stories skill's joint run (HARNESS-156: both were lead-po.md's);
+# feature-developer.
 dispatch_problems() {
   local root="$1" kb kc k w
   if [ ! -f "$root/$ADVANCE" ]; then
@@ -553,12 +589,15 @@ dispatch_problems() {
     load "$root/$COMPLETE"
     s4_problem
   fi
-  if [ ! -f "$root/$LEADPO" ]; then
-    printf '%s: file is missing\n' "$LEADPO"
+  S5_JOINT_HIT=0
+  [ -f "$root/$WT_SKILL" ] && { load "$root/$WT_SKILL"; s5_joint; }
+  if [ ! -f "$root/$S5_PROC" ]; then
+    printf '%s: file is missing\n' "$S5_PROC"
   else
-    load "$root/$LEADPO"
+    load "$root/$S5_PROC"
     s5_problem
   fi
+  [ -f "$root/$WT_SKILL" ] || printf '%s: file is missing\n' "$WT_SKILL"
   # feature-developer: ## Run and report (HARNESS-085 AC-5, kept).
   if [ ! -f "$root/$FEATDEV" ]; then
     printf '%s: file is missing\n' "$FEATDEV"
@@ -1085,17 +1124,27 @@ to a `feature-developer` on the GATES row and comes back as a verdict you check
 with `bash scripts/attest.sh check`.
 EOF
 )"
-# `## More than one worktree`, compliant: "Run", a near-miss for "Dispatch".
+# The skill's worktree text, compliant: "Run", a near-miss for "Dispatch".
 WT_GOOD='One lock per tree. Merge `main` in, then run `bash scripts/gates.sh` there, as above.'
 
-# write_leadpo <dir> <rung> <check> <long> [<after-section>] [<worktree-body>]
-write_leadpo() {
+# write_homes <dir> <rung> <check> <long> [<after-part>] [<worktree-body>]
+# HARNESS-156: S-5's two homes. procedure.md with a GATES part holding <rung>,
+# <check> and <long>, after a RED part and before the REVIEW part, with
+# <after-part> after the REVIEW part;
+# and the parallel-stories skill with <worktree-body> under its
+# `## More than one worktree`. The fixture's advance-story is read first by
+# procedure_view, so its own GATES → REVIEW paragraph is still the one S-1 to
+# S-3 read.
+write_homes() {
   {
-    printf -- '---\nname: lead-po\n---\n\n## Decomposing\n\nCut stories small.\n\n'
-    printf '%s\n\nDispatch each specialist.\n\n%s\n\n%s\n\n%s\n\n' "$ORCH_HEAD" "$2" "$3" "$4"
-    printf '%s\n\n%s\n' "$WT_HEAD" "${6:-$WT_GOOD}"
+    printf '**RED → GREEN.** Dispatch each specialist.\n\n'
+    printf '%s Run the long runs.\n\n%s\n\n%s\n\n%s\n\n' "$PARA_START" "$2" "$3" "$4"
+    printf '%s Wait for the merge.\n' "$S5_END"
     [ -n "${5:-}" ] && printf '\n%s\n' "$5"
-  } > "$1/$LEADPO"
+  } > "$1/$S5_PROC"
+  {
+    printf -- '---\nname: parallel-stories\n---\n\n## More than one worktree\n\n%s\n' "${6:-$WT_GOOD}"
+  } > "$1/$WT_SKILL"
 }
 
 RUN_GOOD="$(cat <<'EOF'
@@ -1121,7 +1170,7 @@ write_featdev() {
 compliant_fixture() { # <dir>
   write_advance "$1" "$GG_GOOD" "$(steps "$S2_GOOD" "$S5_GOOD")"
   write_complete "$1" "$BULLET_GOOD"
-  write_leadpo "$1" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD"
+  write_homes "$1" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD"
   write_featdev "$1" "$RUN_HEAD" "$RUN_GOOD"
 }
 
@@ -1131,7 +1180,7 @@ compliant_fixture() { # <dir>
 fresh_case() {
   d="$WORK/$1"
   [ -e "$d" ] && rm -rf "$d"
-  mkdir -p "$d/.claude/commands" "$d/.claude/agents"
+  mkdir -p "$d/.claude/commands" "$d/.claude/agents" "$d/.claude/harness" "$d/.claude/skills/parallel-stories"
   compliant_fixture "$d"
 }
 
@@ -1144,12 +1193,12 @@ st_case() { fresh_case "$1"; write_advance "$d" "$GG_GOOD" "$(steps "$2" "$S5_GO
 describe "the real tree (HARNESS-085 AC-1 to AC-5, as HARNESS-135 inverts AC-1, AC-2, AC-4)"
 
 missing=""
-for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
+for f in "$ADVANCE" "$COMPLETE" "$S5_PROC" "$WT_SKILL" "$FEATDEV"; do
   [ -f "$REPO_ROOT/$f" ] || missing="$missing $f"
 done
-assert_eq "the four files this suite reads exist in this repository" "" "$missing"
+assert_eq "the five files this suite reads exist in this repository (HARNESS-156: procedure.md and the parallel-stories skill where lead-po.md was)" "" "$missing"
 
-assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree and makes any experiment \`in a copy outside the worktree\`, and no longer holds \`one named suite\`; step 2 runs and checks the \`--changed\` self-test itself, detached, says a fix routed while it runs leaves it running (it \`is not stopped\`, the fix is \`dispatched at once\`, its record is \`not read\`, every run that checks the fix is \`refused, not queued\` by \`this worktree's run lock\`, and \`bash scripts/gates.sh\` starts \`when the session is told the old run exited\` with \`no retry loop\`) and no longer holds \`stop the run\`, \`not a fix\` or \`waits in the machine queue\`, and requires both \`Verdict: Ship.\` and \`exit: 0\`; step 1 no longer holds \`stops that run first\`; complete-story's bullet and lead-po's ## Orchestrating say the same, the bullet saying the fix is \`dispatched at once\` and the runs that check it \`start when the old self-test exits\`, and no longer holding \`stops it first\`; lead-po no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
+assert_eq "dispatch_problems over the real tree prints nothing: GREEN → GATES runs \`bash scripts/attest.sh -- bash scripts/gates.sh\` itself with \`run_in_background\`, after the record check, checks its own run, and names a feature-developer only for a failure; GATES → REVIEW step 1 starts step 2's self-test before the review is dispatched and tells the reviewer it writes nothing in the worktree and makes any experiment \`in a copy outside the worktree\`, and no longer holds \`one named suite\`; step 2 runs and checks the \`--changed\` self-test itself, detached, says a fix routed while it runs leaves it running (it \`is not stopped\`, the fix is \`dispatched at once\`, its record is \`not read\`, every run that checks the fix is \`refused, not queued\` by \`this worktree's run lock\`, and \`bash scripts/gates.sh\` starts \`when the session is told the old run exited\` with \`no retry loop\`) and no longer holds \`stop the run\`, \`not a fix\` or \`waits in the machine queue\`, and requires both \`Verdict: Ship.\` and \`exit: 0\`; step 1 no longer holds \`stops that run first\`; complete-story's bullet and (HARNESS-156) the procedure's GATES part say the same, the bullet saying the fix is \`dispatched at once\` and the runs that check it \`start when the old self-test exits\`, and no longer holding \`stops it first\`; the parallel-stories skill no longer dispatches the joint gate run; and (HARNESS-085, kept) check-boundaries stays the orchestrator's and comes after the commit, and feature-developer.md has ## Run and report" \
   "" "$(dispatch_problems "$REPO_ROOT")"
 
 # ---------------------------------------------------------------------------
@@ -1168,7 +1217,7 @@ assert_eq "a needle reflowed across a line break still counts: the fixture stays
   "" "$(dispatch_problems "$d")"
 
 fresh_case crlf
-for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
+for f in "$ADVANCE" "$COMPLETE" "$S5_PROC" "$WT_SKILL" "$FEATDEV"; do
   c="$(cat "$d/$f")"; printf '%s\r\n' "${c//$'\n'/$'\r\n'}" > "$d/$f"
 done
 assert_eq "a CRLF checkout reads the same as an LF one: silent" "" "$(dispatch_problems "$d")"
@@ -1625,99 +1674,165 @@ assert_eq "the bullet in AM-1's wording (\"does not wait for the running self-te
   "$L_S4_FIX" "$(dispatch_problems "$d")"
 
 fresh_case lead-r154
-write_leadpo "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
+write_homes "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
 assert_eq "control: lead-po as it is at release 154 (long-run paragraph, ladder, Two PRs) gives exactly one line" \
   "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 i=0
 for w in "$STEP_SELFTEST" "$BG" "$CHECK_CHANGED"; do
   i=$((i + 1)); fresh_case "lead-without-$i"
-  write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$w"/elsewhere}"
+  write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$w"/elsewhere}"
   assert_eq "the long-run paragraph without \`$w\` gives exactly one line" \
     "$L_S5_RUN" "$(dispatch_problems "$d")"
 done
 
 fresh_case lead-split-paragraphs
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'The long run is `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'The long run is `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.
 
 You start it with `run_in_background` and check `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`.'
-assert_eq "the needles in DIFFERENT paragraphs of the section give exactly one line" \
+assert_eq "the needles in DIFFERENT paragraphs of the GATES part give exactly one line" \
   "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-other-section
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'Run the long runs as the steps say.' \
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" 'Run the long runs as the steps say.' \
   "## Later
 
 $LONG_GOOD"
-assert_eq "the long-run paragraph only in a LATER section gives exactly one line" \
+assert_eq "the long-run paragraph only after the GATES part (HARNESS-156: was a LATER section) gives exactly one line" \
   "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-wait
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD
 
 The two long runs are not yours to wait on."
-assert_eq "another paragraph of ## Orchestrating still saying \`are not yours to wait on\` gives exactly one line" \
+assert_eq "another paragraph of the GATES part (HARNESS-156: was the orchestrating section) still saying \`are not yours to wait on\` gives exactly one line" \
   "$L_S5_WAIT" "$(dispatch_problems "$d")"
 
 fresh_case lead-wait-wrapped
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//are yours to start and/are not yours to
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//are yours to start and/are not yours to
 wait on, and}"
 assert_eq "\`are not yours to wait on\` wrapped across a line break in the long-run paragraph itself still counts: one line" \
   "$L_S5_WAIT" "$(dispatch_problems "$d")"
 
 fresh_case lead-wait-other-section
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '## History
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '## History
 
 They were once not yours: they are not yours to wait on, said HARNESS-085.'
-assert_eq "\`are not yours to wait on\` only in another section is not in ## Orchestrating: silent" \
+assert_eq "\`are not yours to wait on\` only after the GATES part is not in it (HARNESS-156: was another section): silent" \
   "" "$(dispatch_problems "$d")"
 
 fresh_case lead-joint
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '' 'Merge `main` in. Dispatch
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '' 'Merge `main` in. Dispatch
 `bash scripts/gates.sh` there, as above, and commit its record.'
-assert_eq "\`## More than one worktree\` still saying \`Dispatch \`bash scripts/gates.sh\` there\` (wrapped) gives exactly one line" \
+assert_eq "the parallel-stories skill (HARNESS-156: was the worktree section) still saying \`Dispatch \`bash scripts/gates.sh\` there\` (wrapped) gives exactly one line" \
   "$L_S5_JOINT" "$(dispatch_problems "$d")"
 
 fresh_case lead-joint-elsewhere
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '## History
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_GOOD" '## History
 
 Dispatch `bash scripts/gates.sh` there, it once said.'
-assert_eq "that sentence only in a section after \`## More than one worktree\` is not in it: silent" \
+assert_eq "that sentence only in procedure.md, not in the parallel-stories skill (HARNESS-156: was a section after the worktree section), is not in the skill: silent" \
   "" "$(dispatch_problems "$d")"
 
 fresh_case lead-today
-write_leadpo "$d" "$RUNG_TODAY" "$CHECK_GOOD" 'Run the long runs yourself.'
+write_homes "$d" "$RUNG_TODAY" "$CHECK_GOOD" 'Run the long runs yourself.'
 assert_eq "lead-po before HARNESS-085 (the old rung sentence, no long-run paragraph) gives the long-run line, then the rung line" \
   "$L_S5_RUN
 $L_RUNG" "$(dispatch_problems "$d")"
 
 fresh_case lead-rung
-write_leadpo "$d" "$RUNG_TODAY" "$CHECK_GOOD" "$LONG_GOOD"
+write_homes "$d" "$RUNG_TODAY" "$CHECK_GOOD" "$LONG_GOOD"
 assert_eq "the old rung sentence still present gives exactly one line" \
   "$L_RUNG" "$(dispatch_problems "$d")"
 
 fresh_case lead-rung-wrapped
-write_leadpo "$d" 'Verification is a ladder, and every rung is something you run,
+write_homes "$d" 'Verification is a ladder, and every rung is something you run,
 not something you are told:' "$CHECK_GOOD" "$LONG_GOOD"
 assert_eq "the old rung sentence reflowed after \`run,\` is the same sentence: one line" \
   "$L_RUNG" "$(dispatch_problems "$d")"
 
 fresh_case lead-no-check
-write_leadpo "$d" "$RUNG_GOOD" '- Read the record it left.' "${LONG_GOOD//"$CHECK_CHANGED"/the record\`}"
-assert_eq "## Orchestrating without \`bash scripts/attest.sh check\` anywhere gives the check line; the long-run paragraph must carry the \`--changed\` check, so removing it there gives the long-run line first" \
+write_homes "$d" "$RUNG_GOOD" '- Read the record it left.' "${LONG_GOOD//"$CHECK_CHANGED"/the record\`}"
+assert_eq "the GATES part (HARNESS-156: was the orchestrating section) without \`bash scripts/attest.sh check\` anywhere gives the check line; the long-run paragraph must carry the \`--changed\` check, so removing it there gives the long-run line first" \
   "$L_S5_RUN
 $L_CHECK" "$(dispatch_problems "$d")"
 
 fresh_case lead-no-check-elsewhere
-write_leadpo "$d" "$RUNG_GOOD" '- Read the record it left.' "$LONG_GOOD"
+write_homes "$d" "$RUNG_GOOD" '- Read the record it left.' "$LONG_GOOD"
 assert_eq "the \`--changed\` check in the long-run paragraph is itself a \`bash scripts/attest.sh check\`: silent" \
   "" "$(dispatch_problems "$d")"
 
 fresh_case lead-no-section
-c="$(cat "$d/$LEADPO")"; printf '%s\n' "${c//"$ORCH_HEAD"/## Orchestration}" > "$d/$LEADPO"
-assert_eq "no line exactly \`## Orchestrating\` gives the long-run and check lines, and no rung line" \
-  "$L_S5_RUN
-$L_CHECK" "$(dispatch_problems "$d")"
+c="$(cat "$d/$S5_PROC")"; printf '%s\n' "${c//"$PARA_START"/**GATES.**}" > "$d/$S5_PROC"
+assert_eq "no line beginning \`**GATES → REVIEW.**\` in procedure.md gives exactly the no-part line (HARNESS-156: the part is where the section was)" \
+  "$L_S5_NOPART" "$(dispatch_problems "$d")"
+
+# ---------------------------------------------------------------------------
+# HARNESS-156 (story C-5): S-5 re-pointed, probed against the REAL homes. Each
+# case copies the five files dispatch_problems reads from REPO_ROOT and writes
+# one paragraph into one of them, inside or just outside the text S-5 now
+# reads. Fixtures above say the reader is right about what was imagined; these
+# say it is right about the procedure and the skill as they are.
+describe "HARNESS-156 C-5: S-5 over the real procedure's GATES part and the real parallel-stories skill"
+
+# rt_case <name>   d := a new directory holding the real tree's five files.
+rt_case() {
+  local f
+  d="$WORK/rt-$1"
+  [ -e "$d" ] && rm -rf "$d"
+  mkdir -p "$d/.claude/commands" "$d/.claude/agents" "$d/.claude/harness" "$d/.claude/skills/parallel-stories"
+  for f in "$ADVANCE" "$COMPLETE" "$S5_PROC" "$WT_SKILL" "$FEATDEV"; do
+    [ -f "$REPO_ROOT/$f" ] && cp "$REPO_ROOT/$f" "$d/$f"
+  done
+  return 0
+}
+# rt_before <marker> <paragraph>   Write <paragraph> into d's procedure.md as a
+# paragraph of its own just before the first line beginning <marker>.
+rt_before() {
+  awk -v m="$1" -v p="$2" '!done && index($0, m) == 1 { print p; print ""; done = 1 } { print }' \
+    "$REPO_ROOT/$S5_PROC" > "$d/$S5_PROC"
+}
+# rt_after <marker> <paragraph>   The same, just after the first line beginning
+# <marker> (inside the part that line opens).
+rt_after() {
+  awk -v m="$1" -v p="$2" '{ print } !done && index($0, m) == 1 { print ""; print p; print ""; done = 1 }' \
+    "$REPO_ROOT/$S5_PROC" > "$d/$S5_PROC"
+}
+
+rt_case wait-in
+rt_before "$S5_END" 'The two long runs are not yours to wait on.'
+assert_eq "the real GATES part with a last paragraph saying \`are not yours to wait on\` gives exactly the wait line" \
+  "$L_S5_WAIT" "$(dispatch_problems "$d")"
+
+rt_case wait-out
+rt_after "$S5_END" 'The two long runs are not yours to wait on.'
+assert_eq "that paragraph at the head of the real REVIEW part, past the GATES part's end, is not in it: silent" \
+  "" "$(dispatch_problems "$d")"
+
+rt_case rung-in
+rt_before "$S5_END" 'Verification is a ladder, and every rung is something you run, not something you are told.'
+assert_eq "the real GATES part with the old rung sentence as its last paragraph gives exactly the rung line" \
+  "$L_RUNG" "$(dispatch_problems "$d")"
+
+rt_case rung-out
+rt_after "$S5_END" 'Verification is a ladder, and every rung is something you run, not something you are told.'
+assert_eq "the old rung sentence at the head of the real REVIEW part is not in the GATES part: silent" \
+  "" "$(dispatch_problems "$d")"
+
+rt_case joint-skill
+printf '\nMerge `main` in. Dispatch `bash scripts/gates.sh` there, as above.\n' >> "$d/$WT_SKILL"
+assert_eq "the real parallel-stories skill with \`Dispatch \`bash scripts/gates.sh\` there\` appended gives exactly the joint line" \
+  "$L_S5_JOINT" "$(dispatch_problems "$d")"
+
+rt_case joint-proc
+rt_after "$S5_END" 'Merge `main` in. Dispatch `bash scripts/gates.sh` there, as above.'
+assert_eq "that sentence in the real procedure.md and not in the skill is not the skill's: silent" \
+  "" "$(dispatch_problems "$d")"
+
+rt_case no-skill
+rm -f "$d/$WT_SKILL"
+assert_eq "the real tree without the parallel-stories skill gives only \`file is missing\`" \
+  "$WT_SKILL: file is missing" "$(dispatch_problems "$d")"
 
 # ---------------------------------------------------------------------------
 describe "AC-5: feature-developer.md has ## Run and report"
@@ -1757,7 +1872,7 @@ assert_eq "an empty-of-needles section gives one line per needle, in C-5's order
 # ---------------------------------------------------------------------------
 describe "missing files, and the order of the lines"
 
-for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$FEATDEV"; do
+for f in "$ADVANCE" "$COMPLETE" "$S5_PROC" "$WT_SKILL" "$FEATDEV"; do
   fresh_case "missing-${f##*/}"
   rm -f "$d/$f"
   assert_eq "a missing $f gives only \`file is missing\`" \
@@ -1767,7 +1882,7 @@ done
 fresh_case today
 write_advance "$d" "$GG_TODAY" "$(steps "$S2_TODAY" "$S5_GOOD" "$S4" "$S1_OLD")"
 write_complete "$d" "$BULLET_TODAY"
-write_leadpo "$d" "$RUNG_TODAY" "$CHECK_GOOD" 'Run the long runs yourself.'
+write_homes "$d" "$RUNG_TODAY" "$CHECK_GOOD" 'Run the long runs yourself.'
 write_featdev "$d" '## Running' 'Run what you are told.'
 assert_eq "a tree WITHOUT HARNESS-085's edits prints seven lines (HARNESS-135's reasons): advance-story's S-1, S-2 and S-3, complete-story's, lead-po's two, feature-developer's" \
   "$L_S1_RUN
@@ -1781,7 +1896,7 @@ $L_NOHEAD" "$(dispatch_problems "$d")"
 fresh_case r154
 write_advance "$d" "$R154_GG" "$(steps "$R154_S2" "$S5_GOOD" "$S4" "$R154_S1")"
 write_complete "$d" "$R154_BULLET"
-write_leadpo "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
+write_homes "$d" "$R154_RUNG" "$CHECK_GOOD" "$R154_LONG" '' "$R154_TWOPRS"
 assert_eq "HARNESS-135: the release-154 text of all five sites prints five lines, one per site, in order: S-1, S-2, S-3, S-4, S-5" \
   "$L_S1_RUN
 $L_S2_RUN
@@ -1838,17 +1953,17 @@ assert_eq "a bullet checking the full run rather than the \`--changed\` run give
   "$L_S4_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-094
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_094"
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_094"
 assert_eq "control: the long-run paragraph as it reads at HARNESS-094 (the full run, dispatched, no \`--changed\`) gives exactly one line" \
   "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-regressed
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//selftest.sh --changed/selftest.sh}"
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//selftest.sh --changed/selftest.sh}"
 assert_eq "the compliant paragraph with every \`--changed\` deleted gives exactly one line" \
   "$L_S5_RUN" "$(dispatch_problems "$d")"
 
 fresh_case lead-check-full
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$CHECK_CHANGED"/bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}"
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "${LONG_GOOD//"$CHECK_CHANGED"/bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh\`}"
 assert_eq "a long-run paragraph that names the \`--changed\` run but checks the full run gives exactly one line" \
   "$L_S5_RUN" "$(dispatch_problems "$d")"
 
@@ -1857,7 +1972,7 @@ describe "HARNESS-095 AC-4: the lines the tree at HARNESS-094 prints, in order"
 fresh_case today-094
 write_advance "$d" "$GG_085" "$(steps "$S2_FULL" "$S5_GOOD" "$S4" "$S1_OLD")"
 write_complete "$d" "$BULLET_094"
-write_leadpo "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_094"
+write_homes "$d" "$RUNG_GOOD" "$CHECK_GOOD" "$LONG_094"
 assert_eq "the HARNESS-094 text gives five lines (HARNESS-135's reasons): S-1, advance-story's \"does not name\", S-3, S-4, S-5" \
   "$L_S1_RUN
 $L_NOCHANGED
@@ -2927,11 +3042,17 @@ SK5_NEEDLES=('**Adjudicated')
 
 L_ADV_CLAIM_NONE="$ADVANCE: has no bullet beginning \`$CLAIM_START\`"
 L_CB_CLAIM_NONE="$COMPLETE: has no bullet beginning \`$CLAIM_START\`"
-L_LP_CLAIM_NONE="$LEADPO: has no bullet beginning \`$CLAIM_START\`"
 L_LP_DESC_NONE="$LEADPO: has no description in its frontmatter"
 L_LP_DISP_NONE="$LEADPO: has no $LP_DISP_HEAD section"
 L_SK5_NONE="$SKILL: has no $SK5_HEAD section"
 A_CLAIM='its contract-is-wrong bullet'
+# HARNESS-156 (story C-5 as amended in RED): lead-po.md's contract-is-wrong
+# bullet (po.orch.adjudicate/1) leaves for its registry home, the procedure's
+# rules part, where its changed row's needle is the bullet advance-story's
+# half already reads (procedure_view's first CLAIM_START bullet). A second read
+# of that bullet would be the same assertion under another name (C-5), so the
+# lead-po half's forbidden phrase joins advance-story's, and lead-po.md is
+# read for its description and dispatch section only.
 
 # claim_bullet   G := the first bullet beginning CLAIM_START, to just before
 # the next line beginning `- `, a blank line or a `#` heading; HAS_G := 1.
@@ -2961,12 +3082,13 @@ adj_claim() {
 }
 
 # adj_problems <root>   Silent when compliant. Always returns 0. Order: the
-# two commands, then lead-po.md in file order (description, dispatch section,
-# the bullet), then diff-review's section 5.
+# two commands, then lead-po.md in file order (description, dispatch section),
+# then (HARNESS-156: lead-po.md's bullet is advance-story's now, above)
+# diff-review's section 5.
 adj_problems() {
   local root="$1"
   if [ ! -f "$root/$ADVANCE" ]; then printf '%s: file is missing\n' "$ADVANCE"
-  else load <(procedure_view "$root"); adj_claim "$ADVANCE" "$L_ADV_CLAIM_NONE" "${ADV_CLAIM_NOT[@]}"
+  else load <(procedure_view "$root"); adj_claim "$ADVANCE" "$L_ADV_CLAIM_NONE" "${ADV_CLAIM_NOT[@]}" "${LP_CLAIM_NOT[@]}"
   fi
   if [ ! -f "$root/$COMPLETE" ]; then printf '%s: file is missing\n' "$COMPLETE"
   else load "$root/$COMPLETE"; adj_claim "$COMPLETE" "$L_CB_CLAIM_NONE" "${CB_CLAIM_NOT[@]}"
@@ -2984,7 +3106,6 @@ adj_problems() {
       must_say "$LEADPO" "$LP_DISP_HEAD" "$SEC" "${LP_DISP_NEEDLES[@]}"
       must_not "$LEADPO" "$LP_DISP_HEAD" "$SEC" "${LP_DISP_NOT[@]}"
     fi
-    adj_claim "$LEADPO" "$L_LP_CLAIM_NONE" "${LP_CLAIM_NOT[@]}"
   fi
   if [ ! -f "$root/$SKILL" ]; then printf '%s: file is missing\n' "$SKILL"
   else
@@ -3099,15 +3220,16 @@ write_a_cmd() {
     printf -- '- Change phase only with `bash scripts/phase.sh set`.\n%s\n%s\n' "$2" "$A_NEXT"
   } > "$1"
 }
-# write_a_leadpo <dir> <description-line> <dispatch-body> <bullet>
-# ## Orchestrating after the dispatch section carries the section's needle and
-# its forbidden phrase, so a section that ran on would be seen.
+# write_a_leadpo <dir> <description-line> <dispatch-body> [<unused>]
+# The section after the dispatch section carries the section's needle and its
+# forbidden phrase, so a section that ran on would be seen. HARNESS-156: the
+# claim bullet left lead-po.md for the procedure's rules part; a fourth
+# argument, which callers from before the move still pass, is not written.
 write_a_leadpo() {
   {
     printf -- '---\nname: lead-po\n%s\nmodel: fable\n---\n\n## Decomposing\n\nNot here: PLANNED, DIFF-REVIEW, ADJUDICATE.\n\n' "$2"
     printf '%s\n\n%s\n\n' "$LP_DISP_HEAD" "$3"
-    printf '## Orchestrating\n\nThree pieces of work, on the ADJUDICATE row.\n\n'
-    printf -- '- **Verify every claim.**\n%s\n%s\n' "$4" "$A_NEXT"
+    printf '## Rules you share with the orchestrator\n\nThree pieces of work, on the ADJUDICATE row.\n'
   } > "$1/$LEADPO"
 }
 # write_a_skill <dir> <section-5-body>   Section 4 before and 6 after both
@@ -3134,9 +3256,7 @@ a_case() { # <name>   d := a new compliant HARNESS-102 fixture.
 }
 # a_claim <path> <bullet>   Replace one file's claim bullet in the fixture d.
 a_claim() {
-  if [ "$1" = "$LEADPO" ]; then write_a_leadpo "$d" "$A_LP_DESC_GOOD" "$A_LP_DISP_GOOD" "$2"
-  else write_a_cmd "$d/$1" "$2"
-  fi
+  write_a_cmd "$d/$1" "$2"
 }
 
 # a_claim_lines <path> <not-needle>...   Every line today's wording of one
@@ -3150,8 +3270,23 @@ a_claim_lines() {
 # ---------------------------------------------------------------------------
 describe "HARNESS-102 AC-1 the real tree: a contract-is-wrong claim goes to a fresh lead-po on the ADJUDICATE row"
 
-assert_eq "HARNESS-102 AC-1: adj_problems over the real tree prints nothing: advance-story, complete-story and lead-po.md each say a fresh lead-po on the ADJUDICATE row adjudicates the claim, upheld or rejected, with the record (\`**Adjudicated\`) in the entry, a rejected claim in ## Notes, and a Route'd RED or AMEND entry adjudicated by that dispatch, and none tells the orchestrator to reproduce it itself; lead-po.md's dispatch section and description name the ADJUDICATE row; diff-review's section 5 says a Route'd entry carries a \`**Adjudicated\` record" \
+assert_eq "HARNESS-102 AC-1: adj_problems over the real tree prints nothing: advance-story (the procedure's rules part, which since HARNESS-156 also answers for lead-po.md's bullet) and complete-story each say a fresh lead-po on the ADJUDICATE row adjudicates the claim, upheld or rejected, with the record (\`**Adjudicated\`) in the entry, a rejected claim in ## Notes, and a Route'd RED or AMEND entry adjudicated by that dispatch, and none tells the orchestrator to reproduce it itself; lead-po.md's dispatch section and description name the ADJUDICATE row; diff-review's section 5 says a Route'd entry carries a \`**Adjudicated\` record" \
   "" "$(adj_problems "$REPO_ROOT")"
+
+# HARNESS-156 (story C-5 as amended in RED): lead-po.md's forbidden phrase now
+# judges advance-story's bullet, the one procedure.md's rules part holds. Over
+# the REAL tree, that phrase written into that bullet alone gives exactly the
+# one line: the merged needle is pointed at the real bullet, not only at a
+# fixture's.
+d="$WORK/adj-real-lp-not"
+mkdir -p "$d/.claude/commands" "$d/.claude/agents" "$d/.claude/harness" "$d/.claude/skills/diff-review"
+for f in "$ADVANCE" "$COMPLETE" "$LEADPO" "$SKILL" "$S5_PROC"; do
+  [ -f "$REPO_ROOT/$f" ] && cp "$REPO_ROOT/$f" "$d/$f"
+done
+awk -v s="$CLAIM_START" -v w="${LP_CLAIM_NOT[0]}" '{ print } !done && index($0, s) == 1 { print "  You " w "."; done = 1 }' \
+  "$REPO_ROOT/$S5_PROC" > "$d/$S5_PROC"
+assert_eq "HARNESS-156 C-5: the real tree with \`${LP_CLAIM_NOT[0]}\` written into procedure.md's contract-is-wrong bullet alone gives exactly advance-story's one line (lead-po.md's forbidden phrase, in its rule's home)" \
+  "$(r_still "$ADVANCE" "$A_CLAIM" "${LP_CLAIM_NOT[0]}")" "$(adj_problems "$d")"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-102 AC-1 the fixture: compliant by construction, and today's words"
@@ -3179,19 +3314,18 @@ write_a_cmd "$d/$ADVANCE" "$A_ADV_TODAY"
 write_a_cmd "$d/$COMPLETE" "$A_CB_TODAY"
 write_a_leadpo "$d" "$A_LP_DESC_TODAY" "$A_LP_DISP_TODAY" "$A_LP_TODAY"
 write_a_skill "$d" "$A_SK5_TODAY"
-assert_eq "HARNESS-102 AC-1 control: today's words in all four files (verbatim at b10546e; section 5 abridged) print all 28 lines, file by file" \
+assert_eq "HARNESS-102 AC-1 control: today's words in all four files (verbatim at b10546e; section 5 abridged) print all 20 lines, file by file (HARNESS-156: 28 less the eight of lead-po.md's bullet, which it no longer holds)" \
   "$(a_claim_lines "$ADVANCE" "${ADV_CLAIM_NOT[@]}")
 $(a_claim_lines "$COMPLETE" "${CB_CLAIM_NOT[@]}")
 $(r_say "$LEADPO" 'its description' 'ADJUDICATE')
 $(r_say "$LEADPO" "$LP_DISP_HEAD" 'ADJUDICATE row')
 $(r_still "$LEADPO" "$LP_DISP_HEAD" 'Three pieces of work')
-$(a_claim_lines "$LEADPO" "${LP_CLAIM_NOT[@]}")
 $(r_say "$SKILL" "$SK5_HEAD" '**Adjudicated')" "$(adj_problems "$d")"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-102 AC-1: each of the three statements, one clause at a time"
 
-for f in "$ADVANCE" "$COMPLETE" "$LEADPO"; do
+for f in "$ADVANCE" "$COMPLETE"; do
   for w in "${CLAIM_NEEDLES[@]}"; do
     a_case "claim-${f##*/}-without-${w//[^a-zA-Z]/_}"
     a_claim "$f" "${A_CLAIM_GOOD//"$w"/elsewhere}"
@@ -3200,7 +3334,7 @@ for f in "$ADVANCE" "$COMPLETE" "$LEADPO"; do
   done
 done
 
-for pair in "$ADVANCE|${ADV_CLAIM_NOT[0]}" "$COMPLETE|${CB_CLAIM_NOT[0]}" "$LEADPO|${LP_CLAIM_NOT[0]}"; do
+for pair in "$ADVANCE|${ADV_CLAIM_NOT[0]}" "$COMPLETE|${CB_CLAIM_NOT[0]}" "$ADVANCE|${LP_CLAIM_NOT[0]}"; do
   f="${pair%%|*}"; w="${pair#*|}"
   a_case "claim-${f##*/}-still"
   a_claim "$f" "$A_CLAIM_GOOD
@@ -3231,7 +3365,7 @@ assert_eq "HARNESS-102 AC-1: the words after a blank line are past the bullet's 
   "$(for w in "${CLAIM_NEEDLES[@]}"; do r_say "$ADVANCE" "$A_CLAIM" "$w"; printf '\n'; done)" "$(adj_problems "$d")"
 
 A_CLAIM_NONE="${A_CLAIM_GOOD/#- \*\*A claim that the contract/- **A claim the contract}"
-for pair in "$ADVANCE|$L_ADV_CLAIM_NONE" "$COMPLETE|$L_CB_CLAIM_NONE" "$LEADPO|$L_LP_CLAIM_NONE"; do
+for pair in "$ADVANCE|$L_ADV_CLAIM_NONE" "$COMPLETE|$L_CB_CLAIM_NONE"; do
   f="${pair%%|*}"; want="${pair#*|}"
   a_case "claim-none-${f##*/}"
   a_claim "$f" "$A_CLAIM_NONE"
@@ -3244,7 +3378,7 @@ describe "HARNESS-102 AC-1: lead-po.md's dispatch section and description, diff-
 
 a_case lp-disp-without
 write_a_leadpo "$d" "$A_LP_DESC_GOOD" "${A_LP_DISP_GOOD//ADJUDICATE row/elsewhere}" "$A_CLAIM_GOOD"
-assert_eq "HARNESS-102 AC-1: lead-po.md's dispatch section without \`ADJUDICATE row\` gives exactly the one line (## Orchestrating after it carries it)" \
+assert_eq "HARNESS-102 AC-1: lead-po.md's dispatch section without \`ADJUDICATE row\` gives exactly the one line (the section after it carries it)" \
   "$(r_say "$LEADPO" "$LP_DISP_HEAD" 'ADJUDICATE row')" "$(adj_problems "$d")"
 
 a_case lp-disp-three
