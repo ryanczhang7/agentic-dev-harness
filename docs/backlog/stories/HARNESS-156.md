@@ -5,7 +5,7 @@ slug: the-orchestrating-rules-in-lead-po-md-mo
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-156-the-orchestrating-rules-in-lead-po-md-mo
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering, both DONE: it moves text under HARNESS-153's check, and its worktree rules go into the skill HARNESS-154 created. HARNESS-155 (DONE) wrote to the same files first; the numbers below are read after it
 touches: [.claude/agents/lead-po.md, .claude/harness/procedure.md, .claude/skills/parallel-stories/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/attest.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -464,6 +464,79 @@ writes the file. **Owner: GATES.** Paste the diff's `--stat` line and the
 added lines. A comparison, not a mutation.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 only.
+
+**Results, GATES (2026-12-21), on the GREEN commit 58f441d.**
+
+*DV-1: passed.* The mutation ran on the real `procedure.md` through
+`mutate.sh`, against `bash scripts/selftest.sh rules-trim`. Both real-tree
+assertions printed the predicted line, the six copy-based controls carried
+it, and the file was restored. `mutate.sh --check` was clean afterwards.
+
+```
+=== mutate: .claude/harness/procedure.md (5 line(s) changed by /^- \*\*A claim about what a runner discovers is checked by running the runner\.\*\*$/,/threshold covered a directory no project ran\.$/d) ===
+    FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as adopted (the files a refresh replaces, judged everywhere), prints nothing
+         actual:   po.orch.discovery: orchestrator:GATES is not given .claude/agents/lead-po.md, procedure:GATES
+    FAIL AC-2, AC-3, AC-4, AC-7: rules_map_problems over the real tree, read as the template (CLAUDE.md included), prints nothing
+         actual:   po.orch.discovery: orchestrator:GATES is not given .claude/agents/lead-po.md, procedure:GATES
+rules-trim: 251 passed, 8 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_harness_procedure.md.20261221T134935Z.398.bak) ===
+```
+
+*DV-2: passed, with one deviation already accepted in `## Notes`.* Both
+runs used `VERBOSE=1 bash scripts/selftest.sh attest dispatch phase
+procedure reporting story rules-trim`. The "before" run was in a detached
+worktree at 70a97e8. Both exited 0. No suite's count went down:
+
+```
+suite       before  after
+attest      263     265
+dispatch    354     355
+phase        73      74
+procedure   744     744
+reporting    31      31
+rules-trim  226     259
+story       100     103
+```
+
+Of 1,791 titles before, 61 are not found unchanged after. Each falls into
+one of these groups:
+
+- Renamed only for the file, section or part they read, with the same
+  assertion re-pointed. Examples:
+  - attest's `lead-po ... ## Orchestrating` became the GREEN and GATES part
+    titles.
+  - dispatch's `## Orchestrating` / `## More than one worktree` cases became
+    the GATES-part and parallel-stories skill cases.
+  - phase's `AC-6: lead-po.md names plan.sh after` became `procedure.md,
+    its REVIEW part`.
+  - The procedure, reporting and story suites' lead-po sites became
+    procedure-part sites.
+- Changed only in a count or a byte size:
+  - rules-trim's 28 rules / 91 units, and its ceilings.
+  - procedure's AC-4 byte sizes.
+- Changed only in a random temporary path: attest's two
+  `CLAUDE_PROJECT_DIR` titles.
+- Removed: dispatch's eight `HARNESS-102 AC-1: .claude/agents/lead-po.md's
+  contract-is-wrong bullet without ...` cases, which re-read a bullet
+  lead-po.md no longer holds. They are replaced by one real-tree control,
+  `HARNESS-156 C-5: ... gives exactly advance-story's one line`. The
+  "today's words" control drops from 28 to 20 lines for the same reason.
+  This is the RED decision recorded in `## Notes`.
+
+*DV-3: passed.* `git diff 70a97e8 -- .claude/agents/lead-po.md`:
+
+```
+ .claude/agents/lead-po.md | 168 ++--------------------------------------------
+ 1 file changed, 4 insertions(+), 164 deletions(-)
++them. The orchestrating rules are in the procedure the orchestrator is given,
++`bash scripts/procedure.sh <id>`. The rules for more than one worktree are in
++`.claude/skills/parallel-stories/SKILL.md`.
++## Rules you share with the orchestrator
+```
+
+The removed lines are old 129-131 (C-4 (a)'s sentence) and lines within
+167-344 (the two sections), and nothing else. The three kept paragraphs
+are unchanged in place.
 
 ## Amendments
 
@@ -952,3 +1025,4 @@ plan, this handoff).
   after RED's planned spot, after "When it exits", so that "When it exits"
   still refers to step 5's run. No test or size is affected. DV-1..3 and the
   `--changed` self-test are left to GATES.
+- GATES (2026-12-21): GREEN's full gate run stands, tree c715451226c684d80c050075645771df8ccb36c8; not run again.
