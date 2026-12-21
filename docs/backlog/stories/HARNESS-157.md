@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -675,10 +675,21 @@ host, where the suite's other bounds are stretched as well.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-21T16:53:35Z
+    commit: 39b3cad
+    tree:   87a5acff6f60a8df6f77c6351a0fc41e76babe96
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -738,3 +749,11 @@ host, where the suite's other bounds are stretched as well.
   fail on the baseline text (`0 passed, 5 failed`; the output is in the
   handoff). `mutate.sh --check` was clean. The floor is 1045 in both
   floors files.
+- GREEN (2026-12-21): a verified no-op, as the handoff says ("What GREEN
+  does: nothing"). No feature-developer was dispatched, because it would
+  have had nothing to do. The orchestrator ran the closing full gate run
+  itself, with `bash scripts/attest.sh -- bash scripts/gates.sh`, on tree
+  57303db: exit 0, `All required gates passed (0 ran, 7 unconfigured, 0
+  known).`, `fresh`. RED's `selftest.sh run-queue floors` record is still
+  `fresh` on the same tree, with exit 0 and `2 harness suite(s) passed.`
+  No file other than this story changed.
