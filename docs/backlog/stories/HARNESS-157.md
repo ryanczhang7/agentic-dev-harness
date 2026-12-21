@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -279,6 +279,147 @@ story's whole claim is that five races are still caught after their waits
 were halved, each race has a different defect, and no one mutation shows
 the other four. Each runs against the one suite. DV-2's three runs are the
 only repeats.
+
+### Results (GATES, 2026-12-21, tree 57303db)
+
+All eight are met. Every mutation ran through `mutate.sh` against the
+command DV names; each restore is verified byte-for-byte, and
+`bash scripts/mutate.sh --check` afterwards printed: no stranded mutation.
+
+**DV-1 (P-1, `run-queue.sh:207`).** `run-queue: 788 passed, 257 failed`.
+The assertions C-3 names, among the failures:
+
+```
+    FAIL AC-5 live: and one starting line, since it had printed the queued lines
+    FAIL AC-5 live: and the lock is byte-identical: a live pid is never reclaimed
+    FAIL AC-5 live: it names the live pid as what it waits behind
+    FAIL AC-5 live: it prints no reclaim line while the pid lives
+    FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+    FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-gg: B's work records, as it starts, that A's had finished
+    FAIL ac1-gg: B's work saw no other run in progress as it started
+    FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-gs: B's work records, as it starts, that A's had finished
+    FAIL ac1-gs: B's work saw no other run in progress as it started
+    FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-sg: B's work records, as it starts, that A's had finished
+    FAIL ac1-sg: B's work saw no other run in progress as it started
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T170621Z.31838.bak) ===
+```
+
+**DV-3 (P-3, `run-queue.sh:297`).** `run-queue: 1043 passed, 2 failed`,
+exactly the two C-3 names:
+
+```
+    FAIL ac6-wrong-pid: B queues behind the live holder
+    FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T174141Z.82456.bak) ===
+```
+
+**DV-4 (P-4, `run-queue.sh:251`).** `run-queue: 826 passed, 219 failed`.
+AC-2's "saw no other run in progress as it started", for B and C:
+
+```
+    FAIL AC-2: B's work saw no other run in progress as it ended
+    FAIL AC-2: B's work saw no other run in progress as it started
+    FAIL AC-2: C's work saw no other run in progress as it ended
+    FAIL AC-2: C's work saw no other run in progress as it started
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T174603Z.98826.bak) ===
+```
+
+**DV-5 (P-5, `run-lock.sh:139`).** `run-queue: 1018 passed, 27 failed`.
+Both `changed_pair` "has not started" assertions:
+
+```
+    FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-lock.sh.20261221T183024Z.149100.bak) ===
+```
+
+**DV-2 (P-2, `run-queue.sh:343`), three runs under four-way load.** All
+nine "over two poll intervals" assertions failed in every run (27 of 27
+lines; the count per title is the left column). `boundaries`, `gates` and
+`selftest` passed in each run beside it. No margin needs widening.
+
+```
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 958 passed, 87 failed
+selftest: 538 passed, 0 failed
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 962 passed, 83 failed
+selftest: 538 passed, 0 failed
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 959 passed, 86 failed
+selftest: 538 passed, 0 failed
+      3     FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL AC-2 reverse: A's full gates.sh has not started its gate command while X's --changed run holds, over two poll intervals after it queued
+      3     FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+      3     FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL ac6-wrong-path: B has not started its work, over two poll intervals after it queued
+      3     FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T184507Z.168891.bak) ===
+```
+
+**DV-6, ten runs under four-way load, unmutated.** Attested: log
+`.claude/state/attest-logs/20261221T193649Z.506086.log`, exit 0, and
+`attest.sh check` on the command answers `fresh`. All 40 suite summaries
+are `0 failed`. Every run printed `WAIT_STRETCH 1.3`.
+
+```
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+run-queue: 1045 passed, 0 failed
+```
+
+**DV-7, the measured saving.** `workflow_dispatch` run 50852343157 of
+`gates.yml` on head 02e9ef9, conclusion success. In the colour-forced
+step, run-queue took 74.0 s against the 84 s bound:
+
+```
+2026-12-21T17:06:50.0199994Z === run-queue ===
+2026-12-21T17:08:04.0292178Z run-queue: 1045 passed, 0 failed
+2026-12-21T17:08:04.0292467Z === security-audit ===
+```
+
+**DV-8, the same assertions.** `VERBOSE=1 bash scripts/selftest.sh
+run-queue` gave 1027 at 05d349d and 1045 on the story tree. No baseline
+title is missing. The only two baseline lines without an exact match
+differ in nothing but a pid embedded in the title: `run-queue.lock.31217`
+before and `.505646` after. The 18 titles added are all HARNESS-157's:
+
+```
+    ok   HARNESS-157 AC-1: POLL10 is POLL in tenths
+    ok   HARNESS-157 AC-1: a queue-on run started through rq_run carries HARNESS_RUN_QUEUE_POLL=0.5 and HARNESS_RUN_QUEUE_HEARTBEAT=1
+    ok   HARNESS-157 AC-1: the suite's POLL constant, which rq_run gives every queue-on run, is 0.5 seconds
+    ok   HARNESS-157 AC-2 control: precondition: the copy differs from this file in exactly one line, the reverse case's wait put back as sleep 3.5
+    ok   HARNESS-157 AC-2 control: the scan of that copy gives exactly one line, <line>: a fixed sleep in a queue case
+    ok   HARNESS-157 AC-2: hold_len 2 0.75 at WAIT_STRETCH 1.0 is 1.8 s: rounded up, never under the nominal 1.75
+    ok   HARNESS-157 AC-2: hold_len 2 0.75 at WAIT_STRETCH 2.5 is 4.4 s: (2 x 0.5 + 0.75) x 2.5, rounded up to the tenth, not 1.75
+    ok   HARNESS-157 AC-2: hold_len 2 2.0 at WAIT_STRETCH 1.0 is 3.0 s: ac1-gg's hold, the three seconds AC-3's heartbeat assertion reads
+    ok   HARNESS-157 AC-2: no line of a queue case holds a fixed numeric sleep: each wait is a hold_for
+    ok   HARNESS-157 AC-2: the ten waits of the queue cases, in call order, are C-2's nominal seconds
+    ok   HARNESS-157 AC-6 control: and that copy's waits sum to 18.25 s, over 17.00
+    ok   HARNESS-157 AC-6: the ten nominal waits sum to C-2's 16.50 s
+    ok   HARNESS-157 AC-6: the ten nominal waits sum to at most 17.00 s (30.50 s before)
+    ok   HARNESS-157 C-1: hold_for starts one process, its sleep, and no other
+    ok   HARNESS-157 C-4 control: a copy without the queue-case marker is reported, never scanned as empty
+    ok   HARNESS-157 C-4 control: and that copy sums 16.50 + 2.5 + 3 + 3 + 0.5 + 2 x 3 (the function called twice) = 31.50, the holder not counted
+    ok   HARNESS-157 C-4 control: only a pid holder, sleep N & <name>=$!, is exempt: sleep 2.5 &&, sleep 3 & wait, sleep 3 &> /dev/null, sleep .5, an unkilled wait for the holder and sleep 3& wait in a function are each reported
+    ok   HARNESS-157 C-4 control: the real holder, sleep 600 & SP=$!, and its kill-then-wait are in a queue case and are not reported
+```
 
 ## Amendments
 
@@ -677,8 +818,8 @@ host, where the suite's other bounds are stretched as well.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-21T16:53:35Z
-    commit: 39b3cad
+    run:    2026-12-21T22:05:56Z
+    commit: 02e9ef9
     tree:   87a5acff6f60a8df6f77c6351a0fc41e76babe96
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -757,3 +898,12 @@ host, where the suite's other bounds are stretched as well.
   known).`, `fresh`. RED's `selftest.sh run-queue floors` record is still
   `fresh` on the same tree, with exit 0 and `2 harness suite(s) passed.`
   No file other than this story changed.
+- GATES (2026-12-21): DV-1 to DV-8 were all met and pasted under
+  `## Deferred verifications`, Results. The five defects put back are each
+  caught. P-2's nine "over two poll intervals" assertions failed in all
+  three loaded runs, so no wait needs a larger margin. The ten loaded runs
+  all passed at 1045 with `WAIT_STRETCH 1.3`. CI measured run-queue at
+  74.0 s against the 84 s bound. No title was lost, and 18 were added.
+  `mutate.sh --check` is clean. The full `gates.sh` exited 0 on the tree
+  after the restores. The orchestrator ran every DV itself; no subagent
+  was dispatched in this phase.
