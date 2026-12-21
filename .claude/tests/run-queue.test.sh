@@ -725,6 +725,13 @@ rm -rf "${H132_R5:?}"
 #            per line that calls the function, and a hold_for argument "$k" is
 #            read from the k-th word of that call.
 #   sum      their total; `?` if any could not be read.
+# A function defined on one line, `f() { sleep 30; }` (its braces balance on
+# that line, a trailing comment allowed), has that line's body as its body:
+# its fixed sleep is reported on the definition line and each call counts its
+# waits. A wait or a call need not be first on its line: `x; hold_for 2 0`
+# and `x; f` are read, a command being each piece of the line between `;`,
+# `&`, `|`, `&&` and `||` (R-1, diff review round 1). A wait inside a loop is
+# read once, however many times the loop runs: loops count once.
 # A copy with no marker prints `no queue-case marker` for all but poll, so a
 # scan that has lost its region cannot pass by finding nothing.
 h157_scan() {
@@ -739,8 +746,8 @@ h157_scan() {
     # `sleep N & <name>=$!`, whose <name> it leaves in HOLDER.
     function wait_of(l,   r, t, h) {
       HOLDER = ""
-      if (match(l, /^[ \t]*hold_for[ \t]+/)) {
-        r = substr(l, RLENGTH + 1); split(r, t, /[ \t]+/)
+      if (match(l, /(^|[^A-Za-z0-9_])hold_for[ \t]+/)) {
+        r = substr(l, RSTART + RLENGTH); sub(/[;&|].*$/, "", r); split(r, t, /[ \t]+/)
         WK = "hold"; WI = t[1]; WM = t[2]; gsub(/"/, "", WI); gsub(/"/, "", WM); return 1
       }
       if (match(l, /(^|[^A-Za-z0-9_])sleep[ \t]+"?([0-9]+(\.[0-9]+)?|\.[0-9]+)"?/)) {
@@ -775,35 +782,54 @@ h157_scan() {
       v = value(k, i, m); OUT = OUT (OUT == "" ? "" : " ") fmt(v)
       if (v < 0) BAD = 1; else SUM += v
     }
+    # oneline <definition line>: 1 when its braces balance, so the whole
+    # function is on that line; body <it>: the text between its first { and
+    # its last }, which is that function body.
+    function oneline(l,   c, o) { c = l; o = gsub(/[{]/, "", c); c = l; return o > 0 && o == gsub(/[}]/, "", c) }
+    function body(l) { sub(/^[^{]*[{]/, "", l); sub(/[}][^}]*$/, "", l); return l }
+    # take <text>: pass 1 over one body line, or a one-line body: a fixed sleep
+    # is reported on this line, and inside a function its wait is recorded.
+    function take(l,   n) {
+      if (wait_of(l)) {
+        if (WK == "fixed") FIXED[FNR] = 1
+        if (fn != "") { n = ++NW[fn]; FK[fn, n] = WK; FI[fn, n] = WI; FM[fn, n] = WM }
+      } else if (HOLDER != "") HOLD[HOLDER] = 1
+    }
+    # calls <line>: emit the waits of every function the line calls, a call
+    # being the first word of a command: each piece between ; & | && ||, after
+    # any if/then/do/else/elif/while/until/!/{/(.
+    function calls(l,   n, seg, i, w, nw, j, k) {
+      n = split(l, seg, /;|&&|[|][|]|[|]|&/)
+      for (i = 1; i <= n; i++) {
+        nw = split(seg[i], w, /[ \t]+/)
+        for (j = 1; j <= nw && (w[j] == "" || w[j] ~ /^(if|then|do|else|elif|while|until|!|[{]|[(])$/); j++) ;
+        if (j > nw || !(w[j] in NW) || FNR == def[w[j]]) continue
+        split("", A); for (k = j + 1; k <= nw; k++) A[k - j] = w[k]
+        for (k = 1; k <= NW[w[j]]; k++) emit(FK[w[j], k], FI[w[j], k], FM[w[j], k])
+      }
+    }
     NR == FNR {
       if (P == "" && $0 ~ /^POLL=[0-9]/) { P = $0; sub(/^POLL=/, "", P); sub(/[ \t].*$/, "", P) }
       if (!M) { if (index($0, mark) == 1) M = FNR; next }
       if ($0 ~ /^[ \t]*#/) next
+      LAST = FNR
       if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) {
         fn = substr($0, 1, RLENGTH - 2); def[fn] = FNR
-        if ($0 ~ /\}[ \t]*$/) fn = ""
+        if (oneline($0)) { take(body($0)); fn = "" }
         next
       }
       if ($0 ~ /^\}/) { fn = ""; next }
-      if (wait_of($0)) {
-        if (WK == "fixed") FIXED[FNR] = 1
-        if (fn != "") { n = ++NW[fn]; FK[fn, n] = WK; FI[fn, n] = WI; FM[fn, n] = WM }
-      } else if (HOLDER != "") HOLD[HOLDER] = 1
-      LAST = FNR
+      take($0)
       next
     }
     FNR == 1 { PH = hund(P); fn = "" }
     {
       if (!M || FNR <= M || $0 ~ /^[ \t]*#/) next
       if ((h = held_wait($0)) != "") HELD[FNR] = h
-      if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) { fn = ($0 ~ /\}[ \t]*$/) ? "" : "in"; next }
+      if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) { fn = oneline($0) ? "" : "in"; next }
       if ($0 ~ /^\}/) { fn = ""; next }
       if (fn == "" && wait_of($0)) { split("", A); emit(WK, WI, WM) }
-      if (($1 in NW) && FNR != def[$1]) {
-        split("", A)
-        for (j = 2; j <= NF; j++) { a = $j; s = (a ~ /;/); sub(/;.*$/, "", a); A[j - 1] = a; if (s) break }
-        for (n = 1; n <= NW[$1]; n++) emit(FK[$1, n], FI[$1, n], FM[$1, n])
-      }
+      calls($0)
     }
     END {
       if (what == "poll") { print P; exit }
@@ -911,6 +937,27 @@ assert_eq "HARNESS-157 C-4 control: and that copy sums 16.50 + 2.5 + 3 + 3 + 0.5
 assert_eq "HARNESS-157 C-4 control: the real holder, sleep 600 & SP=\$!, and its kill-then-wait are in a queue case and are not reported" \
   "holder below the marker: yes, wait below the marker: yes, reported: none" \
   "holder below the marker: $(h157_below 'sleep 600 & SP=$!; BG="$BG $SP"'), wait below the marker: $(h157_below 'kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null'), reported: $(h157_scan "$H132_SELF" sleeps | awk 'NF { n++ } END { print (n ? n : "none") }')"
+# R-1 (diff review round 1, finding 1): the spellings the scan could not see,
+# over a second copy with nine lines appended. One-line functions, as the
+# file's own helpers are written (ltd_reset, marker, s_run with its trailing
+# comment), and a wait or a call that is not the first word of its line.
+cat "$H132_SELF" - > "$W/h157-one" <<'ONE'
+h157_g() { sleep 30; }
+h157_h() { hold_for 2 30; }
+h157_k() { hold_for 1 0; }   # a trailing comment, as s_run's
+h157_g
+h157_h
+new_case; h157_g
+new_case; hold_for 2 30
+h157_k
+hold_for 1 1
+ONE
+assert_eq "HARNESS-157 R-1 control: a fixed sleep inside a one-line function, h157_g() { sleep 30; }, is reported on its definition line, and nothing else in that copy is" \
+  "$((H157_L + 1)): a fixed sleep in a queue case" "$(h157_scan "$W/h157-one" sleeps)"
+assert_eq "HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, and 1.50 for the line after it" \
+  "3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50" "$(h157_scan "$W/h157-one" waits)"
+assert_eq "HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 = 140.50" \
+  140.50 "$(h157_scan "$W/h157-one" sum)"
 
 # === queue cases (HARNESS-157 C-4): every wait below is hold_for, never a fixed sleep ===
 

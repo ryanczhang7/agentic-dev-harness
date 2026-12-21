@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -219,6 +219,11 @@ reviewer should see:
   (AC-6's control) and not as 0. `hold_for`'s nominal value uses the file's
   own `POLL=` line; a `"$k"` argument is read from the k-th word of each call
   line, which is how `pair_case`'s margin is counted.
+- *Amended in RED, R-1 (2026-12-21), with the reason (diff review round 1,
+  finding 1):* a one-line function definition (braces balanced on the line,
+  a trailing comment allowed) has its in-line body read as its body, and a
+  wait or a call is read in any command of a line, not only the first word.
+  A wait inside a loop counts once. See `## Regressions`, R-1.
 
 **C-5. Baselines (settled).** 1,027 executed assertions
 (`floors.conf` line 68). CI serial duration 94 s on 12-07 (run
@@ -484,6 +489,8 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - RED (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 - ADJUDICATE (2026-12-21), AC-2 reading claim: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Rejected: reading (a) holds, no amendment (see `## Notes`).
+- DIFF-REVIEW (2026-12-21), round 1: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. One Should-fix routed RED (R-1); `Verdict: Ship.`
+- RED R-1 edits (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Edits only, no runs, because the old `--changed` self-test held the run lock. Added 3 controls; floor 1045 -> 1048.
 ## Out of scope
 
 - **Splitting the suite** (HARNESS-158) and **`SELFTEST_JOBS=5` on CI**
@@ -776,6 +783,40 @@ settled). (2) On a host whose `WAIT_STRETCH` hits the 4.0 cap the ten waits
 now total 66 s (formerly 30.5 s, fixed). That happens only on a stalled
 host, where the suite's other bounds are stretched as well.
 
+### R-1 (the static scan's blind spellings, 2026-12-21)
+
+The return to RED after diff review round 1, finding 1. **GREEN is a
+no-op:** no production file changes. The test file, the two floors files
+and this story change; no file under `scripts/` does. The run-queue floor
+is now **1048** (1045 plus three R-1 controls), and the statements above
+that name 1045 refer to the RED before R-1. Everything else is in
+`## Regressions`, R-1: what changed in `h157_scan`, the three controls, the
+attested run and the three earning mutations with their output.
+
+```
+command:  bash scripts/selftest.sh run-queue floors
+tree:     cd3b810871706f1b40bcd35b5d7ad2dac334142e
+exit:     0
+last:     2 harness suite(s) passed.
+log:      .claude/state/attest-logs/20261221T222303Z.585.log
+run-queue: 1048 passed, 0 failed
+```
+
+The red the controls were earned by, one mutation at a time (full output in
+R-1):
+
+```
+M-1  run-queue: 1045 passed, 3 failed   the three HARNESS-157 R-1 controls
+M-2  run-queue: 1046 passed, 2 failed   R-1 "that copy's waits are ..." and "and that copy sums ... = 140.50"
+M-3  run-queue: 1046 passed, 2 failed   the same two
+each: === mutate: command exited 1; restored (verified byte-for-byte against ...) ===
+```
+
+One unexplained red: M-1's first run also failed four `AC-1 every suite`
+assertions in `changed_pair`, with A already gone at the check. The rerun did
+not repeat it, and neither did M-2, M-3 or the attested run. It is recorded
+in R-1 with its output. GATES should note it for AC-5's ten-run loop.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -813,6 +854,332 @@ host, where the suite's other bounds are stretched as well.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (the static scan's blind spellings)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-21, diff review round 1, finding 1
+
+The return: GATES → RED on 2026-12-21, after diff review round 1. Finding 1
+(Should fix, routed RED) is taken. Finding 2 (Nice to have) is carried
+along as a sentence in the scan's header comment. The test-developer
+fills in below what changed, the earning mutation and its pasted output.
+
+**Which test, what it asserted, what was wrong.** The static scan
+`h157_scan` in `.claude/tests/run-queue.test.sh`, behind AC-2 ("no line of
+a queue case holds a fixed numeric sleep: each wait is a hold_for", "the
+ten waits ... are C-2's nominal seconds") and AC-6 (the sum, 16.50 and at
+most 17.00). It asserted those over the real file and over fixture copies,
+but it could not see three spellings, so a fixed sleep written in one of
+them left both criteria green:
+
+- a function defined and closed on one line: both passes skipped the
+  definition line whole (`next` when the line ended in `}`), so its body
+  was never read. A one-line definition with a trailing comment
+  (`s_run() { ...; }   # P T C`, the file's own shape) was worse: it was
+  taken for the start of a multi-line function, and every line after it up
+  to the next `}` at column 1 was read as that function's body;
+- a `hold_for` that is not first on its line: `wait_of` anchored it as
+  `^[ \t]*hold_for`, though it already matched `sleep` anywhere;
+- a call that is not the first word: pass 2 tested only `$1` against the
+  functions holding a wait.
+
+**How it was found.** Diff review round 1, finding 1 (Should fix, routed
+RED): appended to a copy of the real file, `h157_g() { sleep 30; }` then
+`h157_g` gave no report and a sum of 16.50; so did
+`h157_g() { hold_for 2 30; }`, `new_case; hold_for 2 30` and
+`new_case; h157_g`. Finding 2 (a wait in a loop is summed once) is carried
+as one sentence in the scan's header comment; no code change.
+
+**What it asserts now.** The scan reads a one-line definition (its braces
+balance on that line, a trailing comment allowed) and takes the text
+between its first `{` and last `}` as the function's body: a fixed sleep
+there is reported on the definition line, and every call counts its waits.
+`wait_of` matches `hold_for` after any non-word character, as it does
+`sleep`. A call is the first word of any command on the line, the pieces
+between `;`, `&`, `|`, `&&` and `||`, after any leading
+`if/then/do/else/elif/while/until/!/{/(`. The pid-holder exemption,
+`sleep N & <name>=$!`, is unchanged and not widened. Three new controls, over
+a copy `h157-one` with nine lines appended (L = the file's length):
+
+    h157_g() { sleep 30; }                                  L+1
+    h157_h() { hold_for 2 30; }                             L+2
+    h157_k() { hold_for 1 0; }   # a trailing comment, as s_run's   L+3
+    h157_g                                                  L+4
+    h157_h                                                  L+5
+    new_case; h157_g                                        L+6
+    new_case; hold_for 2 30                                 L+7
+    h157_k                                                  L+8
+    hold_for 1 1                                            L+9
+
+| Title (each `HARNESS-157 R-1 control: ...`) | Expected |
+|---|---|
+| `a fixed sleep inside a one-line function, h157_g() { sleep 30; }, is reported on its definition line, and nothing else in that copy is` | exactly `<L+1>: a fixed sleep in a queue case` |
+| `that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, and 1.50 for the line after it` | `3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50` |
+| `and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 = 140.50` | `140.50` |
+
+Each is a whole-output `assert_eq`, so an empty or partial scan cannot
+match. The real file's own checks are unchanged and still read exactly the
+ten waits, 16.50 and nothing reported, over its 24 one-line helpers below
+the marker. Floor: run-queue 1045 -> 1048 in `floors.conf` and
+`floors.test.sh`.
+
+**The suite, attested** (2026-12-21, after the old `--changed` self-test
+exited). The record:
+
+```
+command:  bash scripts/selftest.sh run-queue floors
+tree:     cd3b810871706f1b40bcd35b5d7ad2dac334142e
+status:   ok
+exit:     0
+duration: 225s
+last:     2 harness suite(s) passed.
+log:      .claude/state/attest-logs/20261221T222303Z.585.log
+```
+
+and from that log:
+
+```
+floors: 9 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+assertion floors: all 2 suite(s) met their declared floor (1057 assertions executed, 1057 declared).
+2 harness suite(s) passed.
+```
+
+**What earns the three controls.** They were written against a scan that
+already sees the spellings, so they passed on arrival. Each is earned by
+putting one part of the defect back on its real line of
+`.claude/tests/run-queue.test.sh`, the file the scan reads, through
+`scripts/mutate.sh`, one at a time:
+
+    bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's/if (oneline(\$0)) { take(body(\$0)); fn = "" }/if (oneline($0)) fn = ""/' -- bash scripts/selftest.sh run-queue
+    bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's#(^|\[^A-Za-z0-9_\])hold_for\[#^[ ]*hold_for[#' -- bash scripts/selftest.sh run-queue
+    bash scripts/mutate.sh .claude/tests/run-queue.test.sh 's/for (i = 1; i <= n; i++) {$/for (i = 1; i <= 1; i++) {/' -- bash scripts/selftest.sh run-queue
+
+| Mutation | Defect put back | Red, and nothing else |
+|---|---|---|
+| M-1 | a one-line body is not read | all three R-1 controls (rerun: 1045 passed, 3 failed) |
+| M-2 | `hold_for` counts only when first on its line | the waits and the sum (1046 passed, 2 failed) |
+| M-3 | only the first command on a line is read as a call | the waits and the sum (1046 passed, 2 failed) |
+
+M-1, a one-line body not read (the rerun; the first run is below):
+
+```
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s/if (oneline(\$0)) { take(body(\$0)); fn = "" }/if (oneline($0)) fn = ""/) ===
+  HARNESS-157  the poll is half a second; every wait in a queue case is poll intervals plus a margin, stretched
+    FAIL HARNESS-157 R-1 control: a fixed sleep inside a one-line function, h157_g() { sleep 30; }, is reported on its definition line, and nothing else in that copy is
+         expected: 3080: a fixed sleep in a queue case
+         actual:   
+    FAIL HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, and 1.50 for the line after it
+         expected: 3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50
+         actual:   3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 31.00 1.50
+    FAIL HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 = 140.50
+         expected: 140.50
+         actual:   49.00
+run-queue: 1045 passed, 3 failed
+FAIL run-queue  did 1045 units of work, below the floor of 1048 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261221T223933Z.1960.bak) ===
+```
+
+M-2, `hold_for` only first on its line:
+
+```
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s#(^|\[^A-Za-z0-9_\])hold_for\[#^[ ]*hold_for[#) ===
+  HARNESS-157  the poll is half a second; every wait in a queue case is poll intervals plus a margin, stretched
+    FAIL HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, and 1.50 for the line after it
+         expected: 3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50
+         actual:   3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 0.50 1.50
+    FAIL HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 = 140.50
+         expected: 140.50
+         actual:   109.50
+run-queue: 1046 passed, 2 failed
+FAIL run-queue  did 1046 units of work, below the floor of 1048 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261221T223100Z.203.bak) ===
+```
+
+M-3, only the first command on a line is a call:
+
+```
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s/for (i = 1; i <= n; i++) {$/for (i = 1; i <= 1; i++) {/) ===
+  HARNESS-157  the poll is half a second; every wait in a queue case is poll intervals plus a margin, stretched
+    FAIL HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, and 1.50 for the line after it
+         expected: 3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50
+         actual:   3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 31.00 0.50 1.50
+    FAIL HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 = 140.50
+         expected: 140.50
+         actual:   110.50
+run-queue: 1046 passed, 2 failed
+FAIL run-queue  did 1046 units of work, below the floor of 1048 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261221T223503Z.1585.bak) ===
+```
+
+**M-1's first run went red in four more places**, all in one case. Its
+three R-1 controls failed as above, and so did four assertions of the
+HARNESS-111 `changed_pair "AC-1 every suite"` case. The mutation changes
+only the scan's text, which that case does not read. The rerun of the same
+mutation, recorded above, failed in the three R-1 controls and nowhere
+else; M-2, M-3 and the attested run failed nowhere in that case. The cause
+of those four is not known. The output shows A, held on its release file,
+already gone at the check:
+
+```
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by s/if (oneline(\$0)) { take(body(\$0)); fn = "" }/if (oneline($0)) fn = ""/) ===
+  HARNESS-111 AC-1  a --changed run in another tree waits for the full run that holds the queue, then runs
+    FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+         expected: absent
+         actual:   present
+    FAIL AC-1 every suite: nor printed a suite block: no === <suite> === line yet
+         expected: 0
+         actual:   2
+    FAIL AC-1 every suite: precondition: A is still running at that moment
+         expected: alive
+         actual:   gone
+    FAIL AC-1 every suite: queued line 2 names A's pid, start, tree root and command from A's record, exactly once
+         expected: 1
+         actual:   0
+run-queue: 1041 passed, 7 failed
+FAIL run-queue  did 1041 units of work, below the floor of 1048 in .claude/tests/floors.conf
+
+assertion floors: 0 of 1 suite(s) met their declared floor.
+1 of 1 harness suite(s) FAILED.
+
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261221T222656Z.183.bak) ===
+```
+
+That case's wait is `hold_for 2 0.75`. The run shows A had already gone,
+which a too-short wait for B could not produce. So it is reported here as an
+unexplained red beside the mutation run, not as evidence about the waits.
+AC-5's ten-run loop (DV-2/DV-3) is what judges flakiness.
+
+After the four runs:
+
+```
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+`gates.sh --fast`, attested:
+
+```
+command:  bash scripts/gates.sh --fast
+tree:     cd3b810871706f1b40bcd35b5d7ad2dac334142e
+status:   ok
+exit:     0
+last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+log:      .claude/state/attest-logs/20261221T224358Z.1456.log
+```
+
+**GREEN.** A no-op: no production script changes; only the test file, the
+two floors files and this story.
+
+## Diff review
+
+### Round 1 (2026-12-21)
+
+Reviewer: `lead-po` on the DIFF-REVIEW row, planned on `fable`, resolved
+Fable 5.2 (`claude-fable-5-2`). It ran beside the `--changed` self-test,
+wrote nothing in the worktree, and made its experiments on a copy under
+the session scratchpad.
+
+What this change does: it halves the poll interval the run-queue suite
+gives its queue-on runs, to 0.5 s. Each of the ten fixed waits becomes
+`hold_for <intervals> <margin>`, which sleeps `(intervals x POLL + margin)
+x WAIT_STRETCH`, rounded up to the tenth. It adds a static scan
+(`h157_scan`) that reads the suite's own source, refuses a fixed numeric
+sleep in a queue case, and pins the ten waits and their 16.50 s sum. The
+floor goes from 1027 to 1045 and VERSION to 180. No production script
+changes.
+
+**Should fix:**
+
+1. **The static scan cannot see a wait inside a one-line function, or a
+   `hold_for` that is not first on its line** (`.claude/tests/run-queue.test.sh`,
+   `h157_scan`, the two function-definition branches near lines 783-787
+   and 798, and `wait_of`'s `^[ \t]*hold_for` anchor near line 741)
+   - **What this is:** the check behind AC-2 ("no line of a case holds
+     `sleep` followed by a number") and AC-6 (the waits sum to at most
+     17.0 s).
+   - **Problem:** a line that defines a function and closes it on the same
+     line is skipped whole, so its body is never read. Appended to a copy
+     of the real file, `h157_g() { sleep 30; }` followed by `h157_g` gave
+     no report and a sum of 16.50, and so did `h157_g() { hold_for 2 30; }`.
+     The real file has 24 one-line functions below the marker (`ltd_reset`,
+     `marker`, `rs_line` and others), so this is a spelling the file
+     already uses. Separately, `new_case; hold_for 2 30` and
+     `new_case; h157_g` (a call that is not the first word) are also
+     unsummed, with the sum still 16.50.
+   - **Fix:** in `.claude/tests/run-queue.test.sh`, have both passes read
+     the body of a one-line definition as that function's body, and let
+     `wait_of` match `hold_for` after a `;`, as it already does for
+     `sleep`. Add controls to the existing appended-lines fixture for the
+     one-line function and the mid-line `hold_for`, and earn them by a
+     mutation. The floor in `.claude/tests/floors.conf` and
+     `.claude/tests/floors.test.sh` rises by the number of controls added.
+   - **If we skip it:** a later edit can put a 30 s fixed sleep back into a
+     queue case through a helper written the way the file's other helpers
+     are, and AC-2 and AC-6 stay green. The first adjudication closed four
+     holes of this kind; this is the same kind, in a spelling nobody wrote
+     a fixture for.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **A wait inside a loop is summed once, however many times it runs**
+   (`.claude/tests/run-queue.test.sh`, `h157_scan`, second pass)
+   - **What this is:** the same sum, AC-6's 17.0 s bound.
+   - **Problem:** `for i in 1 2 3; do` / `  hold_for 2 5` / `done`
+     appended to a copy adds 6.00 to the sum, not 18.00. The exact-list
+     assertion still goes red here, because an eleventh wait appears, so a
+     different assertion catches this one today.
+   - **Fix:** none needed now. If finding 1 is taken, add one sentence to
+     the scan's header comment in `.claude/tests/run-queue.test.sh` saying
+     that loops count once.
+   - **If we skip it:** nothing breaks; the header slightly overstates
+     what "sum" means.
+   - **Route:** RED
+
+What it checked and found sound:
+
+- **`hold_len` rounding**, on its own inputs: (2, 0.75) 1.8, (2, 2.0) 3.0,
+  (2, 0) 1.0, (2, .5) 1.5, (2, 1) 2.0, (2, 0.05) 1.1, (0, 0.1) 0.1, and a
+  leading-zero margin `08.09` 9.1 with no octal error. (2, 0.25) at
+  stretch 1.0, 1.3, 2.5 and 4.0 gives 1.3, 1.7, 3.2 and 5.0. It never
+  rounds under the nominal value.
+- **An unset `WAIT_STRETCH10` would give a 0.0 s hold**, but lines 370-373
+  always set it between 10 and 40 before any hold, so it cannot happen.
+- **The `ac1-gg` heartbeat assertion:** the slack is 1.5 s both before and
+  after the change.
+- **The other nine sites** each stand before an "is absent" assertion, so
+  a short wait can make them miss a defect but cannot make them flake. The
+  P-2 runs measured exactly that.
+- **Needles:** none that cannot fail, apart from the cases in finding 1.
+- **The two floors copies** both read 1045, and the diff adds 18
+  assertions.
+- **Portability:** bash builtins, awk and coreutils only.
+
+Not checked: whether the 1.25 s sites still catch the one-poll waiter on a
+host loaded more heavily than the measured four-way load; and which `awk`
+CI uses, beyond the recorded green CI run.
+
+Verdict: Ship.
+
+**Orchestrator (2026-12-21):** finding 1 is taken, not declined. It is
+the rules' "probed against the tree it judges" case: a guard that is green
+over fixtures but blind to a spelling the real file uses. Followed as
+labelled: a return to RED (R-1), with finding 2's header sentence carried
+along. The `--changed` self-test was left running, as step 2 says; its
+record will go stale once the test file changes.
 
 ## Gate results
 
