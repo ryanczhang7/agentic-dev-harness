@@ -4,8 +4,8 @@ title: The orchestrating rules in lead-po.md move to the procedure the orchestra
 slug: the-orchestrating-rules-in-lead-po-md-mo
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-156-the-orchestrating-rules-in-lead-po-md-mo
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering, both DONE: it moves text under HARNESS-153's check, and its worktree rules go into the skill HARNESS-154 created. HARNESS-155 (DONE) wrote to the same files first; the numbers below are read after it
 touches: [.claude/agents/lead-po.md, .claude/harness/procedure.md, .claude/skills/parallel-stories/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/attest.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -601,6 +601,9 @@ name, below the table.
 - PLANNED re-plan (2026-12-21): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override in its brief. Re-measured against `main` at 6751f37 after HARNESS-153..155 merged.
 - RED (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 - GREEN (2026-12-21): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- DIFF-REVIEW round 1 (2026-12-21): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override.
+- GATES fix, round 1 finding 1 (2026-12-21): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. One sentence was added to the parallel-stories skill's preface; no run was made.
+- DIFF-REVIEW round 2 (2026-12-21): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override.
 ## Out of scope
 
 - **The duplicated generator and needle material in `test-developer.md`
@@ -885,12 +888,111 @@ plan, this handoff).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-21, HEAD 92ca12f)
+
+The reviewer was a `lead-po` on the DIFF-REVIEW row, planned on `fable`,
+resolved Fable 5.2 (`claude-fable-5-2`). It changed no file and ran no suite.
+
+What this change does: It takes the `## Orchestrating` and `## More than
+one worktree` sections out of `.claude/agents/lead-po.md` (21,519 to
+11,082 bytes). The orchestrating rules now sit in the parts of
+`.claude/harness/procedure.md` that `scripts/procedure.sh` prints for the
+phase that acts on them, and the six worktree paragraphs sit in
+`.claude/skills/parallel-stories/SKILL.md`. Three paragraphs stay in
+lead-po.md under `## Rules you share with the orchestrator`, and the
+registry, corpus and six suites are re-pointed to the new homes.
+
+Load assumed: one orchestrating session per worktree, reading one phase's
+print per turn.
+
+**Must fix:**
+
+1. **"as above" in the skill's Two-PRs rule now points at the wrong
+   instruction** (`.claude/skills/parallel-stories/SKILL.md:68-70` and
+   `:121-122`).
+   - **What this is:** The moved paragraph "Two PRs at REVIEW" says: "Run
+     `bash scripts/gates.sh` there, as above, commit its record". In
+     lead-po.md, "above" was the long-runs paragraph: you start the full
+     gate run yourself, through `bash scripts/attest.sh --` with
+     `run_in_background`, and check it with `attest.sh check`.
+   - **Problem:** The new preface explains "as above" only in the first
+     rule (the one-story dispatch). For the second, nothing above it in the
+     skill says how to run the gates. The nearest text above that names
+     `gates.sh` is "Dispatching into a worktree", so the reference now reads
+     as "dispatch it". That is the instruction HARNESS-135 removed. The
+     REVIEW print carries no how-to either: it holds no `run_in_background`
+     (only the GREEN and GATES prints do). RED's handoff, item 5, named both
+     `/1` and `/6` as saying "as above"; GREEN covered `/1` only.
+   - **Fix:** In `.claude/skills/parallel-stories/SKILL.md`, extend the
+     preface under `## Holding the worktrees together` by one sentence: in
+     "Two PRs at REVIEW", "as above" means the way the procedure's
+     GREEN → GATES step 5 runs the full gates. That is, yourself, through
+     `bash scripts/attest.sh -- bash scripts/gates.sh` with the Bash tool's
+     `run_in_background`, then checked with
+     `bash scripts/attest.sh check -- bash scripts/gates.sh`. Leave the six
+     pasted units word for word, and do not write the words "Dispatch
+     `bash scripts/gates.sh` there". No test file changes, and
+     `procedure.md` is untouched.
+   - **If we skip it:** An orchestrator with two PRs open either dispatches
+     the joint gate run or runs it in the foreground unattested, where a
+     tool timeout can kill it.
+   - **Route:** GATES
+
+Checked and clean:
+- **Per-phase delivery.** Every phase's print holds the dispatch block.
+  GATES holds the ladder and the discovery bullet, REVIEW the closing
+  paragraph, GREEN the closing-run paragraph.
+- **The fifteen `changed` rows.** One cross-reference is dropped
+  ("`story-authoring` carries the case where it was right"). It is not a
+  rule, and putting it back would spend about 55 of GATES' 63 spare bytes.
+- **Part cuts.** The awk and bash cuts use `procedure.sh`'s marker lines,
+  each with an inside/outside control.
+- **Re-pointed needles.** The `story` and `reporting` pins match only the
+  pasted text, so they can fail. The `phase`, `attest` (GATES part) and
+  `dispatch` S-5 pins are as strong as the old ones were.
+  `rules_map_problems` pins every pasted unit word for word.
+- **Stale references.** No file outside the tests names either old heading.
+
+Verdict: fix 1 first.
+
+Classification of the Fix's path (orchestrator, 2026-12-21):
+`harness	.claude/skills/parallel-stories/SKILL.md`. The lock permits it in
+GATES, so the `GATES` label is followed.
+
+### Round 2 (2026-12-21, HEAD 92ca12f plus the staged fix)
+
+The reviewer was a `lead-po` on the DIFF-REVIEW row, planned on `fable`,
+resolved Fable 5.2 (`claude-fable-5-2`). It changed no file and ran no
+suite.
+
+What this change does: It adds one sentence to the preface under
+`## Holding the worktrees together` in the parallel-stories skill. The
+sentence says what "as above" means in "Two PRs at REVIEW": the
+orchestrator runs the full gates itself, as the procedure's GREEN → GATES
+step 5 does. This is the fix round 1's finding 1 asked for.
+
+No findings. Checked:
+- **The fix matches the finding.** It names the attested run,
+  `run_in_background` and the check.
+- **Step 5 says what the sentence claims.** `bash scripts/procedure.sh
+  HARNESS-156 --parts GREEN` prints it. The REVIEW print still holds no
+  `run_in_background`, so the pointer is needed.
+- **The six pasted paragraphs are unchanged.** The diff is six lines
+  added, none removed.
+- **The phrase `dispatch.test.sh` refuses is absent.**
+- **No other reference is made wrong.** The skill's only other "as above"
+  is the one the sentence now covers.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-21T09:26:11Z
-    commit: e3d2675 (working tree had uncommitted changes)
+    run:    2026-12-21T14:28:23Z
+    commit: 92ca12f (working tree had uncommitted changes)
     tree:   c715451226c684d80c050075645771df8ccb36c8
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -1026,3 +1128,15 @@ plan, this handoff).
   still refers to step 5's run. No test or size is affected. DV-1..3 and the
   `--changed` self-test are left to GATES.
 - GATES (2026-12-21): GREEN's full gate run stands, tree c715451226c684d80c050075645771df8ccb36c8; not run again.
+- Floor suites before `--changed` (GATES → REVIEW, 2026-12-21), each run on
+  its own: attest, dispatch, floors, phase, rules-trim and story each ended
+  `1 harness suite(s) passed.`
+- Self-test at GATES → REVIEW (2026-12-21), on tree 31681d3 (the round-1
+  fix included):
+  - header: `selftest: --changed — 21 of 38 suite(s) selected: attest boundaries dispatch doctor floors grep-count lib phase plan policy procedure refresh reporting rules-trim run-queue security-audit selftest-needed shipped-docs sigpipe story worktree`
+  - `exit:     0`, `duration: 1124s`, `last:     21 harness suite(s) passed.`
+  - `attest.sh check`: `fresh`.
+- GATES (2026-12-21): the round-1 fix moved the tree. I ran the full gates
+  myself with `bash scripts/attest.sh -- bash scripts/gates.sh` on tree
+  31681d3: `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0
+  known).`, `fresh`. Round 2 reviewed the fix: `Verdict: Ship.`

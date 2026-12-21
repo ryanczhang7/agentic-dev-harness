@@ -68,6 +68,12 @@ worktree's story branch.
 These rules are the orchestrator's: the session running `/advance-story` or
 `/complete-story`. "As above" in the first of them means the one-story
 dispatch of the procedure that `bash scripts/procedure.sh <id>` prints.
+In "Two PRs at REVIEW", "as above" means the way the procedure's GREEN → GATES
+step 5 runs the full gates: the orchestrator runs it itself, through
+`bash scripts/attest.sh -- bash scripts/gates.sh` with the Bash tool's
+`run_in_background`, then checks it with
+`bash scripts/attest.sh check -- bash scripts/gates.sh`;
+`bash scripts/procedure.sh <id> --parts GREEN` prints that step.
 
 **Parallelism is a capability, not the default.** With one worktree, which is
 every project until the user asks for or creates a second, nothing in this
