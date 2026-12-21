@@ -253,6 +253,13 @@ tip printed after the verdict, not the verdict. `stale`, `void` or `none`
 means the tree moved while it ran, or it never ran: find what changed, run it
 again, and say so in `## Notes`.
 
+The full gate run is GREEN's closing run,
+`bash scripts/attest.sh -- bash scripts/gates.sh`, made by the GREEN dispatch;
+at GATES you run it again only when
+`bash scripts/attest.sh check -- bash scripts/gates.sh` is not `fresh` with
+`exit: 0` or the story's `## Gate results` shows no passing run on that tree -
+a record that is fresh and passing already judged the code GATES holds.
+
 A required gate that failed (`exit: 1`, `N required gate(s) failed.`) goes to
 a **feature-developer** on the GATES row of `models.conf`. Its brief: the
 worktree's absolute path and "run every command from there"; the failing gate
@@ -522,6 +529,25 @@ A suite's `# fixture-only: <path>` line says it only writes its own copy of
 that path: the suite is then not selected for it, unless its source also
 names the path under `$REPO_ROOT/`.
 
+Verification is a ladder, and every rung is something you run, or have run
+under `scripts/attest.sh` and check - never something you are told:
+
+- **A report of success is a claim.** Read the files the subagent says it
+  wrote. Its tests and its gate run - `--fast` in RED, the full run in
+  GREEN - ran through `bash scripts/attest.sh --`, and
+  `bash scripts/attest.sh check -- <the same words>` is how you check that
+  claim without paying for the run twice: `fresh` means it ran on the tree as it
+  is now, and you read its `exit:`, `last:` and log; `stale`, `void` or `none`
+  means you run it, directly - you run only `check`, never `attest.sh --`
+  yourself, except for the full gates at GATES and the self-test, which are
+  yours (above). The full gate run is still run, never assumed, before
+  anything is declared done.
+- **A claim about what a runner discovers is checked by running the runner.**
+  Never by reading its configuration. Ask `vitest list`, `pytest
+  --collect-only`, `cargo test --workspace --no-run` what they can see, and
+  record the answer as a `discovery` line in `project.conf`. `quality-gates`
+  has the case where a coverage threshold covered a directory no project ran.
+
 **REVIEW → DONE.** Only once the PR is merged. Set the phase to DONE, clear the
 lock with `bash scripts/phase.sh clear`, and relay the report that
 `phase.sh set <id> DONE` printed — the output of `bash scripts/plan.sh after
@@ -566,6 +592,12 @@ then leave REVIEW deliberately, with `bash scripts/phase.sh set $1 GATES` or
 `RED`, or put the `AMEND` question to the user. Setting the phase, clearing
 the lock, reading the CI timings and relaying `bash scripts/plan.sh after $1`
 stay yours.
+
+When a story closes, and at the end of every run, the report of what comes next
+is the output of `bash scripts/plan.sh after <id>` (which `phase.sh set <id>
+DONE` prints for you), relayed to the user as printed - never reconstructed
+from memory. Your messages to the user follow `rules.md`, "Reporting to the user";
+story files and handoffs do not, and stay complete.
 
 **Returning to RED from GREEN or GATES.** A test that is wrong sends the story
 back to RED; it is never edited into passing. The trigger is wider than that,
@@ -686,6 +718,29 @@ Rules for you as orchestrator:
 - Stop and ask the user on any product ambiguity. Do not invent scope. A
   subagent that escalates a scope question instead of resolving it quietly has
   done the right thing; answer it rather than sending it back.
+
+For each phase, dispatch the specialist as a subagent and give it everything it
+needs in the prompt — it starts with an empty context. Take each section below
+with `bash scripts/story.sh section <id> <name>` and paste it, rather than
+reading the whole story file:
+
+- the story id and file path
+- the acceptance criteria, restated (`Acceptance criteria`)
+- the story's `## Contract` (`Contract`) - module paths, exact signatures, the
+  semantics behind each number, the accessible markup, the oracle partition,
+  and the callers of any existing export whose signature changes. The PLANNED
+  dispatch writes it before RED; RED may amend a block in place with a reason,
+  and GREEN builds what the amended block says. See `story-authoring`
+- the relevant wiki constraints
+- the exact command to run its tests or gates
+
+Dispatch each one on the model `## Model guidance` plans for that phase, passed
+explicitly - it can differ from the agent's own `model:`: `lead-po` is declared
+`fable` and SCAFFOLD runs it on `opus`.
+
+**Record the resolved model of every dispatch in the story**, by name, under
+`## Model guidance`, never the word "default": a subagent that was overridden
+is asked to say so, and you write down what actually ran.
 
 The roles split by kind of work, a decision rather than a default. The user's
 split of 2026-11-11: `/advance-story`, `/complete-story` and `/security-audit`

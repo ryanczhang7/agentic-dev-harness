@@ -5,7 +5,7 @@ slug: the-orchestrating-rules-in-lead-po-md-mo
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-156-the-orchestrating-rules-in-lead-po-md-mo
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering, both DONE: it moves text under HARNESS-153's check, and its worktree rules go into the skill HARNESS-154 created. HARNESS-155 (DONE) wrote to the same files first; the numbers below are read after it
 touches: [.claude/agents/lead-po.md, .claude/harness/procedure.md, .claude/skills/parallel-stories/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/attest.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -527,6 +527,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-153 to 160 from the runtime audit, round 2 ("careful" group), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED re-plan (2026-12-21): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override in its brief. Re-measured against `main` at 6751f37 after HARNESS-153..155 merged.
 - RED (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
+- GREEN (2026-12-21): `feature-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override in its brief.
 ## Out of scope
 
 - **The duplicated generator and needle material in `test-developer.md`
@@ -813,10 +814,21 @@ plan, this handoff).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-21T09:26:11Z
+    commit: e3d2675 (working tree had uncommitted changes)
+    tree:   c715451226c684d80c050075645771df8ccb36c8
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -924,3 +936,19 @@ plan, this handoff).
   half's list keeps every check AC-3 protects. The eight fixture lines
   dropped from the "today's words" control described a bullet lead-po.md
   will no longer hold. C-5 was amended in place, with its reason, as RED may.
+- GREEN verified by the orchestrator (2026-12-21). `attest.sh check` was
+  `fresh` for both closing runs on tree e79b1f7, so neither was re-run:
+  - The judging suites exited 0 with `8 harness suite(s) passed.`, every
+    floor met. Log: `attest-logs/20261221T092011Z.147632.log`.
+  - `gates.sh` exited 0 with `All required gates passed (0 ran, 7
+    unconfigured, 0 known).`. Log: `attest-logs/20261221T092611Z.168002.log`.
+
+  `lead-po.md` is 11,082 bytes, against a bound of 12,019. Its headings now
+  have `## Rules you share with the orchestrator` where `## Orchestrating`
+  was, and no `## More than one worktree`. The GATES print is 28,787 bytes,
+  63 under its bound. `mutate.sh --check` was clean.
+
+  Placement note: the GREEN part's long-runs paragraph sits one paragraph
+  after RED's planned spot, after "When it exits", so that "When it exits"
+  still refers to step 5's run. No test or size is affected. DV-1..3 and the
+  `--changed` self-test are left to GATES.
