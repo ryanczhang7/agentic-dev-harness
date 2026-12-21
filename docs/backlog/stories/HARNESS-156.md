@@ -4,8 +4,8 @@ title: The orchestrating rules in lead-po.md move to the procedure the orchestra
 slug: the-orchestrating-rules-in-lead-po-md-mo
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-156-the-orchestrating-rules-in-lead-po-md-mo
 depends_on: [HARNESS-153, HARNESS-154]      # true ordering, both DONE: it moves text under HARNESS-153's check, and its worktree rules go into the skill HARNESS-154 created. HARNESS-155 (DONE) wrote to the same files first; the numbers below are read after it
 touches: [.claude/agents/lead-po.md, .claude/harness/procedure.md, .claude/skills/parallel-stories/SKILL.md, .claude/tests/rules-map.conf, .claude/tests/rules-corpus.txt, .claude/tests/rules-trim.test.sh, .claude/tests/attest.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/phase.test.sh, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/story.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1140,3 +1140,10 @@ Verdict: Ship.
   myself with `bash scripts/attest.sh -- bash scripts/gates.sh` on tree
   31681d3: `exit: 0`, `All required gates passed (0 ran, 7 unconfigured, 0
   known).`, `fresh`. Round 2 reviewed the fix: `Verdict: Ship.`
+- DONE (2026-12-21): PR #253 merged 2026-12-21T16:12:34Z, merge commit
+  aff5a65. No comments or reviews. CI on the PR:
+  - `boundaries` passed in 8s.
+  - `gates` passed in 2m46s, of which the self-test step took 2m40s
+    (14:30:06 to 14:32:46).
+  - The job sets no `timeout-minutes`, so it runs under GitHub's default and
+    is far from any limit.
