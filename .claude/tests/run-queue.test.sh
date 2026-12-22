@@ -863,11 +863,11 @@ h157_source_checks() {
   assert_eq "HARNESS-157 AC-2: no line of a queue case holds a fixed numeric sleep: each wait is a hold_for" \
     "" "$(h157_scan "$1" sleeps)"
   assert_eq "HARNESS-157 AC-2: the ten waits of the queue cases, in call order, are C-2's nominal seconds" \
-    "3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75" "$(h157_scan "$1" waits)"
+    "3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75" "$(h157_scan "$1" waits)"
   s="$(h157_scan "$1" sum)"; h="$(h157_hund "$s")"
-  assert_eq "HARNESS-157 AC-6: the ten nominal waits sum to C-2's 16.50 s" 16.50 "$s"
-  assert_eq "HARNESS-157 AC-6: the ten nominal waits sum to at most 17.00 s (30.50 s before)" yes \
-    "$(if [ "$h" != no ] && [ "$h" -le 1700 ]; then printf yes; else printf 'no (%s)' "$s"; fi)"
+  assert_eq "HARNESS-157 AC-6: the ten nominal waits sum to C-2's 17.50 s" 17.50 "$s"
+  assert_eq "HARNESS-157 AC-6: the ten nominal waits sum to at most 17.50 s (30.50 s before)" yes \
+    "$(if [ "$h" != no ] && [ "$h" -le 1750 ]; then printf yes; else printf 'no (%s)' "$s"; fi)"
 }
 
 describe "HARNESS-157  the poll is half a second; every wait in a queue case is poll intervals plus a margin, stretched"
@@ -903,7 +903,7 @@ assert_eq "HARNESS-157 AC-2 control: precondition: the copy differs from this fi
   1 "$(printf '%s\n' "$H157_N" | awk 'NF { n++ } END { print n + 0 }')"
 assert_eq "HARNESS-157 AC-2 control: the scan of that copy gives exactly one line, <line>: a fixed sleep in a queue case" \
   "$H157_N: a fixed sleep in a queue case" "$(h157_scan "$W/h157-putback" sleeps)"
-assert_eq "HARNESS-157 AC-6 control: and that copy's waits sum to 18.25 s, over 17.00" 18.25 "$(h157_scan "$W/h157-putback" sum)"
+assert_eq "HARNESS-157 AC-6 control: and that copy's waits sum to 19.25 s, over 17.50" 19.25 "$(h157_scan "$W/h157-putback" sum)"
 awk 'index($0, "# === queue cases (HARNESS-157 C-4)") != 1' "$H132_SELF" > "$W/h157-nomark"
 assert_eq "HARNESS-157 C-4 control: a copy without the queue-case marker is reported, never scanned as empty" \
   "no queue-case marker" "$(h157_scan "$W/h157-nomark" sleeps)"
@@ -916,8 +916,8 @@ awk '$0 ~ /^hold_for 2 0\.75 / { print "hold_for 2 0.75; sleep 30   # a second c
   "$H132_SELF" > "$W/h157-two"
 assert_eq "HARNESS-157 R-2 control: sleep 3.5 with the old hold_for left in its comment is reported, exactly that line" \
   "$H157_N: a fixed sleep in a queue case" "$(h157_scan "$W/h157-cmt" sleeps)"
-assert_eq "HARNESS-157 R-2 control: and that copy's waits sum to 18.25 s, the sleep's 3.5 and not the comment's 1.75" \
-  18.25 "$(h157_scan "$W/h157-cmt" sum)"
+assert_eq "HARNESS-157 R-2 control: and that copy's waits sum to 19.25 s, the sleep's 3.5 and not the comment's 1.75" \
+  19.25 "$(h157_scan "$W/h157-cmt" sum)"
 assert_eq "HARNESS-157 R-2 control: hold_for 2 0.75; sleep 30 is reported, exactly that line: the second command's fixed sleep is not hidden by the first's hold_for" \
   "$H157_N: a fixed sleep in a queue case" "$(h157_scan "$W/h157-two" sleeps)"
 # The holder exemption, over a copy with twelve lines appended (L = this
@@ -953,8 +953,8 @@ $((H157_L + 4)): a fixed sleep in a queue case
 $((H157_L + 5)): a fixed sleep in a queue case
 $((H157_L + 7)): a wait for the sleep held in \$h157_p, in a queue case
 $((H157_L + 9)): a fixed sleep in a queue case" "$(h157_scan "$W/h157-bg" sleeps)"
-assert_eq "HARNESS-157 C-4 control: and that copy sums 16.50 + 2.5 + 3 + 3 + 0.5 + 2 x 3 (the function called twice) = 31.50, the holder not counted" \
-  31.50 "$(h157_scan "$W/h157-bg" sum)"
+assert_eq "HARNESS-157 C-4 control: and that copy sums 17.50 + 2.5 + 3 + 3 + 0.5 + 2 x 3 (the function called twice) = 32.50, the holder not counted" \
+  32.50 "$(h157_scan "$W/h157-bg" sum)"
 assert_eq "HARNESS-157 C-4 control: the real holder, sleep 600 & SP=\$!, and its kill-then-wait are in a queue case and are not reported" \
   "holder below the marker: yes, wait below the marker: yes, reported: none" \
   "holder below the marker: $(h157_below 'sleep 600 & SP=$!; BG="$BG $SP"'), wait below the marker: $(h157_below 'kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null'), reported: $(h157_scan "$H132_SELF" sleeps | awk 'NF { n++ } END { print (n ? n : "none") }')"
@@ -979,9 +979,9 @@ ONE
 assert_eq "HARNESS-157 R-1 control: a fixed sleep inside a one-line function, h157_g() { sleep 30; }, is reported on its definition line, and nothing else in that copy is" \
   "$((H157_L + 1)): a fixed sleep in a queue case" "$(h157_scan "$W/h157-one" sleeps)"
 assert_eq "HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, 1.50 for the line after it, and 31.00 for a one-line function that calls h157_h" \
-  "3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50 31.00" "$(h157_scan "$W/h157-one" waits)"
-assert_eq "HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 + 31 = 171.50" \
-  171.50 "$(h157_scan "$W/h157-one" sum)"
+  "3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50 31.00" "$(h157_scan "$W/h157-one" waits)"
+assert_eq "HARNESS-157 R-1 control: and that copy sums 17.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 + 31 = 172.50" \
+  172.50 "$(h157_scan "$W/h157-one" sum)"
 
 # === queue cases (HARNESS-157 C-4): every wait below is hold_for, never a fixed sleep ===
 
@@ -1218,7 +1218,7 @@ bypass_case() {
   RQ_XLOCK="$2"; RQ_XPID="$3"
   rq_run p "$B" "$lbl" scripts/gates.sh
   wait_until 60 started_or_queued "$B" "$W/$lbl.err"
-  hold_for 2 0.25   # at least two poll intervals after it queued
+  hold_for 2 0.75   # at least two poll intervals after it queued
   assert_eq "$lbl: B queues behind the live holder" 1 "$(count_line "$(q1 scripts/gates.sh)" "$W/$lbl.err")"
   assert_eq "$lbl: B has not started its work, over two poll intervals after it queued" absent "$(present "$B/m/k/started")"
   assert_eq "$lbl: the holder's lock is byte-identical" "$before" "$(qlock)"

@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -689,6 +689,7 @@ name, below the table.
 - DIFF-REVIEW (2026-12-22), round 2: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. `Verdict: fix 1 first.` One Must-fix and one Should-fix, both routed RED (R-2).
 - RED R-2 (2026-12-22): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Two dispatches (edits while the old self-test held the lock, then runs). Added 3 controls; floor 1048 -> 1051; M-4 and M-5 earned.
 - ADJUDICATE (2026-12-22), AM-1 (AC-6 cap 17.0 -> 17.5): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Upheld; the user had chosen this option.
+- RED R-3 (2026-12-22): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. bypass_case margin 0.25 -> 0.75 and the pins it moves; floor stays 1051; one earning mutation (7 red, restored).
 ## Out of scope
 
 - **Splitting the suite** (HARNESS-158) and **`SELFTEST_JOBS=5` on CI**
@@ -721,15 +722,15 @@ fixture run for what is a property of a run (AC-1's environment).
 | AC-1 | `POLL10` is `POLL` in tenths (`0.5 5`) | in-shell | mechanical |
 | AC-1 | a queue-on run through `rq_run` sees `HARNESS_RUN_QUEUE_POLL=0.5`, `HARNESS_RUN_QUEUE_HEARTBEAT=1` | fixture run | mechanical |
 | AC-2 | no foreground numeric `sleep` below the queue-case marker | static | mechanical |
-| AC-2 | the ten waits, in call order, are C-2's: `3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75` | static | settled, read out |
+| AC-2 | the ten waits, in call order, are C-2's: `3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75` (R-3: was `... 1.25 1.25 1.25 ...`) | static | settled, read out |
 | AC-2 | `hold_len 2 0.75` at stretch 2.5 is 4.4; at 1.0 is 1.8; `hold_len 2 2.0` at 1.0 is 3.0 | in-shell | mechanical |
 | AC-2 / C-1 | `hold_for` starts one process, its `sleep` (a `bash -x` trace, `trace_externals`) | in-shell | mechanical |
 | AC-2 control | a copy with the reverse case's wait put back as `sleep 3.5`: exactly one differing line (precondition), and exactly one report, `<line>: a fixed sleep in a queue case` | static, fixture | mechanical |
-| AC-6 control | that copy sums to 18.25 s, over 17.00 | static, fixture | mechanical |
+| AC-6 control | that copy sums to 19.25 s, over 17.50 (R-3: was 18.25, over 17.00) | static, fixture | mechanical |
 | C-4 control | a copy without the marker prints `no queue-case marker` | static, fixture | mechanical |
-| C-4 control | a copy with twelve lines appended: of a holder `sleep 600 & h157_p=$!`, `sleep 2.5 && :`, `sleep 3 & wait`, `sleep 3 &> /dev/null`, `sleep .5`, a kill-then-wait for the holder, a bare `wait "$h157_p"`, and `sleep 3& wait $!` in a function called twice, exactly the six waits are reported, and the copy sums to 31.50 | static, fixture | mechanical |
+| C-4 control | a copy with twelve lines appended: of a holder `sleep 600 & h157_p=$!`, `sleep 2.5 && :`, `sleep 3 & wait`, `sleep 3 &> /dev/null`, `sleep .5`, a kill-then-wait for the holder, a bare `wait "$h157_p"`, and `sleep 3& wait $!` in a function called twice, exactly the six waits are reported, and the copy sums to 32.50 (R-3: was 31.50) | static, fixture | mechanical |
 | C-4 control | the real holder `sleep 600 & SP=$!; ...` and `kill "$SP" ...; wait "$SP" ...` are below the marker, and the real file reports nothing | static | mechanical |
-| AC-6 | the nominal sum is 16.50, and at most 17.00 | static | mechanical |
+| AC-6 | the nominal sum is 17.50, and at most 17.50 (R-3, AM-1: was 16.50, at most 17.00) | static | mechanical |
 | AC-3 | no test of its own here: the ten waits change, no title is added to or removed from an existing case; DV-8 compares the titles at GATES | - | deferred |
 | AC-4, AC-5, AC-6's 84 s | DV-1..DV-7, at GATES | - | deferred |
 
@@ -1471,6 +1472,118 @@ log:      .claude/state/attest-logs/20261222T162301Z.958.log
 
 **GREEN.** A no-op: no production script changes. Only the test file, the
 two floors files and this story change.
+
+### R-3 (the `bypass_case` wait is too short to see the slow leak under load)
+
+- **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2026-12-22, ADJUDICATE dispatch for AM-1, which read the raw DV-2 log and upheld the margin as DV-2's remedy
+
+**Which test, what it asserted, what was wrong.** `bypass_case` in
+`.claude/tests/run-queue.test.sh` (called twice, `ac6-wrong-pid` and
+`ac6-wrong-path`) waits `hold_for 2 0.25` (1.25 s nominal) and then asserts
+"B has not started its work, over two poll intervals after it queued". The
+assertion is right. The wait was too short: under P-2 in DV-2's first loaded
+run (GATES after R-2, tree 0fe1445), B had already taken the lock when it
+was read, but had not yet written its start marker, so the assertion stayed
+green. Evidence: `## Deferred verifications`, "Results after R-2"; raw log
+lines 355-380 of `h157-r3-dv2.log`.
+
+**How it was found.** DV-2 in GATES after R-2. Its own text names the remedy:
+a larger margin at that site, never a weaker assertion.
+
+**What changes.** The margin only: `hold_for 2 0.25` becomes
+`hold_for 2 0.75` at the one `bypass_case` call site (1.75 s nominal, the
+margin of the suite's other two-interval waits). The ten waits become
+`3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75`, if `bypass_case`'s wait
+is the 6th and 7th in call order; the test developer confirms the order from
+the scan. The nominal sum becomes 17.50, and AC-6's cap becomes 17.5 s (AM-1,
+approved by the user). Each pinned value that follows moves with it: the
+waits list and sum assertions, the cap assertion, and each control whose
+expected waits or sum includes the ten. No assertion title loses meaning, and
+no assertion is weakened.
+
+**Re-verification (the user's decision, 2026-12-22):** DV-2, DV-6, DV-7 and
+DV-8 only.
+
+**What it asserts now (RED, test developer, `opus-5.5`, resolved claude-opus-5-5).**
+One line of `bypass_case` (`.claude/tests/run-queue.test.sh`, line 1221)
+and the values it moves; the AC-5 live-pid `hold_for 2 0.25` (line 1167) is
+untouched. Read from the scan itself, `h157_scan <file> waits|sum`: the
+`bypass_case` wait is the 6th and 7th in call order, as R-3 supposed.
+
+- `bypass_case`: `hold_for 2 0.25` -> `hold_for 2 0.75` (1.25 s -> 1.75 s nominal), comment kept
+- AC-2 ten waits: `3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75` -> `3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75`
+- AC-6 nominal sum: 16.50 -> 17.50 (title "C-2's 16.50 s" -> "C-2's 17.50 s")
+- AC-6 cap: at most 17.00 s (`-le 1700`) -> at most 17.50 s (`-le 1750`), per AM-1
+- AC-6 put-back control (`h157-putback`): 18.25 over 17.00 -> 19.25 over 17.50 (17.50 - 1.75 + 3.5); still over the cap, so still a control
+- R-2 control (`h157-cmt`): 18.25 -> 19.25, title with it; `h157-two` pins only the reported line, unchanged
+- C-4 control (`h157-bg`): 16.50 + ... = 31.50 -> 17.50 + ... = 32.50
+- R-1 control (`h157-one`): waits list's first ten as AC-2's; sum 16.50 + ... = 171.50 -> 17.50 + ... = 172.50
+
+No assertion added, removed or weakened: run-queue still executes 1051, the
+floor in `floors.conf` stays 1051.
+
+**The suite, attested.**
+
+```
+run-queue: 1051 passed, 0 failed
+assertion floors: all 2 suite(s) met their declared floor (1060 assertions executed, 1060 declared).
+2 harness suite(s) passed.
+
+command:  bash scripts/selftest.sh run-queue floors
+tree:     944b52cffc30f13f68098224d2db10574198bdd0
+status:   ok
+exit:     0
+last:     2 harness suite(s) passed.
+log:      .claude/state/attest-logs/20261222T233211Z.1558739.log
+```
+
+`attest.sh check -- bash scripts/selftest.sh run-queue floors` after
+`gates.sh --fast`: `fresh`. `gates.sh --fast`: `last: All required gates
+passed (0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261222T234324Z.1593549.log`.
+
+**What earns it.** The corrected pins were written while the code exists, so
+one mutation: the `bypass_case` margin put back to 0.25.
+
+```
+$ bash scripts/mutate.sh .claude/tests/run-queue.test.sh '1221s/hold_for 2 0\.75/hold_for 2 0.25/' -- bash scripts/selftest.sh run-queue
+=== mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by 1221s/hold_for 2 0\.75/hold_for 2 0.25/) ===
+  1221 -   hold_for 2 0.75   # at least two poll intervals after it queued
+  1221 +   hold_for 2 0.25   # at least two poll intervals after it queued
+    FAIL HARNESS-157 AC-2: the ten waits of the queue cases, in call order, are C-2's nominal seconds
+         expected: 3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75
+         actual:   3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75
+    FAIL HARNESS-157 AC-6: the ten nominal waits sum to C-2's 17.50 s
+         expected: 17.50
+         actual:   16.50
+    FAIL HARNESS-157 AC-6 control: and that copy's waits sum to 19.25 s, over 17.50
+         expected: 19.25
+         actual:   18.25
+    FAIL HARNESS-157 R-2 control: and that copy's waits sum to 19.25 s, the sleep's 3.5 and not the comment's 1.75
+         expected: 19.25
+         actual:   18.25
+    FAIL HARNESS-157 C-4 control: and that copy sums 17.50 + 2.5 + 3 + 3 + 0.5 + 2 x 3 (the function called twice) = 32.50, the holder not counted
+         expected: 32.50
+         actual:   31.50
+    FAIL HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, 1.50 for the line after it, and 31.00 for a one-line function that calls h157_h
+         expected: 3.00 1.75 1.75 1.00 1.25 1.75 1.75 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50 31.00
+         actual:   3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50 31.00
+    FAIL HARNESS-157 R-1 control: and that copy sums 17.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 + 31 = 172.50
+         expected: 172.50
+         actual:   171.50
+run-queue: 1044 passed, 7 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261222T233821Z.1575890.bak) ===
+  1221:   hold_for 2 0.75   # at least two poll intervals after it queued
+
+$ bash scripts/mutate.sh --check
+mutate: no stranded mutation; nothing of a previous run is in the tree.
+```
+
+Seven red, every pin the margin moves. The cap assertion ("at most 17.50 s")
+stays green under this mutation, as it should: 16.50 is under the cap. What
+shows the cap still bites is the put-back control above it, 19.25 over 17.50.
+
+**GREEN:** a no-op: no production script changes.
 
 ## Diff review
 
