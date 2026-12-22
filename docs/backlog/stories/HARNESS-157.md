@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -425,6 +425,94 @@ before and `.505646` after. The 18 titles added are all HARNESS-157's:
     ok   HARNESS-157 C-4 control: only a pid holder, sleep N & <name>=$!, is exempt: sleep 2.5 &&, sleep 3 & wait, sleep 3 &> /dev/null, sleep .5, an unkilled wait for the holder and sleep 3& wait in a function are each reported
     ok   HARNESS-157 C-4 control: the real holder, sleep 600 & SP=$!, and its kill-then-wait are in a queue case and are not reported
 ```
+
+
+### Results after R-1 (GATES, 2026-12-22, tree cd3b810)
+
+R-1 changed the test file, so every DV was run again on the tree the PR
+carries, with the same commands as the first round. All eight are met
+again. The first round's results above stand as history. DV-8's
+"before" log is reused, because the baseline commit is unchanged. After
+the sequence, `mutate.sh --check` printed: no stranded mutation.
+
+```
+DV1:
+run-queue: 791 passed, 257 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T224755Z.460.bak) ===
+DV3:
+run-queue: 1046 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T231822Z.54553.bak) ===
+DV4:
+run-queue: 829 passed, 219 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261221T233437Z.75106.bak) ===
+DV5:
+run-queue: 1021 passed, 27 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-lock.sh.20261222T002655Z.135101.bak) ===
+DV-3 failures (exactly C-3's two, plus the floor):
+    FAIL ac6-wrong-pid: B queues behind the live holder
+    FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+FAIL run-queue  did 1046 units of work, below the floor of 1048 in .claude/tests/floors.conf
+1 of 1 harness suite(s) FAILED.
+DV-4 C-3 assertions:
+    FAIL AC-2: B's work saw no other run in progress as it ended
+    FAIL AC-2: B's work saw no other run in progress as it started
+    FAIL AC-2: C's work saw no other run in progress as it ended
+    FAIL AC-2: C's work saw no other run in progress as it started
+DV-5 C-3 assertions:
+    FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+DV-1 C-3 assertions:
+    FAIL AC-5 live: and the lock is byte-identical: a live pid is never reclaimed
+    FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+    FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+DV-2 (three runs under load; nine titles x 3 = 27 of 27 red):
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 960 passed, 88 failed
+selftest: 538 passed, 0 failed
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 965 passed, 83 failed
+selftest: 538 passed, 0 failed
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 965 passed, 83 failed
+selftest: 538 passed, 0 failed
+      3     FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL AC-2 reverse: A's full gates.sh has not started its gate command while X's --changed run holds, over two poll intervals after it queued
+      3     FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+      3     FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3     FAIL ac6-wrong-path: B has not started its work, over two poll intervals after it queued
+      3     FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261222T003106Z.152087.bak) ===
+DV-6 (attested, log .claude/state/attest-logs/20261222T012318Z.490952.log, exit 0, 8388 s, check: fresh; all 40 suite summaries 0 failed; WAIT_STRETCH 1.3 in all ten):
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+DV-7: workflow_dispatch run 50918117196 on d7124ae, conclusion success; 75.9 s against 84:
+2026-12-21T22:55:33.4399000Z === run-queue ===
+2026-12-21T22:56:49.3607097Z run-queue: 1048 passed, 0 failed
+2026-12-21T22:56:49.3617348Z === security-audit ===
+DV-8: 1027 titles at 05d349d, 1048 now. None is missing (the only two inexact
+baseline lines differ only by the pid in run-queue.lock.<pid>). 21 HARNESS-157
+titles are added: the first round's 18 plus R-1's 3 controls.
+```
+
+The R-1 open item: the HARNESS-111 `changed_pair "AC-1 every suite"` failure
+seen once in R-1's first M-1 run did not recur. All ten DV-6 runs passed at
+1048, as did every unmutated run since; its cause is still not known.
 
 ## Amendments
 
@@ -1185,8 +1273,8 @@ record will go stale once the test file changes.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-21T22:46:38Z
-    commit: 611df83
+    run:    2026-12-22T03:43:37Z
+    commit: d7124ae
     tree:   048c24aeca80313d9525b31b4c0cc7ac9a5f90e4
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -1276,3 +1364,4 @@ record will go stale once the test file changes.
   was dispatched in this phase.
 - GREEN after R-1 (2026-12-21): a verified no-op again. No feature-developer was dispatched, and `git diff origin/main...HEAD -- scripts/` is empty. The suite record from R-1's RED (`selftest.sh run-queue floors`: exit 0, `2 harness suite(s) passed.`, run-queue 1048/0) and its `gates.sh --fast` record are both `fresh` on tree cd3b810. The closing full run, `bash scripts/attest.sh -- bash scripts/gates.sh`, exited 0 with `All required gates passed (0 ran, 7 unconfigured, 0 known).`; its log is `.claude/state/attest-logs/20261221T224637Z.1275.log`, and its record is `fresh`.
 - R-1 open item for GATES: the first M-1 mutation run also failed four assertions in HARNESS-111's `changed_pair "AC-1 every suite"` case ("precondition: A is still running at that moment" was gone). The cause is not known, and it has not recurred in five runs since. The DV-6 ten-run loop in GATES re-runs that case under load.
+- GATES after R-1 (2026-12-22): every DV was run again on tree cd3b810, and all eight are met (`## Deferred verifications`, "Results after R-1"). CI measured run-queue at 75.9 s (run 50918117196). The ten loaded runs all passed at 1048. The changed_pair failure from R-1's first M-1 run did not recur. `mutate.sh --check` is clean, and the full `gates.sh` exited 0 after the restores. No subagent was dispatched in this phase. Next is GATES → REVIEW: diff review round 2 (a review of the R-1 fix) and a fresh `--changed` self-test.
