@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -105,7 +105,7 @@ repository's `project.conf` has an empty command. The artifact is judged by
   runs go through the same loop and are reported red by it, so the loop can
   report a failure.
 - **AC-6 (the saving)** — Given the suite's source, when the static check
-  sums the ten nominal waits, then the total is at most 17.0 s. *Control:*
+  sums the ten nominal waits, then the total is at most 17.5 s. *Control:*
   the baseline file sums to 30.5 s and fails. And on one serial CI run of
   the branch the suite takes at most 84 s, against 94 s on 12-07 (DV-7).
 
@@ -139,10 +139,10 @@ AC-6 sum are unchanged.
 | `pair_case`, the other two calls | 3.5 each | 1.75 each, `hold_for 2 0.75` | two intervals and a margin |
 | AC-2 (760) | 2 | 1.0, `hold_for 2 0` | both waiters have tried the queue twice; nothing is asserted absent here |
 | live pid (858) | 2.5 | 1.25, `hold_for 2 0.25` | |
-| `bypass_case`, twice (912) | 2.5 each | 1.25 each | |
+| `bypass_case`, twice (912) | 2.5 each | 1.75 each, `hold_for 2 0.75` (AM-1; was 1.25, `hold_for 2 0.25`) | DV-2 found 0.25 too short for the race under load |
 | `changed_pair`, twice (1166) | 3.5 each | 1.75 each | |
 | reverse (1233) | 3.5 | 1.75 | |
-| **Sum** | **30.5** | **16.5** | |
+| **Sum** | **30.5** | **17.5** (AM-1; was 16.5) | |
 
 `pair_case` takes the margin as an argument. The HARNESS-132 block's own
 children (1 s, 3 s, a 20 s bound, lines 596-663) test the wait helpers
@@ -519,6 +519,65 @@ The R-1 open item: the HARNESS-111 `changed_pair "AC-1 every suite"` failure
 seen once in R-1's first M-1 run did not recur. All ten DV-6 runs passed at
 1048, as did every unmutated run since; its cause is still not known.
 
+**Results after R-2** (GATES, 2026-12-22, tree 0fe1445, commit f4741a6). DV-1, DV-3, DV-4, DV-5, DV-6, DV-7 and DV-8 are met. **DV-2 is not met:** in the first of its three runs, the `ac6-wrong-pid` and `ac6-wrong-path` "has not started ... over two poll intervals" assertions passed (25 of 27 red). In that run each case went red on its next assertion, "the holder's lock is byte-identical": the lock had been taken by B (pid 164714), so the leak happened, and the "has not started" read came before B wrote its start marker. Under DV-2's own rule this is the halved wait being blind at that site, and its remedy is a larger margin there (R-3).
+
+```
+DV-1:
+=== mutate: scripts/run-queue.sh (1 line(s) changed by s/^run_queue_alive() { kill -0 "\$1" 2>\/dev\/null; }$/run_queue_alive() { return 1; }/) ===
+run-queue: 794 passed, 257 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261222T163927Z.428.bak) ===
+DV-3:
+=== mutate: scripts/run-queue.sh (1 line(s) changed by s/ && \[ "\$pid" = "\${HARNESS_RUN_QUEUE_PID:-}" \]//) ===
+run-queue: 1049 passed, 2 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261222T174253Z.67010.bak) ===
+DV-4:
+=== mutate: scripts/run-queue.sh (1 line(s) changed by s/^    if ln "\$1" "\$2" 2>\/dev\/null; then$/    if cp -f "$1" "$2" 2>\/dev\/null; then/) ===
+run-queue: 832 passed, 219 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261222T175427Z.85510.bak) ===
+DV-5:
+=== mutate: scripts/run-lock.sh (1 line(s) changed by s/^    "scripts\/selftest.sh --changed"|"scripts\/selftest.sh --changed "\*) return 0 ;;$/    "s
+run-queue: 1024 passed, 27 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-lock.sh.20261222T182415Z.132794.bak) ===
+DV-2 (P-2, three runs under four-way load), per-run summaries:
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 970 passed, 81 failed
+selftest: 536 passed, 2 failed
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 970 passed, 81 failed
+selftest: 538 passed, 0 failed
+boundaries: 751 passed, 0 failed
+gates: 1242 passed, 0 failed
+run-queue: 968 passed, 83 failed
+selftest: 538 passed, 0 failed
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261222T182813Z.149323.bak) ===
+DV-2 "over two poll intervals" failures, all three runs (25 of 27):
+      3 FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+      3 FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+      3 FAIL AC-2 reverse: A's full gates.sh has not started its gate command while X's --changed run holds, over two poll intervals after it queued
+      3 FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+      3 FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3 FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      3 FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+      2 FAIL ac6-wrong-path: B has not started its work, over two poll intervals after it queued
+      2 FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+DV-2 run 1, the two cases that stayed green on that title (log lines 364-375):
+    FAIL ac6-wrong-pid: the holder's lock is byte-identical
+    FAIL ac6-wrong-path: the holder's lock is byte-identical
+DV-6: attest log .claude/state/attest-logs/20261222T192610Z.491780.log, WAIT_STRETCH 1.4, record fresh:
+     10 run-queue: 1051 passed, 0 failed
+DV-7: workflow_dispatch run 51112216340 on f4741a6, conclusion success; 73.2 s against 84:
+2026-12-22T16:46:06.7351935Z === run-queue ===
+2026-12-22T16:47:19.9169604Z === security-audit ===
+DV-8: against 05d349d, the only missing lines are the two pid-bearing HARNESS-140 titles:
+    ok   HARNESS-140 AC-1: afterwards the lock path is a directory holding exactly the planted run-queue.lock.31217
+    ok   HARNESS-140 AC-1: precondition: the real ln then exited non-zero, once (the planted run-queue.lock.31217 was in its way)
+added: 26 lines, 24 of them HARNESS-157 titles (21 + R-2's 3); the other 2 are the same two titles with today's pids
+```
+
+**Re-verification after R-3, by the user's decision (2026-12-22):** R-3 changes one margin and nothing else, so only DV-2 (the check that failed), DV-6 (the ten loaded runs), DV-7 (CI timing) and DV-8 (titles) run again. DV-1, DV-3, DV-4 and DV-5 put back defects whose catching assertions R-3 does not touch, and their round-3 results above stand.
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -545,6 +604,49 @@ seen once in R-1's first M-1 run did not recur. All ten DV-6 runs passed at
      entry. A change
      the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
      requested by the user, <date>`. -->
+
+- **AM-1 (AC-6).** AC-6 said: "Given the suite's source, when the static
+  check sums the ten nominal waits, then the total is at most 17.0 s." It
+  now says the same with **17.5 s** in place of 17.0 s. Nothing else in
+  AC-6 changes: the baseline control (30.5 s, fails) and the CI bound (at
+  most 84 s, DV-7) stand. With it, C-2's `bypass_case` row becomes 1.75 s
+  each, `hold_for 2 0.75`, and C-2's sum 17.5.
+  **Why.** DV-2 was not met on tree 0fe1445 ("Results after R-2"): in run 1
+  of 3 under P-2, `ac6-wrong-pid` and `ac6-wrong-path` passed "B has not
+  started its work, over two poll intervals after it queued" while the next
+  assertion, "the holder's lock is byte-identical", failed with the lock
+  already B's. The leak had happened inside the wait and the 1.25 s wait
+  ended before B wrote its start marker. DV-2's own text names the remedy,
+  "a larger margin at that site and never a weaker assertion"; the two
+  `bypass_case` calls at `hold_for 2 0.75` add 2 x 0.5 s, so the ten waits
+  sum to 17.5 s and the 17.0 s cap cannot hold. The cap was derived from
+  C-2's sum (16.5) plus half a second, not from a user-facing budget: the
+  saving AC-6 claims is still 13.0 s of 30.5 nominal, and the CI bound that
+  measures it is untouched (73.2 s last measured, about 1.3 s more at CI's
+  stretch, against 84 s).
+  **Why not the margin that fits the cap (0.5, sum exactly 17.0).** No run
+  has measured a 0.5 margin at any site; 0.75 is the margin of the five
+  other two-interval sites, all red in all three runs of the same log. A
+  margin chosen to fit the cap rather than the race would spend another
+  loaded DV-2 round to find out, with no slack left in AC-6 if it missed.
+  **Evidence.** `## Deferred verifications`, "Results after R-2" (the
+  25-of-27 block and "DV-2 run 1, the two cases that stayed green"); raw
+  log `h157-r3-dv2.log`, lines 355-380 for run 1, lines 1175-1188 and
+  1966-1983 for the same two cases red in runs 2 and 3.
+  **Approved by the user, 2026-12-22**, from three options put to them (0.5
+  within the cap; 0.75 with the cap at 17.5; back to 2.5 with the cap at
+  19.0): 0.75 with the cap at 17.5.
+  **Judgement: upheld.** (a) The evidence shows the wait, not another
+  defect: the mutation was applied and restored byte-for-byte, the same two
+  titles are red in runs 2 and 3, and in run 1 the lock read immediately
+  after the green assertion carries B's pid and a fresh `started` stamp, so
+  the only thing missing at the read was B's marker. (b) The assertion is
+  right and stays byte-identical; only the margin moves, as DV-2 requires.
+  (c) The cap moves by exactly the two margins and no further. Not
+  established, and not part of this amendment: the live-pid site keeps
+  `hold_for 2 0.25`, the same margin that missed here; it was red in all
+  three runs, and the DV-2 re-run after R-3 is what judges it.
+- **Adjudicated AM-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-22, read the raw DV-2 log independently of the claimant's summary: run 1 (WAIT_STRETCH 1.3) has 7 of the 9 "has not started" titles red and the two `bypass_case` titles absent from the failures, with "the holder's lock is byte-identical" red for both and the lock naming pids 164714 and 165146 with `started` 18:30:21Z and 18:30:25Z in B's tree; runs 2 and 3 have all 9 red; the mutation's restore line is verified byte-for-byte. Recomputed the ten nominal waits from the suite's call sites at 0fe1445 by hand: 16.50 s now, 17.50 s with both `bypass_case` margins at 0.75. No loaded mutation run was repeated: a clean repeat would not refute a 1-in-3 miss.
 
 ## Suppressions
 
@@ -586,6 +688,7 @@ name, below the table.
 - RED R-1 edits (2026-12-21): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Edits only, no runs, because the old `--changed` self-test held the run lock. Added 3 controls; floor 1045 -> 1048.
 - DIFF-REVIEW (2026-12-22), round 2: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. `Verdict: fix 1 first.` One Must-fix and one Should-fix, both routed RED (R-2).
 - RED R-2 (2026-12-22): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Two dispatches (edits while the old self-test held the lock, then runs). Added 3 controls; floor 1048 -> 1051; M-4 and M-5 earned.
+- ADJUDICATE (2026-12-22), AM-1 (AC-6 cap 17.0 -> 17.5): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Upheld; the user had chosen this option.
 ## Out of scope
 
 - **Splitting the suite** (HARNESS-158) and **`SELFTEST_JOBS=5` on CI**
@@ -1663,3 +1766,4 @@ record will go stale once the test file changes.
 - R-1 open item for GATES: the first M-1 mutation run also failed four assertions in HARNESS-111's `changed_pair "AC-1 every suite"` case ("precondition: A is still running at that moment" was gone). The cause is not known, and it has not recurred in five runs since. The DV-6 ten-run loop in GATES re-runs that case under load.
 - GATES after R-1 (2026-12-22): every DV was run again on tree cd3b810, and all eight are met (`## Deferred verifications`, "Results after R-1"). CI measured run-queue at 75.9 s (run 50918117196). The ten loaded runs all passed at 1048. The changed_pair failure from R-1's first M-1 run did not recur. `mutate.sh --check` is clean, and the full `gates.sh` exited 0 after the restores. No subagent was dispatched in this phase. Next is GATES → REVIEW: diff review round 2 (a review of the R-1 fix) and a fresh `--changed` self-test.
 - GREEN after R-2 (2026-12-22): a verified no-op. No feature-developer was dispatched, and `git diff origin/main...HEAD -- scripts/` is empty. R-2's records are both `fresh` on tree 0fe1445: the suite record `selftest.sh run-queue floors` (exit 0, run-queue 1051/0) and the `gates.sh --fast` record. The closing full run, `bash scripts/attest.sh -- bash scripts/gates.sh`, exited 0 with `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261222T163152Z.1355.log`; its record is `fresh`.
+- GATES after R-2 (2026-12-22): every DV was run again on tree 0fe1445 (`## Deferred verifications`, "Results after R-2"). Seven are met: CI measured run-queue at 73.2 s (run 51112216340), the ten loaded runs all passed at 1051, and no title was lost. DV-2 is not met: in one of three loaded runs, the two `bypass_case` "has not started" assertions stayed green. The user chose to widen that margin to 0.75 and amend AC-6's cap to 17.5 s (AM-1, upheld by ADJUDICATE). The user also chose to re-verify only DV-2, DV-6, DV-7 and DV-8 after R-3. The full `gates.sh` was not run this round, because the next change is to a test file. `mutate.sh --check` is clean. The R-1 open item (HARNESS-111 changed_pair) did not recur.
