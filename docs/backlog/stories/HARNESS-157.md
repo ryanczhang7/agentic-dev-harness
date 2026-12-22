@@ -5,7 +5,7 @@ slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
 depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1786,9 +1786,9 @@ record will go stale once the test file changes.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-22T16:31:53Z
-    commit: 29ffa0c
-    tree:   a12d678e3579b32ed78055091c9c80e8890e8e6e
+    run:    2026-12-22T23:49:01Z
+    commit: ce4cab4
+    tree:   20759020feb55c30f42183ffaf1ff4b316572b81
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1880,3 +1880,4 @@ record will go stale once the test file changes.
 - GATES after R-1 (2026-12-22): every DV was run again on tree cd3b810, and all eight are met (`## Deferred verifications`, "Results after R-1"). CI measured run-queue at 75.9 s (run 50918117196). The ten loaded runs all passed at 1048. The changed_pair failure from R-1's first M-1 run did not recur. `mutate.sh --check` is clean, and the full `gates.sh` exited 0 after the restores. No subagent was dispatched in this phase. Next is GATES → REVIEW: diff review round 2 (a review of the R-1 fix) and a fresh `--changed` self-test.
 - GREEN after R-2 (2026-12-22): a verified no-op. No feature-developer was dispatched, and `git diff origin/main...HEAD -- scripts/` is empty. R-2's records are both `fresh` on tree 0fe1445: the suite record `selftest.sh run-queue floors` (exit 0, run-queue 1051/0) and the `gates.sh --fast` record. The closing full run, `bash scripts/attest.sh -- bash scripts/gates.sh`, exited 0 with `All required gates passed (0 ran, 7 unconfigured, 0 known).`, log `.claude/state/attest-logs/20261222T163152Z.1355.log`; its record is `fresh`.
 - GATES after R-2 (2026-12-22): every DV was run again on tree 0fe1445 (`## Deferred verifications`, "Results after R-2"). Seven are met: CI measured run-queue at 73.2 s (run 51112216340), the ten loaded runs all passed at 1051, and no title was lost. DV-2 is not met: in one of three loaded runs, the two `bypass_case` "has not started" assertions stayed green. The user chose to widen that margin to 0.75 and amend AC-6's cap to 17.5 s (AM-1, upheld by ADJUDICATE). The user also chose to re-verify only DV-2, DV-6, DV-7 and DV-8 after R-3. The full `gates.sh` was not run this round, because the next change is to a test file. `mutate.sh --check` is clean. The R-1 open item (HARNESS-111 changed_pair) did not recur.
+- GREEN after R-3 (2026-12-22): a verified no-op. No feature-developer was dispatched, and `git diff origin/main...HEAD -- scripts/` is empty. R-3's records are both `fresh` on tree 944b52c: the suite record `selftest.sh run-queue floors` (exit 0, run-queue 1051/0) and the `gates.sh --fast` record. The closing full run, `bash scripts/attest.sh -- bash scripts/gates.sh`, exited 0, log `.claude/state/attest-logs/20261222T234432Z.1594307.log`; its record is `fresh`.
