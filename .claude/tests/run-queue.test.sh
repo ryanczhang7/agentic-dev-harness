@@ -731,7 +731,9 @@ rm -rf "${H132_R5:?}"
 # waits. A wait or a call need not be first on its line: `x; hold_for 2 0`
 # and `x; f` are read, a command being each piece of the line between `;`,
 # `&`, `|`, `&&` and `||` (R-1, diff review round 1). A wait inside a loop is
-# read once, however many times the loop runs: loops count once.
+# read once, however many times the loop runs: loops count once. A function
+# that calls a function with waits counts those waits once, where it is
+# defined, whether its body is on one line or many (R-2, finding 2).
 # A copy with no marker prints `no queue-case marker` for all but poll, so a
 # scan that has lost its region cannot pass by finding nothing.
 h157_scan() {
@@ -744,12 +746,14 @@ h157_scan() {
     # wait_of <line>: 1 when it holds a wait, with WK (hold or fixed), WI and WM.
     # 0 for no wait, and for the one exempt shape, a pid holder
     # `sleep N & <name>=$!`, whose <name> it leaves in HOLDER.
+    # The fixed sleep is looked for FIRST (R-2, diff review round 2, finding
+    # 1): a line naming both - `sleep 3.5   # was hold_for 2 0.75`,
+    # `hold_for 2 0.75; sleep 30` - is read as its fixed sleep and reported.
+    # Neither match skips a comment or a string. That is deliberate: a mention
+    # can only add a reported line or an eleventh wait, which fails loudly,
+    # while cutting at a `#` could cut a real sleep after `"a #b";`.
     function wait_of(l,   r, t, h) {
       HOLDER = ""
-      if (match(l, /(^|[^A-Za-z0-9_])hold_for[ \t]+/)) {
-        r = substr(l, RSTART + RLENGTH); sub(/[;&|].*$/, "", r); split(r, t, /[ \t]+/)
-        WK = "hold"; WI = t[1]; WM = t[2]; gsub(/"/, "", WI); gsub(/"/, "", WM); return 1
-      }
       if (match(l, /(^|[^A-Za-z0-9_])sleep[ \t]+"?([0-9]+(\.[0-9]+)?|\.[0-9]+)"?/)) {
         t[1] = substr(l, RSTART, RLENGTH); sub(/^.*sleep[ \t]+/, "", t[1]); gsub(/"/, "", t[1])
         r = substr(l, RSTART + RLENGTH)
@@ -758,6 +762,10 @@ h157_scan() {
           HOLDER = h; return 0
         }
         WK = "fixed"; WI = ""; WM = t[1]; return 1
+      }
+      if (match(l, /(^|[^A-Za-z0-9_])hold_for[ \t]+/)) {
+        r = substr(l, RSTART + RLENGTH); sub(/[;&|].*$/, "", r); split(r, t, /[ \t]+/)
+        WK = "hold"; WI = t[1]; WM = t[2]; gsub(/"/, "", WI); gsub(/"/, "", WM); return 1
       }
       return 0
     }
@@ -826,7 +834,7 @@ h157_scan() {
     {
       if (!M || FNR <= M || $0 ~ /^[ \t]*#/) next
       if ((h = held_wait($0)) != "") HELD[FNR] = h
-      if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) { fn = oneline($0) ? "" : "in"; next }
+      if (match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\)/)) { if (oneline($0)) { fn = ""; calls(body($0)) } else fn = "in"; next }
       if ($0 ~ /^\}/) { fn = ""; next }
       if (fn == "" && wait_of($0)) { split("", A); emit(WK, WI, WM) }
       calls($0)
@@ -899,6 +907,19 @@ assert_eq "HARNESS-157 AC-6 control: and that copy's waits sum to 18.25 s, over 
 awk 'index($0, "# === queue cases (HARNESS-157 C-4)") != 1' "$H132_SELF" > "$W/h157-nomark"
 assert_eq "HARNESS-157 C-4 control: a copy without the queue-case marker is reported, never scanned as empty" \
   "no queue-case marker" "$(h157_scan "$W/h157-nomark" sleeps)"
+# R-2 (diff review round 2, finding 1): a fixed sleep on a line that also
+# names hold_for - in its comment, or as a second command - is still a fixed
+# sleep. The same line as the putback above, put back the two usual ways.
+awk '$0 ~ /^hold_for 2 0\.75 / { print "sleep 3.5   # was hold_for 2 0.75"; next } { print }' \
+  "$H132_SELF" > "$W/h157-cmt"
+awk '$0 ~ /^hold_for 2 0\.75 / { print "hold_for 2 0.75; sleep 30   # a second command"; next } { print }' \
+  "$H132_SELF" > "$W/h157-two"
+assert_eq "HARNESS-157 R-2 control: sleep 3.5 with the old hold_for left in its comment is reported, exactly that line" \
+  "$H157_N: a fixed sleep in a queue case" "$(h157_scan "$W/h157-cmt" sleeps)"
+assert_eq "HARNESS-157 R-2 control: and that copy's waits sum to 18.25 s, the sleep's 3.5 and not the comment's 1.75" \
+  18.25 "$(h157_scan "$W/h157-cmt" sum)"
+assert_eq "HARNESS-157 R-2 control: hold_for 2 0.75; sleep 30 is reported, exactly that line: the second command's fixed sleep is not hidden by the first's hold_for" \
+  "$H157_N: a fixed sleep in a queue case" "$(h157_scan "$W/h157-two" sleeps)"
 # The holder exemption, over a copy with twelve lines appended (L = this
 # file's length): only `sleep N & <name>=$!` is exempt, and only a wait for
 # its pid after a kill on the same line is not a wait.
@@ -938,9 +959,11 @@ assert_eq "HARNESS-157 C-4 control: the real holder, sleep 600 & SP=\$!, and its
   "holder below the marker: yes, wait below the marker: yes, reported: none" \
   "holder below the marker: $(h157_below 'sleep 600 & SP=$!; BG="$BG $SP"'), wait below the marker: $(h157_below 'kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null'), reported: $(h157_scan "$H132_SELF" sleeps | awk 'NF { n++ } END { print (n ? n : "none") }')"
 # R-1 (diff review round 1, finding 1): the spellings the scan could not see,
-# over a second copy with nine lines appended. One-line functions, as the
+# over a second copy with ten lines appended. One-line functions, as the
 # file's own helpers are written (ltd_reset, marker, s_run with its trailing
-# comment), and a wait or a call that is not the first word of its line.
+# comment), and a wait or a call that is not the first word of its line. The
+# tenth (R-2, finding 2) is a one-line function that calls one with a wait:
+# like a multi-line one, it counts that wait once, where it is defined.
 cat "$H132_SELF" - > "$W/h157-one" <<'ONE'
 h157_g() { sleep 30; }
 h157_h() { hold_for 2 30; }
@@ -951,13 +974,14 @@ new_case; h157_g
 new_case; hold_for 2 30
 h157_k
 hold_for 1 1
+h157_w() { h157_h; }
 ONE
 assert_eq "HARNESS-157 R-1 control: a fixed sleep inside a one-line function, h157_g() { sleep 30; }, is reported on its definition line, and nothing else in that copy is" \
   "$((H157_L + 1)): a fixed sleep in a queue case" "$(h157_scan "$W/h157-one" sleeps)"
-assert_eq "HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, and 1.50 for the line after it" \
-  "3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50" "$(h157_scan "$W/h157-one" waits)"
-assert_eq "HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 = 140.50" \
-  140.50 "$(h157_scan "$W/h157-one" sum)"
+assert_eq "HARNESS-157 R-1 control: that copy's waits are the ten, then 30.00 and 31.00 for the one-line bodies called first, 30.00 for a call after new_case;, 31.00 for hold_for after new_case;, 0.50 for a one-line body with a trailing comment, 1.50 for the line after it, and 31.00 for a one-line function that calls h157_h" \
+  "3.00 1.75 1.75 1.00 1.25 1.25 1.25 1.75 1.75 1.75 30.00 31.00 30.00 31.00 0.50 1.50 31.00" "$(h157_scan "$W/h157-one" waits)"
+assert_eq "HARNESS-157 R-1 control: and that copy sums 16.50 + 30 + 31 + 30 + 31 + 0.5 + 1.5 + 31 = 171.50" \
+  171.50 "$(h157_scan "$W/h157-one" sum)"
 
 # === queue cases (HARNESS-157 C-4): every wait below is hold_for, never a fixed sleep ===
 
