@@ -155,8 +155,8 @@ names the suite's cost is `docs/wiki/audits/runtime-cut-2-2026-12-08.md`
   and not lowered. *Control:* DV-2's comparison, which fails on one missing
   title and on one added title of any other shape.
 - **AC-6 (no slower)** — Given one serial CI run of the branch, when the
-  suite's time is read, then it is at most 94 s, the 12-07 baseline
-  (DV-3). *Control:* a hold that ran to its 60 s bound at one site alone
+  suite's time is read, then it is at most 100 s (AM-1; the 12-07 run
+  read 94 s; DV-3). *Control:* a hold that ran to its 60 s bound at one site alone
   would put the suite over 140 s.
 
 ## Contract
@@ -452,7 +452,9 @@ probe of a real line beyond C-3's and no `## Gate probes` entry.
 line 68, `floors.test.sh` line 170). CI serial duration 94 s on 12-07
 (audit `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, ST2-2); HARNESS-157's
 story gives 96 and 95 s for 11-23 and 11-30, which the audit does not
-repeat. Local wall time is not a criterion: a local run took 360 s on a
+repeat. Since AM-1 the 94 s is one run's reading and not AC-6's bound,
+which is 100 s; that run's suite had 1,021 assertions, not the 1,027 of
+this story's base. Local wall time is not a criterion: a local run took 360 s on a
 loaded host. Expected, not promised: on CI a hold of about 2.2 s in place
 of 3.5 s at six executions and 2.5 s at three, less about 2 s for step 1's
 one bounded wait, so a saving of about 6 s.
@@ -637,7 +639,8 @@ a new hold would still run every assertion.
 **DV-3 (AC-6). The measured time.** One `workflow_dispatch` run of
 `gates.yml` on the story's branch. Its colour-forced step runs the suites
 one at a time. The time from that step's `=== run-queue ===` line to the
-next suite's header **must** be at most 94.0 s (C-7's DV-3 commands print
+next suite's header **must** be at most 100.0 s (AM-1; it said 94.0 s
+when both results below were pasted) (C-7's DV-3 commands print
 the two lines). It cannot run before the branch is pushed.
 **Owner: GATES**, once the branch is pushed and before the PR opens. Paste
 the run id, the two lines and the difference in seconds.
@@ -765,6 +768,12 @@ story's two runs span about what main's three do. What it does not show: the
 saving of about 6 s that C-5 expected. Five runs cannot settle a difference
 of a second or two. By C-6 a miss is an `## Amendments` question.
 
+**DV-3 under AM-1, 2026-12-23: met.** AM-1 raised the bound from 94.0 s to
+100.0 s. Both runs already pasted above meet it; no new CI run was made.
+
+    51348410845  e44ab67   93.258 s
+    51381046944  496624f   97.347 s
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -791,6 +800,74 @@ of a second or two. By C-6 a miss is an `## Amendments` question.
      entry. A change
      the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
      requested by the user, <date>`. -->
+
+- **AM-1 (AC-6).** It said the suite's time in one serial CI run of the
+  branch is "at most 94 s, the 12-07 baseline". It now says "at most 100 s".
+  The control is unchanged and still holds: a hold that ran to its 60 s
+  bound at one site alone puts the suite over 140 s, which 100 s rejects.
+  Why: 94 s was a single run's reading (93.9 s), and the lowest of the seven
+  serial runs of the unconverted suite measured below. That run's suite had
+  1,021 assertions, six fewer than the 1,027 this branch left `main` from.
+  The only two serial runs of the 1,027 suite on `main` read 97.0 and
+  95.3 s, so the unchanged suite misses 94 s both times. The suite before
+  it, unchanged over four serial runs, read 94.8 to 96.6 s and misses 94 s
+  four times in four. The highest reading of any of these, and of the
+  branch's own two runs, is 97.3 s; 100 s is 2.7 s above it. What the new
+  bound gives up: it no longer shows that the event hold saves time, and a
+  real slowdown of up to about 4 s would pass it. The branch's two runs
+  (93.3 and 97.3 s) against the base suite's two (95.3 and 97.0 s) show no
+  slowdown, and they do not show C-5's expected saving of about 6 s either.
+  HARNESS-158's AC-5 takes its baseline from this figure and should be read
+  against a range of about 93 to 97 s, not one run.
+  The user approved 94 -> 100 s on 2026-12-23, subject to this judgement.
+- **Adjudicated AM-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-23, upheld: read the run-queue suite's time, from its header to the next suite's in the colour-forced step, out of the logs of 16 `gates.yml` runs, of which 9 are not in the DV-3 table, and matched each run's commit to the suite it ran by git blob
+
+  Method: `gh run view <id> --log`, the last `=== run-queue ===` line of
+  each log to the header after it (`security-audit` in every run), and the
+  suite's own summary line from the same step. `test` and `script` are the
+  first ten hex digits of `git rev-parse <head>:.claude/tests/run-queue.test.sh`
+  and `<head>:scripts/run-queue.sh`. `rest` is the time of every other suite
+  in the same step (first header to last header, less the suite), as a
+  reading of how fast that runner was.
+
+    run          event              head     date   test        script      assertions  suite   rest
+    45223333374  schedule           40cb34f  11-23  7818c6451f  29f7f2e6a1   901        95.5 s  327.5 s
+    45676157091  workflow_dispatch  47de612  11-25  7818c6451f  29f7f2e6a1   901        95.2 s  278.5 s
+    45900075305  workflow_dispatch  680f6ae  11-26  7818c6451f  29f7f2e6a1   901        96.6 s  341.1 s
+    46479443479  schedule           9b7ad85  11-30  7818c6451f  29f7f2e6a1   901        94.8 s  316.3 s
+    47886607406  schedule           c159425  12-07  60453e3b2a  70b847e470  1021        93.9 s  292.4 s
+    49426268258  schedule           3b20e2f  12-15  8f907832c5  70b847e470  1027        97.0 s  390.5 s
+    50740646557  schedule           6751f37  12-21  8f907832c5  70b847e470  1027        95.3 s  318.9 s
+    51348410845  workflow_dispatch  e44ab67  12-23  80a703717e  70b847e470  1048        93.3 s  348.6 s
+    51381046944  workflow_dispatch  496624f  12-23  8ddcda0aa3  70b847e470  1048        97.3 s  470.1 s
+
+  Comparability. `git log origin/main -- .claude/tests/run-queue.test.sh
+  scripts/run-queue.sh` ends at `ad0fd79` (HARNESS-145, 2026-12-07 20:58 UTC),
+  which is not an ancestor of `c159425`: the 12-07 run came before it. So
+  the suite this branch left `main` from (`8f907832c5`) has run serially on
+  `main` twice only, 12-15 and 12-21, and both are in the orchestrator's
+  table. No comparable run outside that table exists. I measured those two
+  again from their logs and got the same figures. The inputs of my own are
+  the first four rows: one earlier suite and one earlier script, byte for
+  byte the same in all four (two on `main`, two on branches that did not
+  touch either file), which gives the spread of an unchanged suite from run
+  to run: 1.8 s, and all four over 94 s. The difference between the 12-07
+  suite and the base is 59 lines that add six assertions over text and no
+  wait, so its 93.9 s is near to comparable; it is still one run.
+
+  Not counted, because the suite itself was changed: HARNESS-157's four
+  runs (74.0, 75.9, 73.2, 76.2 s; the last two both at 1,051 assertions,
+  3.0 s apart), 43886158056 of 11-16 (229 assertions, 43.0 s), and the
+  runs of 11-02 and 11-09, whose trees have no such suite.
+
+  What this does not settle. In the last five rows the two slowest readings
+  (97.0, 97.3 s) are in the two runs whose other suites were slowest, and
+  the 12-07 reading (93.9 s) is in the run whose other suites were
+  fastest, which is what a slower or faster runner would give; five runs do
+  not prove it, and in the first four rows the order holds for three and
+  not for 11-25. The logs are not verbose, so they cannot show how long each
+  hold took on CI, and so cannot say why the saving C-5 expected is not
+  visible.
 
 ## Suppressions
 
@@ -830,6 +907,8 @@ name, below the table.
 - RED (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Helpers and 12 helper assertions; nine sites converted; floor 1027 -> 1048; P-2 run once unloaded, 9 + 9 red, restored.
 - ADJUDICATE R-1 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; upheld.
 - RED, return R-1 (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports. One title renamed and probed.
+
+- ADJUDICATE AM-1 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; upheld.
 
 ## Out of scope
 
@@ -1440,3 +1519,4 @@ here; it belongs to GATES, on the new tree.
 - GREEN (2026-12-23): a verified no-op. No feature-developer was dispatched, because the handoff owes GREEN nothing and `git diff origin/main...HEAD -- scripts/` is empty. RED's suite record, `selftest.sh run-queue floors` (exit 0, run-queue 1048/0), is still `fresh`. The orchestrator ran the closing full run itself, `bash scripts/attest.sh -- bash scripts/gates.sh`: exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, tree 70080a7, log `.claude/state/attest-logs/20261223T134931Z.645.log`, record `fresh`.
 - GATES (2026-12-23), NOT finished: the full `gates.sh` run is `fresh` and exit 0; DV-1 (27 of 27) and DV-3 (93.3 s) are met; DV-2 is not, on one title. AC-5 closes the list of added titles at the prefixes `HARNESS-172 AC-1: ` and `HARNESS-172 AC-2: `; RED wrote one as `HARNESS-172 AC-1 control: `. RED's orchestrator check compared counts and missed it. Tests are frozen here, so the fix (that one title) is a return to RED with an adjudicated R-1; the alternative is an amendment of AC-5. Put to the user. Do not go to REVIEW before one of them is done.
 - GATES after R-1 (2026-12-23), NOT finished: GREEN was a no-op (no production change; `selftest.sh run-queue floors` exit 0 and `fresh`, 1048/0). Full `gates.sh` re-run, `fresh`, exit 0 with 0 gates configured. DV-2 is met. DV-3 missed on the second run (97.3 s; the first was 93.3 s), and main's own runs are 93.9, 97.0 and 95.3 s, so AC-6's bound sits at the bottom of the unchanged suite's range. Put to the user as a proposed amendment of AC-6; it needs their approval and an ADJUDICATE dispatch. HARNESS-158's AC-5 is measured from this figure, so its baseline should come from the range and not from one run.
+- GATES finished (2026-12-23): DV-1, DV-2 and DV-3 are met, DV-3 by AM-1 (AC-6 at 100 s, approved by the user, adjudicated and upheld). The `## Test plan` row for AC-6 still says 94 s: it is RED's record, and AM-1 governs. Full gates `fresh`, exit 0, 0 gates configured.
