@@ -5,7 +5,7 @@ slug: the-run-queue-suite-s-has-not-started-ch
 epic: 
 type: chore
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-172-the-run-queue-suite-s-has-not-started-ch
 depends_on: []      # none. HARNESS-158 depends on this one. It replaces HARNESS-157, which was stopped. It shares the floors files and VERSION with HARNESS-162 to 168: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -655,6 +655,73 @@ under load stands in; a hold that waits for an event cannot be too short,
 and CI runs the suite again on the PR), and its other four race probes
 (C-3 says why).
 
+**Results, GATES, 2026-12-23, on e44ab67: DV-1 met, DV-2 NOT MET (one title), DV-3 met.**
+
+**DV-1 result: met.** The two counts, the nine titles, the stretches with the summaries and the restore line, `--check`, and the restored run's count:
+
+    27
+    27
+          3     FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+          3     FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+          3     FAIL AC-2 reverse: A's full gates.sh has not started its gate command while X's --changed run holds, over two poll intervals after it queued
+          3     FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+          3     FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+          3     FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+          3     FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+          3     FAIL ac6-wrong-path: B has not started its work, over two poll intervals after it queued
+          3     FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+    === mutate: scripts/run-queue.sh (1 line(s) changed by /^      sleep "\$poll"$/{n;s/^      continue$/      rm -f "$lock"/;}) ===
+    === mutate: running bash -c for i in 1 2 3; do SELFTEST_JOBS=4 bash scripts/selftest.sh run-queue selftest boundaries gates; done ===
+      WAIT_STRETCH 1.3
+    run-queue: 962 passed, 86 failed
+      WAIT_STRETCH 1.3
+    run-queue: 959 passed, 89 failed
+      WAIT_STRETCH 1.3
+    run-queue: 961 passed, 87 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261223T135051Z.1753.bak) ===
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+    1
+
+**DV-2 result: NOT MET.** The counts, `comm -23` (empty), the nine preconditions and the zero fixed sleeps all hold. The `grep -v` over `comm -13` had to print nothing and prints one line: a RED title begins `HARNESS-172 AC-1 control: `, which AC-5's closed list does not allow. The assertion itself passes and is one of the planned 12; only its title is wrong. In order: `wc -l`, `comm -23`, the `grep -v`, the preconditions, the sleeps:
+
+      1027 .claude/state/h172-base.titles
+      1048 .claude/state/h172-after.titles
+      2075 total
+    comm -23: []
+    comm -13 | grep -v:
+        ok   HARNESS-172 AC-1 control: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)
+    9
+    0
+
+The other 20 added titles, `comm -13` less that line:
+
+        ok   AC-1 every suite: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   AC-1 subset: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   AC-2 reverse: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   AC-5 live: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   HARNESS-172 AC-1: hold_wait 60 over two still-queued lines and no marker reports polled, and returns in under 10 s (it does not wait out a bound whose event is there)
+        ok   HARNESS-172 AC-1: hold_wait over a started tree and no still-queued line reports started
+        ok   HARNESS-172 AC-1: hold_wait over a started tree and two still-queued lines reports started (started wins)
+        ok   HARNESS-172 AC-1: polls_seen counts 0 in the three queued lines alone (line 2 begins 'run-queue:   behind pid', line 3 holds 'If pid')
+        ok   HARNESS-172 AC-1: polls_seen counts 0 still-queued lines in a file that does not exist
+        ok   HARNESS-172 AC-1: polls_seen counts 1 in the queued lines and one still-queued line
+        ok   HARNESS-172 AC-1: polls_seen counts 2 in the queued lines and two still-queued lines
+        ok   HARNESS-172 AC-1: polls_seen does not count a line holding the same words after two leading spaces (one real line, two indented: 1)
+        ok   HARNESS-172 AC-1: started_or_polled is true over two still-queued lines and no start marker
+        ok   HARNESS-172 AC-2: and it prints the whole precondition FAIL line for its label, once
+        ok   HARNESS-172 AC-2: hold_polls at a 1 s bound over the queued lines only, no marker: HOLD_SAW neither, one failed assertion and no passed one
+        ok   ac1-gg: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   ac1-gs: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   ac1-sg: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   ac6-wrong-path: precondition: the waiter was seen to poll the queue twice before that was read
+        ok   ac6-wrong-pid: precondition: the waiter was seen to poll the queue twice before that was read
+
+**DV-3 result: met.** Run 51348410845 (`workflow_dispatch`, head e44ab67, success); the difference is 93.3 s against 94.0 s:
+
+    2026-12-23T13:57:23.8820270Z === run-queue ===
+    2026-12-23T13:58:57.1400003Z === security-audit ===
+    difference: 93.258 s
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -1099,8 +1166,8 @@ signature of `wait_until`, `is_started`, `is_queued` or
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-23T13:49:31Z
-    commit: 0c3ed67
+    run:    2026-12-23T13:50:45Z
+    commit: e44ab67
     tree:   1d495392bc50e1f995e97d6c8aef9f3d3ce7e892
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -1195,3 +1262,4 @@ signature of `wait_until`, `is_started`, `is_queued` or
 - **PO decisions 1 and 2 confirmed by the user, 2026-12-22**, before the story left PLANNED: AC-3's "after a hold, with no fixed sleep and nothing else that waits between" and AC-5's pid exception and closed list of added titles both stand as written.
 - RED verified by the orchestrator (2026-12-23): `attest.sh check` is `fresh` for `selftest.sh run-queue floors` (exit 0, run-queue 1048/0, log `20261223T063626Z.441.log`) and for `gates.sh --fast`. The helpers-absent run's log (`20261223T054807Z.1875.log`) reads `run-queue: 1027 passed, 12 failed`, and those are the 12 new assertions. In `.claude/state/h172-red-p2.log` the anchored greps count 9 "over two poll intervals" FAILs and 9 precondition FAILs, with the restore verified byte-for-byte. The suite has 0 fixed `sleep 3.5`/`sleep 2.5` lines, and `mutate.sh --check` is clean.
 - GREEN (2026-12-23): a verified no-op. No feature-developer was dispatched, because the handoff owes GREEN nothing and `git diff origin/main...HEAD -- scripts/` is empty. RED's suite record, `selftest.sh run-queue floors` (exit 0, run-queue 1048/0), is still `fresh`. The orchestrator ran the closing full run itself, `bash scripts/attest.sh -- bash scripts/gates.sh`: exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, tree 70080a7, log `.claude/state/attest-logs/20261223T134931Z.645.log`, record `fresh`.
+- GATES (2026-12-23), NOT finished: the full `gates.sh` run is `fresh` and exit 0; DV-1 (27 of 27) and DV-3 (93.3 s) are met; DV-2 is not, on one title. AC-5 closes the list of added titles at the prefixes `HARNESS-172 AC-1: ` and `HARNESS-172 AC-2: `; RED wrote one as `HARNESS-172 AC-1 control: `. RED's orchestrator check compared counts and missed it. Tests are frozen here, so the fix (that one title) is a return to RED with an adjudicated R-1; the alternative is an amendment of AC-5. Put to the user. Do not go to REVIEW before one of them is done.
