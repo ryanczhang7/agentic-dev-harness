@@ -4,8 +4,8 @@ title: The run-queue suite's has-not-started checks wait for two observed polls,
 slug: the-run-queue-suite-s-has-not-started-ch
 epic: 
 type: chore
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-172-the-run-queue-suite-s-has-not-started-ch
 depends_on: []      # none. HARNESS-158 depends on this one. It replaces HARNESS-157, which was stopped. It shares the floors files and VERSION with HARNESS-162 to 168: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -717,6 +717,7 @@ name, below the table.
 - PLANNED, `lead-po`: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`), 2026-12-22; no override.
 
 - PLANNED (2026-12-22), the PLANNED-phase checklist: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Rewrote the Contract (C-0 to C-8) and the DVs; reworded AC-3 and AC-5 as PO decisions 1 and 2.
+- RED (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Helpers and 12 helper assertions; nine sites converted; floor 1027 -> 1048; P-2 run once unloaded, 9 + 9 red, restored.
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -745,6 +746,21 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+All in `.claude/tests/run-queue.test.sh`, the one suite that holds the
+assertions, run by `bash scripts/selftest.sh run-queue` (with `floors` for
+the pinned count). Level: the harness's own bash suite; the helpers are
+unit-tested on fixture files and fixture trees under `$W`, and the nine
+sites are integration cases that already start real queued runs.
+
+| AC | Test | Level | Oracle |
+|---|---|---|---|
+| AC-1 | `HARNESS-172 AC-1: ...` (10 assertions, block "HARNESS-172  the hold", after the HARNESS-132 block): `polls_seen` gives 0 for no file, 0 for the three queued lines, 1 and 2 for one and two `still queued` lines, 1 over one real line and two with two leading spaces; `started_or_polled` 0 over two lines, 1 over one (control); `hold_wait 60` gives `polled` in under 10 s over two lines, `started` over a marker with no line and with two lines | unit (fixtures) | mechanical |
+| AC-2 | `HARNESS-172 AC-2: ...` (2 assertions): `hold_polls h172-ac2-control <tree> <q0> 1` in a subshell with its own `_pass`/`_fail` and stdout in a file leaves `neither 0 1` and prints the whole `    FAIL h172-ac2-control: precondition: ...` line once | unit (fixture, one 1 s bound) | mechanical |
+| AC-3 | the nine `<label>: precondition: the waiter was seen to poll the queue twice before that was read` assertions, made by `hold_polls` at the five converted lines (C-2), each just before its "has not started" read; the five `sleep 3.5`/`sleep 2.5` lines are gone (count 0). Earned by C-3's mutation: all nine preconditions and all nine "has not started" titles red | integration | mechanical |
+| AC-4 | not run in RED: DV-1, owner GATES (three mutated runs under `SELFTEST_JOBS=4`) | integration, loaded | deferred |
+| AC-5 | the executed count: 1,027 + 9 + 12 = 1,048, pinned in `floors.conf` and `floors.test.sh`; the title-by-title comparison is DV-2, owner GATES | floor + comparison | mechanical, comparison deferred |
+| AC-6 | not run in RED: DV-3, owner GATES (one serial CI run, at most 94 s) | CI measurement | settled bound, deferred |
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -764,6 +780,282 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the Test Developer, RED, 2026-12-23 (`test-developer`, planned
+`opus`, resolved Opus 5.5, `claude-opus-5-5`; no override).
+
+**What RED built.** The story's change is the suite itself, so RED wrote all
+of it and GREEN is expected to be a **verified no-op**: no production
+change, `git diff origin/main...HEAD -- scripts/` empty. Nothing RED found
+needs one: the queue already prints what the hold reads (C-0), and C-3's
+mutation confirmed it at all nine sites.
+
+- `.claude/tests/run-queue.test.sh`
+  - four helpers beside `wait_until`/`started_or_queued`, exactly as C-1:
+    `polls_seen <errfile>` (sets `POLLS_SEEN`), `started_or_polled <tree>
+    <errfile>` (0/1), `hold_wait <seconds> <tree> <errfile>` (sets
+    `HOLD_SAW` to `started`, `polled` or `neither`; `is_started` is tested
+    first, so `started` wins), `hold_polls <label> <tree> <errfile>
+    [seconds]` (bound 60 unless given, then exactly one `assert_eq "<label>:
+    precondition: the waiter was seen to poll the queue twice before that
+    was read" polled "$HOLD_SAW"`). Builtins only, as `is_queued`; the match
+    is `case "$l" in "run-queue: still queued behind pid "*)`, anchored at
+    the line's start. `POLLS_SEEN` and `HOLD_SAW` are initialised to empty
+    beside them.
+  - a block `describe "HARNESS-172  the hold: ..."` right after the
+    HARNESS-132 block (before the solo runs), 12 assertions, titles all
+    beginning `HARNESS-172 AC-1: ` or `HARNESS-172 AC-2: `, fixture files and
+    trees under `$W` only, no fixture run. Every result variable is set to
+    `sentinel` before the call that should set it, so an absent helper reads
+    as a failed assertion and nothing reads an unset variable under `set -u`.
+  - the five lines of C-2 (`sleep 3.5` x3, `sleep 2.5` x2) each replaced by
+    one `hold_polls` call on the same tree and stderr file as the
+    `wait_until 60 started_or_queued` line above it, which stays. No title
+    changed; the two assertions that already stood between (bypass_case's
+    "B queues behind the live holder", changed_pair's `--changed` header)
+    stay where they were and wait for nothing.
+  - the suite header's sentence on how "has not started" is waited for,
+    updated to say it is an event (comment only).
+- `.claude/tests/floors.conf`: `run-queue` 1027 -> 1048, with a log entry at
+  the end of the file.
+- `.claude/tests/floors.test.sh`: the pinned `run-queue 1027` -> `1048`.
+- `.claude/harness/VERSION`: `179 (2026-12-21)` -> `180 (2026-12-23)`.
+- this story: `## Test plan`, this handoff.
+
+**Commands.**
+
+    bash scripts/selftest.sh run-queue floors       # the suite and the floor
+    VERBOSE=1 bash scripts/selftest.sh run-queue    # with every ok title (DV-2)
+
+**Step 1 (C-4.1): the helper block before the helpers existed.** The block
+was in the file, the four helpers were not, and the nine sites were not yet
+converted. All 12 assertions of the block fail on their own value, with the
+sentinel or `127` as `actual`; the run reached its summary line (no unbound
+variable), and every other block passed. Run through `attest.sh`, local,
+Windows host, `WAIT_STRETCH 1.9`;
+`last: 1 of 1 harness suite(s) FAILED.`, log
+`.claude/state/attest-logs/20261223T054807Z.1875.log`, exit 1, 1,041 s.
+
+```
+  HARNESS-172  the hold: two observed polls or a started run, whichever comes first
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 708: polls_seen: command not found
+    FAIL HARNESS-172 AC-1: polls_seen counts 0 still-queued lines in a file that does not exist
+         expected: 0
+         actual:   sentinel
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 710: polls_seen: command not found
+    FAIL HARNESS-172 AC-1: polls_seen counts 0 in the three queued lines alone (line 2 begins 'run-queue:   behind pid', line 3 holds 'If pid')
+         expected: 0
+         actual:   sentinel
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 712: polls_seen: command not found
+    FAIL HARNESS-172 AC-1: polls_seen counts 1 in the queued lines and one still-queued line
+         expected: 1
+         actual:   sentinel
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 714: polls_seen: command not found
+    FAIL HARNESS-172 AC-1: polls_seen counts 2 in the queued lines and two still-queued lines
+         expected: 2
+         actual:   sentinel
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 716: polls_seen: command not found
+    FAIL HARNESS-172 AC-1: polls_seen does not count a line holding the same words after two leading spaces (one real line, two indented: 1)
+         expected: 1
+         actual:   sentinel
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 718: started_or_polled: command not found
+    FAIL HARNESS-172 AC-1: started_or_polled is true over two still-queued lines and no start marker
+         expected: 0
+         actual:   127
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 720: started_or_polled: command not found
+    FAIL HARNESS-172 AC-1 control: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)
+         expected: 1
+         actual:   127
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 722: hold_wait: command not found
+    FAIL HARNESS-172 AC-1: hold_wait 60 over two still-queued lines and no marker reports polled, and returns in under 10 s (it does not wait out a bound whose event is there)
+         expected: polled, in time
+         actual:   sentinel, in time
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 725: hold_wait: command not found
+    FAIL HARNESS-172 AC-1: hold_wait over a started tree and no still-queued line reports started
+         expected: started
+         actual:   sentinel
+/d/agentic-dev-harness/.claude/tests/run-queue.test.sh: line 727: hold_wait: command not found
+    FAIL HARNESS-172 AC-1: hold_wait over a started tree and two still-queued lines reports started (started wins)
+         expected: started
+         actual:   sentinel
+    FAIL HARNESS-172 AC-2: hold_polls at a 1 s bound over the queued lines only, no marker: HOLD_SAW neither, one failed assertion and no passed one
+         expected: neither 0 1
+         actual:   sentinel 0 0
+    FAIL HARNESS-172 AC-2: and it prints the whole precondition FAIL line for its label, once
+         expected: 1
+         actual:   0
+[... every other block: no FAIL ...]
+run-queue: 1027 passed, 12 failed
+assertion floors: all 1 suite(s) met their declared floor (1027 assertions executed, 1027 declared).
+1 of 1 harness suite(s) FAILED.
+```
+
+The floor line reads 1027 because `selftest.sh` counts passes; 1,027
+passed + 12 failed = 1,039 executed, the baseline plus the block.
+
+**Step 3 (C-4.3): C-3's mutation, once, unloaded.** The nine converted sites
+are corrected tests against existing code, and the nine preconditions pass
+on arrival; one mutation earns both. Command exactly as C-7:
+`bash scripts/mutate.sh scripts/run-queue.sh '/^      sleep "\$poll"$/{n;s/^      continue$/      rm -f "$lock"/;}' -- bash scripts/selftest.sh run-queue > .claude/state/h172-red-p2.log 2>&1`,
+then C-7's three greps. Both counts are **9**, as required. All nine
+precondition FAILs read `actual:   started` (C-3's prediction: the mutant
+prints no `still queued` line, so each hold ends on the leaking run's start
+marker). Output, in order (the two counts, the eighteen FAIL lines, the
+mutate lines, the one-line diff mutate printed, and the run's stretch and
+summary):
+
+```
+9
+9
+    FAIL ac1-gg: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL ac1-gg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-gs: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL ac1-gs: B's full selftest.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL ac1-sg: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL ac1-sg: B's full gates.sh has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL AC-5 live: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL AC-5 live: the run has not started its work, over two poll intervals after it queued
+    FAIL ac6-wrong-pid: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL ac6-wrong-pid: B has not started its work, over two poll intervals after it queued
+    FAIL ac6-wrong-path: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL ac6-wrong-path: B has not started its work, over two poll intervals after it queued
+    FAIL AC-1 every suite: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL AC-1 every suite: X's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL AC-1 subset: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL AC-1 subset: Y's --changed run has not started its work while A holds the queue, over two poll intervals after it queued
+    FAIL AC-2 reverse: precondition: the waiter was seen to poll the queue twice before that was read
+    FAIL AC-2 reverse: A's full gates.sh has not started its gate command while X's --changed run holds, over two poll intervals after it queued
+=== mutate: scripts/run-queue.sh (1 line(s) changed by /^      sleep "\$poll"$/{n;s/^      continue$/      rm -f "$lock"/;}) ===
+=== mutate: running bash scripts/selftest.sh run-queue ===
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_run-queue.sh.20261223T062940Z.330.bak) ===
+  343 -       continue
+  343 +       rm -f "$lock"
+  WAIT_STRETCH 1.3
+run-queue: 962 passed, 86 failed
+```
+
+The mutated run's other 68 failures are assertions elsewhere in the suite
+that the same leak breaks: HARNESS-121 39, HARNESS-120 6, HARNESS-138 and
+the AC-2/AC-3 cases 5, and the nine sites' own later assertions 18 (B's
+work overlapping A's, its done-before and the like). None of them is this
+story's, and none was counted.
+`bash scripts/mutate.sh --check` after it: `mutate: no stranded mutation;
+nothing of a previous run is in the tree.`
+
+**The count and the floor (C-4.4, AC-5).** 1,027 baseline + 9 preconditions
++ 12 helper-block assertions = **1,048**, read off the run below, not
+derived: `run-queue: 1048 passed, 0 failed`. Floor raised to 1048 in
+`floors.conf` and `floors.test.sh`.
+
+**The green run (end of RED), on the final tree**, through `attest.sh`,
+local, Windows host, `WAIT_STRETCH 1.3`; `attest.sh check` reports it
+`fresh` on this tree:
+
+```
+run:      2026-12-23T06:36:26Z
+command:  bash scripts/selftest.sh run-queue floors
+tree:     70080a7d27dfeb674fa0ed186ebc70e32e1d8234
+exit:     0
+duration: 328s
+last:     2 harness suite(s) passed.
+log:      .claude/state/attest-logs/20261223T063626Z.441.log
+floors: 9 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+```
+
+An earlier green run of the same command (06:08:48Z, 1,090 s,
+`WAIT_STRETCH 2.0`, log `.claude/state/attest-logs/20261223T060848Z.379.log`)
+also gave `run-queue: 1048 passed, 0 failed`; it went stale only because
+the `floors.conf` log comment was appended after it.
+
+`gates.sh --fast`, through `attest.sh`, on the same tree (`fresh`):
+`last: All required gates passed (0 ran, 5 unconfigured, 0 known).`, log
+`.claude/state/attest-logs/20261223T063603Z.18199.log`, exit 0. Its shape is
+this repository's: every gate is unconfigured (Context), so no gate reads
+`.claude/tests/` and none goes red; the suite run above is the judgement.
+
+**One line per test.**
+
+| Title (all in run-queue.test.sh) | Asserts | AC |
+|---|---|---|
+| `HARNESS-172 AC-1: polls_seen counts 0 still-queued lines in a file that does not exist` | `POLLS_SEEN` = 0 | AC-1 control |
+| `HARNESS-172 AC-1: polls_seen counts 0 in the three queued lines alone (...)` | 0; q2 begins `run-queue:   behind pid`, q3 holds `If pid` | AC-1 |
+| `HARNESS-172 AC-1: polls_seen counts 1 in the queued lines and one still-queued line` | 1 | AC-1 |
+| `HARNESS-172 AC-1: polls_seen counts 2 in the queued lines and two still-queued lines` | 2 | AC-1 |
+| `HARNESS-172 AC-1: polls_seen does not count a line holding the same words after two leading spaces (...)` | 1 of 1 real + 2 indented | AC-1 control |
+| `HARNESS-172 AC-1: started_or_polled is true over two still-queued lines and no start marker` | rc 0 | AC-1 |
+| `HARNESS-172 AC-1 control: started_or_polled is false over one still-queued line and no start marker (...)` | rc 1 | AC-1 control |
+| `HARNESS-172 AC-1: hold_wait 60 over two still-queued lines and no marker reports polled, and returns in under 10 s (...)` | `polled, in time` | AC-1 |
+| `HARNESS-172 AC-1: hold_wait over a started tree and no still-queued line reports started` | `started` | AC-1 |
+| `HARNESS-172 AC-1: hold_wait over a started tree and two still-queued lines reports started (started wins)` | `started` | AC-1 |
+| `HARNESS-172 AC-2: hold_polls at a 1 s bound over the queued lines only, no marker: HOLD_SAW neither, one failed assertion and no passed one` | subshell leaves `neither 0 1` | AC-2 |
+| `HARNESS-172 AC-2: and it prints the whole precondition FAIL line for its label, once` | `grep -cxF` of `    FAIL h172-ac2-control: precondition: ...` = 1 | AC-2 |
+| `<label>: precondition: the waiter was seen to poll the queue twice before that was read`, x9 (C-2's labels) | `HOLD_SAW` = `polled` before each "has not started" read | AC-3 (and AC-5's +9) |
+| the nine "has not started ... over two poll intervals after it queued" titles, unchanged | now read after `hold_polls`, no sleep | AC-3, earned by C-3 |
+
+Note on the `hold_wait 60 ... in under 10 s` assertion: in step 1 its time
+half passed vacuously (the missing function returned at once); the
+assertion went red on its word half (`sentinel, in time`). Its time half is
+earned only in the green run, where it returned within the 10 s.
+
+**Export shape.** Bash functions and globals of the suite itself, no module:
+`polls_seen <errfile>` -> `POLLS_SEEN` (integer, 0 for no file), returns 0;
+`started_or_polled <tree> <errfile>` -> 0/1; `hold_wait <seconds> <tree>
+<errfile>` -> `HOLD_SAW` in {`started`, `polled`, `neither`}, returns 0;
+`hold_polls <label> <tree> <errfile> [seconds]` -> one assertion, returns 0.
+The tests pin those names, arguments, variables and words, and the exact
+precondition title. Not constrained: the helpers' internals beyond "builtins
+only" (C-1), where in the file they sit, and the fixtures' pid (4242).
+
+**Negative controls: expected values.** Unlike an import-failing RED, every
+control here has executed: in step 1 against absent helpers (all red, as
+expected) and in the green run against the helpers (all green). The values
+below are those of the green run; GREEN has nothing to re-measure, since it
+writes nothing.
+
+| Control | Input | Expected | Measured (green run, local) |
+|---|---|---|---|
+| no file | `$W/h172-no-such-file` | `POLLS_SEEN` 0 | 0 |
+| queued lines only | q1, q2, q3 | `POLLS_SEEN` 0 | 0 |
+| one poll is not polled | queued + 1 `still queued` | `started_or_polled` rc 1 | 1 |
+| two leading spaces not counted | queued + 1 real + 2 indented | `POLLS_SEEN` 1 | 1 |
+| AC-2 bound | queued only, no marker, bound 1 s | `neither`, `_pass` 0, `_fail` 1, FAIL line x1 | `neither 0 1`, 1 |
+| AC-3 sleeps gone | suite source | `grep -cE '^ *sleep (3\.5\|2\.5)( \|$)'` 0 (5 on main) | 0 (5 before the edit) |
+| AC-3 / C-3 defect put back | P-2, unloaded | 9 + 9 FAIL lines | 9 and 9 (above) |
+| AC-4 / DV-1 | P-2, `SELFTEST_JOBS=4`, x3 | 27, nine x 3, 27 | not run (GATES) |
+
+**Deferred verifications: declined in RED, each left to its owner.**
+
+- **DV-1 (AC-4), Owner GATES. Not run by RED.** It is owed on the tree the
+  PR carries and under four-way load; RED's one mutated run was unloaded and
+  is C-4.3's earning, not DV-1. RED claims nothing about AC-4.
+- **DV-2 (AC-3, AC-5), Owner GATES. Not run by RED.** It is owed on the
+  PR's tree, which a return to RED would change. What RED did see, and which
+  is not the DV: the source's fixed-sleep count is 0 (it was 5), and the
+  executed count is 1,048. The title-by-title `comm` was not run.
+- **DV-3 (AC-6), Owner GATES. Not run by RED.** It needs the pushed branch
+  and a CI `workflow_dispatch` run. Local times say nothing about it (step 1
+  took 1,041 s, the green run 1,090 s, on a loaded host).
+
+**C-8 caller search, on RED's tree.** Before adding the names: on `HEAD`
+(`4ec43f7`), `git show HEAD:.claude/tests/run-queue.test.sh | grep -n -E
+'hold_wait|hold_polls|polls_seen|started_or_polled|HOLD_SAW|POLLS_SEEN'`
+gave nothing, and `grep -rn` of the same pattern over `.claude/tests`,
+`scripts` and `.claude/hooks` on the working tree at the start of RED gave
+nothing. After: the names occur in `.claude/tests/run-queue.test.sh` (the
+definitions, the block, the nine sites) and in `floors.conf`'s comment
+only. `HELD` stays the suite's own (now line 2247, was 2143), untouched. No
+signature of `wait_until`, `is_started`, `is_queued` or
+`started_or_queued` changed.
+
+**Discovered.** Nothing that changes the approach. Two things for GATES:
+- local runs of this suite took 17-18 min each on this host today (another
+  session's load), against C-5's 360 s; DV-1's three loaded runs should be
+  budgeted accordingly and started in the background, as C-7 says.
+- the C-7 DV-1 needle for preconditions also matches the helper block's
+  AC-2 FAIL line only if that line reached stdout; it does not (it is
+  written to `$W/h172-ac2.out` inside a subshell), which is why the mutated
+  run counted exactly 9, not 10.
 
 ## Regressions
 
@@ -890,3 +1182,4 @@ name, below the table.
   production change with a criterion of its own. The "AC-3: with a
   heartbeat of 1 s" assertion needs its 1 s kept for the `ac1-gg` case.
 - **PO decisions 1 and 2 confirmed by the user, 2026-12-22**, before the story left PLANNED: AC-3's "after a hold, with no fixed sleep and nothing else that waits between" and AC-5's pid exception and closed list of added titles both stand as written.
+- RED verified by the orchestrator (2026-12-23): `attest.sh check` is `fresh` for `selftest.sh run-queue floors` (exit 0, run-queue 1048/0, log `20261223T063626Z.441.log`) and for `gates.sh --fast`. The helpers-absent run's log (`20261223T054807Z.1875.log`) reads `run-queue: 1027 passed, 12 failed`, and those are the 12 new assertions. In `.claude/state/h172-red-p2.log` the anchored greps count 9 "over two poll intervals" FAILs and 9 precondition FAILs, with the restore verified byte-for-byte. The suite has 0 fixed `sleep 3.5`/`sleep 2.5` lines, and `mutate.sh --check` is clean.
