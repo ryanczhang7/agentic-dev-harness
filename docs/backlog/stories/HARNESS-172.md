@@ -5,7 +5,7 @@ slug: the-run-queue-suite-s-has-not-started-ch
 epic: 
 type: chore
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-172-the-run-queue-suite-s-has-not-started-ch
 depends_on: []      # none. HARNESS-158 depends on this one. It replaces HARNESS-157, which was stopped. It shares the floors files and VERSION with HARNESS-162 to 168: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1097,10 +1097,21 @@ signature of `wait_until`, `is_started`, `is_queued` or
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-23T13:49:31Z
+    commit: 0c3ed67
+    tree:   1d495392bc50e1f995e97d6c8aef9f3d3ce7e892
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1183,3 +1194,4 @@ signature of `wait_until`, `is_started`, `is_queued` or
   heartbeat of 1 s" assertion needs its 1 s kept for the `ac1-gg` case.
 - **PO decisions 1 and 2 confirmed by the user, 2026-12-22**, before the story left PLANNED: AC-3's "after a hold, with no fixed sleep and nothing else that waits between" and AC-5's pid exception and closed list of added titles both stand as written.
 - RED verified by the orchestrator (2026-12-23): `attest.sh check` is `fresh` for `selftest.sh run-queue floors` (exit 0, run-queue 1048/0, log `20261223T063626Z.441.log`) and for `gates.sh --fast`. The helpers-absent run's log (`20261223T054807Z.1875.log`) reads `run-queue: 1027 passed, 12 failed`, and those are the 12 new assertions. In `.claude/state/h172-red-p2.log` the anchored greps count 9 "over two poll intervals" FAILs and 9 precondition FAILs, with the restore verified byte-for-byte. The suite has 0 fixed `sleep 3.5`/`sleep 2.5` lines, and `mutate.sh --check` is clean.
+- GREEN (2026-12-23): a verified no-op. No feature-developer was dispatched, because the handoff owes GREEN nothing and `git diff origin/main...HEAD -- scripts/` is empty. RED's suite record, `selftest.sh run-queue floors` (exit 0, run-queue 1048/0), is still `fresh`. The orchestrator ran the closing full run itself, `bash scripts/attest.sh -- bash scripts/gates.sh`: exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, tree 70080a7, log `.claude/state/attest-logs/20261223T134931Z.645.log`, record `fresh`.
