@@ -187,11 +187,16 @@ jobs:
       # finding fails this step, and the failing suite prints the guard's
       # `<path>:<line>:` lines. A separate step could only repeat that verdict.
       #
-      # FOUR SUITES AT A TIME (HARNESS-125), largest first: 4 is the vCPU count
-      # of `ubuntu-latest`, and above it the schedule gains nothing, because the
-      # longest suite alone is most of the optimum. It is a step-level `env:`
-      # and not part of `run:`, because ci-local.sh replays `run:` lines only:
-      # the local replay stays one suite at a time unless its caller sets
+      # FIVE SUITES AT A TIME (HARNESS-173; it was 4 from HARNESS-125), largest
+      # first. The runner has 4 vCPUs (`nproc` in all 18 trial jobs), and one
+      # suite more than that is faster: in 12 valid pairs, 4 and 5 on the same
+      # runner with the order alternated, 5 was faster 12 times, by a balanced
+      # 13.1 s, where two steps at 4 differed by 2.1 s. Verdict: FIVE, by a rule
+      # fixed before the runs; the evidence is in
+      # docs/wiki/audits/selftest-five-at-a-time-trial.md. A suite that fails at
+      # 5 and passes at 4 is the reason to go back to 4. It is a step-level
+      # `env:` and not part of `run:`, because ci-local.sh replays `run:` lines
+      # only: the local replay stays one suite at a time unless its caller sets
       # SELFTEST_JOBS, and ci-local.test.sh's derivation is untouched.
       #
       # `--ci` (HARNESS-126). On a pull request whose diff changes no harness
@@ -211,7 +216,7 @@ jobs:
       # path.
       - name: Harness self-test
         env:
-          SELFTEST_JOBS: 4
+          SELFTEST_JOBS: 5
         run: bash scripts/selftest.sh --ci
 
       # NOT ON EVERY PULL REQUEST, and the reason is what this step is FOR.

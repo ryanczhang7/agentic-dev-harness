@@ -4,8 +4,8 @@ title: The CI self-test step runs five suites at a time only if a paired trial o
 slug: the-ci-self-test-step-runs-five-suites-a
 epic: 
 type: spike
-status: todo
-phase: PLANNED
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-173-the-ci-self-test-step-runs-five-suites-a
 depends_on: []      # none. It replaces HARNESS-158, stopped 2026-12-23. It shares VERSION with HARNESS-162 to 168 in one of its two outcomes: a collision, which touches: declares
 touches: [.github/workflows/gates.yml, scripts/selftest.sh, .claude/harness/VERSION, docs/wiki/audits/selftest-five-at-a-time-trial.md, docs/wiki/audits/runtime-cut-2-2026-12-08.md]
@@ -196,7 +196,8 @@ jobs:
           ref: <BASE_SHA>
           fetch-depth: 0
       - name: runner
-        run: printf 'trial: nproc=%s head=%s order=%s rep=%s\n' "$(nproc)" "$(git rev-parse HEAD)" "${{ matrix.order }}" "${{ matrix.rep }}"
+        run: |
+          printf 'trial: nproc=%s head=%s order=%s rep=%s\n' "$(nproc)" "$(git rev-parse HEAD)" "${{ matrix.order }}" "${{ matrix.rep }}"
       - name: four, as the first step
         if: ${{ !cancelled() && matrix.order != 'five-first' }}
         env:
@@ -730,3 +731,20 @@ name, below the table.
      the edit to that file is comment lines and nothing else; show that with
      the diff. It does not cover the smaller local run of a `FOUR` or
      `UNDECIDED` verdict.
+- **The trial was run, 2026-12-23**, by the orchestrator (Opus 5.6,
+  `claude-opus-5-6`), with no dispatch. Runs 51417549313 and 51419047301, 18
+  jobs, 36 steps, all `ok`. `verdict: FIVE`: balanced saving 13.1 s, five
+  faster in 12 of 12 pairs, control difference 2.1 s, `nproc` 4 throughout.
+  Evidence: `docs/wiki/audits/selftest-five-at-a-time-trial.md`.
+- **C-1 amended in place, before the first dispatch.** The `runner` step's
+  `run:` was a plain one-line value holding `trial: `, which YAML reads as a
+  key, so GitHub rejected the file. It is now a block. The trial branch
+  therefore carried two commits, not one; no job had run on the first.
+- **The local self-test was not run**, by the user's answer 3. The edit to
+  `scripts/selftest.sh` is one comment line:
+
+      -# step sets SELFTEST_JOBS=4, the vCPU count of its runner (HARNESS-125), in a
+      +# step sets SELFTEST_JOBS=5, one above its runner's 4 vCPUs (HARNESS-173), in a
+
+  The PR's full CI self-test is the evidence and must be green before merge.
+- AC-6: PR #255, `gates` run 51421105986 on `456dfbe`: `Harness self-test` success at five, 139 s, `38 harness suite(s) passed.` This is the full self-test that answer 3 asks for.

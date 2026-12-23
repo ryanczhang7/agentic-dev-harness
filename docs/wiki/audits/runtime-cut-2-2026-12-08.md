@@ -82,6 +82,9 @@ The other items are still proposed.
    consumer runs have queued about 700 minutes behind it since 11-15.
 9. **Run-queue suite: halve its fixed sleeps and poll, then split it**
    (ST2-2). It is the floor of the four-at-a-time CI schedule.
+   *2026-12-23: the split was not built (HARNESS-158, stopped): at four slots the
+   total of all suites binds, not this one. CI now runs five at a time instead:
+   `selftest-five-at-a-time-trial.md` (HARNESS-173).*
 
 **Context and tokens**
 10. **Move about 44% of `CLAUDE.md` plus `rules.md` to where each rule is
