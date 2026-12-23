@@ -480,7 +480,7 @@ A count of 0 from `grep -c` comes with exit status 1; read the number.
   `doctor`, `lib`, `proven-tree`, `refresh`) of 38; not measured for that
   selection. With `FIVE`, `scripts/selftest.sh` changes, which selects every
   suite: recorded local runs of that size took 15 to 190 minutes, queued and
-  unattended. `## Notes`, question 3, puts that to the user.
+  unattended. The user chose to skip that run (`## Notes`, answer 3).
 
 ## Deferred verifications
 
@@ -717,3 +717,16 @@ name, below the table.
      `gates.yml` already shows. The alternative is the user's to choose:
      accept the PR's own full CI self-test as the evidence for a
      comment-only edit and skip the local run.
+- **Answers, the user, 2026-12-23, before any dispatch.** They settle the
+  three questions above.
+  1. Approved: the rule of C-3 as written, five kept at a balanced saving of
+     10 s or more. It does not change once results are in.
+  2. Approved with it: `UNDECIDED` stays at 4, is recorded, and starts no
+     further runs.
+  3. **The alternative, not the recommendation:** if the verdict is `FIVE`,
+     the `scripts/selftest.sh` header is still corrected, and the local
+     all-38-suite run is skipped. The PR's own full CI self-test is the
+     evidence, and it must be green before the merge. This holds only while
+     the edit to that file is comment lines and nothing else; show that with
+     the diff. It does not cover the smaller local run of a `FOUR` or
+     `UNDECIDED` verdict.
