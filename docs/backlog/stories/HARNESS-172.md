@@ -4,8 +4,8 @@ title: The run-queue suite's has-not-started checks wait for two observed polls,
 slug: the-run-queue-suite-s-has-not-started-ch
 epic: 
 type: chore
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-172-the-run-queue-suite-s-has-not-started-ch
 depends_on: []      # none. HARNESS-158 depends on this one. It replaces HARNESS-157, which was stopped. It shares the floors files and VERSION with HARNESS-162 to 168: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -914,6 +914,8 @@ name, below the table.
 
 - RED, return R-2 (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports. One assertion given a time limit and probed.
 
+- DIFF-REVIEW round 2 (2026-12-23): `lead-po`, planned on `fable`, resolved `claude-fable-5-2`, as the dispatch reports; no override. No findings; `Verdict: Ship.`
+
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1508,6 +1510,35 @@ Not checked: no suite was run, by the dispatch's limits, so the 1048/0 count, DV
 
 Verdict: Ship.
 
+**Round 2, 2026-12-23, on 075920f.**
+
+What this change does: In `.claude/tests/run-queue.test.sh`, nine checks that a queued run "has not started" used to be read after a fixed sleep of 2.5 or 3.5 s. They are now read after `hold_polls`, which waits until the waiting run's stderr holds two `run-queue: still queued behind pid ` lines or its start marker appears, and asserts that it was the two polls. Since round 1, one helper assertion (lines 768-770) also has a time limit: the hold over an already-started tree must report `started` in under 10 s, so deleting the early-return clause of `started_or_polled` now turns it red. No production script changes.
+
+No findings.
+
+What I checked:
+
+- **The R-2 fix** (`git diff ce89b89 HEAD`): one assertion changed, none added, title unchanged, so the count stays 1048 and `floors.conf`, `floors.test.sh` and `VERSION` are untouched by it.
+  - With the clause deleted, the fixture (marker present, no poll line) can only end at `wait_until`'s bound, which is at least 60 s, so "under 10 s" cannot be met by the broken helper. The story's pasted probe shows `started, after 79 s` and that one assertion alone failing.
+  - On a healthy tree the first test of `started_or_polled` is true before any sleep, so the 10 s limit is missed only if the shell stalls for 10 s. It is the same limit its `polled` neighbour has had since RED.
+  - The third `started` assertion (marker and two lines) has no time limit and needs none: either clause ends that wait at once, so there is no behaviour there for a limit to pin.
+- **The whole diff** (`git diff origin/main...HEAD`: the suite, `floors.conf`, `floors.test.sh`, `VERSION`, the story), read again from the code, not from round 1's notes:
+  - The four helpers against `wait_until`, `is_started`, `is_queued` and `rq_run`.
+  - `run_queue_acquire` in `scripts/run-queue.sh` lines 307-343: a `still queued` line is printed only on a pass after the first that again found a live holder, after `sleep "$poll"`, and with poll and heartbeat both 1 s (`rq_run` lines 497-498) every such pass prints one. Two lines are two polls returned from.
+  - `rq_run` removes the `.err` file before each run, so no stale line counts.
+  - All five converted source sites, and what follows each: nothing after a hold depends on elapsed time. The one `at_least` over heartbeat lines (line 842) asks for one where `polled` guarantees two, and the two time regexes match any duration.
+  - No line matching `sleep 3.5` or `sleep 2.5` remains. The remaining `sleep 2` (line 865) is the three-way case the Contract leaves alone.
+  - The six new names are used in no other suite, script or hook.
+  - AC-6 as AM-1 amended it (100 s), and its control: one hold run to its 60 s bound still puts the suite far over 100 s.
+- Load assumed: the suite beside three others on a loaded host (`SELFTEST_JOBS=4`, `WAIT_STRETCH` up to 4.0), as DV-1 states.
+- Nothing was written in the worktree and no experiment was run. The fix's failing case follows from `wait_until`'s arithmetic and is shown in the story's pasted probe.
+
+Model: planned on `fable`, resolved claude-fable-5-2. No override was stated in the dispatch.
+
+Not checked: no suite, gate or mutation was run, by the dispatch's limits, so the 1048/0 count, the R-2 probe output, DV-1, DV-2 and the CI times behind AM-1 are taken as the story records them. Nor did I check whether the `## Gate results` stamp, which names ce89b89 with uncommitted changes, matches the tree at 075920f; `check-boundaries.sh` judges that.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1612,3 +1643,4 @@ Verdict: Ship.
 - GATES after R-1 (2026-12-23), NOT finished: GREEN was a no-op (no production change; `selftest.sh run-queue floors` exit 0 and `fresh`, 1048/0). Full `gates.sh` re-run, `fresh`, exit 0 with 0 gates configured. DV-2 is met. DV-3 missed on the second run (97.3 s; the first was 93.3 s), and main's own runs are 93.9, 97.0 and 95.3 s, so AC-6's bound sits at the bottom of the unchanged suite's range. Put to the user as a proposed amendment of AC-6; it needs their approval and an ADJUDICATE dispatch. HARNESS-158's AC-5 is measured from this figure, so its baseline should come from the range and not from one run.
 - GATES finished (2026-12-23): DV-1, DV-2 and DV-3 are met, DV-3 by AM-1 (AC-6 at 100 s, approved by the user, adjudicated and upheld). The `## Test plan` row for AC-6 still says 94 s: it is RED's record, and AM-1 governs. Full gates `fresh`, exit 0, 0 gates configured.
 - After R-2 (2026-12-23): GREEN was a no-op (no production change). Full `gates.sh` re-run, `fresh`. DV-1, DV-2 and DV-3 are not re-run: R-2 adds a time limit to one helper assertion, with its title, the count and the nine holds unchanged. The two `--floors` suites ran together on this tree, `selftest.sh run-queue floors`: exit 0, 272 s, `run-queue: 1048 passed, 0 failed`, `2 harness suite(s) passed.`, record `fresh`, log `20261223T174017Z.27302.log`; they are not run again singly.
+- Self-test at GATES → REVIEW (2026-12-23), on 075920f: `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, `selftest: --changed — 8 of 38 suite(s) selected: doctor floors grep-count lib run-queue shipped-docs sigpipe worktree`; exit 0, duration 268s, last `8 harness suite(s) passed.`, record `fresh`, log `.claude/state/attest-logs/20261223T174551Z.45011.log`.
