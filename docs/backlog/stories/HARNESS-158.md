@@ -7,7 +7,7 @@ type: chore
 status: todo
 phase: PLANNED
 branch: story/HARNESS-158-the-run-queue-suite-is-two-suites-so-nei
-depends_on: [HARNESS-157]      # true ordering: the split's time bound is measured against the suite as HARNESS-157 leaves it, and both rewrite the same cases. It shares selftest-needed.test.sh, the floors files and VERSION with HARNESS-149 and the rest: collisions, which touches: declares
+depends_on: [HARNESS-172]      # true ordering: the split's time bound is measured against the suite as HARNESS-172 leaves it (its DV-3), and both rewrite the same cases. Was HARNESS-157, stopped 2026-12-22 and superseded by 172. It shares selftest-needed.test.sh, the floors files and VERSION with HARNESS-149 and the rest: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/run-status.test.sh, .claude/tests/_run-queue.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the run-queue, run-status, floors and selftest-needed suites, which CI runs in full on the PR
 ---
@@ -19,7 +19,7 @@ half (evidence ST2-2). The decision is settled: split the run-queue suite so
 its halves can sit in different slots of the four-at-a-time CI schedule.
 
 **Today.** `.claude/tests/run-queue.test.sh` is one file of 2,794 lines and
-1,027 executed assertions (at `6128275`; HARNESS-157 changes its waits
+1,027 executed assertions (at `6128275`; HARNESS-172 changes its holds
 first). CI runs four suites at a time, longest first. The schedule cannot
 finish sooner than its longest suite, and this one, at 94 s, equals the
 simulated four-slot optimum of 98-102 s. The measured step is 117-194 s.
@@ -50,7 +50,7 @@ AC-5 bounds it: the two together may take at most 8 s more than the one.
 **Is anything weaker? It must not be.** No production file changes and no
 assertion changes.
 
-**Shape of the cycle.** As HARNESS-132 and HARNESS-157: the change is to a
+**Shape of the cycle.** As HARNESS-132 and HARNESS-172: the change is to a
 suite, so RED makes it and GREEN is a verified no-op.
 
 **The gate that fails if this story breaks:** every gate in this
@@ -69,7 +69,7 @@ CI runs every suite on the PR.
   floors audit; the same file named `run-queue-lib.test.sh` fails it, as any suite
   with no floor does.
 - **AC-2 (the same assertions, each exactly once)** — Given the single
-  suite as HARNESS-157 left it, with N executed assertions, when the two
+  suite as HARNESS-172 left it, with N executed assertions, when the two
   suites run, then `floors.conf` holds a floor for each, the two sum to N,
   and `floors.test.sh` asserts that sum as well as each value. Every
   assertion title of the single suite appears in exactly one of the two
@@ -96,7 +96,7 @@ CI runs every suite on the PR.
 - **AC-5 (the floor of the schedule drops, and the split is cheap)** —
   Given one serial CI run of the branch (DV-5), when the two suites' times
   are read, then the longer is at most 65% of the single suite's time from
-  HARNESS-157's DV-7, and the two together are at most that time plus 8 s.
+  HARNESS-172's DV-3, and the two together are at most that time plus 8 s.
   *Control:* the unsplit suite is 100% of itself and fails the first half.
 
 ## Contract
@@ -119,7 +119,7 @@ the measured shares and the final boundary here.
 **C-2. The shared file.** `_run-queue.sh` holds lines 84-512 of today's
 file: the work directory, the fixture, the instruments, `WAIT_STRETCH`,
 `wait_until`, `wait_bounded`, `rq_run`, `hold_run`, `new_case` and the
-expected-line helpers, plus HARNESS-157's `hold_for`. It asserts nothing:
+expected-line helpers, plus HARNESS-172's hold helpers. It asserts nothing:
 every `assert_` stays in a suite. The HARNESS-132 block, which tests those
 helpers, stays in `run-queue`. The `lock_to_dir` shims (1438-1552) go with
 whichever suite uses them; if both do, into the shared file.
@@ -136,7 +136,7 @@ HARNESS-120 and 121 blocks.
 **C-4. Floors.** The two values are read off `bash scripts/selftest.sh
 <suite>`, not counted from the source. `floors.test.sh` gains one
 assertion: `run-queue + run-status` equals N, where N is the single suite's
-count when RED starts (1,027 plus what HARNESS-157 added).
+count when RED starts (1,027 plus what HARNESS-172 added).
 
 **C-5. The 65% and the 8 s (settled).** The audit estimates the floor
 falls from 94 s to 45-50 s with both halves of item 9, which is 48-53%; 65%
@@ -152,8 +152,8 @@ measurement with **settled** bounds.
 ## Deferred verifications
 
 **DV-1. A queue defect, caught in `run-queue`.** With
-`run_queue_alive` in `scripts/run-queue.sh` made to return 1 (HARNESS-157's
-P-1 expression), `bash scripts/selftest.sh run-queue` **must** fail on the
+`run_queue_alive` in `scripts/run-queue.sh` made to return 1 (the expression
+is in `## Notes`), `bash scripts/selftest.sh run-queue` **must** fail on the
 "has not started" and "a live pid is never reclaimed" assertions. RED
 cannot run this to its end: it is owed on the tree the PR will carry.
 **Owner: GATES.** Paste the failing lines and the restore line.
@@ -176,7 +176,7 @@ floors each time. **Owner: GATES.** Paste the ten summary lines.
 
 **DV-5. The measured floor.** One `workflow_dispatch` run of `gates.yml`
 on the story's branch: the serial step's time for each of the two suites.
-The longer **must** be at most 65% of HARNESS-157 DV-7's figure and the sum
+The longer **must** be at most 65% of HARNESS-172 DV-3's figure and the sum
 at most that figure plus 8 s. **Owner: GATES**, once the branch is pushed and before the PR opens (`gh workflow run gates.yml --ref <branch>`). Paste the run id and the
 two durations. Also record in `## Notes`, without a bound, the four-way step's duration
 on the PR run: the audit expects it to fall from a median of 140 s.
@@ -365,3 +365,20 @@ name, below the table.
   step (c), five jobs, as well; the two halves of item 9 alone are less.
 - A local `--changed` run that selects both suites runs them in whatever
   slots `SELFTEST_JOBS` gives it; nothing else changes locally.
+- 2026-12-22: `depends_on` moved from HARNESS-157 to HARNESS-172. The user
+  stopped HARNESS-157 that day, and HARNESS-172 replaces it. The reason for
+  the ordering is the same: both stories rewrite the same queue cases, and
+  AC-5 needs the single suite's CI time, which is now HARNESS-172's DV-3.
+  Each `HARNESS-157` in this file now reads `HARNESS-172`; nothing else in
+  a criterion changed.
+- **To re-check before RED, not yet decided.** HARNESS-172 makes the nine
+  "has not started" holds wait for an event and does not halve the poll.
+  The audit's 45-50 s floor, which C-5's 65% was set against, assumed both
+  halves of item 9. The single suite this story will split is expected to
+  take about 85 s on CI, not the 73-76 s HARNESS-157's branch measured.
+  65% is a share of whatever HARNESS-172's DV-3 measures, so AC-5 is still
+  well formed; whether C-1's boundary can reach it is for RED's block
+  timings to say, as C-1 already provides.
+- DV-1's expression, HARNESS-157's probe P-1, which is on no merged
+  branch: `s/^run_queue_alive() { kill -0 "\$1" 2>\/dev\/null; }$/run_queue_alive() { return 1; }/`
+  on `scripts/run-queue.sh`. GATES checks it changes exactly one line.

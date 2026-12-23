@@ -1,13 +1,13 @@
 ---
 id: HARNESS-157
-title: The run-queue suite polls at half a second and waits half as long, and still catches each race
+title: SUPERSEDED by HARNESS-172, not delivered: The run-queue suite polls at half a second and waits half as long, and still catches each race
 slug: the-run-queue-suite-polls-at-half-a-seco
 epic: 
 type: chore
-status: todo
-phase: PLANNED
+status: superseded
+phase: DONE
 branch: story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco
-depends_on: []      # none. HARNESS-158 depends on this one. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
+depends_on: []      # none. Stopped and superseded by HARNESS-172; HARNESS-158 now depends on that. It shares the floors files and VERSION with HARNESS-147 to 156 and 160: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the run-queue suite, which CI runs in full on the PR
 ---
@@ -409,3 +409,17 @@ name, below the table.
   stretched. AC-2 stretches them, which is why a slower host is safer after
   this story than before, at stretch above 2.
 - DV-2 and DV-6 are about two hours of local runs on a loaded host, once.
+- **Stopped 2026-12-22 by the user, and superseded by HARNESS-172. Not
+  delivered: nothing of this story is on `main`.** After four rounds, its
+  timed holds at `POLL=0.5` could not be shown to catch the early-leaving
+  waiter under four-way load. HARNESS-172 makes those checks wait for an
+  observed event instead, and does not halve the poll. The evidence, every
+  round's results and the two adjudications are on the unmerged branch
+  `origin/story/HARNESS-157-the-run-queue-suite-polls-at-half-a-seco`, in
+  this file as it is there; keep that branch.
+- The frontmatter says `phase: DONE` with `status: superseded`, set by hand
+  on 2026-12-22. The harness has no "will not be done" phase: `plan.sh`
+  and `phase.sh board` read only `phase:`, and DONE is the one value that
+  makes them stop recommending a story and drop it from `conflicts` and
+  `waves`. `status:` and the title carry what is true. It never left
+  PLANNED on `main`, so it has no gate record, and none is owed.
