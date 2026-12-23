@@ -761,7 +761,7 @@ assert_eq "HARNESS-172 AC-1: polls_seen does not count a line holding the same w
 started_or_polled "$W/h172-tn" "$W/h172-q2"; H172_RC=$?
 assert_eq "HARNESS-172 AC-1: started_or_polled is true over two still-queued lines and no start marker" 0 "$H172_RC"
 started_or_polled "$W/h172-tn" "$W/h172-q1"; H172_RC=$?
-assert_eq "HARNESS-172 AC-1 control: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)" 1 "$H172_RC"
+assert_eq "HARNESS-172 AC-1: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)" 1 "$H172_RC"
 HOLD_SAW=sentinel; H172_T0=$SECONDS; hold_wait 60 "$W/h172-tn" "$W/h172-q2"; H172_E=$(( SECONDS - H172_T0 ))
 assert_eq "HARNESS-172 AC-1: hold_wait 60 over two still-queued lines and no marker reports polled, and returns in under 10 s (it does not wait out a bound whose event is there)" \
   "polled, in time" "$HOLD_SAW, $(if [ "$H172_E" -lt 10 ]; then printf 'in time'; else printf 'after %s s' "$H172_E"; fi)"

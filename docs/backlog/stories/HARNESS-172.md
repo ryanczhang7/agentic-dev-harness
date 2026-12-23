@@ -1124,6 +1124,10 @@ signature of `wait_until`, `is_started`, `is_queued` or
   written to `$W/h172-ac2.out` inside a subshell), which is why the mutated
   run counted exactly 9, not 10.
 
+**After the return from GATES:** one title in the suite changed (line 764);
+see `### R-1` under `## Regressions`. GREEN is owed nothing. The records above
+are of the earlier run and keep the old title.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1162,13 +1166,139 @@ signature of `wait_until`, `is_started`, `is_queued` or
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (the control title)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-23, upheld: read from the suite's source against the merge base, with no suite run and without DV-2's output, the story adds 13 assertion lines and exactly one title among them begins with neither `HARNESS-172 AC-1: ` nor `HARNESS-172 AC-2: ` and is not the precondition title; the criterion (AC-5, and C-4 step 1 in the same words) is right and the title of `.claude/tests/run-queue.test.sh` line 764 is wrong
+
+The claim judged: the assertion at line 764 of
+`.claude/tests/run-queue.test.sh` has a title that begins
+`HARNESS-172 AC-1 control: `, which AC-5's closed set of added titles does
+not admit, and only the title has to change, to begin `HARNESS-172 AC-1: `.
+
+Reproduction, by a different route from DV-2: DV-2 compares the `ok` lines
+of two `VERBOSE=1` runs. This reads the added `assert_` lines of
+`git diff <merge base> HEAD` on the suite, takes each title from its
+quotes, and drops the two shapes AC-5 allows. Nothing was run but `git`,
+`grep`, `sed` and `awk`. The merge base is `2b31301`.
+
+    $ git diff 2b31301 HEAD -- .claude/tests/run-queue.test.sh | grep '^+' | grep -v '^+++' | grep -c 'assert_'
+    13
+    $ (the 13 titles) | grep -v -e '^HARNESS-172 AC-[12]: ' -e ': precondition: the waiter was seen to poll the queue twice before that was read$'
+    HARNESS-172 AC-1 control: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)
+    $ (the same, with -c)
+    1
+    $ git diff 2b31301 HEAD -- .claude/tests/run-queue.test.sh | grep '^-' | grep -v '^---' | grep -c 'assert_'
+    0
+    $ grep -o 'HARNESS-172 AC-[^:]*:' .claude/tests/run-queue.test.sh | sort | uniq -c
+          1 HARNESS-172 AC-1 control:
+          9 HARNESS-172 AC-1:
+          2 HARNESS-172 AC-2:
+
+The 13 lines are the one `assert_eq` inside `hold_polls`, whose title is
+`$1: precondition: ...` and which runs nine times, and the twelve of the
+helper block: 1,027 + 9 + 12 = 1,048, the floor in `floors.conf` line 68.
+No baseline assertion line is removed. So the other twelve added titles
+conform, and this one is the only one that does not.
+
+Why the title and not the criterion: AC-5 was confirmed by the user in
+PLANNED and names the two prefixes "and nothing else"; C-4 step 1 says
+"Every title in it begins `HARNESS-172 AC-1: ` or `HARNESS-172 AC-2: `".
+The assertion's subject is one of AC-1's own controls ("one `still queued`
+line is not `polled`"), so it belongs under the AC-1 prefix, and its
+expectation (`1`, `started_or_polled`'s return over `h172-q1`) is what C-1
+states. Nothing about what it checks is in question.
+
+What depends on the current title, and whether the new one collides:
+
+    $ git grep -n -c -F 'HARNESS-172 AC-1 control: '
+    .claude/tests/run-queue.test.sh:1
+    docs/backlog/stories/HARNESS-172.md:5
+    $ grep -c -F '"HARNESS-172 AC-1: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)"' .claude/tests/run-queue.test.sh
+    0
+    $ (the 13 titles) | sort | uniq -d | wc -l
+    0
+
+No other tracked file holds the title: no other suite, `floors.conf`,
+`floors.test.sh`, `scripts/`, `.github/` or the hooks. The five lines in
+this story are records of runs already made (DV-2's result, the RED
+handoff's FAIL line and table, the GATES note) and stay as they are. The
+proposed title is not in the suite today and differs from line 762's
+("is true over two still-queued lines"), so it collides with nothing. The
+count stays 1,048: one title changes and no assertion is added or removed.
+
+**The correction (RED, 2026-12-23, Test Developer resolved to Opus 5.6,
+`claude-opus-5-6`).**
+
+*Which test, and what was wrong.* The assertion at line 764 of
+`.claude/tests/run-queue.test.sh`: `started_or_polled` over a file with one
+`still queued` line, and no start marker, returns 1. What it asserts was
+right. Only its title was wrong: it began `HARNESS-172 AC-1 control: `, a
+prefix AC-5 does not admit.
+
+*How it was found.* DV-2 in GATES: its `grep -v` had to print nothing and
+printed this line:
+
+        ok   HARNESS-172 AC-1 control: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)
+
+*What it says now.* The title begins `HARNESS-172 AC-1: `; the rest of the
+title, the expected value and the actual value are unchanged. The whole diff
+of the file is that one line. `floors.conf` (1048) and `VERSION` are
+untouched.
+
+*What earns it.* One probe on the renamed tree, against the run-queue suite
+only: the threshold in `started_or_polled` (line 422) lowered from two polls
+to one. Log: `.claude/state/h172-r1-probe.log`.
+
+    === mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by /^started_or_polled() {/s/-ge 2/-ge 1/) ===
+      422 - started_or_polled() { is_started "$1" && return 0; polls_seen "$2"; [ "$POLLS_SEEN" -ge 2 ]; }
+      422 + started_or_polled() { is_started "$1" && return 0; polls_seen "$2"; [ "$POLLS_SEEN" -ge 1 ]; }
+
+The renamed assertion went red, for the reason it names:
+
+    FAIL HARNESS-172 AC-1: started_or_polled is false over one still-queued line and no start marker (one poll is not polled)
+         expected: 1
+         actual:   0
+
+Ten assertions failed in all: this one and the nine `hold_polls`
+preconditions (`ac1-gg`, `ac1-gs`, `ac1-sg`, `AC-5 live`, `ac6-wrong-pid`,
+`ac6-wrong-path`, `AC-1 every suite`, `AC-1 subset`, `AC-2 reverse`). Each of
+the nine read `expected: polled`, `actual: neither`: the mutated helper ends
+the wait after one poll, and `hold_wait`'s own `-ge 2`, which the probe did
+not touch, then reports `neither`. No other assertion failed.
+
+    run-queue: 1038 passed, 10 failed
+    FAIL run-queue  did 1038 units of work, below the floor of 1048 in .claude/tests/floors.conf
+
+The restore, after which `bash scripts/mutate.sh --check` was clean and
+`git diff` showed only the title in the suite:
+
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261223T161254Z.1674.bak) ===
+      422: started_or_polled() { is_started "$1" && return 0; polls_seen "$2"; [ "$POLLS_SEEN" -ge 2 ]; }
+
+*Closing runs*, on the finished tree, after the probe. First
+`bash scripts/attest.sh -- bash scripts/selftest.sh run-queue floors`, log
+`.claude/state/attest-logs/20261223T161844Z.18965.log`:
+
+    run-queue: 1048 passed, 0 failed
+    assertion floors: all 2 suite(s) met their declared floor (1057 assertions executed, 1057 declared).
+    last:     2 harness suite(s) passed.
+
+Then `bash scripts/attest.sh -- bash scripts/gates.sh --fast`, log
+`.claude/state/attest-logs/20261223T162323Z.443.log`. It exits 0 but judges
+nothing here, because this repository configures none of those gates:
+
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+
+*GREEN is owed nothing.* No production file changed. DV-2 was not re-run
+here; it belongs to GATES, on the new tree.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-23T13:50:45Z
-    commit: e44ab67
-    tree:   1d495392bc50e1f995e97d6c8aef9f3d3ce7e892
+    run:    2026-12-23T16:24:15Z
+    commit: 0972400 (working tree had uncommitted changes)
+    tree:   e8c7a00714e808af98ef14417e9d81f89be37efb
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
