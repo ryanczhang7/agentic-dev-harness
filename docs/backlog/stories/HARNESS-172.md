@@ -722,6 +722,49 @@ The other 20 added titles, `comm -13` less that line:
     2026-12-23T13:58:57.1400003Z === security-audit ===
     difference: 93.258 s
 
+**Second round, GATES, 2026-12-23, on 496624f, after R-1: DV-2 met, DV-3 NOT MET.**
+
+**DV-1 is not re-run.** The user approved keeping its result after R-1. R-1
+changes the text of one title in the helper block, which is neither one of
+the nine checks nor a precondition, and nothing they execute.
+
+**DV-2 result after R-1: met.** `VERBOSE=1`, `run-queue: 1048 passed, 0
+failed`, against the same baseline list. In order: `wc -l`, `comm -23`
+(empty), the count of `comm -13`, the `grep -v` over it (empty), the
+preconditions, the fixed sleeps:
+
+      1027 .claude/state/h172-base.titles
+      1048 .claude/state/h172-after.titles
+    comm -23: []
+    21
+    comm -13 | grep -v: []
+    9
+    0
+
+The 21 are the list above with the one title renamed.
+
+**DV-3 result after R-1: NOT MET.** Run 51381046944 (`workflow_dispatch`,
+head 496624f, success): 97.3 s against 94.0 s. It stands beside the first
+round's 93.3 s; it was not repeated to get a lower one.
+
+    2026-12-23T16:33:38.4936621Z === run-queue ===
+    2026-12-23T16:35:15.8406687Z === security-audit ===
+    difference: 97.347 s
+
+The same measurement over the other serial runs among the last 40 successful
+`gates.yml` runs, HARNESS-157's branch (which halved the poll) left out:
+
+    47886607406  schedule           main  c159425  2026-12-07  93.9 s
+    49426268258  schedule           main  3b20e2f  2026-12-15  97.0 s
+    50740646557  schedule           main  6751f37  2026-12-21  95.3 s
+    51348410845  workflow_dispatch  172   e44ab67  2026-12-23  93.3 s
+    51381046944  workflow_dispatch  172   496624f  2026-12-23  97.3 s
+
+What this shows: main's own last two serial runs are over 94 s, and the
+story's two runs span about what main's three do. What it does not show: the
+saving of about 6 s that C-5 expected. Five runs cannot settle a difference
+of a second or two. By C-6 a miss is an `## Amendments` question.
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -785,6 +828,9 @@ name, below the table.
 
 - PLANNED (2026-12-22), the PLANNED-phase checklist: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Rewrote the Contract (C-0 to C-8) and the DVs; reworded AC-3 and AC-5 as PO decisions 1 and 2.
 - RED (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.5 (`claude-opus-5-5`), as the dispatch reports; no override. Helpers and 12 helper assertions; nine sites converted; floor 1027 -> 1048; P-2 run once unloaded, 9 + 9 red, restored.
+- ADJUDICATE R-1 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; upheld.
+- RED, return R-1 (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports. One title renamed and probed.
+
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1393,3 +1439,4 @@ here; it belongs to GATES, on the new tree.
 - RED verified by the orchestrator (2026-12-23): `attest.sh check` is `fresh` for `selftest.sh run-queue floors` (exit 0, run-queue 1048/0, log `20261223T063626Z.441.log`) and for `gates.sh --fast`. The helpers-absent run's log (`20261223T054807Z.1875.log`) reads `run-queue: 1027 passed, 12 failed`, and those are the 12 new assertions. In `.claude/state/h172-red-p2.log` the anchored greps count 9 "over two poll intervals" FAILs and 9 precondition FAILs, with the restore verified byte-for-byte. The suite has 0 fixed `sleep 3.5`/`sleep 2.5` lines, and `mutate.sh --check` is clean.
 - GREEN (2026-12-23): a verified no-op. No feature-developer was dispatched, because the handoff owes GREEN nothing and `git diff origin/main...HEAD -- scripts/` is empty. RED's suite record, `selftest.sh run-queue floors` (exit 0, run-queue 1048/0), is still `fresh`. The orchestrator ran the closing full run itself, `bash scripts/attest.sh -- bash scripts/gates.sh`: exit 0, `All required gates passed (0 ran, 7 unconfigured, 0 known).`, tree 70080a7, log `.claude/state/attest-logs/20261223T134931Z.645.log`, record `fresh`.
 - GATES (2026-12-23), NOT finished: the full `gates.sh` run is `fresh` and exit 0; DV-1 (27 of 27) and DV-3 (93.3 s) are met; DV-2 is not, on one title. AC-5 closes the list of added titles at the prefixes `HARNESS-172 AC-1: ` and `HARNESS-172 AC-2: `; RED wrote one as `HARNESS-172 AC-1 control: `. RED's orchestrator check compared counts and missed it. Tests are frozen here, so the fix (that one title) is a return to RED with an adjudicated R-1; the alternative is an amendment of AC-5. Put to the user. Do not go to REVIEW before one of them is done.
+- GATES after R-1 (2026-12-23), NOT finished: GREEN was a no-op (no production change; `selftest.sh run-queue floors` exit 0 and `fresh`, 1048/0). Full `gates.sh` re-run, `fresh`, exit 0 with 0 gates configured. DV-2 is met. DV-3 missed on the second run (97.3 s; the first was 93.3 s), and main's own runs are 93.9, 97.0 and 95.3 s, so AC-6's bound sits at the bottom of the unchanged suite's range. Put to the user as a proposed amendment of AC-6; it needs their approval and an ADJUDICATE dispatch. HARNESS-158's AC-5 is measured from this figure, so its baseline should come from the range and not from one run.
