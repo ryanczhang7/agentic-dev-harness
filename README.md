@@ -185,6 +185,25 @@ to be a guess makes the real ones easier to ignore. When no story is active the
 lock is off entirely: it protects a cycle in flight, it is not a general
 permission system.
 
+**When the guard cannot run.** The lock is a hook, and a hook that cannot
+start, times out or crashes used to let the call go ahead. `.claude/settings.json`
+gives the guard `"onFailure": "block"`, so Claude Code refuses the call
+instead, and the guard itself refuses when it cannot load its library or
+its path rules. This holds with no story active too: a guard that cannot
+run cannot tell whether one is.
+
+- `timed out; blocking because onFailure is "block"` on one call: the guard
+  took more than 15 seconds, usually on a busy machine. Run the call again.
+- `failed; blocking because onFailure is "block"` on every Write, Edit and
+  Bash call: the guard cannot start. Nothing inside the session can repair
+  it, because the repair is itself a refused call. From your own terminal,
+  `bash scripts/doctor.sh` names a missing or broken hook file; then
+  restart Claude Code. If it goes on, put `"disableAllHooks": true` in
+  `.claude/settings.local.json` by hand, repair, and take the line out
+  again. While it is there the phase lock is off.
+- `phase-guard: could not load ...`: the same, and the message names the
+  file.
+
 The lock has its own regression suite, since it is the mechanism everything
 else rests on, and so do the gate machinery and the stack profiles - the
 profile suite asserts that every shipped profile obeys the rules

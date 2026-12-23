@@ -749,6 +749,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-23, re-plan): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator checked lines 92, 100, 101 and 149 of the guard and the size of `CLAUDE.md` against the tree, put the two open decisions to the user and wrote in the approved text.
 - RED (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- GREEN (2026-12-23): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override. One dispatch in two parts, resumed after the restore-point commit 6c0f095.
 
 ## Out of scope
 
@@ -1084,10 +1085,21 @@ and discharges neither. All four stay with GATES.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-23T23:52:45Z
+    commit: 6c0f095 (working tree had uncommitted changes)
+    tree:   99c7cd126459e830f4abb4d0c5fcb5268e11aa72
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1216,3 +1228,19 @@ and discharges neither. All four stay with GATES.
 - **Local time, loaded host:** the five suites took 47 minutes, not the 10 to
   25 planned: `guard-equiv` 1143 s, `selftest-needed` 771 s, `phase-guard`
   758 s. GREEN should run each once, after its last edit.
+- **GREEN verified by the orchestrator, 2026-12-23.** Part one (guard, doctor,
+  the `sigpipe` address) was committed as 6c0f095 before the setting existed;
+  part two did the documents and floors first and `settings.json` last, a
+  deliberate change from C-9's order. Records read `fresh`: the four guard
+  suites at part one (`phase-guard` 414, `guard-equiv` 453, `spawns` 158,
+  `sigpipe` 91, 0 failed; 359 s side by side) and the closing gate run (exit 0,
+  0 gates ran, 7 unconfigured, so the suites are the evidence). `settings` had no
+  record and was run again by the orchestrator: 104 assertions, passed. The
+  part-one suites were not rerun on the final tree; the pre-PR self-test is
+  their first run there, and `selftest-needed`'s.
+- **Refused calls under the new setting so far: 0**, timed out or failed.
+- **For the diff review to judge:** `CLAUDE.md`'s paragraph (C-8's text) says
+  any `blocking because onFailure is "block"` refusal means stop and tell the
+  user, while `README.md` and C-9 say a single `timed out; blocking ...` is
+  retried unchanged. `CLAUDE.md` has 78 bytes left. Also: an empty or garbled
+  `paths.conf` still passes the `-f` check; the criteria name only a missing one.
