@@ -77,7 +77,7 @@ done
 # dirname's answer: no `/` at all is `.` (started by bare name, AC-7), otherwise
 # everything before the last `/`. A backslash after the last `/` is a separator
 # to Git Bash's dirname and not to this expansion, so that spelling still asks
-# dirname. A wrong directory fails the `.` below, and the lock is silently off.
+# dirname. A wrong directory fails the `.` below, and every call is refused.
 __pg_src=${BASH_SOURCE[0]}
 case "${__pg_src##*/}" in
   *\\*) __pg_dir="$(dirname "$__pg_src")" ;;
@@ -86,10 +86,20 @@ case "${__pg_src##*/}" in
        *) __pg_dir=. ;;
      esac ;;
 esac
+# could_not_load <file>   The guard cannot judge this call, so it refuses it:
+# exit 2 and one line on stderr, which the client hands to the model (HARNESS-162
+# C-2). Builtins only and nothing from lib.sh, which may be what is missing. Call
+# it from the main shell, never in a pipeline or `$( )`: its `exit` ends the hook.
+could_not_load() {
+  printf 'phase-guard: could not load %s, so this call was not judged and is refused. Do not retry it and do not work around it: tell the user. The way out is theirs, from their own terminal: bash scripts/doctor.sh names what is missing or broken, and "disableAllHooks": true in .claude/settings.local.json turns the hooks off while it is repaired and is taken out again after.\n' "$1" >&2
+  exit 2
+}
 # shellcheck source=lib.sh
-# No ERR trap: without set -e bash already continues past failures, so the
-# hook degrades to "allow" on any internal problem, which is what we want.
-. "$__pg_dir/lib.sh" 2>/dev/null || exit 0
+# Refused whether or not a story is active, which only lib.sh can tell.
+# story_section is the LAST function lib.sh defines: a file that is empty, or cut
+# short where it still parses, loads with status 0 and does not have it.
+. "$__pg_dir/lib.sh" 2>/dev/null && declare -F story_section >/dev/null \
+  || could_not_load .claude/hooks/lib.sh
 
 
 load_state
@@ -98,7 +108,7 @@ load_state
 # business, whichever tree the session happens to be rooted in (HARNESS-035).
 # Pure bash, so the ordinary idle call still costs no process.
 if [ "$PHASE" = "IDLE" ]; then any_active_worktree || exit 0; fi
-[ -f "$HARNESS_DIR/paths.conf" ] || exit 0
+[ -f "$HARNESS_DIR/paths.conf" ] || could_not_load .claude/harness/paths.conf
 
 # The plain reader answers the ordinary shape with no process; anything it
 # cannot vouch for goes to json_get_string as before (lib.sh, json_plain).
@@ -146,7 +156,10 @@ check_path() {
       sv_root=$HARNESS_ROOT; sv_id=$STORY_ID; sv_slug=$STORY_SLUG
       sv_phase=$PHASE; sv_type=$STORY_TYPE; sv_branch=$BRANCH
       set_harness_root "$owner"; load_state; JUDGED_IN="$owner"
-      if [ "$PHASE" != "IDLE" ] && [ -f "$HARNESS_DIR/paths.conf" ]; then
+      if [ "$PHASE" != "IDLE" ]; then
+        # That tree's lock is on and its rules are gone: refused, as this tree's
+        # own are above, and named by its path so the message says which tree.
+        [ -f "$HARNESS_DIR/paths.conf" ] || could_not_load "$HARNESS_DIR/paths.conf"
         judge_path "$abs" "$role"
       fi
       set_harness_root "$sv_root"; JUDGED_IN=""

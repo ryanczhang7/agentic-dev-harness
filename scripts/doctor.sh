@@ -130,6 +130,41 @@ for f in phase-guard.sh inject-state.sh gate-reminder.sh statusline.sh lib.sh; d
     printf '  MISSING  %s\n' ".claude/hooks/$f"; missing=$((missing+1))
   fi
 done
+# HARNESS-162 C-4. Whether a phase guard that cannot run blocks the call or lets
+# it through is one line of settings.json: `"onFailure": "block"`, inside every
+# hook object whose command runs phase-guard.sh. An object is read as the lines
+# from the nearest `{` above that command to the first `}` below it; one laid
+# out any other way reads as MISSING, the safe direction. No settings.json, or
+# no guard in it, prints nothing. The way out is under the `ok` row because this
+# script, run from the user's own terminal, is what can still say it when Claude
+# Code refuses every call.
+guard_entry=""; in_guard=0; blocks=0
+if [ -f "$ROOT/.claude/settings.json" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    trim "$line" tline
+    case "$tline" in
+      '{') [ "$in_guard" = 1 ] || blocks=0 ;;
+      '"onFailure": "block"'|'"onFailure": "block",') blocks=1 ;;
+      '"command"'*phase-guard.sh*) in_guard=1; guard_entry="${guard_entry:-ok}" ;;
+      *'"command"'*phase-guard.sh*) guard_entry=missing ;;
+      '}'|'},')
+        [ "$in_guard" = 0 ] || [ "$blocks" = 1 ] || guard_entry=missing
+        in_guard=0 ;;
+    esac
+  done < "$ROOT/.claude/settings.json"
+  # A guard object the file never closes was never seen to hold the line.
+  [ "$in_guard" = 0 ] || guard_entry=missing
+fi
+case "$guard_entry" in
+  ok)
+    printf '  ok       .claude/settings.json: a phase guard that cannot run blocks the call (onFailure: block)\n'
+    printf '               if Claude Code refuses every Write, Edit and Bash call with: blocking because onFailure is "block"\n'
+    printf '               restart the client; if it goes on, put "disableAllHooks": true in .claude/settings.local.json\n'
+    printf '               by hand, repair what this script reports MISSING or BROKEN, then take that line out\n' ;;
+  missing)
+    printf '  MISSING  .claude/settings.json runs phase-guard.sh without "onFailure": "block": a guard that cannot start or times out lets the call run\n'
+    missing=$((missing+1)) ;;
+esac
 for f in paths.conf phases.conf models.conf procedure.md project.conf; do
   [ -f "$ROOT/.claude/harness/$f" ] \
     && printf '  ok       %s\n' ".claude/harness/$f" \
