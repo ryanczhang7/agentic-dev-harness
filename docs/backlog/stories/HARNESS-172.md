@@ -910,6 +910,10 @@ name, below the table.
 
 - ADJUDICATE AM-1 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; upheld.
 
+- DIFF-REVIEW round 1 (2026-12-23): `lead-po`, planned on `fable`, resolved `claude-fable-5-2`, as the dispatch reports; no override. One Should-fix, routed RED (R-2); `Verdict: Ship.`
+
+- RED, return R-2 (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports. One assertion given a time limit and probed.
+
 ## Out of scope
 
 <!-- Explicit non-goals. Prevents the Feature Developer from over-building. -->
@@ -1253,6 +1257,8 @@ signature of `wait_until`, `is_started`, `is_queued` or
 see `### R-1` under `## Regressions`. GREEN is owed nothing. The records above
 are of the earlier run and keep the old title.
 
+**After the diff review:** one assertion in the suite changed (lines 768-770); see `### R-2` under `## Regressions`. GREEN is owed nothing.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1417,13 +1423,98 @@ nothing here, because this repository configures none of those gates:
 *GREEN is owed nothing.* No production file changed. DV-2 was not re-run
 here; it belongs to GATES, on the new tree.
 
+### R-2 (the started hold's early return)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-23, diff review round 1, finding 1
+
+**The correction (RED, 2026-12-23, Test Developer resolved to Opus 5.6,
+`claude-opus-5-6`).**
+
+*Which test, and what was wrong.* `HARNESS-172 AC-1: hold_wait over a started
+tree and no still-queued line reports started`, in
+`.claude/tests/run-queue.test.sh` (line 769). It asserted only that `HOLD_SAW`
+is `started`. AC-1 also says the hold returns as soon as the work has started,
+and `hold_wait` reads the marker again after its wait, so a hold that waited
+out its whole bound reported `started` too and the assertion passed.
+
+*How it was found.* Diff review round 1, finding 1: with the early-return
+clause of `started_or_polled` deleted in a copy of the helpers, every
+assertion gave the same answer.
+
+*What it asserts now.* `started, in time`: `HOLD_SAW` is `started` and the
+call took under 10 s by `$SECONDS`, the check its `polled` neighbour already
+had. The title is unchanged. No assertion is added, so the count stays 1048;
+`floors.conf`, `floors.test.sh` and `VERSION` are untouched.
+
+*What earns it.* One probe on the corrected suite, against the run-queue suite
+only: the early-return clause deleted. Log: `.claude/state/h172-r2-probe.log`.
+
+    === mutate: .claude/tests/run-queue.test.sh (1 line(s) changed by /^started_or_polled() {/s/is_started "$1" && return 0; //) ===
+      422 - started_or_polled() { is_started "$1" && return 0; polls_seen "$2"; [ "$POLLS_SEEN" -ge 2 ]; }
+      422 + started_or_polled() { polls_seen "$2"; [ "$POLLS_SEEN" -ge 2 ]; }
+
+The corrected assertion went red for the reason it exists, and it was the only
+assertion that failed:
+
+    FAIL HARNESS-172 AC-1: hold_wait over a started tree and no still-queued line reports started
+         expected: started, in time
+         actual:   started, after 79 s
+
+    run-queue: 1047 passed, 1 failed
+    FAIL run-queue  did 1047 units of work, below the floor of 1048 in .claude/tests/floors.conf
+
+The restore, after which `bash scripts/mutate.sh --check` was clean and
+`git diff .claude/tests` showed only this assertion:
+
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests_run-queue.test.sh.20261223T173433Z.10621.bak) ===
+      422: started_or_polled() { is_started "$1" && return 0; polls_seen "$2"; [ "$POLLS_SEEN" -ge 2 ]; }
+
+*Closing runs*, on the corrected suite, after the probe. First
+`bash scripts/attest.sh -- bash scripts/selftest.sh run-queue floors`, log
+`.claude/state/attest-logs/20261223T174017Z.27302.log`:
+
+    run-queue: 1048 passed, 0 failed
+    assertion floors: all 2 suite(s) met their declared floor (1057 assertions executed, 1057 declared).
+    last:     2 harness suite(s) passed.
+
+Then `bash scripts/attest.sh -- bash scripts/gates.sh --fast`, log
+`.claude/state/attest-logs/20261223T174457Z.44235.log`. It exits 0 but judges
+nothing here, because this repository configures none of those gates:
+
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+
+*GREEN is owed nothing.* No production file changed.
+
+## Diff review
+
+**Round 1, 2026-12-23, on ce89b89.** Finding 1 is taken, not declined: AC-1 says the hold "returns as soon as the waiter's work has started", and no assertion fails when that is broken. It is R-2.
+
+What this change does: In `.claude/tests/run-queue.test.sh`, nine checks that a queued run "has not started" used to be read after a fixed sleep of 2.5 or 3.5 s. They are now read after `hold_polls`, which waits until the waiting run's stderr holds two `run-queue: still queued behind pid ` lines (it came back from two polls and chose to wait again) or its start marker appears, and asserts that it was the two polls. Twelve assertions test the four new helpers on fixture files, the floor goes from 1027 to 1048, and no production script changes.
+
+**Should fix:**
+
+1. **Nothing fails if the hold stops returning early on a started run** (`.claude/tests/run-queue.test.sh:423`, tested at `:768-769`)
+   - **What this is:** `started_or_polled` is the test the hold repeats every 0.2 s. Its first clause, `is_started "$1" && return 0;`, is what makes the hold return "as soon as the waiter's work has started", the first half of AC-1.
+   - **Problem:** Delete that clause and every assertion still gives the same answer, because `hold_wait` tests the marker again after the wait and still says `started`. Only the `polled` assertion carries a time limit ("under 10 s"); the two `started` assertions carry none. Reproduced in a copy of the five helpers outside the worktree, with a bound of 4 s: over a started tree and no poll line, the original reports `started after 0s`, the copy without the clause reports `started after 5s`; the other three cases are identical in both. At the real bound that is 60 s x `WAIT_STRETCH` (60 to 240 s) in that one helper assertion on every run, and at each of the nine sites when a waiter leaks, with the suite still 1048 passed, 0 failed on a healthy tree.
+   - **Fix:** In `.claude/tests/run-queue.test.sh`, give the "started tree and no still-queued line" assertion (line 768) the same `$SECONDS` check the `polled` one has at line 765-767: expected `started, in time`. One assertion changed, no assertion added, so `floors.conf` and `floors.test.sh` stay at 1048. Earn it with one mutation that deletes the clause.
+   - **If we skip it:** No wrong green can come of it: a leaking waiter still turns both assertions red. The cost is time only. A later edit that drops the clause would add one to four minutes to every run of the suite and nine times that to a run that catches a leak, and AC-6's 100 s bound on CI would be the first thing to notice.
+   - **Route:** RED
+
+What I checked: the whole diff `git diff origin/main...HEAD` (merge base `2b31301`, which is still `origin/main`, so VERSION 180 and the floor line collide with nothing); the four helpers against `wait_until`, `is_started`, `is_queued`, `rq_run` and `_lib.sh`'s `assert_eq`/`_bad`; all five converted sites and the lines after each that used to rely on the sleep (the AC-3 "at least one still-queued line" assertion now has two guaranteed by `polled`; the lock byte-compare, the kill and the release at each site do not depend on elapsed time); `run_queue_acquire` in `scripts/run-queue.sh` lines 310-343, to confirm a heartbeat line is printed only on a pass after the first that again found a live holder, so two lines mean two polls returned from; that each waiter's stderr file is removed by `rq_run` before the run starts, so no stale line from an earlier case can count; that a last line still being written counts only once its 35-byte prefix is complete, which is after the waiter decided to wait (probed with a file ending in a partial line: `polled`); that the AC-2 control's deliberate failure stays in its subshell (`_fail` and stdout are both local to it, and `_bad` writes nowhere else); the count 1027 + 12 + 9 = 1048 against `floors.conf` line 68 and `floors.test.sh` line 170, with no other pin of the old count outside older stories. Load assumed: the suite beside three others on a loaded host (`SELFTEST_JOBS=4`, `WAIT_STRETCH` up to 4.0), as DV-1 states. The experiment was one 40-line script in the session scratchpad; nothing was written in the worktree.
+
+Model: planned on `fable`, resolved claude-fable-5-2. No override was stated in the dispatch.
+
+Not checked: no suite was run, by the dispatch's limits, so the 1048/0 count, DV-1's 27/27 under load, DV-2's title comparison and the CI times behind AM-1 are taken as the story records them, not re-measured.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-23T16:24:15Z
-    commit: 0972400 (working tree had uncommitted changes)
-    tree:   e8c7a00714e808af98ef14417e9d81f89be37efb
+    run:    2026-12-23T17:45:38Z
+    commit: ce89b89 (working tree had uncommitted changes)
+    tree:   9ff7af0d810a57f437b9fab7795fc763c88c2f60
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1520,3 +1611,4 @@ here; it belongs to GATES, on the new tree.
 - GATES (2026-12-23), NOT finished: the full `gates.sh` run is `fresh` and exit 0; DV-1 (27 of 27) and DV-3 (93.3 s) are met; DV-2 is not, on one title. AC-5 closes the list of added titles at the prefixes `HARNESS-172 AC-1: ` and `HARNESS-172 AC-2: `; RED wrote one as `HARNESS-172 AC-1 control: `. RED's orchestrator check compared counts and missed it. Tests are frozen here, so the fix (that one title) is a return to RED with an adjudicated R-1; the alternative is an amendment of AC-5. Put to the user. Do not go to REVIEW before one of them is done.
 - GATES after R-1 (2026-12-23), NOT finished: GREEN was a no-op (no production change; `selftest.sh run-queue floors` exit 0 and `fresh`, 1048/0). Full `gates.sh` re-run, `fresh`, exit 0 with 0 gates configured. DV-2 is met. DV-3 missed on the second run (97.3 s; the first was 93.3 s), and main's own runs are 93.9, 97.0 and 95.3 s, so AC-6's bound sits at the bottom of the unchanged suite's range. Put to the user as a proposed amendment of AC-6; it needs their approval and an ADJUDICATE dispatch. HARNESS-158's AC-5 is measured from this figure, so its baseline should come from the range and not from one run.
 - GATES finished (2026-12-23): DV-1, DV-2 and DV-3 are met, DV-3 by AM-1 (AC-6 at 100 s, approved by the user, adjudicated and upheld). The `## Test plan` row for AC-6 still says 94 s: it is RED's record, and AM-1 governs. Full gates `fresh`, exit 0, 0 gates configured.
+- After R-2 (2026-12-23): GREEN was a no-op (no production change). Full `gates.sh` re-run, `fresh`. DV-1, DV-2 and DV-3 are not re-run: R-2 adds a time limit to one helper assertion, with its title, the count and the nine holds unchanged. The two `--floors` suites ran together on this tree, `selftest.sh run-queue floors`: exit 0, 272 s, `run-queue: 1048 passed, 0 failed`, `2 harness suite(s) passed.`, record `fresh`, log `20261223T174017Z.27302.log`; they are not run again singly.

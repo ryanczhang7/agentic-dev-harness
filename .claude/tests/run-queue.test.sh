@@ -765,8 +765,9 @@ assert_eq "HARNESS-172 AC-1: started_or_polled is false over one still-queued li
 HOLD_SAW=sentinel; H172_T0=$SECONDS; hold_wait 60 "$W/h172-tn" "$W/h172-q2"; H172_E=$(( SECONDS - H172_T0 ))
 assert_eq "HARNESS-172 AC-1: hold_wait 60 over two still-queued lines and no marker reports polled, and returns in under 10 s (it does not wait out a bound whose event is there)" \
   "polled, in time" "$HOLD_SAW, $(if [ "$H172_E" -lt 10 ]; then printf 'in time'; else printf 'after %s s' "$H172_E"; fi)"
-HOLD_SAW=sentinel; hold_wait 60 "$W/h172-tm" "$W/h172-q0"
-assert_eq "HARNESS-172 AC-1: hold_wait over a started tree and no still-queued line reports started" started "$HOLD_SAW"
+HOLD_SAW=sentinel; H172_T0=$SECONDS; hold_wait 60 "$W/h172-tm" "$W/h172-q0"; H172_E=$(( SECONDS - H172_T0 ))
+assert_eq "HARNESS-172 AC-1: hold_wait over a started tree and no still-queued line reports started" \
+  "started, in time" "$HOLD_SAW, $(if [ "$H172_E" -lt 10 ]; then printf 'in time'; else printf 'after %s s' "$H172_E"; fi)"
 HOLD_SAW=sentinel; hold_wait 60 "$W/h172-tm" "$W/h172-q2"
 assert_eq "HARNESS-172 AC-1: hold_wait over a started tree and two still-queued lines reports started (started wins)" started "$HOLD_SAW"
 
