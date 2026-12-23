@@ -4,8 +4,8 @@ title: The run-queue suite's has-not-started checks wait for two observed polls,
 slug: the-run-queue-suite-s-has-not-started-ch
 epic: 
 type: chore
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-172-the-run-queue-suite-s-has-not-started-ch
 depends_on: []      # none. HARNESS-158 depends on this one. It replaces HARNESS-157, which was stopped. It shares the floors files and VERSION with HARNESS-162 to 168: collisions, which touches: declares
 touches: [.claude/tests/run-queue.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1644,3 +1644,4 @@ Verdict: Ship.
 - GATES finished (2026-12-23): DV-1, DV-2 and DV-3 are met, DV-3 by AM-1 (AC-6 at 100 s, approved by the user, adjudicated and upheld). The `## Test plan` row for AC-6 still says 94 s: it is RED's record, and AM-1 governs. Full gates `fresh`, exit 0, 0 gates configured.
 - After R-2 (2026-12-23): GREEN was a no-op (no production change). Full `gates.sh` re-run, `fresh`. DV-1, DV-2 and DV-3 are not re-run: R-2 adds a time limit to one helper assertion, with its title, the count and the nine holds unchanged. The two `--floors` suites ran together on this tree, `selftest.sh run-queue floors`: exit 0, 272 s, `run-queue: 1048 passed, 0 failed`, `2 harness suite(s) passed.`, record `fresh`, log `20261223T174017Z.27302.log`; they are not run again singly.
 - Self-test at GATES → REVIEW (2026-12-23), on 075920f: `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`, `selftest: --changed — 8 of 38 suite(s) selected: doctor floors grep-count lib run-queue shipped-docs sigpipe worktree`; exit 0, duration 268s, last `8 harness suite(s) passed.`, record `fresh`, log `.claude/state/attest-logs/20261223T174551Z.45011.log`.
+- DONE (2026-12-23): PR #254 merged as b023ba0 (head ad4369c). CI: boundaries run 51399262365, 4 s; gates run 51399262452, 2 min 16 s, `run-queue: 1048 passed, 0 failed`, `38 harness suite(s) passed.`; both green. No reviews or comments.
