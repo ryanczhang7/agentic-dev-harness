@@ -4,8 +4,8 @@ title: The CI self-test step runs five suites at a time only if a paired trial o
 slug: the-ci-self-test-step-runs-five-suites-a
 epic: 
 type: spike
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-173-the-ci-self-test-step-runs-five-suites-a
 depends_on: []      # none. It replaces HARNESS-158, stopped 2026-12-23. It shares VERSION with HARNESS-162 to 168 in one of its two outcomes: a collision, which touches: declares
 touches: [.github/workflows/gates.yml, scripts/selftest.sh, .claude/harness/VERSION, docs/wiki/audits/selftest-five-at-a-time-trial.md, docs/wiki/audits/runtime-cut-2-2026-12-08.md]
@@ -748,3 +748,4 @@ name, below the table.
 
   The PR's full CI self-test is the evidence and must be green before merge.
 - AC-6: PR #255, `gates` run 51421105986 on `456dfbe`: `Harness self-test` success at five, 139 s, `38 harness suite(s) passed.` This is the full self-test that answer 3 asks for.
+- DONE (2026-12-23): PR #255 merged as c080e9c (head 9b74f5d). CI on the head commit: `boundaries` and `gates` green. No reviews or comments.
