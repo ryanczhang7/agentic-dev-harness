@@ -101,7 +101,10 @@ two summary lines, so there is no `FAIL` block to paste:
 
     36 steps, difference from -0.8 s to 0.7 s
 
-**The pull request's own run (AC-6).** Recorded here once that run has ended.
+**The pull request's own run (AC-6).** Run 51421105986 on `456dfbe`, the step
+at five: success in 139 s, `38 harness suite(s) passed.`, the count the trial's
+steps printed. One observation on one runner; it is not a bound and decides
+nothing.
 
 ## What was not checked
 

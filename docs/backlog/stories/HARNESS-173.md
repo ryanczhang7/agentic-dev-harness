@@ -747,3 +747,4 @@ name, below the table.
       +# step sets SELFTEST_JOBS=5, one above its runner's 4 vCPUs (HARNESS-173), in a
 
   The PR's full CI self-test is the evidence and must be green before merge.
+- AC-6: PR #255, `gates` run 51421105986 on `456dfbe`: `Harness self-test` success at five, 139 s, `38 harness suite(s) passed.` This is the full self-test that answer 3 asks for.
