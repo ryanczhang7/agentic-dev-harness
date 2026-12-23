@@ -820,7 +820,7 @@ of a second or two. By C-6 a miss is an `## Amendments` question.
   HARNESS-158's AC-5 takes its baseline from this figure and should be read
   against a range of about 93 to 97 s, not one run.
   The user approved 94 -> 100 s on 2026-12-23, subject to this judgement.
-- **Adjudicated AM-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-23, upheld: read the run-queue suite's time, from its header to the next suite's in the colour-forced step, out of the logs of 16 `gates.yml` runs, of which 9 are not in the DV-3 table, and matched each run's commit to the suite it ran by git blob
+- **Adjudicated AM-1:** `fable` (resolved claude-fable-5-2), 2026-12-23, upheld: read the run-queue suite's time, from its header to the next suite's in the colour-forced step, out of the logs of 16 `gates.yml` runs, of which 9 are not in the DV-3 table, and matched each run's commit to the suite it ran by git blob
 
   Method: `gh run view <id> --log`, the last `=== run-queue ===` line of
   each log to the header after it (`security-audit` in every run), and the
@@ -1293,7 +1293,7 @@ are of the earlier run and keep the old title.
 
 ### R-1 (the control title)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-23, upheld: read from the suite's source against the merge base, with no suite run and without DV-2's output, the story adds 13 assertion lines and exactly one title among them begins with neither `HARNESS-172 AC-1: ` nor `HARNESS-172 AC-2: ` and is not the precondition title; the criterion (AC-5, and C-4 step 1 in the same words) is right and the title of `.claude/tests/run-queue.test.sh` line 764 is wrong
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-23, upheld: read from the suite's source against the merge base, with no suite run and without DV-2's output, the story adds 13 assertion lines and exactly one title among them begins with neither `HARNESS-172 AC-1: ` nor `HARNESS-172 AC-2: ` and is not the precondition title; the criterion (AC-5, and C-4 step 1 in the same words) is right and the title of `.claude/tests/run-queue.test.sh` line 764 is wrong
 
 The claim judged: the assertion at line 764 of
 `.claude/tests/run-queue.test.sh` has a title that begins
