@@ -5,7 +5,7 @@ slug: a-phase-guard-that-cannot-start-times-ou
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-162-a-phase-guard-that-cannot-start-times-ou
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 finds whether the client honours onFailure, and rewrites or withdraws this story. It shares phase-guard.sh, doctor.sh, their suites, the floors files and VERSION with HARNESS-163 and the rest: collisions, which touches: declares
 touches: [.claude/settings.json, .claude/hooks/phase-guard.sh, scripts/doctor.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/doctor.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md, CLAUDE.md]
@@ -615,6 +615,32 @@ handoff records for AC-1 and P the rest, and `mutate.sh`'s line saying
 the file was restored. Paste both, and the failing assertions. About 15
 seconds.
 
+**DV-1 result (GATES, 2026-12-23): caught.** The two live-file assertions
+of AC-1 went red and no other; the file was restored. The floor line is
+the two missing passes, 102 of 104.
+
+      43 -             "timeout": 15,
+      44 -             "onFailure": "block"
+      43 +             "timeout": 15
+        FAIL HARNESS-162 AC-1: the live settings.json says onFailure block, once, on the phase guard's hook and on no other
+             expected: 
+             actual:   the phase-guard.sh hook object holds the line "onFailure": "block" 0 time(s), not once
+             the phase-guard.sh hook object holds the line "timeout": 15, 0 time(s), not once
+        FAIL HARNESS-162 AC-1/C-1: the live phase guard's hook object is exactly C-1's four lines, comma and all
+             expected: "type": "command",
+             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/phase-guard.sh\"",
+             "timeout": 15,
+             "onFailure": "block"
+    settings: 102 passed, 2 failed
+    FAIL settings  did 102 units of work, below the floor of 104 in .claude/tests/floors.conf
+    
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
+    
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_settings.json.20261224T032108Z.438939.bak) ===
+      43:             "timeout": 15,
+      44:             "onFailure": "block"
+
 **DV-2. The client does what the setting says.** No suite can show
 this: the client enforces it, and nothing in this repository does.
 HARNESS-161 already saw it for Bash on client 2.1.335 (Evidence 3: cannot
@@ -653,6 +679,23 @@ user's permission for a temporary file. **Owner: GATES.**
 This probes twins of the real entry, not the real one: breaking the real
 guard would refuse the probe's own commands.
 
+**DV-2 result (GATES, 2026-12-23): the client does what the setting says,
+for Bash and for Write.** Client 2.1.355. The user approved the temporary
+file first. The five tool results, in order (a) to (e):
+
+    (a) PreToolUse:Bash hook error: [command hook 2]: failed; blocking because onFailure is "block"
+        exit 127, a shell's code for a program it could not run; the hook's stderr is left out
+    (b) PreToolUse:Write hook error: [command hook 3]: failed; blocking because onFailure is "block"
+        exit 127, a shell's code for a program it could not run; the hook's stderr is left out
+    (c) PreToolUse:Bash hook error: [command hook 4]: timed out; blocking because onFailure is "block"
+    (d) hk2-probe-d ran
+    (e) File created successfully at: ...\scratchpad\hk2-probe-e.txt
+
+    $ ls .claude/settings.local.json          (after the removal)
+    ls: cannot access '.claude/settings.local.json': No such file or directory
+    $ ls <scratchpad>/hk2-*                   (the refused Write left no file)
+    <scratchpad>/hk2-probe-e.txt
+
 **DV-3. No verdict and no count was touched (AC-4).** The golden, the
 payloads, the process counts and `lib.sh` are not in the story's diff.
 RED cannot run this: it is a statement about GREEN's diff. **Owner:
@@ -663,6 +706,12 @@ commit the branch left `main` at, so a later merge to `main` cannot
 change it). Then `bash scripts/selftest.sh
 spawns` and its summary line with `0 failed`. Paste both.
 
+**DV-3 result (GATES, 2026-12-23): nothing touched.** The diff count, then
+the suite:
+
+    0
+    spawns: 158 passed, 0 failed
+
 **DV-4. doctor against the real file.** AC-5's fixtures are copies the
 suite writes; this is the rule pointed at the one real `settings.json`.
 With C-1 taken out of the live file by DV-1's expression, doctor
@@ -672,6 +721,29 @@ row. **Owner: GATES.** The command, whole:
 `bash scripts/mutate.sh .claude/settings.json '/^ *"onFailure": "block"$/d;s/^\( *"timeout": 15\),$/\1/' -- bash scripts/doctor.sh`.
 Paste doctor's `Harness integrity` section and `mutate.sh`'s restore
 line. A few seconds.
+
+**DV-4 result (GATES, 2026-12-23): the row is right; the exit code was 0,
+not the 1 this entry expects.** The `MISSING` line is whole and there is no
+`ok` row for the setting. Doctor's older early exit for a `project.conf`
+with no commands returns 0 whatever it counted. Adjudicated in `## Notes`
+("DV-4's exit code"): the expectation is wrong for an unconfigured tree,
+AC-5 holds, and exit 1 is pinned by the suite on a configured fixture.
+
+    Harness integrity
+      ok       .claude/hooks/phase-guard.sh
+      ok       .claude/hooks/inject-state.sh
+      ok       .claude/hooks/gate-reminder.sh
+      ok       .claude/hooks/statusline.sh
+      ok       .claude/hooks/lib.sh
+      MISSING  .claude/settings.json runs phase-guard.sh without "onFailure": "block": a guard that cannot start or times out lets the call run
+      ok       .claude/harness/paths.conf
+      ok       .claude/harness/phases.conf
+      ok       .claude/harness/models.conf
+      ok       .claude/harness/procedure.md
+      ok       .claude/harness/project.conf
+    === mutate: command exited 0; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_settings.json.20261224T032123Z.440101.bak) ===
+      43:             "timeout": 15,
+      44:             "onFailure": "block"
 
 **What was left out, and why.**
 
@@ -750,6 +822,8 @@ name, below the table.
 - PLANNED (2026-12-23, re-plan): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator checked lines 92, 100, 101 and 149 of the guard and the size of `CLAUDE.md` against the tree, put the two open decisions to the user and wrote in the approved text.
 - RED (2026-12-23): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GREEN (2026-12-23): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override. One dispatch in two parts, resumed after the restore-point commit 6c0f095.
+- ADJUDICATE (2026-12-23, DV-4): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Upheld.
+- GATES (2026-12-23): no dispatch; the orchestrator ran the four deferred verifications.
 
 ## Out of scope
 
@@ -1244,3 +1318,43 @@ and discharges neither. All four stay with GATES.
   user, while `README.md` and C-9 say a single `timed out; blocking ...` is
   retried unchanged. `CLAUDE.md` has 78 bytes left. Also: an empty or garbled
   `paths.conf` still passes the `-f` check; the criteria name only a missing one.
+- **Adjudication, 2026-12-23 (DV-4's exit code): upheld.** `fable` (resolved
+  claude-fable-5-2), on the ADJUDICATE row; the claim is the orchestrator's.
+  Reproduced on nine scratch trees of my own (this tree's `scripts/`, hooks,
+  harness files and `settings.json`, each its own git repository), without the
+  live file being touched. Doctor's exit status follows `project.conf`, not
+  the row: with no gate or task command it prints `project.conf has no
+  commands` and exits 0 whatever `Harness integrity` counted; with one command
+  the same `MISSING` row gives `1 thing(s) missing.` and exit 1. A different
+  row, a deleted `.claude/hooks/gate-reminder.sh`, behaves the same way, and
+  does so on the merge-base's `doctor.sh` (`1b9dc5a`) too, so the early exit
+  is older than this story and treats every integrity row alike; `git log -L`
+  on it reaches `c2c5b66`, which moved the CI check above that exit and
+  asserted text only there. AC-5 holds as frozen: the row is printed whole,
+  the `ok` row is absent, and `missing` is incremented, which the suite pins
+  as `1 thing(s) missing.` and exit 1 on a fixture that has a command. C-4's
+  "so doctor exits 1" is true of a tree with a command and was written
+  without the unconfigured case in view; no acceptance criterion changes, so
+  no `## Amendments` entry. **Read DV-4 on this repository as:** the `MISSING`
+  line whole, no `ok` row, and exit 0 under `project.conf has no commands`,
+  because this repository's `project.conf` has no command; exit 1 is the
+  expectation only where one exists, and the suite's fixture is where that is
+  shown. What is not satisfied anywhere in this repository, and is not this
+  story's to fix: in an unconfigured tree, the template's own state, no
+  caller can observe any integrity count, this row's included. That wants its
+  own story (the early exit honouring `$missing`), since it changes the exit
+  status of rows this story does not own.
+
+    tree (project.conf / settings / doctor.sh)      exit  rows
+    unconf-set          none / C-1 present / HEAD     0    ok row; "project.conf has no commands"
+    unconf-noset        none / C-1 removed / HEAD     0    MISSING .claude/settings.json runs phase-guard.sh without "onFailure": "block": ...; no ok row; "project.conf has no commands"
+    conf-set            1 gate / C-1 present / HEAD   0    ok row
+    conf-noset          1 gate / C-1 removed / HEAD   1    same MISSING row; no ok row; "1 thing(s) missing."
+    unconf-nohook       none / hook deleted / HEAD    0    MISSING  .claude/hooks/gate-reminder.sh; "project.conf has no commands"
+    conf-nohook         1 gate / hook deleted / HEAD  1    MISSING  .claude/hooks/gate-reminder.sh; "1 thing(s) missing."
+    unconf-nohook-base  none / hook deleted / 1b9dc5a 0    MISSING  .claude/hooks/gate-reminder.sh; "project.conf has no commands"
+    conf-nohook-base    1 gate / hook deleted / 1b9dc5a 1  MISSING  .claude/hooks/gate-reminder.sh; "1 thing(s) missing."
+    unconf-noset-base   none / C-1 removed / 1b9dc5a  0    neither row; "project.conf has no commands"
+
+- GATES (2026-12-23): GREEN's full gate run stands, tree 99c7cd126459e830f4abb4d0c5fcb5268e11aa72; not run again.
+- GATES: no real call was refused by the live guard while the four verifications ran.
