@@ -1761,3 +1761,19 @@ which sees the 25; it goes green when `phase-guard` does.
   is known for the tools this hook is matched to.
 - **GREEN, refused calls:** none; no timed-out call, no retry. No departure
   from the contract.
+- GREEN, checked by the orchestrator (2026-12-24): read the whole code diff
+  against C-1 to C-4b and C-9; both attested records `fresh` and `exit: 0`
+  (nothing re-run directly); the only suite file changed is `sigpipe`'s one
+  address. One mutation from the handoff's table, the one predicted to be
+  caught by a single assertion, against the committed `scripts/doctor.sh`:
+  only the first occurrence of the key on a line is tried
+  (`/=~ \$switch_re \]\] && return 0$/s/$/; break/`), suite `doctor`:
+
+    FAIL HARNESS-163 AC-6: settings.local.json, one line, the same word as a value before it: the MISSING row naming the file, counted, exit 1
+    doctor: 274 passed, 1 failed
+
+  One red, as predicted. Restored: `git status` clean, and the attested
+  green record is `fresh` again on the restored tree.
+- For the diff review: the guard on a 2 MB input with no `"tool_input"` at
+  all takes 91 s by GREEN's measurement, over the 15 s limit. The hook's
+  tools always send that key, so no real call is known to have the shape.
