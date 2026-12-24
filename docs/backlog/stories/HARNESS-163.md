@@ -4,8 +4,8 @@ title: phase.sh set refuses to move a story when the phase guard did not run bef
 slug: phase-sh-set-refuses-to-move-a-story-whe
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-163-phase-sh-set-refuses-to-move-a-story-whe
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 found what a script can know about its session, which decided where the stamp lives; it is DONE. HARNESS-162 shared phase-guard.sh, doctor.sh and their suites and has merged (release 182). The floors files and VERSION are shared with the rest: collisions, which touches: declares
 touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1013,6 +1013,7 @@ name, below the table.
 - RED (2026-12-24, AM-1's cases): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GREEN (2026-12-24): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GATES (2026-12-24, DV-2 step 4 only): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports. No gate failed, so no other dispatch.
+- DIFF-REVIEW (2026-12-24, round 1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Ship, one Nice-to-have.
 
 ## Out of scope
 
@@ -1588,6 +1589,55 @@ which sees the 25; it goes green when `phase-guard` does.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Diff review, round 1 (HARNESS-163, `origin/main...HEAD`, merge-base d8293c6)
+
+What this change does: The phase guard (the hook that judges every Write, Edit and Bash call) now leaves an empty file per Claude Code session, outside the repository, each time it starts. Inside Claude Code, `phase.sh set` refuses when that file is missing or more than 15 minutes old, and `doctor.sh` reports the file's age. `doctor.sh` also reports, from any terminal, a settings file that holds `"disableAllHooks": true`.
+
+What I checked: the whole non-docs diff, every caller of `phase.sh set` and `doctor.sh`, the other users of the cache directory, the four changed suites' new blocks, and the stamp block run on inputs of my own in a scratch directory. I found nothing that must or should be fixed before the PR.
+
+**Nice to have:**
+
+1. **The session id is searched for in the whole input; only its first 4 KB can hold it** (`.claude/hooks/phase-guard.sh:85-88`)
+   - **What this is:** The two lines that cut the hook input at `"tool_input"` and read `session_id` from what comes before.
+   - **Problem:** The cost is roughly (bytes before `"tool_input"`) x (total bytes). With no such key it is quadratic in the whole input: 64 KB took 0.13 s and 128 KB 0.43 s here, in line with GREEN's 91 s at 2 MB. No real call has that shape today, so the 15 s limit holds only because the client puts short fields first.
+   - **Fix:** In `.claude/hooks/phase-guard.sh`, take `__pg_head=${HOOK_INPUT:0:4096}` and run both expansions on `__pg_head` instead of `HOOK_INPUT`. The write line is untouched, so the suite's one-line control still holds. Measured on a copy: 2 MB with no key 0.05 s, and the stamp is still written for every shape I tried.
+   - **If we skip it:** Nothing changes today. If a later client moves `tool_input` or adds a long field before it, large writes time out and are refused, with nothing pointing at this line.
+   - **Route:** GATES
+
+### Answers to the questions put
+
+- **Is the 91 s shape reachable, and is the expansion bounded?**
+  - Not reachable from `.claude/settings.json`. The guard is matched only on `PreToolUse` for `Write|Edit|MultiEdit|NotebookEdit|Bash`, and every such input carries `"tool_input"` after a few short fields.
+  - Bounded for the real shape: about 220 bytes before the key cost 0.04 s at 500 KB and 0.07 s at 2 MB, the same with multibyte text.
+  - With a long field before the key it grows: 2 KB before it cost 0.09 s and 16 KB cost 0.40 s, both at 500 KB. The only fields there are `cwd` and `transcript_path`, which are path-length limited, so I estimate under 1 s at 2 MB in the worst case.
+- **Can agent-controlled text forge or suppress the id, or redirect the write?**
+  - No. Inside a JSON string a quote is written `\"`, so neither `"session_id":"` nor `"tool_input"` can be spelled in a command, file content, description, path or cwd.
+  - The id is taken at its first occurrence, which is the real one, and must be 1 to 128 characters of letters, digits, `_` and `-`, so no `/` or `.` reaches the path. The suite pins all of this.
+  - The hook's own environment picks the directory, not the Bash tool's.
+  - A symlink at the stamp path would be followed, and the guard would empty its target on every call. Planting one takes a deliberate `ln -s` the agent could equally write through directly, so I did not count it. It was not run: Git Bash `ln -s` makes a copy.
+- **Does `phase.sh set` refuse in ordinary use?** I found no case beyond the ones the story already names (the `!` prompt, a session started in an older checkout, a 15-minute approval wait).
+  - A terminal and CI have `CLAUDECODE` unset, so the check is off.
+  - A git worktree and a second session work because the key is per session and outside the tree.
+  - A subagent was seen working in DV-2, and this dispatch also saw `CLAUDECODE=1` with the main session's id.
+  - A clock set back reads as fresh.
+  - A refresh overwrites `phase.sh` and the guard together.
+  - No script, hook or workflow runs `phase.sh set` or `doctor.sh`; they only print the commands. No document chains `phase.sh set` after another command.
+  - The suites that run `phase.sh set` all source `_lib.sh`, which unsets both variables.
+  - One way to cause it yourself: prefixing `HARNESS_RUN_QUEUE_DIR=` to the `phase.sh set` call makes it look where the hook did not write. No document tells anyone to do that.
+- **Are the refusal, the `--force` warning and doctor's rows true, and is any document now false?**
+  - The texts are true in each reading I traced.
+  - No document is false. `.claude/harness/procedure.md:118` and `.claude/harness/rules.md:189-192` still describe two refusals and do not mention the third. The story puts those files out of scope and the refusal carries its own instruction, so this is not a finding.
+- **Two copies of `guard_alive_reading`:** byte-identical, 23 lines each (`diff` of the two function bodies is empty). No test pins the text, but each suite pins every reading on its own copy.
+- **Do the suites touch the real `~/.cache/agentic-harness`?** No. Every guard, `phase.sh` and `doctor.sh` call that carries a session id also sets `HARNESS_RUN_QUEUE_DIR` or a `HOME` of the suite's own, and no other fixture holds a `session_id` for the guard. After my runs the real `guard-alive` holds no `h163-` file.
+
+Load assumed: one developer machine, a handful of sessions, one hook call per tool call, about five `phase.sh set` per story.
+
+Not checked: whether the hook's `session_id` and the Bash tool's `CLAUDE_CODE_SESSION_ID` stay equal after `/clear` or a resumed session, and whether the terminal client exports the variable at all (only the desktop client was ever probed). If either fails, every `phase.sh set` there is refused and none of doctor's three hints names the cause. Also not run: macOS, and the 2 MB no-key input itself (I ran 64 KB and 128 KB).
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1818,3 +1868,17 @@ which sees the 25; it goes green when `phase-guard` does.
   all takes 91 s by GREEN's measurement, over the 15 s limit. The hook's
   tools always send that key, so no real call is known to have the shape.
 - GATES (2026-12-24): GREEN's full gate run stands, tree 67cd7aa0; not run again.
+- Diff review round 1, finding 1 (Nice to have, the id searched for in the
+  whole input): not taken here. No real call has the shape, and the fix is a
+  change to the live guard that would restart these steps. Left for the
+  story that fixes the guard's last-`cd` resolution, which edits it anyway.
+- Not known, from the same review: whether the hook's `session_id` and
+  `CLAUDE_CODE_SESSION_ID` stay equal after `/clear` or a resumed session,
+  and whether the terminal client sets the variable. If not, `phase.sh set`
+  is refused there and the user goes on with `--force`.
+- Self-test at GATES → REVIEW (2026-12-24). The suites `--floors` named, each
+  alone, all `1 harness suite(s) passed.`: doctor 275, floors 9, phase 158,
+  phase-guard 480, settings 111, spawns 171. Then `--changed`, attested,
+  `fresh`: `exit: 0`, `duration: 1477s`, `last: 38 harness suite(s) passed.`
+  (11,383 assertions). Its header:
+  `selftest: --changed — every suite: .claude/tests/_lib.sh is read by every suite`
