@@ -7,9 +7,9 @@ type: feature
 status: todo
 phase: PLANNED
 branch: story/HARNESS-163-phase-sh-set-refuses-to-move-a-story-whe
-depends_on: [HARNESS-161]      # true ordering: HARNESS-161 finds what a script can know about its session, which decides where the stamp lives. It shares phase-guard.sh, doctor.sh and their suites with HARNESS-162, and the floors files and VERSION with the rest: collisions, which touches: declares
-touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
-required_gates: []  # every gate is unconfigured here; the artifact is judged by the phase, phase-guard, spawns and doctor suites, which CI runs in full on the PR
+depends_on: [HARNESS-161]      # true ordering: HARNESS-161 found what a script can know about its session, which decided where the stamp lives; it is DONE. HARNESS-162 shared phase-guard.sh, doctor.sh and their suites and has merged (release 182). The floors files and VERSION are shared with the rest: collisions, which touches: declares
+touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+required_gates: []  # every gate is unconfigured here; the artifact is judged by the phase, phase-guard, spawns, doctor and settings suites, which CI runs in full on the PR (gates.yml, selftest.sh --ci)
 ---
 
 ## Context
@@ -29,13 +29,33 @@ does. The guard leaves a stamp; `phase.sh set` refuses when the stamp is
 missing or old. It needs no hook to be working: it is the absence of the
 hook's trace, read by a script that runs anyway.
 
-**What it would have done in the four days.** The first `phase.sh set` in
-that worktree after 11-29 would have refused, with a message naming the
-guard.
+**What is left for it to catch, now that HARNESS-162 has merged
+(release 182).** That story made a guard that fails, times out or cannot
+load refuse the call. It cannot see a guard that was never asked to run.
+Four such states, each with its evidence:
+
+- **No command hook configured at all.** On 2026-12-01 the session ran
+  for 4.5 hours with 101 guarded calls and no hook record of any kind
+  (`docs/wiki/audits/hook-failures-2026-12-08.md`, Evidence 2, "A third
+  state"). `onFailure` belongs to a hook that is configured.
+- **`"disableAllHooks": true` left in `.claude/settings.local.json`.**
+  It is the way out HARNESS-162 publishes for a guard that cannot start,
+  in `README.md`, in the guard's own refusal and under doctor's `ok` row.
+  With the line left in, no hook runs and doctor still prints `ok` for
+  the setting. HARNESS-162's diff review raised it (round 1, finding 4)
+  and it was declined there by name: this story is what catches it.
+- **A client that ignores `onFailure`**, or a project whose
+  `settings.json` has not yet been given the line (HARNESS-162,
+  `## Out of scope`).
+- **A session started in a folder that is not this repository**, which
+  then drives the tree with `cd`: that folder's settings run no guard.
+
+In each, `phase.sh set` is still run, by the Bash tool, and finds no
+fresh stamp.
 
 **What it does not do, said plainly.**
-- It does not notice a single guard call that timed out between two that
-  ran. That is HARNESS-162's.
+- It does not notice a single guard call that failed between two that
+  ran. That is HARNESS-162's, and it is merged.
 - It is not proof against an agent that wants to defeat it: the stamp is
   a file. It is a check against an accident nobody saw.
 - It sees nothing until the next phase change. Writes made in the phase
@@ -44,15 +64,20 @@ guard.
 - A session whose hooks are all down and which never changes phase is not
   caught here. `doctor.sh` reports the stamp's age (AC-5).
 
-**HARNESS-161 decides the key first.** Where the stamp lives depends on
-what a script started by the Bash tool can know about its session (that
-spike's AC-4). Contract C-2 states the planned key and the spike rewrites
-it if the facts differ; `depends_on` enforces the order.
+**HARNESS-161 decided the key.** The hook input's `session_id` equals the
+`CLAUDE_CODE_SESSION_ID` a Bash call sees, and a subagent carries the
+main session's value (that audit, Evidence 4). Contract C-2 is written on
+that. The decision is settled; one number under it is not, and DV-2
+checks it: no subagent's own hook input was captured.
 
 **The gate that fails if this story breaks:** every gate in this
 repository's `project.conf` has an empty command. The artifact is judged
-by `bash scripts/selftest.sh phase phase-guard spawns doctor settings`,
-and CI runs every suite on the PR.
+by `bash scripts/selftest.sh phase`, `phase-guard`, `spawns`, `doctor`
+and `settings`, one at a time, and CI runs every suite on the PR
+(`.github/workflows/gates.yml`, `bash scripts/selftest.sh --ci`).
+
+**The epic is empty**, so there is no done-when to check this story
+against.
 
 ## Acceptance criteria
 
@@ -63,18 +88,18 @@ and CI runs every suite on the PR.
   an allow, a deny, and with no story active. Given the `spawns` suite,
   then every process count it pins for the guard is unchanged: the stamp
   costs 0 processes per call once its directory exists. *Control:* a call
-  on `4986995`'s guard leaves no stamp; and the suite's existing counts
+  on the guard as it is before this story (`d8293c6`) leaves no stamp; and the suite's existing counts
   are the measure, with no expected number changed by this story.
 - **AC-2 (`phase.sh set` refuses when the guard did not run)** — Given
   `CLAUDECODE=1` and no stamp for C-2's key, when
   `bash scripts/phase.sh set <id> <PHASE>` runs, then it exits non-zero,
   prints C-3's refusal, and changes neither `current-story.env` nor the
   story's frontmatter. Given a stamp older than 900 seconds, the same.
-  Given a stamp 899 seconds old or newer, it proceeds as at `4986995`.
+  Given a stamp 899 seconds old or newer, it proceeds as it does before this story (`d8293c6`).
   *Control:* the pair at 899 and 901 seconds (`touch -d`), same fixture,
   differing only in the stamp's age.
 - **AC-3 (and only then)** — Given `CLAUDECODE` unset, when
-  `phase.sh set` runs with no stamp, then it proceeds as at `4986995` and
+  `phase.sh set` runs with no stamp, then it proceeds as it does before this story (`d8293c6`) and
   prints nothing new: a terminal and CI have no guard. Given
   `CLAUDECODE=1`, no stamp and `--force`, then it proceeds and prints
   C-3's warning, as its other two refusals do. Given `phase.sh show`,
@@ -96,88 +121,573 @@ and CI runs every suite on the PR.
   `Hand-editable` answer, and the `settings` suite's two-way check
   passes. *Control:* the `settings` suite fails on a state file the table
   does not list, as it does today.
+- **AC-6 (doctor names the switch, from any terminal)** — Given
+  `.claude/settings.local.json` or `.claude/settings.json` holding a
+  line whose trimmed text is `"disableAllHooks": true`, with or without a
+  trailing comma, when `bash scripts/doctor.sh` runs, with `CLAUDECODE`
+  set or unset, then it prints C-4b's `MISSING` row naming that file and
+  counts it. Given neither file holds the line, or holds it as `false`,
+  then the row is absent and every other line is unchanged. *Control:*
+  the same fixture with and without the line.
 
 ## Contract
 
-**Writes:** `.claude/hooks/phase-guard.sh`, `scripts/phase.sh`, `scripts/doctor.sh`, `.claude/state/README.md`, `.claude/tests/_lib.sh`, `.claude/tests/phase-guard.test.sh`, `.claude/tests/phase.test.sh`, `.claude/tests/spawns.test.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.claude/hooks/phase-guard.sh`, `scripts/phase.sh`, `scripts/doctor.sh`, `.claude/state/README.md`, `.claude/tests/_lib.sh`, `.claude/tests/phase-guard.test.sh`, `.claude/tests/phase.test.sh`, `.claude/tests/spawns.test.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/settings.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason, and GREEN builds
 what the amended block says. The acceptance criteria are frozen; this
 section is not.
 
-**C-1. The stamp.** An empty file whose modification time is the
-evidence. Written with a builtin redirect (`: > "$stamp"`), as the first
-thing the guard does after reading its input and before any `exit`. The
-directory is made once, with `mkdir -p`, only when it is missing. The
-write must not be able to fail the guard: a stamp that cannot be written
-is skipped, and `phase.sh set` then refuses, which is the right outcome.
+Two blocks waited on the user and were settled on 2026-12-23 (`## Notes`):
+C-2's `noid` row refuses, and C-4b is part of this story (AC-6).
 
-**C-2. The key: where the stamp lives.** Planned, and HARNESS-161's to
-confirm or rewrite:
+**C-0. The baseline, re-taken at `d8293c6` (release 182), 2026-12-23.**
+The contract was first written at `4986995` (release 165). Since then
+HARNESS-162 changed `phase-guard.sh`, `doctor.sh` and their suites;
+`scripts/phase.sh` has not changed. No story merged since delivers any
+part of this one: `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` and
+`guard-alive` appear in no script, hook or suite.
+
+Read out of the tree, not to be re-derived:
+
+- `phase-guard.sh` is 371 lines. The input is read and trimmed by line
+  75 (`done`). Line 81 starts finding the guard's own directory. Lines
+  101 to 102 load `lib.sh` or refuse (`could_not_load`, exit 2). Line 110
+  is the idle exit, line 111 refuses without `paths.conf`, line 162
+  refuses for another worktree's, line 251 is the fast path, line 371 is
+  the last `exit 0`.
+- `scripts/phase.sh` is 223 lines. `die` is line 25 (`error: ` and the
+  text on stderr, exit 1). `cmd_set` starts at 151 and calls
+  `guard_transition` at line 168, after its four usage checks and before
+  it writes anything. Its two existing warnings go to stdout.
+- `scripts/doctor.sh` is 384 lines. HARNESS-162's settings row is the
+  `case` at 158 to 167; the harness-file loop starts at 168. Line 175 is
+  `BOOTSTRAPPED="$(grep`, which `sigpipe.test.sh` pins by address (its
+  line 582). Lines 292 to 298 are an `exit 0` for a tree with no gate,
+  task or discovery line configured, above the count of `MISSING` rows.
+  This repository is such a tree: `bash scripts/doctor.sh` exits 0 here
+  whatever it counted (measured).
+- All 38 suites source `.claude/tests/_lib.sh`, on a line of their own
+  near the top.
+- **No hook input any suite sends holds a `session_id`.** None of the 99
+  files in `.claude/tests/fixtures/guard/` does, and neither `guard()`
+  (`_lib.sh`) nor `spawn_trace` (`_spawns.sh`) composes one.
+  `gate-reminder.test.sh` is the only suite holding the word, for the
+  Stop hook.
+- Executed counts, each suite run alone on this host: `phase` 74
+  (measured 2026-12-23, 34 s), and from HARNESS-162's runs of the same
+  day `spawns` 158, `doctor` 202, `settings` 104, `phase-guard` 414,
+  `guard-equiv` 453. RED reads each again before it adds anything.
+
+**C-1. The stamp, and the guard's part.** An empty file whose
+modification time is the evidence. The guard writes it between line 75
+and line 81: after the input is read, before `lib.sh` is loaded and
+before any `exit`. In shape (GREEN's to spell, except the one line
+marked):
+
+```
+__pg_sid=""
+case "${HOOK_INPUT%%\"tool_input\"*}" in
+  *'"session_id":"'*) __pg_sid=${HOOK_INPUT#*\"session_id\":\"}; __pg_sid=${__pg_sid%%\"*} ;;
+esac
+case "$__pg_sid" in
+  ''|*[!A-Za-z0-9_-]*) ;;
+  *)
+    __pg_alive=${HARNESS_RUN_QUEUE_DIR:-${HOME:+$HOME/.cache/agentic-harness}}
+    if [ -n "$__pg_alive" ] && [ "${#__pg_sid}" -le 128 ]; then
+      __pg_alive=$__pg_alive/guard-alive
+      [ -d "$__pg_alive" ] || mkdir -p "$__pg_alive" 2>/dev/null
+      { : > "$__pg_alive/$__pg_sid"; } 2>/dev/null
+    fi ;;
+esac
+```
+
+- **The write is one line whose trimmed text is exactly**
+  `{ : > "$__pg_alive/$__pg_sid"; } 2>/dev/null`. AC-1's in-suite
+  control edits that line in a copy (C-8), so its spelling is pinned.
+- **Builtins only, and nothing from `lib.sh`**, which is not loaded yet
+  and may be what is missing. `mkdir -p` is the one process, and runs
+  only while the directory is missing.
+- **"Every path" includes a refusal.** The stamp says the hook was
+  started for this session, not that the call was allowed. A guard that
+  refuses with `could not load` is a guard that is on, so it stamps too.
+  Measured: with `lib.sh` removed from beside a copy, exit 2, the
+  refusal on stderr, and the stamp written.
+- **The session id** is the text between `"session_id":"` and the next
+  `"`, and only when that key comes before the first `"tool_input"` (or
+  the input has no `"tool_input"`). That is the shape HARNESS-161
+  captured: `{"session_id":"<uuid>","transcript_path":...,"cwd":...`.
+  Inside a JSON string a quote is written `\"`, so text in a command or
+  a file's content cannot spell the key.
+- **It becomes a file name, so it is checked.** One to 128 characters,
+  each a letter, a digit, `_` or `-`. Anything else writes no stamp:
+  no `/`, no `.`, no space, no backslash can reach the path.
+- **No id, no stamp.** Input with no `session_id`, an empty one, or one
+  the check rejects, is judged exactly as today and leaves nothing. This
+  is what keeps every existing suite's guard calls from writing under
+  the real `$HOME` (C-0, C-8).
+- **The write cannot fail the guard.** `set -u` is on, so `$HOME` is
+  read as `${HOME:+...}`. Stderr of the redirect is discarded. Nothing
+  reads the status.
+
+Measured 2026-12-23 on a copy of the guard at `d8293c6` with the block
+above inserted after line 75, `lib.sh` beside it, in a scratch
+directory, bash 5.3.15 (Git Bash). Input carried
+`"session_id":"h163-..."` and `HARNESS_RUN_QUEUE_DIR` named a scratch
+directory:
+
+| Path through the guard | status | stdout | stderr | stamp | processes, live guard | candidate, directory missing | candidate, directory there |
+|---|---|---|---|---|---|---|---|
+| no story, Bash `git status` | 0 | empty | empty | yes | 0 | 1 (`mkdir`) | 0 |
+| no story, Write `src/main.ts` | 0 | empty | empty | yes | 0 | 1 | 0 |
+| RED, Bash, fast path | 0 | empty | empty | yes | 0 | 1 | 0 |
+| RED, Bash, parser, allowed | 0 | empty | empty | yes | 10 | 11 | 10 |
+| RED, Bash, parser, denied | 0 | the denial, 545 bytes | empty | yes | 12 | 13 | 12 |
+| RED, Write, denied | 0 | the denial | empty | yes | 4 | 5 | 4 |
+| RED, Write, allowed | 0 | empty | empty | yes | 2 | 3 | 2 |
+| `lib.sh` missing | 2 | empty | the refusal | yes | not counted | | |
+
+The process columns were counted with `_spawns.sh`'s `spawn_tally` over
+a `bash -x` trace. They are this planning run's own inputs, not the
+suite's: RED reads the suite's numbers out of `spawns.test.sh`.
+
+| What stops the write | status | stdout | stderr |
+|---|---|---|---|
+| the stamp path is a directory | 0 | the same denial | empty |
+| `guard-alive` is a file | 0 | the same denial | empty |
+| the queue directory is a file, or on a path that does not exist | 0 | the same denial | empty |
+| `HOME` unset or empty, no `HARNESS_RUN_QUEUE_DIR` | 0 | the same denial | empty |
+| `HOME` is a file | 0 | the same denial | empty |
+
+| `session_id` in the input | stamp |
+|---|---|
+| a UUID; 128 letters | written |
+| key absent; empty; `../x`; `a/b`; `a b`; `..`; one holding a backslash; 129 letters | none |
+| `"session_id": "x"` with a space after the colon | none |
+| only inside `tool_input`; only inside the command text; only after `tool_input` | none |
+| empty stdin; `not json` | none, status 0 |
+
+- Over all 99 payloads of `fixtures/guard/`, in a RED fixture: the live
+  guard on the payload and the candidate on the same payload with a
+  `session_id` put first gave the same stdout, stderr and status, 99 of
+  99, and the candidate stamped 99 of 99.
+- **`: > file` moves the modification time of a file that is already
+  empty** on this host: 2,000 seconds old before, 0 after. Linux does
+  the same by the definition of `O_TRUNC`; CI runs AC-1 there. macOS was
+  not measured (`## Notes`).
+
+**C-2. The key, and the reading both scripts take.**
 
     ${HARNESS_RUN_QUEUE_DIR:-$HOME/.cache/agentic-harness}/guard-alive/<session id>
 
 `<session id>` is the hook input's `session_id` for the guard and
-`$CLAUDE_CODE_SESSION_ID` for `phase.sh`. It is outside the repository,
-like the run-queue lock, because the tree `phase.sh` runs in is not
-always the tree whose guard ran: an orchestrator drives a second worktree
-with `cd <worktree> && bash scripts/phase.sh set ...`, and the Bash tool's
-environment was observed at planning to carry no `CLAUDE_PROJECT_DIR`. A
-per-tree stamp would refuse every such call. If the spike finds the two
-ids differ, in the main session or in a subagent, this block is rewritten
-before RED. If the stamp ends up under `.claude/state/`, AC-5's table row
-is for that file; if it stays outside, the table's paragraph on files
-outside the directory gains a sentence, as the queue lock has.
+`$CLAUDE_CODE_SESSION_ID` for `phase.sh` and `doctor.sh`. It is outside
+the repository, beside the run-queue lock, because the tree `phase.sh`
+runs in is not always the tree whose guard ran: an orchestrator drives a
+second worktree with `cd <worktree> && bash scripts/phase.sh set ...`,
+and the guard that judges that call is the one of the folder the session
+was started in. HARNESS-161 confirmed the two ids are equal, and that
+`CLAUDE_PROJECT_DIR` is not in the Bash tool's environment, so no
+per-tree key is possible.
 
-**C-3. The refusal and the warning.**
+The check is on only when `${CLAUDECODE:-}` is exactly `1`. Otherwise
+neither script reads anything (AC-3, AC-5).
 
-    error: the phase guard has not run in this session for <n> seconds (limit 900), or never. Every Write, Edit and Bash call should pass through .claude/hooks/phase-guard.sh first, and this one did not. The phase lock may be off. Run: bash scripts/doctor.sh
-    If you know why and want to go on:  bash scripts/phase.sh set <id> <PHASE> --force
+Both scripts take one reading, by the same steps in the same order.
+`doctor.sh` cannot source `lib.sh` (it reports a missing one), so each
+script carries its own copy of about fifteen lines; C-7 names the pair.
 
-    warning: --force overrides the guard check (the phase guard has not run in this session)
+| Reading | When | `<reason>` in C-3 and C-4 |
+|---|---|---|
+| `noid` | `CLAUDE_CODE_SESSION_ID` is unset, empty, over 128 characters, or holds a character outside letters, digits, `_`, `-` | `CLAUDE_CODE_SESSION_ID is unset or is not usable as a file name` |
+| `nowhere` | `HARNESS_RUN_QUEUE_DIR` and `HOME` are both unset or empty | `neither HARNESS_RUN_QUEUE_DIR nor HOME is set` |
+| `none` | no regular file at the key (`[ -f ]`; a directory there is `none`) | `no stamp for this session at <path>` |
+| `undatable` | the file is there and its age cannot be computed | `the stamp at <path> cannot be dated` |
+| `old` | age over 900 | `the last stamp for this session is <n> seconds old (limit 900)` |
+| `fresh` | age 900 or under | none: `phase.sh set` goes on and prints nothing new |
 
-**C-4. doctor's rows.**
+- **The `noid` row refuses**, the user's decision of 2026-12-23. It is also
+  the literal reading of AC-2: with no key there is no stamp for it.
+- **The age** is `$(date +%s)` minus the file's modification time. The
+  time is read with `stat -c %Y -- <file>` (GNU), and when that prints
+  anything but digits, with `stat -f %m -- <file>` (BSD). Both answers
+  are checked to be digits only; so is the clock's. Anything else is
+  `undatable`. Measured here: GNU `stat -f %m` fails with status 1 and
+  prints no number, so the order is safe on GNU; BSD `stat -c` is an
+  illegal option. BSD itself was not run.
+- **A negative age is 0**, so a stamp dated ahead of the clock is
+  `fresh`.
+- **900 itself is `fresh`.** AC-2 refuses a stamp "older than 900
+  seconds". Measured with the clock fixed: 0, 899 and 900 are `fresh`,
+  901 is `old`; a failing `stat` and a `date` that prints `garbage` are
+  each `undatable`; a directory at the key is `none`; `set -u` with all
+  three variables unset is `noid` and no error.
+- `<path>` is printed as the script built it. `<n>` is whole seconds.
 
-    ok       guard: phase-guard.sh last ran <n>s ago in this session
-    MISSING  guard        phase-guard.sh has not run in this session: the phase lock is not judging this session's writes
+**C-3. `phase.sh set`: where the check runs, the refusal and the
+warning.** A function `guard_alive_check <id> <phase> <force>`, called
+from `cmd_set` on a line that is exactly
+
+    guard_alive_check "$id" "$phase" "$force"
+
+with two leading spaces, immediately before the `guard_transition` line
+(168 today). So the four usage errors come first, as they do now, and
+this refusal comes before the dependency and branch refusals. It runs
+for every target phase, `PLANNED` and `DONE` included. DV-1 replaces
+that line.
+
+The refusal, through `die`: stderr, exit 1, nothing written. `<id>` and
+`<PHASE>` are the arguments as `cmd_set` holds them at that point
+(`<PHASE>` upper-cased):
+
+```
+error: no sign that the phase guard ran before this command: <reason>. Nothing was changed.
+When the phase lock is on, every Write, Edit and Bash call passes through .claude/hooks/phase-guard.sh first, and each run leaves a stamp for the session. No fresh stamp means the lock may be off in this session. Stop and tell the user. bash scripts/doctor.sh names what to look for, in its guard row. If this command waited more than 15 minutes for approval, run it again.
+The user may decide to go on:  bash scripts/phase.sh set <id> <PHASE> --force
+```
+
+With `--force`, on stdout, before the other two warnings, and then the
+command goes on as today:
+
+```
+warning: --force overrides the guard check (<reason>)
+```
+
+- The reader of this refusal is usually an agent. It is told to stop
+  and tell the user, and `--force` is named as the user's decision, for
+  the reason HARNESS-162 C-2 gives: an agent offered a way past a check
+  takes it.
+- `show`, `board` and `clear` call no part of this (AC-3). What a test
+  can observe: with `CLAUDECODE=1` and no stamp, each prints what it
+  prints with `CLAUDECODE` unset and exits 0, and a trace of it
+  (`trace_externals`, `_lib.sh`) holds no `stat`.
+
+**C-4. doctor's rows.** Printed in `Harness integrity`, by one block
+placed after HARNESS-162's `case` (which ends at line 167) and before
+the harness-file loop (168). Only when `${CLAUDECODE:-}` is `1`. The
+lines as doctor prints them, in the layout of its other rows (`%-12s`
+for the name, fifteen spaces before a continuation):
+
+```
+  ok       guard        phase-guard.sh last ran <n>s ago in this session
+```
+
+```
+  MISSING  guard        no sign that phase-guard.sh ran in this session: <reason>
+               the phase lock may not be judging this session's writes. Look for:
+               "disableAllHooks": true left in .claude/settings.local.json (take the line out, restart Claude Code)
+               a session started in a folder whose .claude/settings.json does not run phase-guard.sh
+               a harness in that folder from before this check (its doctor prints no guard row)
+```
+
+- `ok` for `fresh`. `MISSING`, with all four lines under it, for every
+  other reading of C-2, `old` included. The four lines are the same
+  text every time: nothing is parsed to choose them.
+- `MISSING` adds one to doctor's count. The exit status is then 1 in a
+  tree where doctor reaches its count, and stays 0 in a tree with
+  nothing configured (C-0, lines 292 to 298). `doctor.test.sh`'s
+  HARNESS-162 block has a fixture of each kind; reuse its shape.
+- With `CLAUDECODE` unset, or any value but `1`: neither row, nothing
+  counted, and the output is byte for byte what it is today. So
+  `worktree.test.sh` 348 to 407 and `doctor_golden` do not move.
+- **This moves a line `sigpipe.test.sh` pins.** The block goes in above
+  line 175, so `scripts/doctor.sh:175:BOOTSTRAPPED="$(grep` (that
+  suite's line 582) moves by the block's line count, and
+  `scripts/doctor.sh:68:` does not. GREEN changes that one number, in
+  the commit that changes `doctor.sh`. `bash scripts/selftest.sh
+  sigpipe` says whether it is right: `C-5 freshness: all twelve
+  status-discarded lines are still where this suite says they are`.
+- No `sed`, no `cut -d'|'`: `gates.test.sh` 1599 to 1604 counts both in
+  `doctor.sh`.
+
+**C-4b. doctor's row for the switch itself (AC-6).** With or without
+`CLAUDECODE`, when
+`.claude/settings.local.json` or `.claude/settings.json` holds a line
+whose trimmed text is `"disableAllHooks": true` or
+`"disableAllHooks": true,`, doctor prints, after HARNESS-162's row and
+counted:
+
+```
+  MISSING  <file> holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
+               take the line out and restart Claude Code
+```
 
 **C-5. 900 seconds.** `phase.sh set` is its own tool call, and the guard
-for that call finished immediately before it started. 900 is far above
-the 15-second hook timeout and any queueing in front of the command, and
-far below the hours a dead guard lasts. It is not tuned; it only has to
-separate seconds from days. A compound command that runs something long
-and then `phase.sh set` in one call would be refused; the procedure runs
-`phase.sh set` as its own call.
+for that call wrote the stamp as its first act, before the command
+started. So the age `phase.sh` reads is the guard's own run time, under
+15 seconds by HARNESS-162's timeout, plus whatever stood between the
+hook and the command. 900 is far above that and far below the hours a
+dead guard lasts. It is not tuned; it only has to separate seconds from
+days. Two ways to meet it by accident, both answered by running the
+command again:
 
-**C-6. Oracle partition.** Every criterion is **mechanical**. The
-process counts of AC-1 are **settled**: read them out of
-`.claude/tests/spawns.test.sh`.
+- a compound command that runs something long and then `phase.sh set`
+  in one call. The procedure runs `phase.sh set` as its own call; no
+  command, agent definition, skill or `procedure.md` chains it after
+  another command (searched).
+- a call that waits more than 15 minutes for the user's approval. The
+  hook runs before the prompt. C-3's message says so.
 
-**C-7. Callers.** `phase.sh set` is called by fixtures in `phase`,
-`plan`, `gates`, `gate-reminder`, `boundaries`, `worktree` and other
-suites; AC-4 is why none of them changes. RED lists the suites it ran and
-their counts in the handoff.
+**C-6. Oracle partition.**
+
+- AC-2, AC-3, AC-4, AC-5 and AC-6 are **mechanical**: pin C-2's readings and
+  the lines of C-3 and C-4 exactly, whole lines, with `<n>` and `<path>`
+  filled in by the test.
+- AC-1's stamp half is **mechanical**. Its process counts are
+  **settled**: read each expected number out of `spawns.test.sh`; change
+  none.
+- 900 is **settled** (C-5). Do not derive or tune it.
+
+**C-7. Callers.** No signature changes. What reads the things that do
+change, checked against the tree at `d8293c6`; RED's handoff says the
+list was checked again:
+
+- **`phase.sh set`, run for real.** The orchestrator, through the Bash
+  tool. No script and no hook runs it: `new-story.sh` 317,
+  `refresh-harness.sh` 140, `inject-state.sh` 21 and `phase-guard.sh`
+  204 only print the command. CI does not run it. Suites that execute
+  it in a fixture, by a search for the spelled command: `phase`,
+  `gates` (4569, 4571, 5047) and `worktree` (221, 238, 261, 303 and
+  more). `dispatch`, `procedure`, `reporting`, `rules-trim`, `plan`,
+  `boundaries`, `refresh` and `phase-guard` hold it only as text. A
+  suite that reaches it through a helper would not show in that search;
+  RED runs the three named suites and says so. AC-4's one line in
+  `_lib.sh` is why none of them changes: a suite run from a Claude Code
+  session inherits `CLAUDECODE=1` and the real session id, and without
+  that line its fixtures would be judged by the real session's stamp,
+  green or red by how long ago the guard last ran.
+- **`_lib.sh`.** All 38 suites. The new line is exactly
+  `unset CLAUDECODE CLAUDE_CODE_SESSION_ID`, at column 0, beside the two
+  exports at lines 23 and 33, with a comment in their style. DV-3
+  deletes it. A change to `_lib.sh` selects every suite
+  (`selftest-needed.sh --suites`).
+- **The guard's stdout, stderr and status.** The client; `guard()` in
+  `_lib.sh`; `judge()` in `guard-equiv.test.sh`; `_spawns.sh`. None
+  sends a `session_id`, so none sees a difference (C-0, C-1).
+- **doctor's output.** `doctor.test.sh`; `worktree.test.sh` 348 to 407;
+  `doctor_golden` in `_lib.sh`. All run with `CLAUDECODE` unset after
+  AC-4.
+- **doctor's line numbers.** `sigpipe.test.sh` 582 (C-4).
+- **The floors.** `floors.conf` and the hand-copied table in
+  `floors.test.sh`, raised together or the `floors` suite fails. RED
+  raises `phase`, `phase-guard`, `spawns`, `doctor` and `settings` in
+  the commit that adds the assertions. `guard-equiv` runs
+  `phase-guard.test.sh` nested and counts only its exit status: its
+  floor does not move.
+- **The reading, twice.** `scripts/phase.sh` and `scripts/doctor.sh`
+  each hold C-2's steps. A test in each suite pins the same boundary
+  pair (900 and 901) so that one cannot drift from the other.
+
+**C-8. How the tests reach it, and what they must not do.**
+
+- **No test writes under the real `$HOME`.** Every guard, `phase.sh` or
+  `doctor.sh` call that carries a session id also sets
+  `HARNESS_RUN_QUEUE_DIR` to a directory the suite made, and the ids
+  begin `h163-`.
+- **AC-1 in `phase-guard.test.sh`.** `guard()` cannot send a
+  `session_id`; pipe a whole input, as HARNESS-162's block does for exit
+  2. One case per path of AC-1, each in two halves: no stamp before, a
+  stamp after; and a stamp aged with `touch -d` is younger after the
+  call than before. The suite runs a second time with the fast path off
+  (`guard-equiv` AC-6), so every case has to hold both ways.
+- **AC-1's control, in the suite, on a copy.** Copy the guard and
+  `lib.sh` to a temporary directory; in the copy replace
+  `{ : > "$__pg_alive/$__pg_sid"; }` by `{ :; }` with `sed`; assert
+  first that the copy now differs from the guard (red in RED: there is
+  no such line yet), then that the copy leaves no stamp where the
+  unedited copy leaves one. This is how HARNESS-162 earned its guard
+  assertions, and it is why no deferred verification mutates the live
+  guard (C-9).
+- **AC-1's process counts, in `spawns.test.sh`.** Every count the suite
+  pins today is for input with no session id, which writes no stamp: by
+  themselves they would measure nothing. So for each path the suite
+  pins (no story, the fast path, a parsed allow, a parsed deny, a
+  Write), add a twin through `spawn_trace_payload`: the same input with
+  `"session_id":"h163-...",` put first and `HARNESS_RUN_QUEUE_DIR`
+  naming a directory whose `guard-alive` exists. The twin's count equals
+  the number the suite already expects for that path, and the stamp is
+  there afterwards (the control that the twin reached the write). One
+  more case with `guard-alive` missing: exactly one `mkdir` more.
+  `_spawns.sh` is not changed.
+- **AC-2's pair needs a fixed clock.** `touch -d '899 seconds ago'` and
+  then `phase.sh` a moment later reads 899, 900 or 901 by how busy the
+  host is, and this host runs suites under load. Fix the clock: a `date`
+  first on `PATH` that prints a number of the test's choosing for the
+  one argument `+%s` and hands everything else to the real `date`
+  (`mutate.test.sh` 715 has the shape), and `touch -d "@$((T - 899))"`
+  (the form `gate-reminder.test.sh` uses). Then 899, 900 and 901 are
+  exact. On Git Bash the directory put on `PATH` has to be spelled
+  `/c/...`, not `C:/...`: the colon splits the entry and the stand-in is
+  silently not used (met while planning). `mktemp -d` gives the right
+  form. Assert once that the stand-in answered.
+- **AC-2 "changes neither".** Compare `current-story.env` and the story
+  file byte for byte before and after, and with no `current-story.env`
+  before, none after.
+- **AC-4.** In a subshell: export both variables, source `_lib.sh`,
+  assert both are unset. DV-3 is its control.
+- **AC-5's README half in `settings.test.sh`**, beside its other checks
+  of `.claude/state/README.md`, as a function over a file with a copy
+  that fails.
+- **Names not to write in any suite's source, comments included:**
+  `VERSION`, `floors.conf`, `CLAUDE.md`. `selftest-needed.test.sh` pins,
+  over the real suites, which of them a change to each selects (its
+  lines 1283 to 1320), and a suite that newly spells one joins the list
+  and turns that suite red.
+
+**C-9. `.claude/state/README.md`.** The stamp is not in `.claude/state/`
+and gets no table row: the table is this tree's own files, and
+`settings.test.sh` checks its `no` rows against `Edit` deny rules, which
+cannot name a path outside the project. AC-5's "lists the stamp with its
+`Hand-editable` answer" is met in the paragraph that already describes
+the queue lock (`**The machine-wide queue lock is not in this directory,
+and not in the table.**`, line 160), by one paragraph after it. Pinned
+phrases, found after joining the paragraph's lines: `guard-alive/<session id>`,
+`.claude/hooks/phase-guard.sh`, `scripts/phase.sh set`, and
+`hand-editable: yes`. The text, GREEN's to adjust around them:
+
+```
+**Neither is the guard's stamp.** Beside the queue lock, in
+`guard-alive/<session id>` under the same directory, the phase guard
+(`.claude/hooks/phase-guard.sh`) leaves one empty file per Claude Code
+session and touches it on every call. `bash scripts/phase.sh set` and
+`bash scripts/doctor.sh` read its age to tell whether the guard ran in
+the session they were started from (HARNESS-163). It is hand-editable:
+yes. Deleting one is safe, and the next guarded call writes it again;
+they are never removed, and each is empty.
+```
+
+AC-5's control is the suite's existing case (a row with an empty
+`Hand-editable` cell fails, `settings.test.sh` 336): it passes on
+arrival and is not new.
+
+**C-10. Building it without locking the session out.** HARNESS-162's
+setting is live: a guard that exits anything but 0 or 2, or runs over 15
+seconds, refuses every Write, Edit and Bash call of every session in
+this checkout, the repairing call included. HARNESS-162 C-9 holds the
+method; this is the same method for this story's edits.
+
+*The order, for GREEN.*
+
+1. `scripts/doctor.sh` and the `sigpipe` address. No exposure. Until
+   step 2, doctor's new row says `MISSING` in this session: expected.
+2. **The guard, as a candidate copy.** First
+   `git status --short .claude/hooks` must print nothing: the committed
+   guard is then the restore point, and
+   `git checkout -- .claude/hooks/phase-guard.sh`, typed by the user,
+   returns to it. Copy `.claude/hooks/` to a directory outside the tree
+   and edit `phase-guard.sh` there. Then `bash -n` it and run it, with
+   `HARNESS_RUN_QUEUE_DIR` naming a scratch directory, on: a Bash
+   `git status` with a `session_id` (0, both streams empty, the stamp
+   written); the same with the scratch directory replaced by a file (0,
+   both streams empty); the same with `HOME` and `HARNESS_RUN_QUEUE_DIR`
+   unset (0, both streams empty); a denied Write in a RED fixture (0,
+   the denial on stdout); and empty stdin (0). Install with one command
+   that copies the candidate to a new name beside the live file, renames
+   it over, and runs `bash -n` on the live file. **Never the Edit tool
+   on the live guard**: each Edit is live for the next call, and a state
+   that does not parse refuses the Edit that would fix it.
+3. The next call is the first under the new guard. Make it
+   `ls -l "${HARNESS_RUN_QUEUE_DIR:-$HOME/.cache/agentic-harness}/guard-alive/$CLAUDE_CODE_SESSION_ID"`.
+   A file dated now is DV-2's first half. No file means the key is
+   wrong: stop before `phase.sh` changes, and report.
+4. `phase-guard`, `guard-equiv`, `spawns`, one at a time.
+5. **`scripts/phase.sh` last**, then `bash scripts/selftest.sh phase`.
+   From here `phase.sh set` refuses in a session whose guard does not
+   stamp. That is not a lock-out: nothing else is refused.
+6. `.claude/state/README.md`, the floors, `VERSION`.
+
+*While it is being built.*
+
+- A refusal that reads `timed out; blocking because onFailure is "block"`
+  is the 15 seconds, not a verdict. Make the same call once more, and
+  count it in `## Notes`.
+- `failed; blocking ...` or `phase-guard: could not load` on every call:
+  stop and report the words. The user's steps are HARNESS-162 C-9's.
+- If the orchestrator's own `phase.sh set` is refused by this story's
+  check with the hooks working, do not pass `--force`: it is DV-2's
+  finding, and it goes back to the orchestrator.
+
+*Mutations.*
+
+- **No mutation of the live guard, `lib.sh` or `paths.conf`**, as in
+  HARNESS-162. The stamp's assertion is earned on a copy (C-8).
+- **DV-1 mutates `scripts/phase.sh`**, which no hook runs. While it
+  runs, a `phase.sh set` in this checkout skips the check, as it does
+  today.
+- **DV-3 mutates `.claude/tests/_lib.sh`**, which only suites source.
+  Run no other suite in this checkout while it runs.
 
 ## Deferred verifications
 
-**DV-1. The defect put back.** With C-1's write removed from
-`phase-guard.sh`, AC-1's "the stamp exists" assertion **must** fail. RED
-cannot run this: there is no write to remove. **Owner: GATES.**
-`bash scripts/mutate.sh .claude/hooks/phase-guard.sh '<expression>' -- bash scripts/selftest.sh phase-guard`.
-Paste the failing assertion and the restore line here.
+Each command below is written inline, at column 0, on purpose: in this
+section a fenced or four-space block is read as a pasted result
+(`check-boundaries.sh`), and none exists yet. Each names one suite or one
+command; none runs the whole self-test.
 
-**DV-2. The real session agrees with the fixtures.** The fixtures set the
-key by hand; only a live session shows that the guard and `phase.sh`
-compute the same one. With GREEN's code in the tree, the orchestrator's
-own `bash scripts/phase.sh set <id> GATES` **must** succeed without
-`--force`, and `bash scripts/doctor.sh`, run by the orchestrator and by
-one subagent dispatch, **must** each print C-4's `ok` row. A refusal or a
-`MISSING` row here, with the hooks working, is a wrong key: stop, and
-return it to the orchestrator. **Owner: GATES.** Paste the three outputs.
+**DV-1. The defect put back.** With the call to C-3's check taken out of
+`cmd_set`, AC-2's refusal assertions **must** fail: `phase.sh set` with
+`CLAUDECODE=1` and no stamp goes through, as it does today. RED cannot
+run this: there is no call to take out. **Owner: GATES.** The command,
+whole:
+`bash scripts/mutate.sh scripts/phase.sh 's/^  guard_alive_check "\$id" "\$phase" "\$force"$/  :/' -- bash scripts/selftest.sh phase`.
+It mutates `scripts/phase.sh`, not the guard (C-10). `mutate.sh` exits 3
+before running anything if the expression matches no line, which would
+mean GREEN spelled the call another way than C-3 pins: fix the
+expression to the line as built and say so. The suite ran in 34 seconds
+on 2026-12-23. Paste the red assertions, the suite's count line and
+`mutate.sh`'s restore line here.
+
+**DV-2. The real session agrees with the fixtures.** The fixtures set
+the key by hand; only a live session shows that the guard and `phase.sh`
+compute the same one, and no subagent's own hook input has ever been
+captured (HARNESS-161, "What was not checked"). **Owner: GATES**, with
+GREEN's code in the tree and the story still in GREEN. Four steps, each
+its own Bash call, in this order:
+
+1. By the orchestrator:
+`ls -l "${HARNESS_RUN_QUEUE_DIR:-$HOME/.cache/agentic-harness}/guard-alive/$CLAUDE_CODE_SESSION_ID"`.
+It **must** print one file dated within the last minute.
+2. By the orchestrator, standing in for a session that never had a
+guard, on the live scripts:
+`CLAUDE_CODE_SESSION_ID=h163-dv2-never bash scripts/phase.sh set HARNESS-163 GATES; echo "rc=$?"; bash scripts/phase.sh show | grep -n "PHASE="`.
+It **must** print C-3's refusal with `no stamp for this session at` and
+a path ending `/guard-alive/h163-dv2-never`, then `rc=1`, then
+`PHASE=GREEN`. It writes nothing under the real cache directory.
+3. By the orchestrator: `bash scripts/phase.sh set HARNESS-163 GATES`.
+It **must** succeed without `--force`.
+4. By the orchestrator, and again by one subagent dispatch:
+`bash scripts/doctor.sh | grep -E '^  (ok|MISSING) +guard +'`.
+Each **must** print C-4's `ok` row and no `MISSING`. doctor's exit
+status says nothing here: this tree has no gate configured (C-0).
+
+A refusal at step 3, or a `MISSING` row at step 4, with the hooks
+working, is a wrong key: stop, do not pass `--force`, and return it to
+the orchestrator. If only the subagent's row is `MISSING`, a subagent's
+hook input carries another id than its environment, and C-2 is wrong for
+subagents. Paste the four outputs and the subagent's.
+
+**DV-3. AC-4's control.** With `_lib.sh`'s line deleted, a session id
+that has no stamp and `CLAUDECODE=1`, the `phase` suite's existing `set`
+cases **must** fail: each is refused by C-3's check. RED cannot run
+this: until GREEN, `phase.sh` reads neither variable, so the line's
+absence changes nothing. **Owner: GATES.** The command, whole, from the
+repository root:
+`mkdir -p .claude/state/h163-dv3 && CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=h163-dv3 HARNESS_RUN_QUEUE_DIR="$PWD/.claude/state/h163-dv3" bash scripts/mutate.sh .claude/tests/_lib.sh '/^unset CLAUDECODE CLAUDE_CODE_SESSION_ID$/d' -- bash scripts/selftest.sh phase`.
+Run no other suite in this checkout while it runs. The scratch directory
+is under `.claude/state/`, which is ignored; it must hold no
+`guard-alive` before the run. Paste the red `set` assertions (at least
+one that existed before this story, by its name), the count line and
+the restore line here.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
-put back". DV-2 is the check against the real thing rather than the
-fixtures, and costs three commands the story runs anyway.
+put back", against the one suite that holds its assertion. DV-3 is owed
+by AC-4 itself, which names this control and which no earlier phase can
+run. DV-2 is the check against the real thing rather than the fixtures:
+no mutation, four commands the story runs anyway. AC-1's stamp
+assertions are watched to fail in an ordinary RED and controlled in the
+suite on a copy (C-8); no mutation of the live guard is owed or allowed
+(C-10). This story adds no rule over the tree, so no real-line probe is
+owed.
 
 ## Amendments
 
@@ -238,21 +748,46 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED (2026-12-23, re-plan): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the contract whole, put the two open questions to the user and wrote in the answers.
 
 ## Out of scope
 
-- **A single timed-out guard call.** HARNESS-162.
+- **A single guard call that failed or timed out.** HARNESS-162, merged.
 - **`gates.sh`.** It writes `## Gate results`, and a new line there
   changes a record `check-boundaries.sh` reads. `phase.sh set` runs at
   least as often.
+- **`phase.sh clear`, `show` and `board`.** AC-3: they read no stamp.
+  `clear` turns the lock off by design and is typed by a person.
 - **Hooks checking each other.** The Stop hook and the prompt hook were
   down in the same four days; a check that needs a hook is no check for
   hooks that cannot start.
-- **Reading transcripts** for unjudged calls. HARNESS-161 cuts that story
-  if its findings call for it.
+- **Reading transcripts** for unjudged calls.
 - **Undoing or re-judging what was written** while the guard was down.
+- **Removing old stamps.** One empty file per session id is left in
+  `guard-alive/` and never removed. A subagent shares its session's id,
+  so the count is sessions, not dispatches: this project has 22 session
+  transcripts from 2026-10-10 to 12-23. Deleting by age from a hook
+  or from `phase.sh`, in a directory named by an environment variable,
+  is a risk with nothing to buy. C-9 tells the user they are safe to
+  delete.
+- **`README.md`, `CLAUDE.md`, `rules.md`, `procedure.md`.** The refusal
+  and doctor's row carry the words. `CLAUDE.md` is at 11,258 of its
+  11,300 bytes and `selftest-needed.test.sh` pins three of its lines by
+  address.
+- **`.claude/hooks/lib.sh` and `.claude/settings.json`.** Not touched.
+  The reading is not shared through `lib.sh`: `doctor.sh` cannot depend
+  on it, and an edit to the live guard's library is the lock-out risk
+  of C-10 for fifteen lines.
+- **A command typed at Claude Code's own `!` prompt.** No hook runs
+  before it. If the session's last guarded call was over 15 minutes
+  ago, `phase.sh set` typed there is refused; from a terminal it is not
+  checked.
+- **A session started in a checkout whose harness is older than this
+  story, driving a newer worktree with `cd`.** Its guard leaves no
+  stamp, so the newer `phase.sh` refuses, and doctor's third "look for"
+  line names it. `--force` with a line in `## Notes`, or refresh the
+  older checkout.
 
 ## Design notes
 
@@ -373,3 +908,79 @@ name, below the table.
     `onFailure` setting can see, is the case this story exists for.
   - Evidence: `docs/wiki/audits/hook-failures-2026-12-08.md`, sections 2
     and 4.
+- **Re-planned 2026-12-23 at `d8293c6` (release 182), after HARNESS-162
+  merged.** What changed in this file: the three `4986995` references in
+  AC-1, AC-2 and AC-3 now name `d8293c6` (a stale reference, not a
+  change of meaning: `scripts/phase.sh` is the same file at both, and
+  the guard at `d8293c6` leaves no stamp either, measured);
+  `## Context` says what is left to catch; `## Contract`,
+  `## Deferred verifications` and `## Out of scope` are rewritten;
+  `touches:` gains `settings.test.sh` (AC-5's README half) and
+  `sigpipe.test.sh` (the address C-4 moves).
+- **Still worth building: yes.** HARNESS-162 refuses a guard that fails.
+  It cannot see a guard that was never asked to run: no hook configured
+  (the 4.5 hours of 2026-12-01), `disableAllHooks` left in, a client
+  that ignores `onFailure`, a session started outside the repository.
+  `## Context` has the evidence for each.
+- **One cycle: yes.** One behaviour (a stamp, read in two places), about
+  65 lines of script over three files and five suites, smaller than
+  HARNESS-162. If it had to be cut: (a) the stamp, `phase.sh set` and
+  `_lib.sh` (AC-1 to AC-4); (b) doctor's row and the state README
+  (AC-5), which needs (a) merged.
+- **DV-1 as first written mutated the live guard.** With HARNESS-162's
+  setting live that is not allowed (its C-9). The defect put back is now
+  a mutation of `scripts/phase.sh`, and the stamp's assertion is
+  controlled in the suite on a copy (C-8, C-10).
+- **Readings taken, each inside the criterion as written.**
+  - AC-1, "on every path": a `could not load` refusal stamps too (C-1).
+  - AC-1, input with no usable `session_id`: there is no key, so no
+    stamp; real hook input always carries one.
+  - AC-1, "every process count it pins is unchanged": true as written,
+    and empty by itself, since no pinned input has a session id; C-8
+    adds a twin per path that has one, held to the same numbers.
+  - AC-2, the 899 and 901 pair: run with the clock fixed (C-8).
+    900 itself goes through.
+  - AC-5, "lists the stamp with its `Hand-editable` answer": a paragraph
+    beside the queue lock's, not a table row, as the first contract's
+    C-2 already allowed for a stamp outside `.claude/state/` (C-9).
+- **Measured while planning, on copies under a scratch directory, never
+  on the live files:** the tables in C-1 and C-2. Not measured: macOS
+  (bash 3.2, BSD `stat` and `touch`, whether `: >` moves the time of an
+  empty file on APFS); Linux, which CI runs; the terminal client, whose
+  Bash tool was never seen to set `CLAUDE_CODE_SESSION_ID` (HARNESS-161
+  probed the desktop client only, 2.1.335; this dispatch ran on 2.1.355
+  and had it); a subagent's own hook input (DV-2).
+- **Whether `disableAllHooks` is caught, checked by reading, not by
+  turning hooks off in this session:** with it set, no guard runs, so no
+  stamp is refreshed. In a session started with it, `phase.sh set`
+  refuses at once (`none`); in one where it was added mid-session, from
+  15 minutes after the last guarded call (`old`). The refusal sends the
+  reader to doctor, whose `MISSING` row names the setting first. What it
+  does not reach is the user's own terminal: question 2.
+- **Question 1, answered: refuse (the user, 2026-12-23) (C-2, `noid`).** `CLAUDECODE=1` and no usable
+  `CLAUDE_CODE_SESSION_ID`: refuse, or go on with a warning? Written as
+  refuse.
+- **Question 2, answered: add it here, as AC-6 (the user, 2026-12-23) (C-4b).** A doctor row for `"disableAllHooks": true`
+  that prints from any terminal. The criterion as proposed and approved,
+  now in `## Acceptance criteria`:
+  *AC-6 (doctor names the switch, from any terminal). Given
+  `.claude/settings.local.json` or `.claude/settings.json` holding a
+  line whose trimmed text is `"disableAllHooks": true`, with or without
+  a trailing comma, when `bash scripts/doctor.sh` runs, with `CLAUDECODE`
+  set or unset, then it prints C-4b's `MISSING` row naming that file and
+  counts it. Given neither file holds the line, or holds it as `false`,
+  then the row is absent and every other line is unchanged. Control: the
+  same fixture with and without the line.*
+- **Does the guard run for a subagent's calls, and for a second
+  worktree driven with `cd`?** Hooks do fire for subagents: the audit
+  counted 1,088 failed PreToolUse Bash records in subagent transcripts
+  (`hook-failures-2026-12-08.md`, Evidence 1). This planning dispatch
+  was a subagent and saw the main session's id in
+  `CLAUDE_CODE_SESSION_ID` (it names the main transcript file), with
+  `CLAUDECODE=1` and no `CLAUDE_PROJECT_DIR`, on client 2.1.355. A `cd`
+  into another worktree changes neither the session nor which folder's
+  guard judges the call, so the stamp is found there too; that is why
+  the key is outside the tree (C-2). Neither was observed end to end:
+  DV-2 step 4 is the subagent's check.
+- **Refused calls while planning (2026-12-23):** none. No
+  `timed out; blocking` retry was needed.
