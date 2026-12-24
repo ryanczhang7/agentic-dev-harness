@@ -1071,7 +1071,8 @@ CM_P6='names the path under `$REPO_ROOT/`.'
 # is retired: where the paragraph lives is now the registry's cm.run.suites
 # row, which rules-trim's rules_map_problems holds. The line numbers of the
 # last pin moved from 160-162 to 116-118: `## Two stories at once` shrank from
-# 60 lines to 16 (story C-2).
+# 60 lines to 16 (story C-2). HARNESS-162 moved them from 116-118 to 121-123,
+# bytes unchanged: its C-8 put five lines into `## Phase lock`, above them.
 cm096() {
   local _r _t _l="${1:+[$1] }"
   _r="$(left_reading "$2" "$LEFT_SINCE_CLAUDE_MD")"; _t="$(cm_text "$3")"
@@ -1084,9 +1085,9 @@ cm096() {
 $_t
 CM_FENCE
 )"
-  left_pin "$_r" "${_l}CLAUDE.md lines 116-118 are still the selftest-needed.sh, --suites and --changed lines, byte for byte" "$CM_ANCHOR
+  left_pin "$_r" "${_l}CLAUDE.md lines 121-123 are still the selftest-needed.sh, --suites and --changed lines, byte for byte" "$CM_ANCHOR
 $CM_L1
-$CM_L2" "$(awk 'NR >= 116 && NR <= 118' <<CM_LINENO
+$CM_L2" "$(awk 'NR >= 121 && NR <= 123' <<CM_LINENO
 $_t
 CM_LINENO
 )"
@@ -1819,29 +1820,33 @@ h131_claude() { put "$H131_CM" '# house rules'; }
 h131_decl_mutate() { h131_claude; printf '# fixture-only: %s\n' "$H131_CM" >> "$d/.claude/tests/mutate.test.sh"; }
 
 # ---------------------------------------------------------------------------
-describe "HARNESS-131 AC-1: a CLAUDE.md edit over the real suites selects the seven suites that read it"
+describe "HARNESS-131 AC-1: a CLAUDE.md edit over the real suites selects the eight suites that read it"
 
 # HARNESS-145 (AC-6, C-4): attest reads the real CLAUDE.md through
 # green_close_problems since HARNESS-134, and no longer declares it
 # fixture-only: six selected, eight declaring. HARNESS-153 (C-6): rules-trim
 # reads it through rules_map_problems and no longer declares it: seven
 # selected, seven declaring.
+# HARNESS-162 (AC-6): settings reads it through claude_way_out: eight selected,
+# seven declaring.
 h115_real h131_claude
 h115_edit "$H131_CM"
-h115_expect "AC-1: CLAUDE.md changed over the real suites prints attest, mutate, reporting, rules-trim, run-queue, selftest-needed and story, and names the seven that declare it" \
+h115_expect "AC-1: CLAUDE.md changed over the real suites prints attest, mutate, reporting, rules-trim, run-queue, selftest-needed, settings and story, and names the seven that declare it" \
   "attest
 mutate
 reporting
 rules-trim
 run-queue
 selftest-needed
-story" first "$(hdr 7 "$H115_M" 1)" "$H131_NS_CM" \
+settings
+story" first "$(hdr 8 "$H115_M" 1)" "$H131_NS_CM" \
   "attest|$H131_CM|mentioned" \
   "mutate|$H131_CM|mentioned" \
   "reporting|$H131_CM|mentioned" \
   "rules-trim|$H131_CM|mentioned" \
   "run-queue|$H131_CM|mentioned" \
   "selftest-needed|$H131_CM|mentioned" \
+  "settings|$H131_CM|mentioned" \
   "story|$H131_CM|mentioned"
 
 # ---------------------------------------------------------------------------
@@ -1867,13 +1872,15 @@ reporting
 rules-trim
 run-queue
 selftest-needed
-story" first "$(hdr 7 "$H115_M" 1)" "$H131_NS_CM" \
+settings
+story" first "$(hdr 8 "$H115_M" 1)" "$H131_NS_CM" \
   "attest|$H131_CM|mentioned" \
   "mutate|$H131_CM|$H115_DESPITE" \
   "reporting|$H131_CM|mentioned" \
   "rules-trim|$H131_CM|mentioned" \
   "run-queue|$H131_CM|mentioned" \
   "selftest-needed|$H131_CM|mentioned" \
+  "settings|$H131_CM|mentioned" \
   "story|$H131_CM|mentioned"
 
 # ---------------------------------------------------------------------------

@@ -881,4 +881,96 @@ mv "$H138_PF.moved" "$H138_PF" 2>/dev/null
 h138_present "after the file is moved back"
 rm -rf "$H138"
 
+# ---------------------------------------------------------------------------
+# HARNESS-162 AC-5 (Contract C-4). When the phase guard cannot run, Claude Code
+# refuses every Write, Edit and Bash call, and doctor, run from the user's own
+# terminal, is the one place that can still say what to do. So doctor reads
+# settings.json for the setting and prints the way out under its `ok` row.
+#
+# Every settings.json here is the LIVE file, first with C-1 taken out by the
+# expression the story's DV-1 uses, then with what a case wants put back, so the
+# fixtures are the same text whether the live file has the setting yet or not.
+# Lines are compared whole, leading spaces included.
+describe "HARNESS-162 AC-5: doctor says whether a phase guard that cannot run blocks the call"
+
+H162="$(make_project_fixture)"
+write_conf "$H162" <<'EOF'
+gate     | unit | required | . | printf 'Tests  1 passed (1)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+H162_JSON="$H162/.claude/settings.json"
+H162_OK='  ok       .claude/settings.json: a phase guard that cannot run blocks the call (onFailure: block)'
+H162_WAY='               if Claude Code refuses every Write, Edit and Bash call with: blocking because onFailure is "block"
+               restart the client; if it goes on, put "disableAllHooks": true in .claude/settings.local.json
+               by hand, repair what this script reports MISSING or BROKEN, then take that line out'
+H162_MISS='  MISSING  .claude/settings.json runs phase-guard.sh without "onFailure": "block": a guard that cannot start or times out lets the call run'
+
+# h162_between   What the last run printed between the last hook-file row and
+# the first harness-file row, both of which it must hold: the rows' place, and
+# with nothing else there, the rows whole.
+h162_between() {
+  awk '$0 == "  ok       .claude/harness/paths.conf" { if (on) done = 1; on = 0 }
+       on { print }
+       $0 == "  ok       .claude/hooks/lib.sh" { on = 1 }
+       END { if (!done) print "the hook-file and harness-file rows were not both found" }' <<< "$out"
+}
+# h162_doctor   One run, with $out and $rc set.
+h162_doctor() { out="$( cd "$H162" && bash scripts/doctor.sh 2>&1 )"; rc=$?; }
+# h162_ok <case>, h162_miss <case>, h162_neither <case>   Run doctor and pin
+# its rows and its exit status. The project fixture is healthy but for
+# settings.json, so `1 thing(s) missing.` is this row's one.
+h162_ok() {
+  h162_doctor
+  assert_eq "HARNESS-162 AC-5: $1: the ok row and its three lines, and nothing else there" "$H162_OK
+$H162_WAY" "$(h162_between)"
+  assert_eq "HARNESS-162 AC-5: $1: doctor exits 0" 0 "$rc"
+}
+h162_miss() {
+  h162_doctor
+  assert_eq "HARNESS-162 AC-5: $1: the MISSING row, once, and no ok row" "$H162_MISS" "$(h162_between)"
+  assert_eq "HARNESS-162 AC-5: $1: it is counted: \`1 thing(s) missing.\` and exit 1" "1 1" \
+    "$(exact_lines '1 thing(s) missing.' "$out") $rc"
+}
+h162_neither() {
+  h162_doctor
+  assert_eq "HARNESS-162 AC-5 (D-2): $1: neither row" "" "$(h162_between)"
+  assert_eq "HARNESS-162 AC-5 (D-2): $1: and nothing counted, exit 0" 0 "$rc"
+}
+# h162_json [awk program]   The fixture's settings.json: the live one without
+# C-1, passed through the program.
+h162_json() {
+  tr -d '\r' < "$REPO_ROOT/.claude/settings.json" \
+    | sed '/^ *"onFailure": "block"$/d;s/^\( *"timeout": 15\),$/\1/' | awk "${1:-1}" > "$H162_JSON"
+}
+H162_SET='/^ *"timeout": 15$/ { print $0 ","; print "            \"onFailure\": \"block\""; next } 1'
+
+h162_neither "a tree with no settings.json"
+h162_json "$H162_SET"
+assert_eq "HARNESS-162 AC-5: precondition: the fixture holds C-1's line once" 1 \
+  "$(exact_lines '            "onFailure": "block"' "$(cat "$H162_JSON")")"
+h162_ok "the guard's hook object holds C-1's line"
+sed 's/$/\r/' "$H162_JSON" > "$H162_JSON.crlf"; mv "$H162_JSON.crlf" "$H162_JSON"
+h162_ok "the same file with CRLF endings"
+h162_json '/"command":.*phase-guard/ { print "            \"onFailure\": \"block\"," } 1'
+h162_ok "C-1's line above the command, with its comma"
+
+h162_json
+h162_miss "the guard's hook object has no onFailure"
+h162_json '/^ *"timeout": 20$/ { print $0 ","; print "            \"onFailure\": \"block\""; next } 1'
+h162_miss "the line is in the Stop hook's object instead"
+# Two guards, the setting on the first: every one of them has to hold it.
+h162_json '
+  /^ *"timeout": 15$/ {
+    print $0 ","; print "            \"onFailure\": \"block\""
+    print "          },"; print "          {"
+    print "            \"command\": \"bash .claude/hooks/phase-guard.sh --second\","
+    print "            \"timeout\": 15"; next } 1'
+h162_miss "one of two hook objects that run phase-guard.sh lacks it"
+
+h162_json '{ gsub(/phase-guard/, "other-hook"); print }'
+assert_eq "HARNESS-162 AC-5 (D-2): precondition: a settings.json with hooks, none naming phase-guard.sh" "yes no" \
+  "$(grep -q 'other-hook\.sh' "$H162_JSON" && printf yes || printf no) $(grep -q 'phase-guard' "$H162_JSON" && printf yes || printf no)"
+h162_neither "a settings.json none of whose commands names phase-guard.sh"
+rm -rf "${H162:?}"
+
 summary "doctor"

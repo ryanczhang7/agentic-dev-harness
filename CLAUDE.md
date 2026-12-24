@@ -70,6 +70,11 @@ If it still blocks a command that writes nothing, that is a bug in the guard: ad
 case to `.claude/tests/phase-guard.test.sh` and fix it there, which is the one
 form of "working around the lock" that is allowed.
 
+A call refused with `blocking because onFailure is "block"` or `phase-guard:
+could not load` was never judged. After `timed out`, make the same call again,
+once; otherwise stop and tell the user: the way out is theirs, in `README.md`,
+"When the guard cannot run".
+
 ```bash
 bash scripts/phase.sh show                 # what is active, what may be written
 bash scripts/phase.sh board                # every story at a glance, with the

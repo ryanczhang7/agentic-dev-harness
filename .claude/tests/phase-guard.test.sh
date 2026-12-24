@@ -1665,4 +1665,190 @@ assert_allowed "$FIX" "cp 'src/a (1).ts' docs/notes.md" \
 assert_allowed "$FIX" "git commit -m \"\$(printf '%s' 'a (b) > c')\"" \
   'HARNESS-053 AC-4: parens and arrow inside a quoted command substitution'
 
+# ---------------------------------------------------------------------------
+# HARNESS-162. A guard that could not load lib.sh or paths.conf exited 0, so
+# the write it could not judge went ahead. It now refuses: exit 2, nothing on
+# stdout, one line on stderr (Contract C-2). guard() in _lib.sh reads exit 2 as
+# "allowed", so everything here runs the hook itself and compares its three
+# answers whole.
+#
+# NOTHING HERE TOUCHES THE LIVE HOOK FILES. The guard looks for lib.sh in its
+# own directory, so the lib.sh cases run a copy of the guard with a variant
+# beside it; the paths.conf cases run the live guard on fixtures of their own.
+# These cases have to pass with HARNESS_GUARD_NO_FASTPATH=1 too: guard-equiv
+# runs this suite again that way.
+H162_A="$(make_fixture)"
+H162_D="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
+trap 'rm -rf "$FIX" $H031_FIXES $H035_FIXES "${H162_A:?}" "${H162_D:?}"' EXIT
+H162_B="$H162_D/b-tree"
+printf '.claude/state/*\n' >> "$H162_A/.gitignore"
+git -C "$H162_A" add -A >/dev/null 2>&1
+git -C "$H162_A" -c user.email=t@t -c user.name=t commit -qm fixture >/dev/null 2>&1
+git -C "$H162_A" worktree add -q -b story/T-B "$H162_B" HEAD >/dev/null 2>&1
+mkdir -p "$H162_B/.claude/state"
+H162_LIVE="$REPO_ROOT/.claude/hooks/phase-guard.sh"
+H162_PC=".claude/harness/paths.conf"
+H162_LIB=".claude/hooks/lib.sh"
+
+# h162_run <guard> <root> <stdin>   One run of that guard. Sets h_rc, h_out and
+# h_err, the last two byte for byte, trailing newlines included.
+h162_run() {
+  printf '%s' "$3" > "$H162_D/in"
+  CLAUDE_PROJECT_DIR="$2" bash "$1" < "$H162_D/in" > "$H162_D/out" 2> "$H162_D/err"
+  h_rc=$?
+  h_out=""; IFS= read -r -d '' h_out < "$H162_D/out"
+  h_err=""; IFS= read -r -d '' h_err < "$H162_D/err"
+}
+# h162_said   The run's three answers as one text.
+h162_said() { printf 'exit %s\nstdout [%s]\nstderr [%s]' "$h_rc" "$h_out" "$h_err"; }
+# h162_line <file>   C-2's one line, which names the file it could not load.
+h162_line() {
+  printf '%s' "phase-guard: could not load $1, so this call was not judged and is refused. Do not retry it and do not work around it: tell the user. The way out is theirs, from their own terminal: bash scripts/doctor.sh names what is missing or broken, and \"disableAllHooks\": true in .claude/settings.local.json turns the hooks off while it is repaired and is taken out again after."
+}
+# h162_refused <what> <file>   The last run is C-2's refusal for that file.
+h162_refused() {
+  assert_eq "$1" "exit 2
+stdout []
+stderr [$(h162_line "$2")
+]" "$(h162_said)"
+}
+# h162_silent <what>   The last run let the call go ahead and said nothing.
+h162_silent() { assert_eq "$1" "exit 0
+stdout []
+stderr []" "$(h162_said)"; }
+# h162_denied <what> <story> <path>   The last run is an ordinary denial, by
+# that story, on that path: exit 0, the decision on stdout, stderr empty.
+h162_denied() {
+  local got="no denial"
+  case "$h_out" in
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",'*"story:    $2"*"path:     $3\\n"*'"}}'$'\n') got="denied by $2 on $3" ;;
+  esac
+  assert_eq "$1" "exit 0, denied by $2 on $3, stderr []" "exit $h_rc, $got, stderr [$h_err]"
+}
+# h162_write <path>, h162_bash <command>   The hook input for each.
+h162_write() { printf '{"tool_name":"Write","tool_input":{"file_path":"%s","content":"x"}}' "$1"; }
+h162_bash() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "$1"; }
+H162_W="$(h162_write src/a.ts)"
+
+describe "HARNESS-162 premise: B is a linked worktree of the fixture, with both files"
+assert_eq "HARNESS-162 premise: B is linked, and both trees start with a paths.conf" "linked, A has it, B has it" \
+  "$([ -f "$H162_B/.git" ] && printf 'linked'; [ -f "$H162_A/$H162_PC" ] && printf ', A has it'; [ -f "$H162_B/$H162_PC" ] && printf ', B has it')"
+
+describe "HARNESS-162 AC-2: the guard refuses when lib.sh cannot be loaded"
+
+# h162_copy <name>   $H162_D/<name>/, holding a copy of the guard and no
+# lib.sh. Sets h_g to the copy and h_l to where its lib.sh goes.
+h162_copy() {
+  mkdir -p "$H162_D/$1"
+  h_g="$H162_D/$1/phase-guard.sh"; h_l="$H162_D/$1/lib.sh"
+  cp "$H162_LIVE" "$h_g"
+}
+h035_state "$H162_A" T-A RED
+
+# The control first: with the library whole beside it, the copy judges as the
+# live guard does, so a refusal below is the variant's and not the copy's.
+h162_copy intact; cp "$REPO_ROOT/$H162_LIB" "$h_l"
+h162_run "$h_g" "$H162_A" "$H162_W"
+h162_denied "HARNESS-162 AC-2 control: a copy of the guard with lib.sh whole denies a source write in RED as before" T-A src/a.ts
+h162_run "$h_g" "$H162_A" "$(h162_write docs/a.md)"
+h162_silent "HARNESS-162 AC-2 control: and lets a docs write go ahead, saying nothing"
+
+h162_copy missing
+h162_run "$h_g" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: lib.sh missing: a Write is refused, exit 2 and C-2's line" "$H162_LIB"
+h162_copy directory; mkdir "$h_l"
+h162_run "$h_g" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: lib.sh is a directory: a Write is refused, exit 2 and C-2's line" "$H162_LIB"
+h162_copy unparsed; { cat "$REPO_ROOT/$H162_LIB"; printf 'if then\n'; } > "$h_l"
+h162_run "$h_g" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: lib.sh ends in a line that does not parse: a Write is refused, exit 2 and C-2's line" "$H162_LIB"
+h162_copy returns; { cat "$REPO_ROOT/$H162_LIB"; printf 'return 3\n'; } > "$h_l"
+h162_run "$h_g" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: lib.sh loads and returns 3: a Write is refused, exit 2 and C-2's line" "$H162_LIB"
+h162_copy empty; : > "$h_l"
+h162_run "$h_g" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: lib.sh is zero bytes: a Write is refused, exit 2 and C-2's line" "$H162_LIB"
+
+# With no story active too: without lib.sh the guard cannot know that.
+h035_state "$H162_A" T-A ""
+h162_run "$H162_D/missing/phase-guard.sh" "$H162_A" "$(h162_bash 'git status')"
+h162_refused "HARNESS-162 AC-2: lib.sh missing and no story active: a Bash git status is refused too" "$H162_LIB"
+h162_run "$H162_D/intact/phase-guard.sh" "$H162_A" "$H162_W"
+h162_silent "HARNESS-162 AC-2 control: lib.sh whole and no story active: the source write goes ahead"
+
+describe "HARNESS-162 AC-2: the guard refuses when this tree has no paths.conf and a story is active"
+
+rm -f "${H162_A:?}/${H162_PC:?}"
+h162_run "$H162_LIVE" "$H162_A" "$H162_W"
+h162_silent "HARNESS-162 AC-2: no paths.conf and no story active in any worktree: exit 0, the lock is off"
+h035_state "$H162_A" T-A RED
+h162_run "$H162_LIVE" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: a story active here and no paths.conf: a Write is refused, exit 2 and C-2's line" "$H162_PC"
+h162_run "$H162_LIVE" "$H162_A" "$(h162_bash 'git status')"
+h162_refused "HARNESS-162 AC-2: a story active here and no paths.conf: a Bash git status is refused too" "$H162_PC"
+h035_state "$H162_A" T-A ""
+h035_state "$H162_B" T-B RED
+h162_run "$H162_LIVE" "$H162_A" "$H162_W"
+h162_refused "HARNESS-162 AC-2: a story active only in another worktree and no paths.conf here: a Write is refused" "$H162_PC"
+cp "$H162_B/$H162_PC" "$H162_A/$H162_PC"
+h162_run "$H162_LIVE" "$H162_A" "$H162_W"
+h162_silent "HARNESS-162 AC-2 control: the same input with paths.conf back goes ahead, this tree being idle"
+
+describe "HARNESS-162 AC-2: a write into another worktree that has a story active and no paths.conf is refused"
+
+# Judged by B's lock, which cannot judge it. The file is named by B's own path,
+# so the message says which tree to repair.
+H162_BW="$(h162_write "$H162_B/src/a.ts")"
+h162_run "$H162_LIVE" "$H162_A" "$H162_BW"
+h162_denied "HARNESS-162 AC-2 control: with B's paths.conf there, B's story denies the write into B" T-B src/a.ts
+rm -f "${H162_B:?}/${H162_PC:?}"
+h162_run "$H162_LIVE" "$H162_A" "$H162_BW"
+h162_refused "HARNESS-162 AC-2: this tree idle, B active with no paths.conf: a Write into B is refused, naming B's file" "$H162_B/$H162_PC"
+h035_state "$H162_A" T-A RED
+h162_run "$H162_LIVE" "$H162_A" "$H162_BW"
+h162_refused "HARNESS-162 AC-2: this tree active, B active with no paths.conf: a Write into B is refused, naming B's file" "$H162_B/$H162_PC"
+# B in GREEN, where a source write is legal: the refusal is not a verdict.
+h035_state "$H162_B" T-B GREEN
+h162_run "$H162_LIVE" "$H162_A" "$(h162_bash "echo x > $H162_B/src/a.ts")"
+h162_refused "HARNESS-162 AC-2: a Bash redirect into B, legal in B's phase, is refused too, naming B's file" "$H162_B/$H162_PC"
+h162_run "$H162_LIVE" "$H162_A" "$(h162_write docs/a.md)"
+h162_silent "HARNESS-162 AC-2 control: B without its paths.conf does not refuse a legal write in this tree"
+h035_state "$H162_B" T-B ""
+h162_run "$H162_LIVE" "$H162_A" "$H162_BW"
+h162_silent "HARNESS-162 AC-2 control: B idle with no paths.conf is still not judged: the write into B goes ahead"
+
+describe "HARNESS-162 AC-3: malformed input gives the status it gave at 4986995"
+
+# C-3's table, read out, in a tree with a story active: exit 0, both streams
+# empty. An exit 1 would now be a refusal the guard never decided.
+# h162_malformed <guard> <root>   One line per input: its name, and what the
+# guard answered when that is not C-3's answer.
+h162_malformed() {
+  local name input
+  while IFS='|' read -r name input; do
+    h162_run "$1" "$2" "$input"
+    if [ "$h_rc" -eq 0 ] && [ -z "$h_out$h_err" ]; then printf '%s: as C-3 records\n' "$name"
+    else printf '%s: exit %s, stdout [%s], stderr [%s]\n' "$name" "$h_rc" "$h_out" "$h_err"; fi
+  done <<'INPUTS'
+empty stdin|
+not JSON|not json
+an empty object|{}
+no tool_name|{"tool_input":{"file_path":"src/a.ts"}}
+INPUTS
+}
+_got="$(h162_malformed "$H162_LIVE" "$H162_A")"
+for _name in 'empty stdin' 'not JSON' 'an empty object' 'no tool_name'; do
+  assert_eq "HARNESS-162 AC-3: $_name: exit 0 and both streams empty" "$_name: as C-3 records" \
+    "$(awk -v n="$_name: " 'index($0, n) == 1' <<< "$_got")"
+done
+# The control: a copy of the guard whose last line says `exit 1`. The check has
+# to name an input that reaches it, and what it exited.
+h162_copy exit1; cp "$REPO_ROOT/$H162_LIB" "$h_l"
+awk '{ l[NR] = $0 } END { for (i = 1; i < NR; i++) print l[i]; print (l[NR] == "exit 0" ? "exit 1" : l[NR]) }' "$H162_LIVE" > "$h_g"
+assert_eq "HARNESS-162 AC-3 control: a guard whose last line is exit 1 fails every malformed input, by name" \
+  "empty stdin: exit 1, stdout [], stderr []
+not JSON: exit 1, stdout [], stderr []
+an empty object: exit 1, stdout [], stderr []
+no tool_name: exit 1, stdout [], stderr []" "$(h162_malformed "$h_g" "$H162_A")"
+
 summary "phase-guard"
