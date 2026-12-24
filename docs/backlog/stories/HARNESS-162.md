@@ -830,6 +830,7 @@ name, below the table.
 - RED (2026-12-23, R-1): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - DIFF-REVIEW round 2 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Verdict: Ship.
 - GATES (2026-12-23, round 2 findings 1 and 2): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW round 3 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Verdict: Ship, no findings.
 
 ## Out of scope
 
@@ -1447,12 +1448,36 @@ Verdict: Ship.
 one-line wording fixes to text this story wrote, so both were made before the
 self-test, in one `feature-developer` dispatch, and round 3 reviews them.
 
+### Diff review, round 3 (2026-12-23)
+
+What this change does: commit `1f7a1bb` makes the two wording fixes round 2 asked for. `CLAUDE.md` now says to make a timed-out call again "once", and `README.md` says what to do when the same call times out a second time and tells a "could not load" reader to restore the file the message names. Apart from the story file, nothing else changed since `6e65464` (`CLAUDE.md` 3 lines, `README.md` 3 lines).
+
+**What I checked and found sound**
+
+- **Round 2, finding 1 is fixed.** `D:\agentic-dev-harness\CLAUDE.md:73-76` reads "After `timed out`, make the same call again, once; otherwise stop and tell the user". `D:\agentic-dev-harness\README.md:197` adds "If the same call times out again, treat it as the next case." Both are the text round 2 proposed.
+- **Round 2, finding 2 is fixed.** `README.md:208-209` reads "the message names the file, in the tree it belongs to. Restore that file; the rest is the same."
+- **The five cases, read as an agent and as the user.**
+  - *Timed out once:* `CLAUDE.md` says make the same call again, once; `README.md` says run the call again. They agree.
+  - *Timed out again:* the one retry is spent, so `CLAUDE.md`'s "otherwise stop and tell the user" applies. `README.md` sends the user to the "cannot start" bullet: doctor, restart, the removed worktree, then `disableAllHooks`. Doctor's `ok` row gives the same order (restart, `disableAllHooks`, repair). No loop is left.
+  - *Failed on every call:* unchanged since round 2, and still in agreement across `CLAUDE.md`, `README.md` and doctor's `ok` row.
+  - *Could not load, this tree:* the guard's message (`.claude/hooks/phase-guard.sh:94`) says "Do not retry it ... tell the user". It does not hold the words `timed out`, so the retry clause cannot catch it. The message names a relative path (`.claude/hooks/lib.sh` or `.claude/harness/paths.conf`), which a reader takes as the tree they are in, correctly.
+  - *Could not load, another worktree's file:* `phase-guard.sh:162` passes the full path (`$HARNESS_DIR/paths.conf`), so the message does name the file in the tree it belongs to, as the README now says. The reader is no longer sent to the removed-worktree cause first.
+- **AC-6 / Contract C-8 phrases, as `.claude/tests/settings.test.sh` reads them.** `part_of` joins lines with one space. In `CLAUDE.md`'s `## Phase lock` section the three phrases are present: `blocking because onFailure is "block"` (line 73), `phase-guard: could not load` (split over 73-74) and `` `README.md`, "When the guard cannot run" `` (split over 75-76). In `README.md`'s paragraph the four phrases are present (`blocking because onFailure is "block"`, `phase-guard: could not load`, `bash scripts/doctor.sh`, `restart Claude Code`), and `"disableAllHooks": true` with `.claude/settings.local.json` are still in one sentence as `readme_way_out` cuts them. Neither new sentence falls inside that sentence.
+- **Size.** `CLAUDE.md` is 11,258 bytes, under the 11,300 ceiling (`H162_CM_CEIL`).
+- **The line pin.** `CLAUDE.md` lines 121-123 are the `selftest-needed.sh`, `--suites` and `--changed` lines, as `.claude/tests/selftest-needed.test.sh:1088-1090` pins them. The fix reflowed three lines into three, so no line moved.
+
+No findings.
+
+Not checked: the suites were read, not run (suites are running in this worktree and the brief forbids it), so "the phrases match" is my reading of `part_of`, `lacks` and `readme_way_out` against the text, not a pasted pass; the client's own behaviour on a second timeout; macOS and Linux.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-24T04:03:55Z
-    commit: f8e0e57 (working tree had uncommitted changes)
+    run:    2026-12-24T04:14:08Z
+    commit: 1f7a1bb
     tree:   1dcdba146af1071c13bf010d5d2441930297ad18
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -1657,3 +1682,12 @@ self-test, in one `feature-developer` dispatch, and round 3 reviews them.
   the same call again; otherwise stop and tell the user. C-8's three phrases
   are unchanged. The file is 11,252 bytes and the paragraph four lines.
 - GATES (2026-12-23, after R-1): GREEN's full gate run stands, tree 1dcdba146af1071c13bf010d5d2441930297ad18; not run again.
+- GATES -> REVIEW, second attempt (2026-12-23). The `--floors` suites after R-1, one after another: selftest-needed 1581/0 (R-1's attested run; `CLAUDE.md` was reworded once more after it, three pinned lines unmoved), and:
+
+    floors rc=0 4 s | floors: 9 passed, 0 failed
+    doctor rc=0 42 s | doctor: 202 passed, 0 failed
+    phase-guard rc=0 190 s | phase-guard: 414 passed, 0 failed
+    guard-equiv rc=0 331 s | guard-equiv: 453 passed, 0 failed
+    settings: 104 passed, 0 failed  (on round 2's wording)
+
+- The full gate run was made again after round 2's wording fixes; exit 0.
