@@ -826,6 +826,8 @@ name, below the table.
 - GATES (2026-12-23): no dispatch; the orchestrator ran the four deferred verifications.
 - DIFF-REVIEW round 1 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Verdict: fix 1 first.
 - GATES (2026-12-23, findings 1 and 7): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- ADJUDICATE (2026-12-23, R-1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Upheld.
+- RED (2026-12-23, R-1): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -1159,6 +1161,156 @@ and discharges neither. All four stay with GATES.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (the CLAUDE.md line pin)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-23, upheld: the three lines `.claude/tests/selftest-needed.test.sh` pins at CLAUDE.md 116-118 are byte for byte the same at merge-base `1b9dc5a` and at HEAD `f8e0e57`, and sit at 121-123 now; the only change to CLAUDE.md is AC-6's five lines added at 73-77, inside `## Phase lock`, above them. The test's address is wrong, not the document.
+
+**The claim.** The last `left_pin` of `cm096()` in
+`.claude/tests/selftest-needed.test.sh` (lines 1087-1091 at `f8e0e57`),
+"CLAUDE.md lines 116-118 are still the selftest-needed.sh, --suites and
+--changed lines, byte for byte", fails on this story's CLAUDE.md. The
+orchestrator's claim: the address is stale, the three lines are untouched.
+
+**The reproduction** (adjudicator's own, a script outside the tree under
+the session scratchpad, `h162-adj2`; the suite was not run and the
+claimant's numbers were not used). `git show 1b9dc5a:CLAUDE.md`,
+`git show 38107eb:CLAUDE.md` and `git show HEAD:CLAUDE.md` were written to
+`base.md`, `green.md` and `head.md`; the working copy of CLAUDE.md is HEAD's
+(`git diff --quiet HEAD -- CLAUDE.md` exits 0).
+
+What changed in CLAUDE.md, `git diff -U0 1b9dc5a HEAD -- CLAUDE.md`, whole:
+
+    @@ -72,0 +73,5 @@ form of "working around the lock" that is allowed.
+    +A call refused with `blocking because onFailure is "block"` or `phase-guard:
+    +could not load` was never judged. After `timed out`, make the same call again;
+    +otherwise stop and tell the user: the way out is theirs, in `README.md`, "When
+    +the guard cannot run".
+    +
+
+Five lines added, none removed, all inside `## Phase lock` (line 58;
+the next heading, `## Two stories at once`, is at 86; `## Running things`
+is at 113). Base lines 116-118 against HEAD lines 121-123, and against
+HEAD lines 116-118, with `awk 'NR>=a&&NR<=b'` and `cmp`:
+
+    base 116-118 vs head 121-123: cmp=0   cksum 2907257178 351 (both)
+    base 116-118 vs head 116-118: differ: char 1, line 1   cmp=1
+
+Where each of the three base lines sits as a whole line (`grep -nxF`),
+and how many times, per commit:
+
+    base  (1b9dc5a): 116 117 118   count 1 each
+    green (38107eb): 120 121 122   count 1 each
+    head  (f8e0e57): 121 122 123   count 1 each
+
+So the address moved twice in this story: by 4 at GREEN, and by 1 more
+when the diff review's round 1 reworded the paragraph from four lines to
+five. A pin corrected against `38107eb` would be wrong again.
+
+**The alternatives, judged.**
+
+- *Put the paragraph where it moves nothing.* Not available. AC-6 and
+  C-8 put the three phrases in the `## Phase lock` section, and
+  `settings.test.sh` holds a control for exactly that ("C-8's text in
+  another section of CLAUDE.md is not in its Phase lock section"). The
+  section ends at line 85; the pinned lines are in `## Running things`.
+  Any line added there moves them. Removing five unrelated lines above
+  the pin to hold a number still would be editing the document to fit
+  the test.
+- *Is a line changed?* No: cmp 0 and one checksum, above.
+- *Is the pin's purpose still served?* Yes. The fixed address adds one
+  thing to the byte comparison: the three lines are adjacent, in this
+  order, at a known place, so a line added or dropped in the command
+  block above them is noticed. That survives a re-address. On a copy of
+  HEAD's file, with the range 121-123:
+
+    one line inserted at 119, lines 121-123 vs base: cmp=1
+    line 122 deleted,        lines 121-123 vs base: cmp=1
+
+  The pin has been re-addressed once before for the same reason
+  (HARNESS-154, 160-162 to 116-118, recorded in the comment above it).
+- *Any other pin broken?* None found. No other suite addresses CLAUDE.md
+  or README.md by line number (searched `.claude/tests/*.test.sh` for
+  `NR` ranges, `sed -n Np` and the numbers 116-118, 188, 193, 10993).
+  `rules-trim`'s ceiling is 11300 bytes and HEAD's CLAUDE.md is 11252
+  (10993 at base); its "16 781" pin is on `## Two stories at once`,
+  which the diff does not touch. This is a search, not a run: the full
+  self-test is still what says so.
+
+**What the corrected pin names.** The address only, in three places, the
+comparison untouched (`$CM_ANCHOR`, `$CM_L1`, `$CM_L2` and the `left_pin`
+call as they are):
+
+- the title: `CLAUDE.md lines 121-123 are still the selftest-needed.sh, --suites and --changed lines, byte for byte`
+- the range: `awk 'NR >= 121 && NR <= 123'`
+- the comment above `cm096()`, which now ends "moved from 160-162 to
+  116-118": add that HARNESS-162 moved them from 116-118 to 121-123,
+  because C-8's five lines went into `## Phase lock`.
+
+The three lines at HEAD, first 60 characters of each:
+
+    121:bash scripts/selftest-needed.sh  # does this story's diff to
+    122:bash scripts/selftest-needed.sh --suites   # which suites th
+    123:SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run e
+
+The numbers hold only while CLAUDE.md is HEAD's `f8e0e57` text. If this
+return to RED, or anything after it, adds or removes a line above 121,
+take the range again from the file before closing.
+
+**What was wrong, and how it was found.** The last `left_pin` of `cm096()`
+asserted that CLAUDE.md lines 116-118 are the `selftest-needed.sh`,
+`--suites` and `--changed` lines, byte for byte. The lines were intact; the
+address was stale. The suite run that `--floors` names at GATES -> REVIEW
+found it, 1580 passed and 1 failed: GREEN never reran this suite after
+CLAUDE.md grew.
+
+**What it asserts now.** The same three lines, byte for byte, at CLAUDE.md
+121-123. Three places changed, all in `cm096()` and the comment above it: the
+title, the `awk` range, and the comment, which records this move. The
+comparison, every other assertion and the floor (1581) are untouched.
+Checked before the edit: `cksum` of 116-118 at `1b9dc5a` and of 121-123 in
+the working copy are both `2907257178 351`.
+
+**The probe.** The corrected pin is green on its first run, so one line was
+inserted above the three, through `scripts/mutate.sh`, which moves them to
+122-124 unchanged (checked first on a scratch copy, same `cksum`):
+`bash scripts/mutate.sh CLAUDE.md '119s/$/\nprobe line/' -- bash scripts/selftest.sh selftest-needed`.
+Extracts of its output; the one `FAIL` assertion is the whole of the red, and
+the adjacent pin (the code block closing into the `mutate.sh` exists
+paragraph) stayed green:
+
+    === mutate: CLAUDE.md (1 line(s) changed by 119s/$/\nprobe line/) ===
+      120 + probe line
+    FAIL CLAUDE.md lines 121-123 are still the selftest-needed.sh, --suites and --changed lines, byte for byte
+         expected: bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+         bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+         SELFTEST_JOBS=4 bash scripts/selftest.sh --changed   # run exactly those; the local self-test before a PR (HARNESS-095 switches the procedure to it)
+         actual:   bash scripts/selftest.sh         # the harness's own tests (bash + git only)
+         bash scripts/selftest-needed.sh  # does this story's diff touch a harness path? exit 0 run / 1 skip
+         bash scripts/selftest-needed.sh --suites   # which suites that diff can break, one per line, or `all`
+    selftest-needed: 1580 passed, 1 failed
+    FAIL selftest-needed  did 1580 units of work, below the floor of 1581 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/CLAUDE.md.20261224T035042Z.2194.bak) ===
+
+The floor line follows from the one failure: the floor counts passes.
+
+**The clean run**, after the restore, recorded with `bash scripts/attest.sh --
+bash scripts/selftest.sh selftest-needed` (329 s, log
+`.claude/state/attest-logs/20261224T035733Z.105.log`), then the `settings`
+suite and `bash scripts/mutate.sh --check`:
+
+    selftest-needed: 1581 passed, 0 failed
+    last:     1 harness suite(s) passed.
+    settings: 104 passed, 0 failed
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+
+**GREEN was a no-op.** No source, config or document changed after the return:
+`git diff --stat HEAD -- . ':!docs' ':!.claude/tests'` printed nothing, the
+attested `selftest-needed` run above was still `fresh` when the
+orchestrator checked it, and the full gate run closed it:
+
+    exit:     0
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
 ## Diff review
 
 ### Diff review, round 1 (2026-12-23)
@@ -1255,9 +1407,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-23T23:52:45Z
-    commit: 6c0f095 (working tree had uncommitted changes)
-    tree:   99c7cd126459e830f4abb4d0c5fcb5268e11aa72
+    run:    2026-12-24T04:03:55Z
+    commit: f8e0e57 (working tree had uncommitted changes)
+    tree:   1dcdba146af1071c13bf010d5d2441930297ad18
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1460,3 +1612,4 @@ Verdict: fix 1 first.
 - Finding 1's fix rewords C-8's `CLAUDE.md` paragraph: after `timed out`, make
   the same call again; otherwise stop and tell the user. C-8's three phrases
   are unchanged. The file is 11,252 bytes and the paragraph four lines.
+- GATES (2026-12-23, after R-1): GREEN's full gate run stands, tree 1dcdba146af1071c13bf010d5d2441930297ad18; not run again.
