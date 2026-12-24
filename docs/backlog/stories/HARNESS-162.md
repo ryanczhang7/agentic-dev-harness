@@ -4,8 +4,8 @@ title: A phase guard that cannot start, times out or crashes blocks the call ins
 slug: a-phase-guard-that-cannot-start-times-ou
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-162-a-phase-guard-that-cannot-start-times-ou
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 finds whether the client honours onFailure, and rewrites or withdraws this story. It shares phase-guard.sh, doctor.sh, their suites, the floors files and VERSION with HARNESS-163 and the rest: collisions, which touches: declares
 touches: [.claude/settings.json, .claude/hooks/phase-guard.sh, scripts/doctor.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/doctor.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md, CLAUDE.md]
@@ -1691,3 +1691,9 @@ Verdict: Ship.
     settings: 104 passed, 0 failed  (on round 2's wording)
 
 - The full gate run was made again after round 2's wording fixes; exit 0.
+- Pre-PR self-test (2026-12-23), once, alone; no call was refused while it ran:
+
+    selftest: --changed — 19 of 38 suite(s) selected: attest doctor floors grep-count guard-equiv lib mutate phase-guard refresh reporting rules-trim run-queue security-audit selftest-needed settings shipped-docs sigpipe story worktree
+    exit:     0
+    duration: 664s
+    last:     19 harness suite(s) passed.
