@@ -5,7 +5,7 @@ slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -714,6 +714,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-24): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the plan against `command_cwd` and the candidate loop, and reproduced six of its rows on a scratch clone in RED.
 - RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- GREEN (2026-12-24): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 ## Out of scope
 
 The Feature Developer stops at the directory a relative target is resolved
@@ -1122,10 +1123,21 @@ is not the shipped code, and DV-2 was not run at all.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-24T23:15:21Z
+    commit: 14c6eff (working tree had uncommitted changes)
+    tree:   c45412cc1d02cb5a3ce95e740ab9f5cb4342a4b5
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1238,3 +1250,55 @@ is not the shipped code, and DV-2 was not run at all.
   the parser's output on `touch`, `cp` and `echo >` only, so for `rm`, `mv`
   and `sed -i` "a piece gives the same targets as the whole command" rests
   on the suites' verdicts.
+
+**GREEN, 2026-12-24 (orchestrator's record).** The three closing records
+were read back `fresh`, exit 0: `phase-guard` 532, `spawns` 211, `lib` 356,
+`floors` 9 (`20261224T230311Z.1364.log`); `guard-equiv` 453, `sigpipe` 91
+(`20261224T230750Z.23580.log`); `gates.sh`, which has no gate configured
+(`20261224T231520Z.57656.log`). No file under `.claude/tests/` is in the diff.
+No hook timeout and no auto-mode denial.
+
+- **Built differently from C-3, on purpose.** One `write_candidates` parse of
+  the whole command, with a mark line (`touch \035<i> >\035<i>`) in front of
+  each piece, instead of one parse per piece. `command_segments` sets
+  variables and prints nothing. So there is no per-piece trigger test, and the
+  `HARNESS_GUARD_NO_FASTPATH` amendment needs no code. The reason is the 15 s
+  limit: a parse is seven processes. The pinned lines are `lib.sh:1150` (DV-3)
+  and `lib.sh:1162` (DV-1); each comment matches one line.
+- **Controls on the shipped code** (feature-developer's measurements): CPU
+  ratio 0.98 to 1.02 (4 pairs, limit 3); id closing at 4096 leaves its stamp,
+  at 4097 no file, after 4096 letters no file. AC-8's five rows spawn
+  11/11/11/12/12 against 16/18/16/26/26; the three older commands 6/8/13
+  against 10/12/17.
+- **Time, before and after, Windows, wall:** 250 KB heredoc then a `cd`
+  1.2 s and 1.1 to 1.4 s; 200 times `cd docs; touch b.md; cd ..` 20.3 to
+  20.7 s (over the hook's limit) and 0.6 s; the same with 200 different
+  directories 20.6 to 20.8 s and 12.2 s (one run). The last is the cost of
+  classifying 200 paths: one `touch` of 200 paths and no `cd` takes 12.1 s
+  before and 12.0 s after. It is not this story's, and it is near the limit.
+- **The handoff's table, one row checked** by the orchestrator, in a clone:
+  `s/ while until do / while do /` on `lib.sh`, suite `phase-guard`: 531
+  passed, 1 failed, AC-5's word-list row alone, as predicted; restored byte
+  for byte.
+- **Old guard against new on 27 commands of the orchestrator's own**, on a
+  fixture in RED. The new answers are right for `tee`, `cp`, `sed -i` and
+  `touch` before a `cd`, a `cd` inside `for`, `a=(cd docs)`, `$((1+2))`,
+  `[[ ( ) ]]`, a comment holding `(` or `cd`, heredocs opened on the line of a
+  `cd`, quoted directories and non-ASCII names. For the diff review:
+  - `eval cd /tmp; touch src/main.ts` and `command -p cd /tmp; touch
+    src/main.ts` are now denied; they were allowed. AC-5's word list has
+    neither, so this is the criterion as written, and it errs towards a
+    refusal. `time -p cd` and `a[0]=1 cd` are the same, by reading.
+  - A raw byte 035 in the command is taken for a mark: `cd docs; touch
+    <035>7 src/main.ts` ends the hook with status 1 (`__lib_seg_known[SEG]:
+    unbound variable`). Not reachable from a real call, as far as measured:
+    JSON can carry the byte only as `\u001d`, and the guard does not decode
+    that (both guards read it as text).
+  - `cd ROOT/../sibling` followed by a write is now judged by that
+    directory's own lock, by reading; before, the write was skipped.
+  - A `cd` after `;` inside backticks still moves the directory outside them,
+    as before. C-2's "backticks: data" holds only for a `cd` right after the
+    backtick.
+- **A cleanup that went too far.** The feature-developer deleted every loose
+  `*.sh`, `*.awk`, `*.log`, `*.out` and `*.txt` in the session's scratchpad,
+  outside the repository, not only its own. Nothing in the tree was affected.
