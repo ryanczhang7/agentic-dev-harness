@@ -4,8 +4,8 @@ title: phase.sh set refuses to move a story when the phase guard did not run bef
 slug: phase-sh-set-refuses-to-move-a-story-whe
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-163-phase-sh-set-refuses-to-move-a-story-whe
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 found what a script can know about its session, which decided where the stamp lives; it is DONE. HARNESS-162 shared phase-guard.sh, doctor.sh and their suites and has merged (release 182). The floors files and VERSION are shared with the rest: collisions, which touches: declares
 touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1882,3 +1882,7 @@ Verdict: Ship.
   `fresh`: `exit: 0`, `duration: 1477s`, `last: 38 harness suite(s) passed.`
   (11,383 assertions). Its header:
   `selftest: --changed — every suite: .claude/tests/_lib.sh is read by every suite`
+- DONE (2026-12-24): PR #257 merged by the user as 7c1a71e. CI on it, first
+  run: `boundaries` 8 s, `gates` 2 m 33 s, of which the self-test 2 m 26 s,
+  all 38 suites (11,448 assertions executed there, 11,383 declared); the job
+  has no limit near that. No review comment.
