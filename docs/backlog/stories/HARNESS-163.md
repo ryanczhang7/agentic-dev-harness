@@ -4,8 +4,8 @@ title: phase.sh set refuses to move a story when the phase guard did not run bef
 slug: phase-sh-set-refuses-to-move-a-story-whe
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-163-phase-sh-set-refuses-to-move-a-story-whe
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 found what a script can know about its session, which decided where the stamp lives; it is DONE. HARNESS-162 shared phase-guard.sh, doctor.sh and their suites and has merged (release 182). The floors files and VERSION are shared with the rest: collisions, which touches: declares
 touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -412,6 +412,14 @@ counted:
                take the line out and restart Claude Code
 ```
 
+*Amended by RED, 2026-12-24, where the block left it open.* `<file>` is
+the path from the root, `.claude/settings.local.json` or
+`.claude/settings.json`, as doctor's other rows spell theirs. Each file
+that holds the line gets its own row, both lines of it, and counts one.
+Both blocks print between HARNESS-162's row and the harness-file loop;
+which of C-4's and C-4b's comes first is GREEN's, and no test reads the
+order.
+
 **C-5. 900 seconds.** `phase.sh set` is its own tool call, and the guard
 for that call wrote the stamp as its first act, before the command
 started. So the age `phase.sh` reads is the guard's own run time, under
@@ -484,6 +492,9 @@ list was checked again:
   `doctor.sh` call that carries a session id also sets
   `HARNESS_RUN_QUEUE_DIR` to a directory the suite made, and the ids
   begin `h163-`.
+  *Amended by RED, 2026-12-24:* the cases about the `$HOME` fallback and
+  about both variables unset cannot name `HARNESS_RUN_QUEUE_DIR`; they
+  give a `HOME` of the suite's own, or none.
 - **AC-1 in `phase-guard.test.sh`.** `guard()` cannot send a
   `session_id`; pipe a whole input, as HARNESS-162's block does for exit
   2. One case per path of AC-1, each in two halves: no stamp before, a
@@ -509,6 +520,11 @@ list was checked again:
   there afterwards (the control that the twin reached the write). One
   more case with `guard-alive` missing: exactly one `mkdir` more.
   `_spawns.sh` is not changed.
+  *Amended by RED, 2026-12-24:* the suite holds the parsed paths and the
+  Writes to "at most" 10, 12, 4 and 2, not to an equality, so the twin
+  is held to two things: exactly as many processes as the same input
+  without a session id, and at most that number. Both were equal to it
+  here; the first is what can say 0 was added on any host.
 - **AC-2's pair needs a fixed clock.** `touch -d '899 seconds ago'` and
   then `phase.sh` a moment later reads 899, 900 or 901 by how busy the
   host is, and this host runs suites under load. Fix the clock: a `date`
@@ -750,6 +766,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-23, re-plan): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the contract whole, put the two open questions to the user and wrote in the answers.
+- RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 
 ## Out of scope
 
@@ -799,6 +816,21 @@ name, below the table.
 <!-- Filled by the Test Developer during RED: which tests, at which level,
      and which AC each one covers. -->
 
+Every test drives a file or a process from outside: the guard by its stdin,
+status, two streams and the file it leaves; `phase.sh` and `doctor.sh` by
+their status, their output whole and what they changed. No new suite. Every
+new title begins `HARNESS-163`.
+
+| AC | Suite | What is pinned |
+|---|---|---|
+| AC-1, the stamp | `phase-guard` (66) | nine paths (idle Bash, idle Write, fast path, parsed allow, parsed deny, Write allow, Write deny, `lib.sh` missing, `paths.conf` missing), each: the answer whole, a stamp where there was none, a 2,000-second-old stamp brought up to date; a copy without the write line leaves none; which ids become a file name (3 do, 11 inputs do not, plus empty stdin and `not json`); the `$HOME` fallback; six ways the write cannot happen, none of which changes the denial or prints on stderr |
+| AC-1, the cost | `spawns` (13) | six paths with a session id: the verdict; the same number of processes as without one, at most the number the suite already holds, and a stamp; and one `mkdir`, no more, when `guard-alive` is missing |
+| AC-2 | `phase` | every reading of C-2: status, both streams whole, and both files byte for byte; 901 and 86,400 refused, 900, 899, 0 and 50 ahead go on; every target phase; usage errors first; before the dependency and branch refusals |
+| AC-3 | `phase` | `CLAUDECODE` unset, empty, `0`, `11`, `true`; `--force` for three readings and its place before the other two warnings; `show`, `board`, `clear`, and no `stat` in their traces |
+| AC-4 | `phase` | sourcing `_lib.sh` with both variables exported leaves both unset (`phase` is 84 new in all) |
+| AC-5 | `doctor`, `settings` | both rows of C-4 whole, in place, with the count and exit status, for every reading; from a terminal, nothing; the README paragraph by a function over a file, with a copy that fails per phrase (`settings`, 7) |
+| AC-6 | `doctor` (42 new with AC-5) | seven spellings over the two files, both files at once, `false`, a mention; `CLAUDECODE` set and unset; counted, exit 1; with nothing configured, exit 0 and every other line unchanged |
+
 ## Handoff: RED -> GREEN
 
 <!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
@@ -818,6 +850,399 @@ name, below the table.
          suite fails at import, so no assertion in it has run - the controls
          are claims until GREEN confirms them against the shipped module
        * anything discovered that changes the approach -->
+
+Written by the RED `test-developer` dispatch, 2026-12-24, on `f1d5e06` plus
+this phase's edits. The dispatch resolved to `claude-opus-5-6`.
+
+**Commands.** The first runs everything this story added; one suite at a
+time is the same with one name.
+
+    bash scripts/selftest.sh phase phase-guard spawns doctor settings floors
+
+**Files touched:** `.claude/tests/phase-guard.test.sh`,
+`.claude/tests/spawns.test.sh`, `.claude/tests/phase.test.sh`,
+`.claude/tests/doctor.test.sh`, `.claude/tests/settings.test.sh`,
+`.claude/tests/_lib.sh` (C-7's line and its comment),
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, and this file.
+No script, hook, `settings.json`, `VERSION`, state README or `sigpipe` suite.
+
+**The recorded runs** (`scripts/attest.sh`, this host, local timings).
+
+    bash scripts/selftest.sh phase phase-guard spawns doctor settings floors
+      last: 5 of 6 harness suite(s) FAILED.
+      log:  .claude/state/attest-logs/20261224T060832Z.34528.log (414s, exit 1)
+      phase: 101 passed, 57 failed
+      phase-guard: 455 passed, 25 failed
+      spawns: 164 passed, 7 failed
+      doctor: 214 passed, 30 failed
+      settings: 110 passed, 1 failed
+      floors: 9 passed, 0 failed
+    bash scripts/gates.sh --fast
+      last: All required gates passed (0 ran, 5 unconfigured, 0 known).
+      log:  .claude/state/attest-logs/20261224T062453Z.809.log (1s, exit 0)
+    bash scripts/selftest.sh gates
+      last: 1 harness suite(s) passed.
+      log:  .claude/state/attest-logs/20261224T061620Z.107394.log (402s, exit 0)
+    bash scripts/check-sigpipe.sh
+      check-sigpipe: scanned 70 shell file(s), 63 with pipefail, 0 finding(s)
+    bash scripts/check-grep-count.sh
+      check-grep-count: scanned 70 shell file(s), 0 finding(s)
+
+`gates.sh --fast` exits 0 because every gate it reaches is unconfigured in
+this repository: it judges nothing, so it says nothing about these tests.
+
+| Suite | Assertions before | After, and the new floor | Red now |
+|---|---|---|---|
+| `phase` | 74 | 158 | 57 |
+| `phase-guard` | 414 | 480 | 25 |
+| `spawns` | 158 | 171 | 7 |
+| `doctor` | 202 | 244 | 30 |
+| `settings` | 104 | 111 | 1 |
+
+`selftest.sh` counts passes against a floor, so each of the five also prints
+`below the floor` until it is green. All 120 red assertions are this story's;
+no older one moved. Every assertion ran: nothing dies at import or half-way.
+
+**What fails, and why it is the right failure.** Each is red because the
+behaviour is absent: no stamp is written, nothing reads one, doctor has no
+such rows, the README has no such paragraph.
+
+*`phase`, 57.* The command goes through where C-3 has to refuse, or `--force`
+prints no warning.
+
+    HARNESS-163 AC-2: a stamp 901 seconds old: phase.sh set refuses, exit 1 and C-3's three lines
+         expected: exit 1
+         stdout []
+         stderr [error: no sign that the phase guard ran before this command: the last stamp for this session is 901 seconds old (limit 900). Nothing was changed. (the rest of C-3's three lines)]
+         actual:   exit 0
+         stdout [T-1 -> GREEN
+         writes allowed: vendor,ignored,source,config,manifest,docs,harness]
+         stderr []
+    HARNESS-163 AC-2: a stamp 901 seconds old: the refusal changed neither current-story.env nor the story file
+         expected: nothing
+         actual:   current-story.env, the story file
+
+All 57, by title:
+
+    AC-2: CLAUDECODE=1 and no stamp: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: CLAUDECODE=1 and no stamp: the refusal changed neither current-story.env nor the story file
+    AC-2: no guard-alive directory at all: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no guard-alive directory at all: the refusal changed neither current-story.env nor the story file
+    AC-2: a fresh stamp, but another session's: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a fresh stamp, but another session's: the refusal changed neither current-story.env nor the story file
+    AC-2: a directory where the stamp goes: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a directory where the stamp goes: the refusal changed neither current-story.env nor the story file
+    AC-2: a stamp 901 seconds old: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a stamp 901 seconds old: the refusal changed neither current-story.env nor the story file
+    AC-2: a stamp 86400 seconds old: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a stamp 86400 seconds old: the refusal changed neither current-story.env nor the story file
+    AC-2: a stat that cannot answer: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a stat that cannot answer: the refusal changed neither current-story.env nor the story file
+    AC-2: a clock that prints garbage: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a clock that prints garbage: the refusal changed neither current-story.env nor the story file
+    AC-2: a stat that knows only the BSD spelling, 901 seconds: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: a stat that knows only the BSD spelling, 901 seconds: the refusal changed neither current-story.env nor the story file
+    AC-2: no CLAUDE_CODE_SESSION_ID: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no CLAUDE_CODE_SESSION_ID: the refusal changed neither current-story.env nor the story file
+    AC-2: an empty CLAUDE_CODE_SESSION_ID: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: an empty CLAUDE_CODE_SESSION_ID: the refusal changed neither current-story.env nor the story file
+    AC-2: an id of 129 characters: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: an id of 129 characters: the refusal changed neither current-story.env nor the story file
+    AC-2: the id [h163 x]: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: the id [h163 x]: the refusal changed neither current-story.env nor the story file
+    AC-2: the id [h163.x]: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: the id [h163.x]: the refusal changed neither current-story.env nor the story file
+    AC-2: the id [../h163-x]: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: the id [../h163-x]: the refusal changed neither current-story.env nor the story file
+    AC-2: the id [../guard-alive/h163-x]: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: the id [../guard-alive/h163-x]: the refusal changed neither current-story.env nor the story file
+    AC-2: neither HARNESS_RUN_QUEUE_DIR nor HOME: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: neither HARNESS_RUN_QUEUE_DIR nor HOME: the refusal changed neither current-story.env nor the story file
+    AC-2: both of them empty: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: both of them empty: the refusal changed neither current-story.env nor the story file
+    AC-2: no HARNESS_RUN_QUEUE_DIR, and no stamp under HOME: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no HARNESS_RUN_QUEUE_DIR, and no stamp under HOME: the refusal changed neither current-story.env nor the story file
+    AC-2: no stamp, to PLANNED: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no stamp, to PLANNED: the refusal changed neither current-story.env nor the story file
+    AC-2: no stamp, to RED: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no stamp, to RED: the refusal changed neither current-story.env nor the story file
+    AC-2: no stamp, to GATES: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no stamp, to GATES: the refusal changed neither current-story.env nor the story file
+    AC-2: no stamp, to REVIEW: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no stamp, to REVIEW: the refusal changed neither current-story.env nor the story file
+    AC-2: no stamp, to DONE: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no stamp, to DONE: the refusal changed neither current-story.env nor the story file
+    AC-2: no stamp, the phase in lower case: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-2: no stamp, the phase in lower case: the refusal changed neither current-story.env nor the story file
+    AC-2: with no current-story.env before the refusal there is none after
+    AC-2: no stamp, on a story with an unmet dependency and the wrong branch: phase.sh set refuses, exit 1 and C-3's three lines
+    AC-3: --force with no stamp warns of the guard check first, then of the other two
+    AC-3: --force with no stamp goes on after C-3's warning
+    AC-3: --force with no session id goes on after C-3's warning
+    AC-3: --force with a stamp 901 seconds old goes on after C-3's warning
+    AC-3: show, board and clear date no stamp; control: set dates it, once
+
+*`phase-guard`, 25.* The guard answers as before and leaves no file.
+
+    HARNESS-163 AC-1: no story active, a Bash git status: the guard leaves a stamp where there was none
+         expected: no stamp, then a stamp from this call
+         actual:   no stamp, then no stamp
+    HARNESS-163 AC-1: no story active, a Bash git status: the guard brings an old stamp up to date
+         expected: a stamp from before the call, then a stamp from this call
+         actual:   a stamp from before the call, then a stamp from before the call
+    HARNESS-163 AC-1 control: the copy differs from the guard in one line, the one that writes the stamp
+         expected: 1
+         actual:   0
+
+All 25, by title:
+
+    AC-1: no story active, a Bash git status: the guard leaves a stamp where there was none
+    AC-1: no story active, a Bash git status: the guard brings an old stamp up to date
+    AC-1: no story active, a source Write: the guard leaves a stamp where there was none
+    AC-1: no story active, a source Write: the guard brings an old stamp up to date
+    AC-1: RED, a Bash git status (the fast path): the guard leaves a stamp where there was none
+    AC-1: RED, a Bash git status (the fast path): the guard brings an old stamp up to date
+    AC-1: RED, a Bash redirect into docs (parsed, allowed): the guard leaves a stamp where there was none
+    AC-1: RED, a Bash redirect into docs (parsed, allowed): the guard brings an old stamp up to date
+    AC-1: RED, a Bash redirect into source (parsed, denied): the guard leaves a stamp where there was none
+    AC-1: RED, a Bash redirect into source (parsed, denied): the guard brings an old stamp up to date
+    AC-1: RED, a docs Write (allowed): the guard leaves a stamp where there was none
+    AC-1: RED, a docs Write (allowed): the guard brings an old stamp up to date
+    AC-1: RED, a source Write (denied): the guard leaves a stamp where there was none
+    AC-1: RED, a source Write (denied): the guard brings an old stamp up to date
+    AC-1: RED, lib.sh missing (refused): the guard leaves a stamp where there was none
+    AC-1: RED, lib.sh missing (refused): the guard brings an old stamp up to date
+    AC-1: RED, paths.conf missing (refused): the guard leaves a stamp where there was none
+    AC-1: RED, paths.conf missing (refused): the guard brings an old stamp up to date
+    AC-1 control: the copy differs from the guard in one line, the one that writes the stamp
+    AC-1 control: the whole copy leaves a stamp and the copy without the line leaves none
+    AC-1: a session id of 41 characters, h163-0bec..., leaves that one stamp
+    AC-1: a session id of 128 characters, h163-0000..., leaves that one stamp
+    AC-1: a session id of 8 characters, h163_A-z..., leaves that one stamp
+    AC-1: with HARNESS_RUN_QUEUE_DIR unset the stamp goes under $HOME/.cache/agentic-harness
+    AC-1: with HARNESS_RUN_QUEUE_DIR empty the stamp goes under $HOME/.cache/agentic-harness
+
+*`spawns`, 7.* The counts are already right; the stamp in the same answer is
+what is missing, which is why the count cannot pass by measuring nothing.
+
+    HARNESS-163 AC-1: Bash echo hi > docs/x.md (parsed, allowed): with a session id it leaves a stamp, and spawns what it does without one, at most 10
+         expected: 10 processes, within 10, a stamp
+         actual:   10 processes, within 10, no stamp
+
+All 7, by title:
+
+    AC-1: Bash git status, no story active: with a session id it leaves a stamp, and spawns what it does without one, at most 0
+    AC-1: Bash git status, story active (the fast path): with a session id it leaves a stamp, and spawns what it does without one, at most 0
+    AC-1: Bash echo hi > docs/x.md (parsed, allowed): with a session id it leaves a stamp, and spawns what it does without one, at most 10
+    AC-1: Bash echo hi > src/main.ts (parsed, denied): with a session id it leaves a stamp, and spawns what it does without one, at most 12
+    AC-1: Write src/main.ts: with a session id it leaves a stamp, and spawns what it does without one, at most 4
+    AC-1: Write docs/x.md: with a session id it leaves a stamp, and spawns what it does without one, at most 2
+    AC-1: with no guard-alive directory yet, git status costs one mkdir and nothing else
+
+*`doctor`, 30.* Neither row exists.
+
+    HARNESS-163 AC-5: a stamp 0 seconds old: the ok row with the stamp's age, and exit 0
+         expected:   ok       guard        phase-guard.sh last ran 0s ago in this session
+         exit 0
+         actual:
+         exit 0
+    HARNESS-163 AC-6: settings.local.json holds it: the MISSING row naming the file, counted, exit 1
+         expected:   MISSING  .claude/settings.local.json holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
+                        take the line out and restart Claude Code
+         counted 1, exit 1
+         actual:
+         counted 0, exit 0
+
+All 30, by title:
+
+    AC-5: a stamp 0 seconds old: the ok row with the stamp's age, and exit 0
+    AC-5: a stamp 899 seconds old: the ok row with the stamp's age, and exit 0
+    AC-5: a stamp 900 seconds old: the ok row with the stamp's age, and exit 0
+    AC-5: a stamp dated ahead of the clock: the ok row with the stamp's age, and exit 0
+    AC-5: a stamp 901 seconds old: the MISSING row and its four lines, counted, exit 1
+    AC-5: a stamp 86400 seconds old: the MISSING row and its four lines, counted, exit 1
+    AC-5: no stamp but another session's: the MISSING row and its four lines, counted, exit 1
+    AC-5: a directory where the stamp goes: the MISSING row and its four lines, counted, exit 1
+    AC-5: a stat that cannot answer: the MISSING row and its four lines, counted, exit 1
+    AC-5: a clock that prints garbage: the MISSING row and its four lines, counted, exit 1
+    AC-5: a stat that knows only the BSD spelling: the ok row with the stamp's age, and exit 0
+    AC-5: no CLAUDE_CODE_SESSION_ID: the MISSING row and its four lines, counted, exit 1
+    AC-5: an empty CLAUDE_CODE_SESSION_ID: the MISSING row and its four lines, counted, exit 1
+    AC-5: an id of 128 characters: the ok row with the stamp's age, and exit 0
+    AC-5: an id of 129 characters: the MISSING row and its four lines, counted, exit 1
+    AC-5: the id [../h163-x]: the MISSING row and its four lines, counted, exit 1
+    AC-5: neither HARNESS_RUN_QUEUE_DIR nor HOME: the MISSING row and its four lines, counted, exit 1
+    AC-5: no HARNESS_RUN_QUEUE_DIR, and no stamp under HOME: the MISSING row and its four lines, counted, exit 1
+    AC-5: with nothing configured, no stamp: the MISSING row is printed and doctor exits 0
+    AC-6: settings.local.json holds it: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json holds it with a comma after it: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json holds it, CRLF, a tab before and spaces after: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json holds it with a comma, CRLF: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json ends in it, with no newline: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.json holds it with a comma after it: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.json holds it as its last entry, no comma: the MISSING row naming the file, counted, exit 1
+    AC-6: both files hold it: a row for each, two counted, exit 1
+    AC-6: with CLAUDECODE=1 and a fresh stamp: the same row beside the guard's ok row, one counted, exit 1
+    AC-6: with CLAUDECODE=1 and no stamp: both MISSING rows, two counted, exit 1
+    AC-6: with nothing configured the row is printed and doctor exits 0
+
+*`settings`, 1.*
+
+    HARNESS-163 AC-5: README.md's paragraph on the guard's stamp names it, its writer, its reader and its hand-editable answer
+         expected:
+         actual:   no paragraph names guard-alive/<session id>
+
+**What the tests pin, as fact.**
+
+- The guard's write is one line, any indentation, then exactly
+  `{ : > "$__pg_alive/$__pg_sid"; } 2>/dev/null` and nothing after it. The
+  control edits that line in a copy, and wants one line changed.
+- The stamp is an empty regular file at C-2's key. Exit status and both
+  streams are what they were, on every path and when the write cannot happen.
+- `phase.sh`: C-2's seven reasons and C-3's text byte for byte; the refusal
+  on stderr alone; `--force`'s warning on stdout, before the other two; the
+  check after the four usage errors and before `guard_transition`; one `stat`
+  process for a fresh stamp on a GNU host.
+- `doctor.sh`: the new rows come after HARNESS-162's last line and before
+  `  ok       .claude/harness/paths.conf`, with nothing else between; every
+  line whole, leading spaces included.
+- The clock is asked as `date +%s`, one argument; the BSD reading as
+  `stat -f %m -- <file>`, after `stat -c %Y` gave no digits. The stand-ins
+  answer only those.
+- `.claude/state/README.md`: C-9's four phrases in ONE paragraph, its lines
+  joined by a space.
+
+**Not constrained:** names of variables and functions other than the call
+line DV-1 mutates (no test reads that line); whether one function or two
+takes the reading; the order of C-4's row and C-4b's; the stamp for
+`"session_id": "x"` with a space after the colon (C-1 measured none, and no
+test pins it); the rest of the README paragraph.
+
+**Passed on arrival, and what earns each.** Every one was run again on
+mutants of a scratch candidate (below). "Alone" means nothing else went red.
+
+| Assertions | Earned by |
+|---|---|
+| `phase-guard`: the answer on nine paths, 9 | the same comparison of the whole answer as HARNESS-162's; they show each case took the path its title names. The write that lets an error out turns the stderr ones red (next rows) |
+| `phase-guard`: ids that leave no stamp, 11 inputs, judged as before and no file, 22; empty stdin and `not json`, 4 | candidate without the character check: `../`, a slash, a space, a dot, a backslash red, alone; without the length check: 129 red, alone; reading past `tool_input`: the inside and the after case red, alone. The text-in-a-file case went red under none of these: a quote in a JSON string is escaped, so only a guard that unescapes could fail it |
+| `phase-guard`: six ways the write cannot happen, 6 | candidate without the write's `2>/dev/null`: four red; without `mkdir`'s: three; with a bare `$HOME`: the both-unset one, alone. The both-empty one went red under none |
+| `spawns`: verdicts of the six twins, 6 | they show the run reached the path; the counts are in the red assertions |
+| `phase`: 900, 899, 0, -50, the BSD 900, 128 characters, the HOME fallback, `--force` at 900: goes on, 8 | candidate with the limit at 899: 900, the BSD 900 and `--force` at 900 red, alone. The rest are controls beside a refused twin |
+| `phase`: five usage errors, 5 | candidate with the check first in `cmd_set`: all five and the lower-case one red |
+| `phase`: `CLAUDECODE` unset, none set, empty, `0`, `11`, `true`, 6 | candidate testing for any value: `0`, `11`, `true` red, alone. The unset ones are red with `_lib.sh`'s line gone (below) |
+| `phase`: `show`, `board`, `clear`, 3 | the whole output is compared; that no stamp is read is the red assertion with `set 1` in it |
+| `phase`: AC-4, 1 | run before the line went into `_lib.sh`, it failed: pasted below |
+| `phase`: premises, 3, and T-2's "changed neither", 1 | the premises read the fixture; T-2 is refused today by its dependency, so nothing moves either way |
+| `doctor`: terminal output, 5, and the unconfigured tree's other lines, 1 | candidate testing `CLAUDECODE` for any value: `0`, `11`, `true` red, alone. The rest are the absent half of a red twin |
+| `doctor`: AC-6 without the line, `false` in each file, a mention, 4; the unconfigured tree's other lines, 1; the clock premise, 1 | candidate taking `false` too: the two `false` cases, alone; matching the word anywhere: the mention, alone |
+| `settings`: six controls | each expects its own exact complaint, and the good text expects silence |
+
+AC-4's assertion before its line was added:
+
+    FAIL HARNESS-163 AC-4: with both variables exported, sourcing _lib.sh leaves both unset
+         expected: CLAUDECODE unset, CLAUDE_CODE_SESSION_ID unset
+         actual:   CLAUDECODE 1, CLAUDE_CODE_SESSION_ID h163-lib
+
+**The candidate.** A clone in the session's scratch directory with C-1's
+block, C-2, C-3, C-4, C-4b and C-9 applied, and `sigpipe`'s address moved. It
+is not in the tree and GREEN does not need it. Run on it, whole suites:
+
+    phase: 158 passed, 0 failed
+    phase-guard: 480 passed, 0 failed
+    spawns: 171 passed, 0 failed
+    doctor: 244 passed, 0 failed
+    settings: 111 passed, 0 failed
+    sigpipe: 91 passed, 0 failed
+
+This story's `phase-guard` block was also green there with
+`HARNESS_GUARD_NO_FASTPATH=1`. Not run on it: `guard-equiv`, `gates`,
+`worktree`, `lib`, or any other suite.
+
+Its mutants, each of this story's block (`spawns`: the whole suite):
+
+    guard, no character check                82 passed, 5 failed
+    guard, no length check                   86 passed, 1 failed
+    guard, write's stderr let out            81 passed, 6 failed
+    guard, mkdir's stderr let out            84 passed, 3 failed
+    guard, id read past tool_input           85 passed, 2 failed
+    guard, bare $HOME                        86 passed, 1 failed
+    guard, `touch` instead of `: >`          spawns: 164 passed, 7 failed
+    phase.sh, the call taken out             27 passed, 57 failed
+    phase.sh, any CLAUDECODE                 81 passed, 3 failed
+    phase.sh, limit 899                      81 passed, 3 failed
+    phase.sh, limit 901                      79 passed, 5 failed
+    phase.sh, check before the usage errors  78 passed, 6 failed
+    phase.sh, check after guard_transition   82 passed, 2 failed
+    phase.sh, show takes the reading too     83 passed, 1 failed
+    doctor.sh, limit 899                     40 passed, 2 failed
+    doctor.sh, any CLAUDECODE                39 passed, 3 failed
+    doctor.sh, `false` matches too           40 passed, 2 failed
+    doctor.sh, settings.json not read        39 passed, 3 failed
+    doctor.sh, the word matched anywhere     41 passed, 1 failed
+
+**Expected value of every negative control.** The ones marked "candidate"
+are claims until GREEN measures them against the shipped files.
+
+| Control | Limit | Value |
+|---|---|---|
+| lines that differ in the copy without the write | exactly 1 | 0 now; candidate 1 |
+| that copy, and the whole one | no stamp; a stamp | none and none now; candidate as wanted |
+| twin counts: idle, fast, docs redirect, source redirect, Write source, Write docs | 0, 0, 10, 12, 4, 2 | 0, 0, 10, 12, 4, 2, now and on the candidate |
+| `guard-alive` missing | 1 `mkdir`, 1 in all | 0 and 0 now; candidate 1 and 1 |
+| stamp age, `phase.sh` and `doctor.sh` | 900 | candidate: 899 and 900 go on, 901 is refused |
+| id length | 128 | candidate: 128 is a name, 129 is not |
+| `stat`s traced in `show`, `board`, `clear`, `set` | 0, 0, 0, 1 | 0, 0, 0, 0 now; candidate as wanted |
+| README controls | one complaint each | measured now, final |
+
+**Deferred verifications, declined.** DV-1, DV-2 and DV-3 are GATES' and were
+not run: in RED `phase.sh` has no call to take out and reads neither
+variable. What the candidate gave, for comparison only:
+
+- DV-1's expression, on the candidate, red the 57 that are red today, so
+  expect `phase: 101 passed, 57 failed`.
+- DV-3's deletion with its environment, on the candidate, whole `phase`
+  suite: `phase: 69 passed, 89 failed`, 39 of them older than this story,
+  the first `it refuses on the wrong branch`.
+- DV-2 needs the live guard. Nothing here observed that the live session's
+  hook input holds the id `phase.sh` will see.
+
+**C-7's callers, checked again against the tree.** The list held. The suites
+that run `phase.sh set` are `phase`, `gates` (4569, 4571, 5047) and
+`worktree` (221, 238, 261, 303, 326); the rest hold it as text. The suites
+that run `doctor.sh` are `doctor` and `worktree` (348 to 407), and
+`doctor_golden` is `doctor`'s. No script, hook or workflow runs `phase.sh
+set`. With `_lib.sh`'s line in place and nothing else changed:
+
+    worktree: 73 passed, 0 failed
+    gates: 1242 passed, 0 failed
+    guard-equiv: 451 passed, 2 failed
+
+`guard-equiv`'s red is its nested run of `phase-guard` (HARNESS-128 AC-6),
+which sees the 25; it goes green when `phase-guard` does.
+
+**For GREEN.**
+
+- **The block C-4 puts above `doctor.sh:175` moves `sigpipe.test.sh`'s
+  address.** The new number is `grep -n '^BOOTSTRAPPED="\$(grep'
+  scripts/doctor.sh`.
+- **`phase-guard.test.sh` copies the live guard and `lib.sh`; it never edits
+  them.** C-10's order still holds.
+- **Do not add `2>&1`, a comment or a second statement to the write line.**
+  The control's `sed` is anchored at both ends.
+- **A switch written on one line is not seen.** AC-6 and C-4b read a line
+  whose trimmed text is the switch. `{ "disableAllHooks": true }` as the
+  whole of `settings.local.json`, or `"disableAllHooks":true` with no space,
+  is the same setting to a JSON reader and prints no row. That is the
+  criterion as approved; no test pins it either way. For the product owner:
+  the published instruction says to put the line in by hand, and a file
+  created for it may well be one line.
+- **Not covered:** macOS (`touch -d`, BSD `stat`, `: >` on an empty file).
+  The BSD branch is driven by a stand-in, not by BSD.
+- **One call was refused by the phase lock**, not by a timeout: a compound
+  command that changed directory into `.claude/tests` and then ran `sed -i`
+  on a bare `floors.conf` was judged on `floors.conf` at the root, `source`.
+  The same edit naming `.claude/tests/floors.conf` was allowed, as
+  `classify.sh` says it should be (`harness`). No timed-out call, no retry.
 
 ## Regressions
 
@@ -891,7 +1316,6 @@ name, below the table.
      named here. -->
 
 ## Notes
-
 
 - Planned 2026-12-08 from the runtime audit, round 2, group A (HK2-5).
   Per-run cost added: 0 processes per hook call (AC-1), one file test per
@@ -984,3 +1408,12 @@ name, below the table.
   DV-2 step 4 is the subagent's check.
 - **Refused calls while planning (2026-12-23):** none. No
   `timed out; blocking` retry was needed.
+- RED, checked by the orchestrator (2026-12-24): both attested records
+  `fresh`; the log's 120 failures all carry this story's name (doctor 30,
+  phase-guard 25, phase 57, settings 1, spawns 7), no older assertion red,
+  no suite died; nothing under the real `guard-alive`. Also run:
+  `selftest-needed: 1581 passed, 0 failed`.
+- RED met one refusal by the phase lock: a `cd` into `.claude/tests` and
+  `sed -i` on a bare `floors.conf` was judged as a root-level path. Not
+  reproduced by the orchestrator in five simple spellings against the live
+  guard. Cause not known; the call went through with the full path.

@@ -974,4 +974,55 @@ printf 'x' >> "$FIX/h162.md"
 assert_eq "HARNESS-162 AC-6 control: a CLAUDE.md of 11301 bytes is over it, and named" \
   "CLAUDE.md is 11301 bytes, over 11300" "$(claude_size "$FIX/h162.md")"
 
+# ---------------------------------------------------------------------------
+describe "HARNESS-163 AC-5: the state README says what the guard's stamp is"
+
+# The stamp is not in .claude/state/, so it has no table row (Contract C-9): the
+# table is checked against Edit rules, which cannot name a path outside the
+# project. It has a paragraph, as the queue lock does, and these four phrases
+# are looked for in that ONE paragraph with its lines joined, so neither a wrap
+# nor another paragraph's words can change the answer.
+H163_STAMP='guard-alive/<session id>'
+H163_NEEDS='.claude/hooks/phase-guard.sh
+scripts/phase.sh set
+hand-editable: yes'
+
+# stamp_answer <readme>   One line per phrase the stamp's paragraph lacks, or
+# one saying there is no such paragraph; silence means it says all of it.
+stamp_answer() {
+  local para need
+  para="$(tr -d '\r' < "$1" | P="$H163_STAMP" awk '
+    function flush() { if (index(p, ENVIRON["P"])) print p; p = "" }
+    /^[[:space:]]*$/ { flush(); next }
+    { sub(/^[[:space:]]+/, ""); p = (p == "" ? $0 : p " " $0) }
+    END { flush() }')"
+  if [ -z "$para" ]; then printf 'no paragraph names %s\n' "$H163_STAMP"; return 0; fi
+  while IFS= read -r need; do
+    case "$para" in *"$need"*) ;; *) printf 'the stamp paragraph does not hold: %s\n' "$need" ;; esac
+  done <<< "$H163_NEEDS"
+}
+
+assert_eq "HARNESS-163 AC-5: README.md's paragraph on the guard's stamp names it, its writer, its reader and its hand-editable answer" \
+  "" "$(stamp_answer "$README")"
+
+# Controls, on a README of this suite's own: the text passes, each phrase taken
+# out is named, and a phrase in the next paragraph is not in this one.
+H163_TEXT='Beside the queue lock, in `guard-alive/<session id>` under the same directory,
+the phase guard (`.claude/hooks/phase-guard.sh`) leaves one empty file per
+session. `bash scripts/phase.sh set` reads its age. It is hand-editable:
+yes. Deleting one is safe.'
+h163_answer() { printf '# State\n\nThe queue lock.\n\n%s\n\nAnother.\n' "$1" > "$FIX/h163.md"; stamp_answer "$FIX/h163.md"; }
+_apart=$'\n\n'"It is hand-editable:"
+assert_eq "HARNESS-163 AC-5 control: a paragraph with all of it, wrapped inside a phrase, is accepted" "" "$(h163_answer "$H163_TEXT")"
+assert_eq "HARNESS-163 AC-5 control: with the stamp's path taken out there is no such paragraph" \
+  "no paragraph names $H163_STAMP" "$(h163_answer "${H163_TEXT//"$H163_STAMP"/a file}")"
+assert_eq "HARNESS-163 AC-5 control: with the guard's path taken out, that is named" \
+  "the stamp paragraph does not hold: .claude/hooks/phase-guard.sh" "$(h163_answer "${H163_TEXT//phase-guard.sh/x.sh}")"
+assert_eq "HARNESS-163 AC-5 control: with phase.sh set taken out, that is named" \
+  "the stamp paragraph does not hold: scripts/phase.sh set" "$(h163_answer "${H163_TEXT//phase.sh set/phase.sh show}")"
+assert_eq "HARNESS-163 AC-5 control: answered no, the answer is named" \
+  "the stamp paragraph does not hold: hand-editable: yes" "$(h163_answer "${H163_TEXT//yes./no.}")"
+assert_eq "HARNESS-163 AC-5 control: the answer in the next paragraph is not the stamp's" \
+  "the stamp paragraph does not hold: hand-editable: yes" "$(h163_answer "${H163_TEXT//It is hand-editable:/$_apart}")"
+
 summary "settings"
