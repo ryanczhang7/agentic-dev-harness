@@ -123,12 +123,23 @@ against.
   does not list, as it does today.
 - **AC-6 (doctor names the switch, from any terminal)** — Given
   `.claude/settings.local.json` or `.claude/settings.json` holding a
-  line whose trimmed text is `"disableAllHooks": true`, with or without a
-  trailing comma, when `bash scripts/doctor.sh` runs, with `CLAUDECODE`
-  set or unset, then it prints C-4b's `MISSING` row naming that file and
-  counts it. Given neither file holds the line, or holds it as `false`,
-  then the row is absent and every other line is unchanged. *Control:*
-  the same fixture with and without the line.
+  line on which the key and the value `true` both stand - the text
+  `"disableAllHooks"`, not directly after a backslash, then any number
+  of spaces and tabs, a colon, any number of spaces and tabs, `true`,
+  and after `true` the end of the line or a space, a tab, a carriage
+  return, `,` or `}` - whatever else is on the line before the key or
+  after the value, and with LF or CRLF line ends, when
+  `bash scripts/doctor.sh` runs, with `CLAUDECODE` set or unset, then it
+  prints C-4b's `MISSING` row naming that file and counts it. Given
+  neither file holds such a line - no key at all, the key as `false`,
+  as the string `"true"`, as `true` run on into a letter or a digit,
+  another key of the same line being the one that is `true`, a longer
+  key that ends or begins with the same letters, the same text inside a
+  string value with its quotes escaped, or the key on one line and
+  `true` on the next - then the row is absent and every other line is
+  unchanged. *Control:* the same fixture with and without the line, and
+  each one-line form beside its `false` twin. *(Amended 2026-12-24,
+  AM-1.)*
 
 ## Contract
 
@@ -403,14 +414,113 @@ for the name, fifteen spaces before a continuation):
 **C-4b. doctor's row for the switch itself (AC-6).** With or without
 `CLAUDECODE`, when
 `.claude/settings.local.json` or `.claude/settings.json` holds a line
-whose trimmed text is `"disableAllHooks": true` or
-`"disableAllHooks": true,`, doctor prints, after HARNESS-162's row and
+that matches the rule below, doctor prints, after HARNESS-162's row and
 counted:
 
 ```
   MISSING  <file> holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
                take the line out and restart Claude Code
 ```
+
+*Amended 2026-12-24 (AM-1).* The block read "a line whose trimmed text
+is `"disableAllHooks": true` or `"disableAllHooks": true,`". It now
+reads a line by this rule, and the row above is unchanged.
+
+**The matching rule.** The file is read a line at a time (the last line
+too, when it ends without a newline) and each line is judged alone, as
+text; nothing is parsed. A line matches when, at some occurrence in it
+of the 17 characters `"disableAllHooks"`, both quotes included, all
+four of these hold:
+
+1. the character before the opening quote is not a backslash (the
+   start of the line counts as not one);
+2. after the closing quote come zero or more spaces and tabs, and then
+   a colon;
+3. after the colon come zero or more spaces and tabs, and then the
+   four characters `true`;
+4. after `true` comes the end of the line, or one of space, tab,
+   carriage return, `,` and `}`.
+
+Every occurrence on the line is tried, left to right, and one that
+holds is enough. A file gets its row when any of its lines matches, and
+one row however many do. Builtins only, as the block above this one in
+`doctor.sh` is: `read -r`, `${rest%%"$key"*}`, `${rest#*"$key"}`,
+`[[ ... ]]`, `case`. No `sed`, no `cut`, no process.
+
+`<CR>` and `<TAB>` below are the one character each. Every row was run,
+as a settings file of its own, through a prototype of this rule on
+2026-12-24 (`## Amendments`, AM-1); the last column is what a JSON
+reader makes of the same file, and it is there to show where the rule
+and the setting part.
+
+| # | The line (the file around it is `{`, `}` where the line has none) | Row | A JSON reader |
+|---|---|---|---|
+| 1 | `  "disableAllHooks": true` | yes | on |
+| 2 | `  "disableAllHooks": true,` | yes | on |
+| 3 | `<TAB>"disableAllHooks": true  <CR>` | yes | on |
+| 4 | `  "disableAllHooks": true` as the last line, no newline, no `}` | yes | not JSON |
+| 5 | `{ "disableAllHooks": true }` | yes | on |
+| 6 | `{"disableAllHooks":true}` | yes | on |
+| 7 | `{ "disableAllHooks": true }<CR>` | yes | on |
+| 8 | `{"disableAllHooks":true}` with no newline after it | yes | on |
+| 9 | `  "disableAllHooks":true` | yes | on |
+| 10 | `  "disableAllHooks":   true,` | yes | on |
+| 11 | `  "disableAllHooks"<TAB>:<TAB>true` | yes | on |
+| 12 | `  "disableAllHooks" : true` | yes | on |
+| 13 | `{ "env": {}, "disableAllHooks": true, "model": "x" }` | yes | on |
+| 14 | `{ "a": "disableAllHooks", "disableAllHooks": true }` | yes | on |
+| 15 | `{"x": false, "disableAllHooks":true}` | yes | on |
+| 16 | `  "disableAllHooks": false` | no | off |
+| 17 | `{ "disableAllHooks": false }` | no | off |
+| 18 | `{"disableAllHooks": false, "x": true}` | no | off |
+| 19 | `{ "disableAllHooks": "true" }` | no | off |
+| 20 | `{ "disableAllHooks": trueish }` | no | not JSON |
+| 21 | `{ "disableAllHooks": true1 }` | no | not JSON |
+| 22 | `{ "disableAllHooks": True }` | no | not JSON |
+| 23 | `{ "notdisableAllHooks": true }` | no | off |
+| 24 | `{ "disableAllHooksToo": true }` | no | off |
+| 25 | `{ "x": "\"disableAllHooks\": true" }` | no | off |
+| 26 | `{ "note": "put \"disableAllHooks\" : true in the file", "y": true }` | no | off |
+| 27 | `{ "a\"disableAllHooks": true }` | no | off |
+| 28 | `{ "a": "disableAllHooks", "b": true }` | no | off |
+| 29 | `  "disableAllHooks":` and `    true` on the next line | no | **on** |
+| 30 | `  "disableAllHooks"` and `  : true` on the next line | no | **on** |
+| 31 | `  "env": {}` | no | off |
+| 32 | an empty file | no | not JSON |
+| 33 | `{ "env": { "disableAllHooks": true } }` | **yes** | off |
+
+Where the rule and the setting part, said plainly:
+
+- **The key on one line and `true` on another stays out** (29, 30). The
+  setting is on and doctor prints no row. A line is judged alone, and
+  joining lines is a JSON reader, which this block is not. Nobody
+  writes the instruction that way by hand and no formatter was seen to;
+  it is a known miss, not a pinned behaviour, and a test of 29 pins
+  only that the rule did not grow.
+- **A key of that name inside another object gets a row** (33), because
+  nothing is parsed. The block as first written had the same limit, for
+  such a key on a line of its own.
+- **A file that is not JSON can get a row** (4), as RED's fixture "ends
+  in it, with no newline" already has it.
+- **`"true"` as a string, `True`, `trueish`: no row** (19 to 22). What
+  Claude Code makes of a settings file holding one of those was not
+  checked; the rule reports the value `true` and nothing near it.
+- **A carriage return in the middle of a line**, between the key, the
+  colon and `true`, is not in the rule and not in the table: the
+  prototype skipped one there and no case had one. It is GREEN's, and
+  no test reads it. The carriage return the rule does name is the one
+  clause 4 allows after `true`, which is what CRLF needs (3, 7).
+- 27 is what clause 1 is for: a key that is a different string, ending
+  in an escaped quote and the same letters. 25 and 26 need no clause:
+  with the quotes escaped the 17 characters are not on the line.
+
+Which of the rows RED pins is RED's, with the Test plan; 5, 6, 9, 13,
+18 and 19 are the least that says the amended criterion and not the old
+one. The fixtures RED committed at `391e307` read the same under this
+rule as under the old one: rows 1 to 4 and 16 are among them, and its
+"comma, CRLF", "only talks about it" and "`false` with a comma" files
+were run through the prototype as cases 34 to 36 (AM-1). So no
+committed assertion changes its expected value; RED adds cases.
 
 *Amended by RED, 2026-12-24, where the block left it open.* `<file>` is
 the path from the root, `.claude/settings.local.json` or
@@ -732,6 +842,90 @@ owed.
      the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
      requested by the user, <date>`. -->
 
+- **AM-1 (AC-6).** The test-developer's claim, from RED's handoff: the
+  criterion is too narrow. **It said:** doctor prints the row for a
+  settings file "holding a line whose trimmed text is
+  `"disableAllHooks": true`, with or without a trailing comma", and no
+  row when "neither file holds the line, or holds it as `false`".
+  **It says now:** the row is printed for a line on which the key and
+  the value `true` both stand - `"disableAllHooks"`, not directly after
+  a backslash, any spaces and tabs, a colon, any spaces and tabs,
+  `true`, and then the end of the line or a space, a tab, a carriage
+  return, `,` or `}` - whatever else is on the line; and no row for
+  `false`, the string `"true"`, `true` run on into a letter or digit,
+  another key of the line being the true one, a longer key with the
+  same letters, the text inside a string with escaped quotes, or the
+  key and `true` on different lines. C-4b has the rule in four clauses
+  and a table of 33 lines. **Why:** `README.md`, "When the guard cannot
+  run", and doctor's own ok row tell the user to put the setting in
+  `.claude/settings.local.json` by hand, a file that usually does not
+  exist, so the file made for it may be the one line
+  `{ "disableAllHooks": true }`. That switches every hook off exactly
+  as the three-line form does, and under the criterion as frozen doctor
+  printed nothing for it: the check missed the file the instruction is
+  most likely to produce. Nothing else in AC-6 changes: both files,
+  `CLAUDECODE` set or unset, the row, the count. The key on one line
+  and `true` on the next stays unreported (C-4b, rows 29 and 30); the
+  row's two lines are unchanged.
+  Approved by the user, 2026-12-24 (the one-line and no-space forms are covered).
+- **Adjudicated AM-1:** `fable` (resolved claude-fable-5-2), 2026-12-24, upheld: 36 settings files of my own outside the tree, each read by a builtins-only prototype of the frozen rule, a builtins-only prototype of the amended rule, and `node`'s `JSON.parse` as the reader of what the setting is; on cases 5 to 15 the setting is on and the frozen rule prints no row, and the amended rule is as wanted on all 36
+
+  The prototypes are mine, written for this judgement; no line of
+  `doctor.sh` or of RED's tests was run. `frozen` is AC-6 as it left
+  PLANNED, `amended` is C-4b's rule, `want` is what I wrote down for
+  the amended rule before running it, `json` is `on` when the parsed
+  file's `disableAllHooks` is `true`.
+
+     1  frozen=row  amended=row  want=row  json=on      own line, no comma
+     2  frozen=row  amended=row  want=row  json=on      own line, comma
+     3  frozen=row  amended=row  want=row  json=on      own line, CRLF, tab before, spaces after
+     4  frozen=row  amended=row  want=row  json=invalid last line, no newline
+     5  frozen=none amended=row  want=row  json=on      whole file on one line, spaced
+     6  frozen=none amended=row  want=row  json=on      whole file on one line, tight
+     7  frozen=none amended=row  want=row  json=on      whole file on one line, CRLF
+     8  frozen=none amended=row  want=row  json=on      whole file on one line, no newline
+     9  frozen=none amended=row  want=row  json=on      own line, no space after the colon
+    10  frozen=none amended=row  want=row  json=on      three spaces after the colon
+    11  frozen=none amended=row  want=row  json=on      tabs both sides of the colon
+    12  frozen=none amended=row  want=row  json=on      a space before the colon
+    13  frozen=none amended=row  want=row  json=on      text before and after on the line
+    14  frozen=none amended=row  want=row  json=on      the same word as a value, then the key
+    15  frozen=none amended=row  want=row  json=on      false first key, true key later on the line
+    16  frozen=none amended=none want=none json=off     false
+    17  frozen=none amended=none want=none json=off     false on one line
+    18  frozen=none amended=none want=none json=off     false, and another key true on the line
+    19  frozen=none amended=none want=none json=off     the string "true"
+    20  frozen=none amended=none want=none json=invalid trueish
+    21  frozen=none amended=none want=none json=invalid true1
+    22  frozen=none amended=none want=none json=invalid True
+    23  frozen=none amended=none want=none json=off     a key ending in the same letters
+    24  frozen=none amended=none want=none json=off     a key starting with the same letters
+    25  frozen=none amended=none want=none json=off     inside a string, escaped quotes
+    26  frozen=none amended=none want=none json=off     inside a string, escaped, spaced
+    27  frozen=none amended=none want=none json=off     a key that ends in an escaped quote and the word
+    28  frozen=none amended=none want=none json=off     the word as a value only
+    29  frozen=none amended=none want=none json=on      key and value on different lines
+    30  frozen=none amended=none want=none json=on      colon on the next line
+    31  frozen=none amended=none want=none json=off     no such key
+    32  frozen=none amended=none want=none json=invalid empty file
+    33  frozen=none amended=row  want=row  json=off     a nested key (a limit: read as text)
+    34  frozen=row  amended=row  want=row  json=on      RED fixture: comma, CRLF
+    35  frozen=none amended=none want=none json=off     RED fixture: only talks about it
+    36  frozen=none amended=none want=none json=off     RED fixture: false with a comma
+    cases 36, amended differs from want in 0
+
+  Both rules, read-only, over this tree's own settings files:
+
+    settings.json: frozen=none amended=none
+    settings.local.json: absent
+
+  What this does not show. That Claude Code itself switches its hooks
+  off for the one-line file was not run: it would mean writing the
+  switch into a live settings file. `json=on` is a JSON reader's
+  account of the file, which is what a settings file is read by. Where
+  the amended rule still parts from the setting (29, 30: on, no row;
+  33: off, a row) is in C-4b, as limits.
+
 ## Suppressions
 
 <!-- One line per suppression this story's GREEN or GATES deliberately added:
@@ -767,6 +961,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-23, re-plan): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the contract whole, put the two open questions to the user and wrote in the answers.
 - RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- ADJUDICATE (2026-12-24, AM-1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Upheld.
 
 ## Out of scope
 
