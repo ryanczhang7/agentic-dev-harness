@@ -194,6 +194,7 @@ run cannot tell whether one is.
 
 - `timed out; blocking because onFailure is "block"` on one call: the guard
   took more than 15 seconds, usually on a busy machine. Run the call again.
+  If the same call times out again, treat it as the next case.
 - `failed; blocking because onFailure is "block"` on every Write, Edit and
   Bash call: the guard cannot start. Nothing inside the session can repair
   it, because the repair is itself a refused call. From your own terminal,
@@ -204,8 +205,8 @@ run cannot tell whether one is.
   goes on, put `"disableAllHooks": true` in `.claude/settings.local.json`
   by hand, repair, and take the line out again. While it is there the
   phase lock is off.
-- `phase-guard: could not load ...`: the same, and the message names the
-  file.
+- `phase-guard: could not load ...`: the message names the file, in the tree
+  it belongs to. Restore that file; the rest is the same.
 
 The lock has its own regression suite, since it is the mechanism everything
 else rests on, and so do the gate machinery and the stack profiles - the

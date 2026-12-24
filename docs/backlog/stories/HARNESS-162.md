@@ -828,6 +828,8 @@ name, below the table.
 - GATES (2026-12-23, findings 1 and 7): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - ADJUDICATE (2026-12-23, R-1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Upheld.
 - RED (2026-12-23, R-1): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW round 2 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Verdict: Ship.
+- GATES (2026-12-23, round 2 findings 1 and 2): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -1402,6 +1404,48 @@ Verdict: fix 1 first.
 - 4 (RED, Should-fix): declined. HARNESS-163 (planned) makes `phase.sh set`
   refuse, and doctor say so, when the guard has not run in the session,
   whatever turned it off.
+
+### Diff review, round 2 (2026-12-23)
+
+What this change does: since round 1, `CLAUDE.md` tells an agent to make a timed-out call again and to stop for every other "guard could not run" refusal, and `README.md` names the removed-worktree cause when doctor finds nothing wrong. The line pin in `.claude/tests/selftest-needed.test.sh` moves from 116-118 to 121-123, with the comparison untouched.
+
+**What I checked and found sound**
+
+- **Round 1, finding 1 is fixed.** `CLAUDE.md:73-76` is word for word the text round 1 proposed. AC-6's three phrases are still in `## Phase lock` once the lines are joined as `part_of` joins them: `blocking because onFailure is "block"`, `phase-guard: could not load` (split over 73-74) and `` `README.md`, "When the guard cannot run" `` (split over 75-76). The file is 11,252 bytes of 11,300.
+- **Round 1, finding 7 is fixed.** `README.md:201-203` adds the removed-worktree sentence. C-8's five README phrases are all still there, and `"disableAllHooks": true` and `.claude/settings.local.json` are still in one sentence, as `readme_way_out` cuts sentences (at a full stop followed by a space).
+- **R-1's pin.** Lines 121-123 of HEAD's `CLAUDE.md` are the `selftest-needed.sh`, `--suites` and `--changed` lines. The diff changes the title, the `awk` range and the comment, and nothing in the comparison. The comment's "five lines" matches `git diff -U0`.
+- **The four cases, across `CLAUDE.md`, `README.md`, the guard's message and doctor's `ok` row.**
+  - *Timed out once:* `CLAUDE.md` says make the same call again; `README.md` says run the call again; C-9 says the same. The guard prints nothing in this case. They agree.
+  - *Timed out repeatedly:* no text covers it. Finding 1.
+  - *Failed on every call:* `CLAUDE.md` says stop and tell the user; `README.md` gives doctor, restart, the removed worktree, then `disableAllHooks`; doctor's `ok` row gives restart, then `disableAllHooks`, then repair. They agree, and the order is the same in each.
+  - *Could not load:* the guard says do not retry, tell the user, doctor, `disableAllHooks`; `CLAUDE.md` says stop and tell the user. They agree. The guard's message does not hold the words `timed out`, so the retry clause cannot catch it. One wrinkle in `README.md`: finding 2.
+- **Round 1's Must fix list was complete.** I re-read the diff of `.claude/hooks/phase-guard.sh` and `.claude/settings.json` against `main` and found no new defect. The other files that mention `onFailure`, `could not load` or `disableAllHooks` are the three suites and `scripts/doctor.sh`; no agent definition, command, skill or `procedure.md` holds a competing instruction.
+
+**Should fix:**
+
+1. **Nothing bounds the retry after a timeout** (`CLAUDE.md:74`)
+   - **What this is:** The clause round 1 added: "After `timed out`, make the same call again".
+   - **Problem:** A guard that hangs on every call (a stalled disk, a loop in a damaged `lib.sh` that still defines `story_section`) gives `timed out; blocking ...` every time. `CLAUDE.md` then says to retry each one, with no end; `README.md` describes a timeout only "on one call" and gives no step for a second. An agent following the text spends 15 seconds per attempt and never reaches "stop and tell the user".
+   - **Fix:** In `CLAUDE.md`, add one word: "make the same call again, once;" (6 bytes, 11,258 of 11,300; no line is added, so the 121-123 pin holds). In `README.md`, end the timeout bullet with "If the same call times out again, treat it as the next case." Neither touches a pinned phrase.
+   - **If we skip it:** On the one failure where every call times out, the agent loops until the user notices, and the user has no written step for it. A single timeout on a busy machine is unaffected.
+   - **Route:** GATES
+
+**Nice to have:**
+
+2. **`README.md` now sends a "could not load" reader toward the removed-worktree cause** (`README.md:207-208`)
+   - **What this is:** The last bullet, "`phase-guard: could not load ...`: the same, and the message names the file", where "the same" is the bullet above it.
+   - **Problem:** That bullet now says that when doctor reports nothing missing or broken, the session's folder may be gone and a restart is the repair. For a refusal that names another worktree's `paths.conf` (AC-2's third case), doctor run in the session's tree reports everything `ok`, the folder is not gone, and a restart repairs nothing. The same holds for a cut-short `lib.sh` until the follow-up story to round 1's finding 2 lands.
+   - **Fix:** In `README.md`, make the bullet: "`phase-guard: could not load ...`: the message names the file, in the tree it belongs to. Restore that file; the rest is the same." No pinned phrase changes.
+   - **If we skip it:** The user loses one restart, then reaches `disableAllHooks`, which does work. The file they need is already in the message.
+   - **Route:** GATES
+
+Not checked: the suites were read, not run (R-1's pasted runs are the evidence for `selftest-needed` 1581/0 and `settings` 104/0); the client's exact refusal words when `$CLAUDE_PROJECT_DIR` names a removed folder, which the README sentence relies on and only the audit observed; macOS and Linux.
+
+Verdict: Ship.
+
+**What was done with round 2 (orchestrator, 2026-12-23).** Both findings are
+one-line wording fixes to text this story wrote, so both were made before the
+self-test, in one `feature-developer` dispatch, and round 3 reviews them.
 
 ## Gate results
 

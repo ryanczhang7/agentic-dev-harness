@@ -71,9 +71,9 @@ case to `.claude/tests/phase-guard.test.sh` and fix it there, which is the one
 form of "working around the lock" that is allowed.
 
 A call refused with `blocking because onFailure is "block"` or `phase-guard:
-could not load` was never judged. After `timed out`, make the same call again;
-otherwise stop and tell the user: the way out is theirs, in `README.md`, "When
-the guard cannot run".
+could not load` was never judged. After `timed out`, make the same call again,
+once; otherwise stop and tell the user: the way out is theirs, in `README.md`,
+"When the guard cannot run".
 
 ```bash
 bash scripts/phase.sh show                 # what is active, what may be written
