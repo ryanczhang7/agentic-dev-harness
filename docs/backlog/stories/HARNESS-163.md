@@ -386,11 +386,14 @@ for the name, fifteen spaces before a continuation):
 ```
   MISSING  guard        no sign that phase-guard.sh ran in this session: <reason>
                the phase lock may not be judging this session's writes. Look for:
-               "disableAllHooks": true left in .claude/settings.local.json (take the line out, restart Claude Code)
+               "disableAllHooks": true left in .claude/settings.local.json (take the setting out, restart Claude Code)
                a session started in a folder whose .claude/settings.json does not run phase-guard.sh
                a harness in that folder from before this check (its doctor prints no guard row)
 ```
 
+- *Amended 2026-12-24, the orchestrator's decision:* the third line said
+  "(take the line out, restart Claude Code)". In a file that is one line,
+  taking the line out empties the file or drops the other settings on it.
 - `ok` for `fresh`. `MISSING`, with all four lines under it, for every
   other reading of C-2, `old` included. The four lines are the same
   text every time: nothing is parsed to choose them.
@@ -419,12 +422,18 @@ counted:
 
 ```
   MISSING  <file> holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
-               take the line out and restart Claude Code
+               take the setting out and restart Claude Code
 ```
+
+*Amended 2026-12-24, the orchestrator's decision.* The second line said
+"take the line out and restart Claude Code". With AM-1 the switch may
+share its line with the rest of the file, and taking that line out empties
+the file or drops the other settings on it. HARNESS-162's own row ("then
+take that line out") and `README.md` keep their words.
 
 *Amended 2026-12-24 (AM-1).* The block read "a line whose trimmed text
 is `"disableAllHooks": true` or `"disableAllHooks": true,`". It now
-reads a line by this rule, and the row above is unchanged.
+reads a line by this rule; the rule changes nothing in the row above.
 
 **The matching rule.** The file is read a line at a time (the last line
 too, when it ends without a newline) and each line is judged alone, as
@@ -962,6 +971,7 @@ name, below the table.
 - PLANNED (2026-12-23, re-plan): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the contract whole, put the two open questions to the user and wrote in the answers.
 - RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - ADJUDICATE (2026-12-24, AM-1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Upheld.
+- RED (2026-12-24, AM-1's cases): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 
 ## Out of scope
 
@@ -1024,7 +1034,7 @@ new title begins `HARNESS-163`.
 | AC-3 | `phase` | `CLAUDECODE` unset, empty, `0`, `11`, `true`; `--force` for three readings and its place before the other two warnings; `show`, `board`, `clear`, and no `stat` in their traces |
 | AC-4 | `phase` | sourcing `_lib.sh` with both variables exported leaves both unset (`phase` is 84 new in all) |
 | AC-5 | `doctor`, `settings` | both rows of C-4 whole, in place, with the count and exit status, for every reading; from a terminal, nothing; the README paragraph by a function over a file, with a copy that fails per phrase (`settings`, 7) |
-| AC-6 | `doctor` (42 new with AC-5) | seven spellings over the two files, both files at once, `false`, a mention; `CLAUDECODE` set and unset; counted, exit 1; with nothing configured, exit 0 and every other line unchanged |
+| AC-6 | `doctor` (73 new with AC-5, 31 of them for AM-1) | seven spellings of the switch on a line of its own, over the two files, both files at once, `false`, a mention; C-4b rows 5, 6, 7 and 9 to 15 in `settings.local.json`, each beside the same text with `false` for `true` (row 17 is one of the twins), and the switch on the opening-brace line of `settings.json` with its twin; no row for C-4b rows 18 to 21, 23, 24, 25, 27 and 28; `CLAUDECODE` set and unset; counted, exit 1; with nothing configured, exit 0 and every other line unchanged |
 
 ## Handoff: RED -> GREEN
 
@@ -1047,7 +1057,10 @@ new title begins `HARNESS-163`.
        * anything discovered that changes the approach -->
 
 Written by the RED `test-developer` dispatch, 2026-12-24, on `f1d5e06` plus
-this phase's edits. The dispatch resolved to `claude-opus-5-6`.
+this phase's edits. The dispatch resolved to `claude-opus-5-6`. A second RED
+dispatch the same day, on `015bc63`, also `claude-opus-5-6`, added the cases
+AM-1 owes and the new wording of C-4 and C-4b: only `doctor.test.sh` and the
+two floors files changed, and the counts below are from its runs.
 
 **Commands.** The first runs everything this story added; one suite at a
 time is the same with one name.
@@ -1065,23 +1078,26 @@ No script, hook, `settings.json`, `VERSION`, state README or `sigpipe` suite.
 
     bash scripts/selftest.sh phase phase-guard spawns doctor settings floors
       last: 5 of 6 harness suite(s) FAILED.
-      log:  .claude/state/attest-logs/20261224T060832Z.34528.log (414s, exit 1)
+      log:  .claude/state/attest-logs/20261224T070441Z.478.log (405s, exit 1)
       phase: 101 passed, 57 failed
       phase-guard: 455 passed, 25 failed
       spawns: 164 passed, 7 failed
-      doctor: 214 passed, 30 failed
+      doctor: 234 passed, 41 failed
       settings: 110 passed, 1 failed
       floors: 9 passed, 0 failed
     bash scripts/gates.sh --fast
       last: All required gates passed (0 ran, 5 unconfigured, 0 known).
-      log:  .claude/state/attest-logs/20261224T062453Z.809.log (1s, exit 0)
+      log:  .claude/state/attest-logs/20261224T071131Z.1501.log (1s, exit 0)
     bash scripts/selftest.sh gates
       last: 1 harness suite(s) passed.
-      log:  .claude/state/attest-logs/20261224T061620Z.107394.log (402s, exit 0)
+      log:  .claude/state/attest-logs/20261224T061620Z.107394.log (402s, exit 0; the first dispatch's, not run again)
     bash scripts/check-sigpipe.sh
       check-sigpipe: scanned 70 shell file(s), 63 with pipefail, 0 finding(s)
     bash scripts/check-grep-count.sh
       check-grep-count: scanned 70 shell file(s), 0 finding(s)
+    bash scripts/selftest.sh sigpipe grep-count
+      sigpipe: 91 passed, 0 failed
+      grep-count: 38 passed, 0 failed
 
 `gates.sh --fast` exits 0 because every gate it reaches is unconfigured in
 this repository: it judges nothing, so it says nothing about these tests.
@@ -1091,11 +1107,11 @@ this repository: it judges nothing, so it says nothing about these tests.
 | `phase` | 74 | 158 | 57 |
 | `phase-guard` | 414 | 480 | 25 |
 | `spawns` | 158 | 171 | 7 |
-| `doctor` | 202 | 244 | 30 |
+| `doctor` | 202 | 275 | 41 |
 | `settings` | 104 | 111 | 1 |
 
 `selftest.sh` counts passes against a floor, so each of the five also prints
-`below the floor` until it is green. All 120 red assertions are this story's;
+`below the floor` until it is green. All 131 red assertions are this story's;
 no older one moved. Every assertion ran: nothing dies at import or half-way.
 
 **What fails, and why it is the right failure.** Each is red because the
@@ -1234,7 +1250,7 @@ All 7, by title:
     AC-1: Write docs/x.md: with a session id it leaves a stamp, and spawns what it does without one, at most 2
     AC-1: with no guard-alive directory yet, git status costs one mkdir and nothing else
 
-*`doctor`, 30.* Neither row exists.
+*`doctor`, 41.* Neither row exists.
 
     HARNESS-163 AC-5: a stamp 0 seconds old: the ok row with the stamp's age, and exit 0
          expected:   ok       guard        phase-guard.sh last ran 0s ago in this session
@@ -1243,12 +1259,18 @@ All 7, by title:
          exit 0
     HARNESS-163 AC-6: settings.local.json holds it: the MISSING row naming the file, counted, exit 1
          expected:   MISSING  .claude/settings.local.json holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
-                        take the line out and restart Claude Code
+                        take the setting out and restart Claude Code
+         counted 1, exit 1
+         actual:
+         counted 0, exit 0
+    HARNESS-163 AC-6: settings.local.json, the whole file on one line: the MISSING row naming the file, counted, exit 1
+         expected:   MISSING  .claude/settings.local.json holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
+                        take the setting out and restart Claude Code
          counted 1, exit 1
          actual:
          counted 0, exit 0
 
-All 30, by title:
+All 41, by title:
 
     AC-5: a stamp 0 seconds old: the ok row with the stamp's age, and exit 0
     AC-5: a stamp 899 seconds old: the ok row with the stamp's age, and exit 0
@@ -1276,6 +1298,17 @@ All 30, by title:
     AC-6: settings.local.json ends in it, with no newline: the MISSING row naming the file, counted, exit 1
     AC-6: settings.json holds it with a comma after it: the MISSING row naming the file, counted, exit 1
     AC-6: settings.json holds it as its last entry, no comma: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, the whole file on one line: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, the whole file on one line, no spaces: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, the whole file on one line, CRLF: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, a line of its own, no space after the colon: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, a line of its own, three spaces after the colon: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, a line of its own, tabs round the colon: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, a line of its own, a space before the colon: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, one line, other settings before and after it: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, one line, the same word as a value before it: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.local.json, one line, another key false before it: the MISSING row naming the file, counted, exit 1
+    AC-6: settings.json, on the line of its opening brace: the MISSING row naming the file, counted, exit 1
     AC-6: both files hold it: a row for each, two counted, exit 1
     AC-6: with CLAUDECODE=1 and a fresh stamp: the same row beside the guard's ok row, one counted, exit 1
     AC-6: with CLAUDECODE=1 and no stamp: both MISSING rows, two counted, exit 1
@@ -1300,7 +1333,8 @@ All 30, by title:
   process for a fresh stamp on a GNU host.
 - `doctor.sh`: the new rows come after HARNESS-162's last line and before
   `  ok       .claude/harness/paths.conf`, with nothing else between; every
-  line whole, leading spaces included.
+  line whole, leading spaces included. AC-6's row comes from C-4b's rule,
+  wherever on its line the switch stands, one row and one count per file.
 - The clock is asked as `date +%s`, one argument; the BSD reading as
   `stat -f %m -- <file>`, after `stat -c %Y` gave no digits. The stand-ins
   answer only those.
@@ -1311,7 +1345,9 @@ All 30, by title:
 line DV-1 mutates (no test reads that line); whether one function or two
 takes the reading; the order of C-4's row and C-4b's; the stamp for
 `"session_id": "x"` with a space after the colon (C-1 measured none, and no
-test pins it); the rest of the README paragraph.
+test pins it); the rest of the README paragraph; and what C-4b leaves open: the key
+and `true` on different lines (29, 30), a nested key (33), a carriage return in
+the middle of a line. C-4b rows 8, 22, 26, 31 and 32 have no case of their own.
 
 **Passed on arrival, and what earns each.** Every one was run again on
 mutants of a scratch candidate (below). "Alone" means nothing else went red.
@@ -1330,6 +1366,7 @@ mutants of a scratch candidate (below). "Alone" means nothing else went red.
 | `phase`: premises, 3, and T-2's "changed neither", 1 | the premises read the fixture; T-2 is refused today by its dependency, so nothing moves either way |
 | `doctor`: terminal output, 5, and the unconfigured tree's other lines, 1 | candidate testing `CLAUDECODE` for any value: `0`, `11`, `true` red, alone. The rest are the absent half of a red twin |
 | `doctor`: AC-6 without the line, `false` in each file, a mention, 4; the unconfigured tree's other lines, 1; the clock premise, 1 | candidate taking `false` too: the two `false` cases, alone; matching the word anywhere: the mention, alone |
+| `doctor`: AM-1's no-row cases, 20: eleven `false` twins, nine lines that hold the letters and `true` | each twin is its red partner with one word changed; the mutants of C-4b's rule under "The candidate for AM-1" turn every one of the 20 red |
 | `settings`: six controls | each expects its own exact complaint, and the good text expects silence |
 
 AC-4's assertion before its line was added:
@@ -1340,7 +1377,9 @@ AC-4's assertion before its line was added:
 
 **The candidate.** A clone in the session's scratch directory with C-1's
 block, C-2, C-3, C-4, C-4b and C-9 applied, and `sigpipe`'s address moved. It
-is not in the tree and GREEN does not need it. Run on it, whole suites:
+is not in the tree and GREEN does not need it. This part is from before AM-1:
+its `doctor` numbers are of the 244-assertion suite and the 42-assertion block.
+Run on it, whole suites:
 
     phase: 158 passed, 0 failed
     phase-guard: 480 passed, 0 failed
@@ -1374,6 +1413,39 @@ Its mutants, each of this story's block (`spawns`: the whole suite):
     doctor.sh, `false` matches too           40 passed, 2 failed
     doctor.sh, settings.json not read        39 passed, 3 failed
     doctor.sh, the word matched anywhere     41 passed, 1 failed
+
+**The candidate for AM-1.** A copy of that candidate with C-4b's four clauses
+in `doctor.sh` (builtins only) and the new wording. This story's `doctor`
+block on it, and on mutants of the rule:
+
+    C-4b's rule                                       73 passed, 0 failed
+    the rule before AM-1 (trimmed whole line)          62 passed, 11 failed
+    `false` matches too                                59 passed, 14 failed
+    clause 1 (backslash) dropped                       72 passed, 1 failed
+    clause 4 (what follows `true`) dropped             71 passed, 2 failed
+    only the first occurrence on the line tried        72 passed, 1 failed
+    the key without its opening quote                  71 passed, 2 failed
+    letters allowed before the closing quote           71 passed, 2 failed
+    any `true` later on the line                       68 passed, 5 failed
+    the string "true" taken as true                    72 passed, 1 failed
+    backslashes removed from the line first            72 passed, 1 failed
+    backslashes removed, and clause 4 dropped          68 passed, 5 failed
+    settings.json not read                             69 passed, 4 failed
+
+The `false` mutant's 14 are the two older `false` cases, the eleven twins and
+"false, and another key true after it":
+
+    FAIL HARNESS-163 AC-6: settings.local.json, the whole file on one line, but false: no row, and every line as it is without the file
+    FAIL HARNESS-163 AC-6: settings.json, on the line of its opening brace, but false: no row, and every line as it is without the file
+    FAIL HARNESS-163 AC-6: settings.local.json, one line, false, and another key true after it: no row, and every line as it is without the file
+
+What turns each of the other eight red: the string "true", its own mutant;
+letters and a digit after `true`, clause 4 dropped; a key that ends in the same
+letters, no opening quote; one that begins with them, letters before the
+closing quote; a key ending in an escaped quote, clause 1 dropped (alone); the
+word as a value, any `true` later on; the text inside a string, only the mutant
+with backslashes removed and clause 4 dropped, because either half alone still
+refuses it. The pre-AM-1 rule's 11 are the 11 new ones red today.
 
 **Expected value of every negative control.** The ones marked "candidate"
 are claims until GREEN measures them against the shipped files.
@@ -1424,13 +1496,11 @@ which sees the 25; it goes green when `phase-guard` does.
   them.** C-10's order still holds.
 - **Do not add `2>&1`, a comment or a second statement to the write line.**
   The control's `sed` is anchored at both ends.
-- **A switch written on one line is not seen.** AC-6 and C-4b read a line
-  whose trimmed text is the switch. `{ "disableAllHooks": true }` as the
-  whole of `settings.local.json`, or `"disableAllHooks":true` with no space,
-  is the same setting to a JSON reader and prints no row. That is the
-  criterion as approved; no test pins it either way. For the product owner:
-  the published instruction says to put the line in by hand, and a file
-  created for it may well be one line.
+- **A switch written on one line is seen, and pinned (AM-1).** Comparing the
+  trimmed line, as `doctor.sh` does for `onFailure`, is not enough: read
+  C-4b's rule. Try every occurrence of the key on the line, not only the first
+  (row 14 is the one case that tells), and look at the character before the
+  opening quote (row 27 is the one case that tells).
 - **Not covered:** macOS (`touch -d`, BSD `stat`, `: >` on an empty file).
   The BSD branch is driven by a stand-in, not by BSD.
 - **One call was refused by the phase lock**, not by a timeout: a compound
@@ -1612,3 +1682,23 @@ which sees the 25; it goes green when `phase-guard` does.
   `sed -i` on a bare `floors.conf` was judged as a root-level path. Not
   reproduced by the orchestrator in five simple spellings against the live
   guard. Cause not known; the call went through with the full path.
+- RED closed (2026-12-24): 131 assertions fail (doctor 41, phase 57,
+  phase-guard 25, spawns 7, settings 1), all this story's, checked in the
+  attested log; both records `fresh`.
+- **A bug in the phase lock, found here and not this story's.** Cause of the
+  two refusals above (`floors.conf`, and an adjudicator's `fns.sh`): the
+  guard resolves every relative target in a Bash command against the
+  directory of the command's LAST `cd`, also for a write that comes before
+  it. It fails open as well as shut. Asked of the live guard (identical to
+  `main`'s, d8293c6) by piping hook input, in RED, nothing written;
+  SCRATCH is a directory outside the repository:
+
+    DENIED   echo a > src/main.ts
+    allowed  echo a > src/main.ts; cd SCRATCH
+    allowed  echo a > src/main.ts && cd .claude/tests && ls
+    allowed  cd src; echo a > main.ts; cd SCRATCH
+    allowed  cd SCRATCH && echo a > fns.sh
+    DENIED   cd SCRATCH && echo a > fns.sh; cd /d/agentic-dev-harness && git status
+
+  It needs a story of its own, not yet in the backlog. GREEN here leaves the
+  guard's path resolution alone.

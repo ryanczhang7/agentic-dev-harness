@@ -1044,7 +1044,7 @@ exit 0" "$(h163_rows)
 exit $rc"
 }
 H163_LOOK="               the phase lock may not be judging this session's writes. Look for:
-               \"disableAllHooks\": true left in .claude/settings.local.json (take the line out, restart Claude Code)
+               \"disableAllHooks\": true left in .claude/settings.local.json (take the setting out, restart Claude Code)
                a session started in a folder whose .claude/settings.json does not run phase-guard.sh
                a harness in that folder from before this check (its doctor prints no guard row)"
 h163_miss() {
@@ -1125,7 +1125,7 @@ cp "$H163_W/conf" "$H163/.claude/harness/project.conf"
 describe "HARNESS-163 AC-6: doctor names \"disableAllHooks\": true left in a settings file, from any terminal"
 
 H163_SW='holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
-               take the line out and restart Claude Code'
+               take the setting out and restart Claude Code'
 H163_ONL="  MISSING  .claude/settings.local.json $H163_SW"
 H163_ONS="  MISSING  .claude/settings.json $H163_SW"
 cp "$H163/.claude/settings.json" "$H163_W/settings.json"
@@ -1174,6 +1174,50 @@ h163_plain; h163_put '  "disableAllHooks": false,'
 h163_same "settings.json holds it as false"
 h163_plain; printf '{\n  "x": "\\"disableAllHooks\\": true",\n  "disableAllHooksToo": true\n}\n' > "$H163_LOCAL"
 h163_same "settings.local.json only talks about it"
+
+# The switch anywhere on a line (AM-1, C-4b's table; the numbers are its rows).
+# h163_line <text>   settings.local.json is this text and a newline.
+h163_line() { h163_plain; printf '%s\n' "$1" > "$H163_LOCAL"; }
+# h163_twin <what> <text>   With the text the row; with each `true` in it made
+# `false`, and nothing else changed, no row.
+h163_twin() {
+  h163_line "$2"; h163_switch "settings.local.json, $1" "$H163_ONL"
+  h163_line "${2//true/false}"; h163_same "settings.local.json, $1, but false"
+}
+_cr=$'\r'; _tab=$'\t'
+h163_twin "the whole file on one line" '{ "disableAllHooks": true }'                               # 5, 17
+h163_twin "the whole file on one line, no spaces" '{"disableAllHooks":true}'                       # 6
+h163_twin "the whole file on one line, CRLF" "{ \"disableAllHooks\": true }$_cr"                   # 7
+h163_twin "a line of its own, no space after the colon" $'{\n  "disableAllHooks":true\n}'          # 9
+h163_twin "a line of its own, three spaces after the colon" $'{\n  "disableAllHooks":   true,\n  "env": {}\n}' # 10
+h163_twin "a line of its own, tabs round the colon" "{
+  \"disableAllHooks\"$_tab:${_tab}true
+}"                                                                                                 # 11
+h163_twin "a line of its own, a space before the colon" $'{\n  "disableAllHooks" : true\n}'        # 12
+h163_twin "one line, other settings before and after it" '{ "env": {}, "disableAllHooks": true, "model": "x" }' # 13
+h163_twin "one line, the same word as a value before it" '{ "a": "disableAllHooks", "disableAllHooks": true }' # 14
+h163_twin "one line, another key false before it" '{"x": false, "disableAllHooks":true}'           # 15
+# The same in settings.json: on its first line, the guard's hook left as it is.
+for _v in true false; do
+  h163_plain
+  sed "1s/^{/{\"disableAllHooks\":$_v,/" "$H163_W/settings.json" > "$H163/.claude/settings.json"
+  if [ "$_v" = true ]; then h163_switch "settings.json, on the line of its opening brace" "$H163_ONS"
+  else h163_same "settings.json, on the line of its opening brace, but false"; fi
+done
+# Lines that hold the letters and `true`, and not the setting as true.
+while IFS='|' read -r _what _text; do
+  h163_line "$_text"; h163_same "settings.local.json, one line, $_what"
+done <<'EOF_LINES'
+false, and another key true after it|{"disableAllHooks": false, "x": true}
+the string "true"|{ "disableAllHooks": "true" }
+true run on into letters|{ "disableAllHooks": trueish }
+true run on into a digit|{ "disableAllHooks": true1 }
+a key that ends in the same letters|{ "notdisableAllHooks": true }
+a key that begins with the same letters|{ "disableAllHooksToo": true }
+the text inside a string, its quotes escaped|{ "x": "\"disableAllHooks\": true" }
+a key that ends in an escaped quote and the word|{ "a\"disableAllHooks": true }
+the word as a value, and another key true|{ "a": "disableAllHooks", "b": true }
+EOF_LINES
 
 # Both files: a row each, in either order, each with its own second line.
 h163_put '  "disableAllHooks": true,'
