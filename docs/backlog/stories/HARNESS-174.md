@@ -4,8 +4,8 @@ title: The phase guard judges each write in the directory the shell is in at tha
 slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -307,6 +307,23 @@ the root at a path it can name (absolute), or unknown.
 | `cd` as one side of `\|`, or followed by `&` or `\|\|` | read as if it ran and succeeded in the outer shell, as today | unchanged, a stated limit |
 | `pushd`, `popd`, `git -C`, `make -C`, `env -C`, `bash -c '...'` | not read as a change of directory, as today | unchanged, out of scope |
 
+*Amended 2026-12-24 (RED), three corrections to the table, measured on the
+guard at `1c78049`. The first two are pinned by a row each under AC-5:*
+
+- "Heredoc bodies ... data, as today" is not quite today's answer. The
+  masker keeps a body's newlines raw, so a body line that is the word `cd`
+  alone is read as a bare `cd` today: `cat > docs/x.md <<EOF`, `cd`,
+  `EOF`, `rm src/main.ts` is allowed. The rule stands (data) and is now
+  judged exactly, so the function has to know where a body ends.
+- A backslash-newline is `\010` in the masked text. At the start of a word
+  it is white space, so in `cd OUT && \`, newline, `cd ROOT && rm
+  src/main.ts` the second `cd` counts. Today's guard misses that `cd` and
+  allows the `rm`.
+- The `)` of a `case` pattern written inside a `( ... )` closes that
+  parenthesis early: `( case x in x) cd OUT;; esac ); touch src/main.ts`
+  stays allowed, as today. A stated limit, not tested. The rule for a `)`
+  with no `(` open is tested.
+
 "Unchanged" rows keep today's verdicts, wrong ones included; `## Notes`
 has what was measured for each, and `## Out of scope` says they stay.
 
@@ -347,6 +364,13 @@ has what was measured for each, and `## Out of scope` says they stay.
   is what keeps AC-8's ceilings: `cd src && echo x > main.ts` has one piece
   worth parsing. The trigger list must stay a superset of what the parser
   keys on, as the guard's header argues for the fast path.
+  *Amended 2026-12-24 (RED): this test is off when
+  `HARNESS_GUARD_NO_FASTPATH` is `1`, like the fast path.* The guard's
+  header promises that every call is then parsed as before, and three
+  existing `spawns` assertions hold it to that (`HARNESS-128 AC-1` control,
+  twice, and `AC-5`: `git status` with the switch spawns at least 4). A
+  candidate built as this bullet first read spawned 2 and failed all
+  three.
 - **What stays per command, computed once from the whole masked text:**
   the masking, `ASSIGNMENTS` (lines 313-314; a variable assigned before a `cd`
   is still that variable after it), `EXEMPT` (lines 320-330), and the
@@ -368,6 +392,13 @@ has what was measured for each, and `## Out of scope` says they stay.
 - Rejected: giving `write_candidates` positions to print. Its output is
   pinned by `lib.test.sh`, which calls it
   directly, and every caller would change.
+- *Amended 2026-12-24 (RED), a cost the process count cannot see.* `read`
+  takes a pipe one byte at a time, and joining a piece from one record per
+  line is dearer still. On a 250 KB heredoc followed by a `cd`: today's
+  guard 1.3 s, a candidate that emitted one record per line 5.6 s, one that
+  emitted whole pieces 3.0 s (one run each, Windows). The hook's limit is
+  15 s and it blocks. Emit whole pieces, not lines, and time a large heredoc
+  in C-9 step 2. No criterion covers it and no test pins it.
 
 **C-4. Finding 1, in shape.** `phase-guard.sh:85-88`. Take
 `__pg_head=${HOOK_INPUT:0:4096}` and run both expansions on `__pg_head`;
@@ -404,6 +435,11 @@ by the boundary leaves a stamp under the cut name.
   Of these, `command_cwd` costs 4 with no `cd` in the command (`grep`, `tr`,
   `grep`, `sed`) and one more per `cd`.
 - CPU seconds, user plus system, guard on N and on W: `## Context`.
+- *Added 2026-12-24 (RED).* The fifth AC-8 row, "not measured" there,
+  spawns 14 today. All counts are the instrument's, and it misses some:
+  `write_candidates` runs its awk, grep and second sed under `2>/dev/null`,
+  which swallows their trace, so each parse costs three processes more than
+  the number says, today and after.
 
 **C-6. Oracle partition.**
 
@@ -677,6 +713,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-24): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the plan against `command_cwd` and the candidate loop, and reproduced six of its rows on a scratch clone in RED.
+- RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 ## Out of scope
 
 The Feature Developer stops at the directory a relative target is resolved
@@ -723,28 +760,327 @@ against, and at the three lines that read the session id.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Written 2026-12-24 (RED). 92 new assertions, every title beginning
+`HARNESS-174 AC-<n>`. No existing assertion was edited or removed.
+
+| Where | What | Level |
+|---|---|---|
+| `phase-guard.test.sh`, blocks `HARNESS-174 AC-1` to `AC-5`, 47 assertions | AC-1 (11), AC-2 (7), AC-3 (12), AC-4 (7), AC-5 (10): one guard call and one assertion per row, on the whole answer | the real hook, hook input on stdin, one fixture |
+| the same suite, block `HARNESS-174 AC-6`, 5 assertions | the CPU ratio of N to W; the stamp of each run; the late id; the id cut at the boundary; an id that just fits | the real hook, input files, no story active |
+| `spawns.test.sh`, block `HARNESS-174 AC-8`, 40 assertions | `h129_bound` on the five commands: verdict, empty log, reached `classify`, ceiling, each without and with `cwd` | process trace |
+| existing suites | AC-7 and AC-8's unchanged ceilings: `phase-guard`, `guard-equiv`, `spawns`, `lib` as they stand | unchanged |
+| `floors.conf`, `floors.test.sh` | `phase-guard` 480 to 532, `spawns` 171 to 211 | |
+
+"Allowed" is one comparison of status 0, stdout, stderr and the decline log
+all empty. "Denied on `p`" is status 0, stderr empty, a deny decision, and
+the text of the `path:` line, whole, equal to `p`.
+
+Eight rows are not in the criteria's tables. They pin C-2, C-3 or the
+criterion's own definition: `cd OUT > src/out.ts`; the `)` of a `case`
+pattern; two skipped targets give two log lines; an absolute `cd` makes an
+unknown directory known again; a relative one does not; a heredoc body line
+that is the word `cd` alone; a `cd` after a backslash-newline; and AC-5's whole word list in one command.
+There is no new test in `lib.test.sh`: the criteria are all at the hook, and
+the new function's name and output stay GREEN's.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+Written 2026-12-24 by the RED dispatch, resolved to `claude-opus-5-6`.
+
+**1. The command.**
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh phase-guard spawns lib floors
+
+About 6 minutes on this Windows host. Two of the four suites are red, only
+on this story's assertions; `lib` and `floors` are green. The whole output is
+in the log named below. `phase-guard` alone:
+`bash .claude/tests/phase-guard.test.sh`.
+
+The runs this handoff describes, both on tree `56715addc261`, the final one:
+
+    bash scripts/selftest.sh phase-guard spawns lib floors
+    exit:     1, duration 349s
+    last:     2 of 4 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261224T183251Z.493258.log
+
+    bash scripts/gates.sh --fast
+    exit:     0
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261224T183846Z.543366.log
+
+The second is not evidence of anything: no gate is configured here. Counts
+before and after: `phase-guard` 480 passed, then 499 passed and 33 failed;
+`spawns` 171 passed, then 207 passed and 4 failed; `lib` 356 and `floors` 9,
+unchanged and green. The two red suites also report themselves below their
+new floor, until the red assertions pass.
+
+**2. The failure, and why it is the right one.** 37 assertions are red: 33 in
+`phase-guard`, 4 in `spawns`. Each fails by comparison on the verdict, the
+path, the log or the stamp, in a suite that runs to its count line. No file
+fails to load. Every row of AC-1 to AC-5 showed exactly the criterion's
+"today" value. From the log:
+
+      HARNESS-174 AC-1: a write before a cd is judged where it is written
+        FAIL HARNESS-174 AC-1: echo a > src/main.ts; cd OUT
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: rm src/main.ts && cd docs && ls
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: cd src; rm main.ts; cd OUT
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: cd src && touch new.ts && cd ../docs && touch new.md
+             expected: denied on src/new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: rm src/main.ts (newline) cd OUT
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: rm src/main.ts; cd "$HOME"
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: rm src/main.ts; cd -
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: rm src/main.ts; cd
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-1: rm src/main.ts; cd ~/x
+             expected: denied on src/main.ts
+             actual:   allowed
+      HARNESS-174 AC-2: a write between a cd away and a cd back is judged where it is written
+        FAIL HARNESS-174 AC-2: cd OUT && touch fns.sh; cd ROOT && git status
+             expected: allowed
+             actual:   denied on fns.sh
+        FAIL HARNESS-174 AC-2: cd OUT && rm -rf src; cd ROOT/src
+             expected: allowed
+             actual:   denied on src/src
+        FAIL HARNESS-174 AC-2: cd ROOT/docs; touch x.conf; cd ROOT; git status
+             expected: allowed
+             actual:   denied on x.conf
+        FAIL HARNESS-174 AC-2: cd docs && touch x.conf && cd .. && git status
+             expected: allowed
+             actual:   denied on x.conf
+        FAIL HARNESS-174 AC-2: rm main.ts; cd .. (cwd ROOT/src)
+             expected: denied on src/main.ts
+             actual:   denied on main.ts
+      HARNESS-174 AC-3: a cd inside ( ) or $( ) ends with it
+        FAIL HARNESS-174 AC-3: ( cd OUT; ls ); rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-3: x=$(cd OUT && pwd); rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-3: ( cd "$HOME"; ls ); rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-3: ( cd OUT; ls ) > src/out.ts
+             expected: denied on src/out.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-3: cd src && ( cd ../docs && touch new.md ) && rm main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-3: ( cd docs ); touch new.ts
+             expected: denied on new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-3 (C-2): cd OUT > src/out.ts
+             expected: denied on src/out.ts
+             actual:   allowed
+      HARNESS-174 AC-4: a cd the guard cannot follow hides only what comes after it, and says so
+        FAIL HARNESS-174 AC-4: rm src/main.ts; cd -; rm src/lib/layer-imports.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-4: cd "$TMPDIR" && rm -rf src: allowed, and the log names each target skipped: src
+             expected: exit 0
+             stdout []
+             stderr [], log [declined T-1 in RED: unaccountable directory for src
+             ]
+             actual:   exit 0
+             stdout []
+             stderr [], log []
+        FAIL HARNESS-174 AC-4: cd - && rm src/a.ts src/b.ts: allowed, and the log names each target skipped: src/a.ts src/b.ts
+             expected: exit 0
+             stdout []
+             stderr [], log [declined T-1 in RED: unaccountable directory for src/a.ts
+             declined T-1 in RED: unaccountable directory for src/b.ts
+             ]
+             actual:   exit 0
+             stdout []
+             stderr [], log []
+        FAIL HARNESS-174 AC-4 (C-2): cd -; cd ROOT/src; rm main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-4: cd -; cd src; rm main.ts: allowed, and the log names each target skipped: main.ts
+             expected: exit 0
+             stdout []
+             stderr [], log [declined T-1 in RED: unaccountable directory for main.ts
+             ]
+             actual:   exit 0
+             stdout []
+             stderr [], log []
+      HARNESS-174 AC-5: the word cd changes the directory only where the shell would run it
+        FAIL HARNESS-174 AC-5: echo cd OUT; rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5: grep -n cd OUT/x; rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5: cat > docs/x.md <<EOF (newline) cd (newline) EOF (newline) rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5: cd OUT && \ (newline) cd ROOT && rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+      HARNESS-174 AC-6: the session id is read from the first 4096 characters of the input
+        FAIL HARNESS-174 AC-6: 512 KB with no tool_input key costs at most 3 times the CPU of the same bytes with it
+             expected: at most 3 times
+             actual:   more than 3 times: 6483 ms without the key, 748 ms with it
+        FAIL HARNESS-174 AC-6: an id after a field of 4096 characters leaves no stamp
+             expected:
+             actual:   guard-alive/h174-late
+        FAIL HARNESS-174 AC-6: an id whose closing quote is character 4097 leaves no file of any name
+             expected:
+             actual:   guard-alive/h174-cut
+    phase-guard: 499 passed, 33 failed
+      HARNESS-174 AC-8  a command that changes directory costs a bounded number of processes
+        FAIL HARNESS-174 AC-8: rm src/main.ts; cd docs: denies src/main.ts
+             expected to contain: path:     src/main.ts\n  category:
+             actual:
+        FAIL HARNESS-174 AC-8: rm src/main.ts; cd docs, cwd in the input: denies src/main.ts
+             expected to contain: path:     src/main.ts\n  category:
+             actual:
+        FAIL HARNESS-174 AC-8: ( cd docs && echo a > notes.md ); rm src/main.ts: denies src/main.ts
+             expected to contain: path:     src/main.ts\n  category:
+             actual:
+        FAIL HARNESS-174 AC-8: ( cd docs && echo a > notes.md ); rm src/main.ts, cwd in the input: denies src/main.ts
+             expected to contain: path:     src/main.ts\n  category:
+             actual:
+    spawns: 207 passed, 4 failed
+
+- AC-1, AC-3: "allowed" where the write lands in frozen source, because the
+  one directory is the one the command ends in.
+- AC-2: refused on a path the command never writes, for the same reason.
+- AC-4: the log is empty where a target was skipped.
+- AC-5: the word `cd` as an argument, or as data, moved the directory.
+- AC-6: the ratio, and two ids found outside the head.
+- AC-8: two of the five commands are allowed today, so their denial fails, in
+  both input shapes. The ceilings themselves hold today.
+
+**3. Files touched.** `.claude/tests/phase-guard.test.sh` (AC-1 to AC-6, 52
+assertions), `.claude/tests/spawns.test.sh` (AC-8, 40),
+`.claude/tests/floors.conf` and `floors.test.sh` (532 and 211), this story.
+`_lib.sh`, `_spawns.sh`, `guard-equiv`, the payloads and the golden are not
+touched, and the diff of the two suites removes no line except where the
+`floors` table and conf change their two numbers.
+
+**4. What the tests pin, and what they leave to you.** They call no function
+of `lib.sh`; everything goes through the hook.
+
+- Pinned: the verdict; the `path:` line, whole; status 0 and an empty stderr
+  on every row; an empty log on an "allowed" row; the log line
+  `declined T-1 in RED: unaccountable directory for <target>`, whole, one per
+  skipped target and in the order the targets are judged (`sort -u` within a
+  piece); 4096 to the character (a closing quote at 4096 leaves the stamp, at
+  4097 no file); the five ceilings.
+- Pinned by the deferred verifications, not by a test: C-3's two marked lines
+  of `lib.sh`, spelled as C-3 has them. `mutate.sh` finds them by comment.
+- Free: the name `command_segments`, its record format, whether it is awk or
+  bash, whether pieces are merged, the helper names, and how the guard's loop
+  is laid out.
+
+**5. Passed on arrival, and what earns each.** 19 in `phase-guard`, 36 in
+`spawns`. RED built a candidate of the two hooks in a clone outside the tree
+and broke it on purpose; each mutant below ran against the new blocks only.
+All 92 new assertions pass on the candidate. The mutants of the shipped code
+are DV-1 and DV-3, which are GATES'. RED does not claim them.
+
+| Mutant of the candidate | Arrival-green assertions it turned red |
+|---|---|
+| no `cd` is recognised (DV-3's expression) | AC-1 control 2; AC-3 controls, all 4; the `case` row; AC-5 controls, all 6; the denials of AC-8 rows 1, 2 and 5 |
+| the directory is always unknown | AC-1 control 1; AC-4 control; AC-8, every "leaves the decline log empty" |
+| only the first `cd` is applied | AC-2 controls, both |
+| a `)` with no `(` open resets the directory | the `case` row, alone |
+| absolute targets are skipped too while the directory is unknown | AC-4, `cd - && rm ROOT/src/main.ts`, alone |
+| `until` left out of the word list | AC-5's word-list row, alone |
+| head of 10 characters | AC-6, the two stamps; the id that just fits |
+| head of 4095 characters | AC-6, the id that just fits, alone |
+| no piece is judged | AC-8, every "reached classify"; every denial |
+| 18 extra processes per parsed piece | AC-8, all ten ceilings (27, 27, 27, 49, 49) |
+
+Mutants ran against the first candidate and 51 of the 52 `phase-guard`
+assertions; the backslash-newline row was added after, with its own mutant on
+the second candidate.
+
+Red on arrival, checked the same way: DV-1's expression turned red all nine
+AC-1 rows, all five AC-2 rows, `cd OUT > src/out.ts`, AC-4's first row, its
+control, and AC-8's third row. Leaving out the closing-quote test turned red
+the cut-off id alone; leaving out heredoc bodies the heredoc row alone;
+leaving out `\010` the backslash-newline row alone.
+
+DV-3 does not reach AC-1's first control, AC-2's two controls or AC-4's
+control: rows 2 and 3 of the table do, on the candidate only.
+
+**6. Expected value of each negative control.** Measured on today's guard and
+on the candidate. GREEN confirms them on the shipped code.
+
+| Control | Limit | Today | Candidate |
+|---|---|---|---|
+| CPU, N over W at 512 KB, Windows | 3 | 7.2 to 9.5 (4 runs) | 0.96 to 1.07 (10 pairs, other suites running) |
+| the same, Linux (bash 5.2, WSL) | 3 | 42 to 49 (8 pairs) | 1.00 to 1.16 (8 pairs) |
+| id closing at character 4096 | leaves its stamp | yes | yes |
+| id closing at 4097; id after 4096 letters | no file | a stamp each | none |
+| `cd src && echo x > main.ts` | 16 | 13 | 9 |
+| `cd src && cd ../docs && cd ../src && rm main.ts` | 18 | 15 | 9 |
+| `rm src/main.ts; cd docs` | 16 | 11, allowed | 9 |
+| `( cd docs && echo a > notes.md ); rm src/main.ts` | 26 | 12, allowed | 13 |
+| `cd docs && echo a > notes.md; cd ../src && touch new.ts` | 26 | 14 | 13 |
+| `echo hi > docs/x.md`; `echo hi > src/main.ts`; the variable `sed` | 10; 12; 17 | 10; 12; 17 | 6; 8; 13 |
+
+Counts are the same with and without `cwd`, and the candidate's are the same
+on Linux. 3 times is safe on both hosts. The ceilings are met with room: they
+do not notice a guard that parses every piece (12, 18, 9, 16, 16), which is also
+what these commands cost with `HARNESS_GUARD_NO_FASTPATH=1`: the second is then
+exactly at its ceiling. A tighter
+number is the product owner's to set.
+
+**7. C-7's lists, checked again on this tree.** `command_cwd` has one caller,
+`phase-guard.sh:337`, and two labels, `spawns.test.sh:392` and `:394`. The
+pinned `cd` commands are the ones listed. The 16 suites that read
+`hooks/lib.sh` are the 16 listed. `sigpipe`'s twelve addresses are all under
+`scripts/`. The decline log is also named in `.claude/harness/rules.md` and
+`.claude/tests/rules-corpus.txt`, by file name only.
+
+**8. What the candidate taught.** It confirmed what the plan had only read:
+every "denied on" answer; all 480 older `phase-guard` assertions, the 171 of
+`spawns` (after the C-3 correction below), `lib`, and
+`guard-equiv` with the golden unedited, fast path on and off; and
+`write_candidates` giving the same targets for the pieces as for the whole
+(18 harmless commands, 55 pieces, no difference). The new blocks also pass on
+Linux (bash 5.2), with gawk and with mawk. It refuted three things,
+each now an amendment above: the piece test has to be off under
+`HARNESS_GUARD_NO_FASTPATH=1` (C-3), heredoc bodies are not wholly data
+today, and a backslash-newline hides a `cd` (C-2). Traps:
+
+- **Time.** C-3's last amendment. A 250 KB heredoc went from 1.3 s to 5.6 s
+  in the first version. A command with no `cd` needs no scan and no pipe.
+- **A redirect on the `cd` itself**, in all its spellings: `cd X 2>/dev/null`,
+  `cd 2>/dev/null X` (today's guard reads `2` as the directory), `2>&1`,
+  `&>`, `>|`. The `&` and `|` in them end no command.
+- **After `f()` the next word is in command position**, or the `cd` in
+  `f() { cd X; }` stops counting and a stated "unchanged" row moves.
+- **A `$( )` in the middle of a word or of a `cd`'s argument**: save and put
+  back the word, the position and the pending `cd`, not only the directory.
+- **`write_candidates` splits at `(` and `)` already**, so
+  `touch $(cd a; ls) src/main.ts` loses its last operand today and still
+  does. Not this story's.
+- **No record at all reads as "nothing to judge"**, which allows. If the
+  function's awk cannot run, the guard fails open, as the masker's does now.
+- `st[0]` unset under `set -u` ends the hook with status 1, which the client
+  reads as a refusal of every call.
+
+**9. Declined.** DV-1, DV-2 and DV-3 are GATES'. DV-1's and DV-3's
+expressions were tried on RED's candidate and did what the block says; that
+is not the shipped code, and DV-2 was not run at all.
 
 ## Regressions
 
@@ -882,3 +1218,23 @@ against, and at the three lines that read the session id.
 - **PLANNED dispatch:** `lead-po`, planned on `fable`, resolved to
   `claude-fable-5-2`.
 
+- PLANNED → RED (2026-12-24): no second planning dispatch. The one that wrote
+  this story ran on the PLANNED row the same day, on the same tree, and the
+  orchestrator read its criteria, contract and deferred verifications before
+  the PLANNED commit (`origin/main` has nothing newer). The two
+  decisions left for the user were put to them; they went on with
+  `/advance-story`, overruling neither.
+- RED, checked by the orchestrator (2026-12-24): both attested records
+  `fresh`; the log's 37 failures (phase-guard 33, spawns 4) all carry this
+  story's name and each shows the "today" answer its criterion gives; no
+  older assertion red, no suite died; the criteria are byte-identical to
+  the PLANNED commit; nothing of the suites under the real `guard-alive`.
+- For GREEN and the diff review: RED's candidate took 3.0 s on a 250 KB
+  heredoc followed by a `cd`, against 1.3 s today, with the hook blocking
+  at 15 s. No criterion covers it (C-3's amendment); GREEN times it before
+  installing and reports the number.
+- One RED call was denied by auto mode: a script holding a list of command
+  strings, many with `rm`, to be parsed and not run. The dispatch compared
+  the parser's output on `touch`, `cp` and `echo >` only, so for `rm`, `mv`
+  and `sed -i` "a piece gives the same targets as the whole command" rests
+  on the suites' verdicts.
