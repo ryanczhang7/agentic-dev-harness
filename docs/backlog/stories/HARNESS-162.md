@@ -4,8 +4,8 @@ title: A phase guard that cannot start, times out or crashes blocks the call ins
 slug: a-phase-guard-that-cannot-start-times-ou
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-162-a-phase-guard-that-cannot-start-times-ou
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 finds whether the client honours onFailure, and rewrites or withdraws this story. It shares phase-guard.sh, doctor.sh, their suites, the floors files and VERSION with HARNESS-163 and the rest: collisions, which touches: declares
 touches: [.claude/settings.json, .claude/hooks/phase-guard.sh, scripts/doctor.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/guard-equiv.test.sh, .claude/tests/doctor.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md, CLAUDE.md]
@@ -1697,3 +1697,5 @@ Verdict: Ship.
     exit:     0
     duration: 664s
     last:     19 harness suite(s) passed.
+- REVIEW -> DONE (2026-12-23). PR #256 merged as 34c1c36; no review comments, so no REVIEW dispatch. CI: `boundaries` 5 s (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51508945055), `gates` 2m48s, of which the self-test 2m44s, all 38 suites (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51508945068). The workflows set no job timeout, and nothing in the log reports one.
+- Follow-ups not yet in the backlog: (a) doctor's early exit 0, its `ok` for a cut-short `lib.sh`, the missing test for that file, and the one misread layout (diff review round 1, findings 2, 5, 6; DV-4's adjudication); (b) a damaged `paths.conf` (finding 3).
