@@ -5,7 +5,7 @@ slug: phase-sh-set-refuses-to-move-a-story-whe
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-163-phase-sh-set-refuses-to-move-a-story-whe
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 found what a script can know about its session, which decided where the stamp lives; it is DONE. HARNESS-162 shared phase-guard.sh, doctor.sh and their suites and has merged (release 182). The floors files and VERSION are shared with the rest: collisions, which touches: declares
 touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -772,6 +772,16 @@ expression to the line as built and say so. The suite ran in 34 seconds
 on 2026-12-23. Paste the red assertions, the suite's count line and
 `mutate.sh`'s restore line here.
 
+**DV-1, done at GATES, 2026-12-24.** Caught. One line changed, 57 of 158
+red: every AC-2 refusal, and AC-3's `--force` cases and `stat` count.
+None is older than this story. The first and the last two:
+
+    FAIL HARNESS-163 AC-2: CLAUDECODE=1 and no stamp: phase.sh set refuses, exit 1 and C-3's three lines
+    FAIL HARNESS-163 AC-3: --force with a stamp 901 seconds old goes on after C-3's warning
+    FAIL HARNESS-163 AC-3: show, board and clear date no stamp; control: set dates it, once
+    phase: 101 passed, 57 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_phase.sh.20261224T161040Z.969.bak) ===
+
 **DV-2. The real session agrees with the fixtures.** The fixtures set
 the key by hand; only a live session shows that the guard and `phase.sh`
 compute the same one, and no subagent's own hook input has ever been
@@ -801,6 +811,25 @@ the orchestrator. If only the subagent's row is `MISSING`, a subagent's
 hook input carries another id than its environment, and C-2 is wrong for
 subagents. Paste the four outputs and the subagent's.
 
+**DV-2, done at GATES, 2026-12-24**, steps 1 to 3 with the story in GREEN.
+The four outputs, in order, then the subagent's (`feature-developer`, whose
+environment had an id of 36 characters). No refusal but the one asked for;
+step 3 needed no `--force`.
+
+    -rw-r--r-- 1 ryanc 197609 0 Dec 24 10:10 /c/Users/ryanc/.cache/agentic-harness/guard-alive/50de93ba-4d5e-42a5-809d-92380e90a179
+    Thu Dec 24 10:10:10 CST 2026
+
+    error: no sign that the phase guard ran before this command: no stamp for this session at /c/Users/ryanc/.cache/agentic-harness/guard-alive/h163-dv2-never. Nothing was changed.
+    (its other two lines are C-3's, whole)
+    rc=1
+    7:  PHASE=GREEN
+
+    HARNESS-163 -> GATES
+    rc=0
+
+    ok       guard        phase-guard.sh last ran 2s ago in this session
+    ok       guard        phase-guard.sh last ran 1s ago in this session
+
 **DV-3. AC-4's control.** With `_lib.sh`'s line deleted, a session id
 that has no stamp and `CLAUDECODE=1`, the `phase` suite's existing `set`
 cases **must** fail: each is refused by C-3's check. RED cannot run
@@ -813,6 +842,16 @@ is under `.claude/state/`, which is ignored; it must hold no
 `guard-alive` before the run. Paste the red `set` assertions (at least
 one that existed before this story, by its name), the count line and
 the restore line here.
+
+**DV-3, done at GATES, 2026-12-24.** Caught. 89 of 158 red, 39 of them older
+than this story, `phase.sh set`'s own cases among them. The scratch
+directory held no `guard-alive`, before or after, and is removed.
+
+    FAIL it refuses on the wrong branch
+    FAIL on the right branch it moves
+    FAIL and the story did not move
+    phase: 69 passed, 89 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_tests__lib.sh.20261224T161231Z.6322.bak) ===
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
 put back", against the one suite that holds its assertion. DV-3 is owed
@@ -973,6 +1012,7 @@ name, below the table.
 - ADJUDICATE (2026-12-24, AM-1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Upheld.
 - RED (2026-12-24, AM-1's cases): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GREEN (2026-12-24): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- GATES (2026-12-24, DV-2 step 4 only): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports. No gate failed, so no other dispatch.
 
 ## Out of scope
 
@@ -1777,3 +1817,4 @@ which sees the 25; it goes green when `phase-guard` does.
 - For the diff review: the guard on a 2 MB input with no `"tool_input"` at
   all takes 91 s by GREEN's measurement, over the 15 s limit. The hook's
   tools always send that key, so no real call is known to have the shape.
+- GATES (2026-12-24): GREEN's full gate run stands, tree 67cd7aa0; not run again.
