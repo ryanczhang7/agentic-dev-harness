@@ -32,6 +32,15 @@ export HARNESS_PS_LISTING=/dev/null
 # run-queue.test.sh turns it on, per call, with a queue directory of its own.
 export HARNESS_RUN_QUEUE=off
 
+# phase.sh set refuses, and doctor.sh prints a guard row, when CLAUDECODE is 1
+# and the phase guard left no fresh stamp for CLAUDE_CODE_SESSION_ID
+# (HARNESS-163). A suite run from a Claude Code session inherits both, and its
+# fixtures would then be judged by the real session's stamp: green or red by how
+# long ago the guard last ran. Unset - unconditionally - every fixture run any
+# suite starts is a terminal's. Only phase.test.sh and doctor.test.sh set them,
+# per call, with an id and a queue directory of their own.
+unset CLAUDECODE CLAUDE_CODE_SESSION_ID
+
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
 

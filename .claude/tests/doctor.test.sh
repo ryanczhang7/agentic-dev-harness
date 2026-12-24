@@ -973,4 +973,283 @@ assert_eq "HARNESS-162 AC-5 (D-2): precondition: a settings.json with hooks, non
 h162_neither "a settings.json none of whose commands names phase-guard.sh"
 rm -rf "${H162:?}"
 
+# ---------------------------------------------------------------------------
+# HARNESS-163 AC-5 and AC-6 (Contract C-4, C-4b). Two rows about a lock that is
+# off without anything being broken: the guard's stamp for this session, inside
+# Claude Code only, and `"disableAllHooks": true` left in a settings file, from
+# any terminal.
+#
+# The fixture is HARNESS-162's shape: healthy but for what a case puts in it,
+# with a gate configured, so doctor reaches its count. Its settings.json is the
+# live one, so HARNESS-162's `ok` row is there and the new rows come after it.
+# Nothing here writes under the real $HOME, and the clock is the test's: a
+# `date` first on PATH, in a directory with no drive letter in its name.
+
+H163="$(make_project_fixture)"
+write_conf "$H163" <<'EOF'
+gate     | unit | required | . | printf 'Tests  1 passed (1)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+tr -d '\r' < "$REPO_ROOT/.claude/settings.json" > "$H163/.claude/settings.json"
+H163_W="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
+H163_W="$(cd "$H163_W" && pwd)"
+trap 'rm -rf "$FIX" "$MFX" "$_h24" "${H163:?}" "${H163_W:?}"' EXIT
+H163_LOCAL="$H163/.claude/settings.local.json"
+H163_Q="$H163_W/q"; H163_T=1700000000; H163_ID=h163-doctor
+H163_AT_ID="$H163_Q/guard-alive/$H163_ID"
+mkdir -p "$H163_W/bin" "$H163_W/nostat" "$H163_W/bsd"
+H163_REAL_DATE="$(command -v date)"; export H163_REAL_DATE
+cat > "$H163_W/bin/date" <<'EOF'
+#!/usr/bin/env bash
+if [ $# -eq 1 ] && [ "$1" = +%s ]; then printf '%s\n' "$H163_NOW"; exit 0; fi
+exec "$H163_REAL_DATE" "$@"
+EOF
+printf '#!/usr/bin/env bash\nexit 1\n' > "$H163_W/nostat/stat"
+cat > "$H163_W/bsd/stat" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1 $2" = '-f %m' ]; then printf '%s\n' "$H163_AT"; exit 0; fi
+printf 'stat: illegal option -- c\n' >&2; exit 1
+EOF
+chmod +x "$H163_W/bin/date" "$H163_W/nostat/stat" "$H163_W/bsd/stat"
+
+# h163_doctor [-u NAME]... [NAME=value]...   One run as from a Claude Code
+# session, changed by the arguments. Sets $out and $rc.
+h163_doctor() {
+  out="$( cd "$H163" && env CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$H163_ID" HARNESS_RUN_QUEUE_DIR="$H163_Q" \
+    H163_NOW="$H163_T" PATH="$H163_W/bin:$PATH" env "$@" bash scripts/doctor.sh 2>&1 )"; rc=$?
+}
+h163_term() { h163_doctor -u CLAUDECODE; } # the same, from a terminal
+# h163_stamp <age> [id]   The only stamp there is, <age> seconds old.
+h163_stamp() {
+  rm -rf "${H163_Q:?}"; mkdir -p "$H163_Q/guard-alive"
+  : > "$H163_Q/guard-alive/${2:-$H163_ID}"
+  touch -d "@$((H163_T - $1))" "$H163_Q/guard-alive/${2:-$H163_ID}"
+}
+# h163_rows   What the last run printed between HARNESS-162's `ok` row, its
+# three lines included, and the first harness-file row: the new rows, whole,
+# and where C-4 puts them.
+h163_rows() {
+  awk '$0 == "  ok       .claude/harness/paths.conf" { if (on) done = 1; on = 0 }
+       on { print }
+       $0 == "               by hand, repair what this script reports MISSING or BROKEN, then take that line out" { on = 1 }
+       END { if (!done) print "the settings row and the harness-file rows were not both found" }' <<< "$out"
+}
+# h163_ok <what> <n>, h163_miss <what> <reason>   The guard row of the last run
+# is C-4's `ok` or C-4's MISSING with its four lines, the second is counted,
+# and there is nothing else there.
+h163_ok() {
+  assert_eq "HARNESS-163 AC-5: $1: the ok row with the stamp's age, and exit 0" \
+    "  ok       guard        phase-guard.sh last ran ${2}s ago in this session
+exit 0" "$(h163_rows)
+exit $rc"
+}
+H163_LOOK="               the phase lock may not be judging this session's writes. Look for:
+               \"disableAllHooks\": true left in .claude/settings.local.json (take the setting out, restart Claude Code)
+               a session started in a folder whose .claude/settings.json does not run phase-guard.sh
+               a harness in that folder from before this check (its doctor prints no guard row)"
+h163_miss() {
+  assert_eq "HARNESS-163 AC-5: $1: the MISSING row and its four lines, counted, exit 1" \
+    "  MISSING  guard        no sign that phase-guard.sh ran in this session: $2
+$H163_LOOK
+counted 1, exit 1" "$(h163_rows)
+counted $(exact_lines '1 thing(s) missing.' "$out"), exit $rc"
+}
+
+describe "HARNESS-163 AC-5: inside Claude Code doctor says when the guard last ran in this session"
+
+assert_eq "HARNESS-163 premise: the stand-in for date answers +%s" "$H163_T" \
+  "$(H163_NOW="$H163_T" PATH="$H163_W/bin:$PATH" bash -c 'date +%s')"
+# The boundary phase.test.sh pins for phase.sh, on doctor's own copy of the
+# reading: 900 is fresh and 901 is not.
+for _age in 0 899 900; do
+  h163_stamp "$_age"; h163_doctor; h163_ok "a stamp $_age seconds old" "$_age"
+done
+h163_stamp -50; h163_doctor; h163_ok "a stamp dated ahead of the clock" 0
+for _age in 901 86400; do
+  h163_stamp "$_age"; h163_doctor
+  h163_miss "a stamp $_age seconds old" "the last stamp for this session is $_age seconds old (limit 900)"
+done
+h163_stamp 0 h163-another; h163_doctor
+h163_miss "no stamp but another session's" "no stamp for this session at $H163_AT_ID"
+rm -rf "${H163_Q:?}"; mkdir -p "$H163_AT_ID"; h163_doctor
+h163_miss "a directory where the stamp goes" "no stamp for this session at $H163_AT_ID"
+h163_stamp 0; h163_doctor PATH="$H163_W/nostat:$H163_W/bin:$PATH"
+h163_miss "a stat that cannot answer" "the stamp at $H163_AT_ID cannot be dated"
+h163_doctor H163_NOW=garbage
+h163_miss "a clock that prints garbage" "the stamp at $H163_AT_ID cannot be dated"
+h163_doctor PATH="$H163_W/bsd:$H163_W/bin:$PATH" H163_AT="$((H163_T - 900))"
+h163_ok "a stat that knows only the BSD spelling" 900
+H163_NOID="CLAUDE_CODE_SESSION_ID is unset or is not usable as a file name"
+h163_doctor -u CLAUDE_CODE_SESSION_ID; h163_miss "no CLAUDE_CODE_SESSION_ID" "$H163_NOID"
+h163_doctor CLAUDE_CODE_SESSION_ID=; h163_miss "an empty CLAUDE_CODE_SESSION_ID" "$H163_NOID"
+# Each of these has a fresh stamp under its own name.
+_128="h163-$(printf '%0123d' 0)"
+h163_stamp 0 "$_128"; h163_doctor CLAUDE_CODE_SESSION_ID="$_128"; h163_ok "an id of 128 characters" 0
+h163_stamp 0 "${_128}0"; h163_doctor CLAUDE_CODE_SESSION_ID="${_128}0"; h163_miss "an id of 129 characters" "$H163_NOID"
+h163_stamp 0 '../h163-x'; h163_doctor CLAUDE_CODE_SESSION_ID='../h163-x'; h163_miss "the id [../h163-x]" "$H163_NOID"
+h163_stamp 0
+h163_doctor -u HARNESS_RUN_QUEUE_DIR -u HOME
+h163_miss "neither HARNESS_RUN_QUEUE_DIR nor HOME" "neither HARNESS_RUN_QUEUE_DIR nor HOME is set"
+h163_doctor -u HARNESS_RUN_QUEUE_DIR HOME="$H163_W/home"
+h163_miss "no HARNESS_RUN_QUEUE_DIR, and no stamp under HOME" \
+  "no stamp for this session at $H163_W/home/.cache/agentic-harness/guard-alive/$H163_ID"
+
+# From a terminal: neither row, whatever the stamp says. The control is the
+# MISSING row above, same fixture.
+rm -rf "${H163_Q:?}"
+h163_term; H163_TERM="$out"
+assert_eq "HARNESS-163 AC-5: CLAUDECODE unset and no stamp: neither row, nothing counted, exit 0" "
+exit 0" "$(h163_rows)
+exit $rc"
+for _cc in '' 0 11 true; do
+  h163_doctor CLAUDECODE="$_cc"
+  assert_eq "HARNESS-163 AC-5: CLAUDECODE is [$_cc], not 1: the whole output is the terminal's" "$H163_TERM" "$out"
+done
+
+# A tree with no gate configured never reaches the count: the row is printed
+# and the exit status stays 0. Every other line is the terminal's.
+cp "$H163/.claude/harness/project.conf" "$H163_W/conf"
+printf 'BOOTSTRAPPED=no\n' > "$H163/.claude/harness/project.conf"
+h163_term; _want="$out"
+h163_doctor
+assert_eq "HARNESS-163 AC-5: with nothing configured, no stamp: the MISSING row is printed and doctor exits 0" \
+  "  MISSING  guard        no sign that phase-guard.sh ran in this session: no stamp for this session at $H163_AT_ID
+$H163_LOOK
+exit 0" "$(h163_rows)
+exit $rc"
+assert_eq "HARNESS-163 AC-5: with nothing configured, no stamp: every other line is the terminal's" "$_want" \
+  "$(L="$H163_LOOK" awk 'BEGIN { n = split(ENVIRON["L"], a, "\n"); for (i = 1; i <= n; i++) drop[a[i]] = 1 }
+     index($0, "  MISSING  guard        ") == 1 { next } !($0 in drop)' <<< "$out")"
+cp "$H163_W/conf" "$H163/.claude/harness/project.conf"
+
+describe "HARNESS-163 AC-6: doctor names \"disableAllHooks\": true left in a settings file, from any terminal"
+
+H163_SW='holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder
+               take the setting out and restart Claude Code'
+H163_ONL="  MISSING  .claude/settings.local.json $H163_SW"
+H163_ONS="  MISSING  .claude/settings.json $H163_SW"
+cp "$H163/.claude/settings.json" "$H163_W/settings.json"
+h163_plain() { cp "$H163_W/settings.json" "$H163/.claude/settings.json"; rm -f "$H163_LOCAL"; }
+# h163_put <text>   settings.json, the live one, with the text as its second line.
+h163_put() { awk -v t="$1" '{ print } NR == 1 { print t }' "$H163_W/settings.json" > "$H163/.claude/settings.json"; }
+# h163_switch <what> <rows>   From a terminal: these rows and nothing else,
+# one counted, exit 1.
+h163_switch() {
+  h163_term
+  assert_eq "HARNESS-163 AC-6: $1: the MISSING row naming the file, counted, exit 1" \
+    "$2
+counted 1, exit 1" "$(h163_rows)
+counted $(exact_lines '1 thing(s) missing.' "$out"), exit $rc"
+}
+# h163_same <what>   From a terminal: the whole output is what it is without
+# the line, which is the control for every row above and below.
+h163_same() {
+  h163_term
+  assert_eq "HARNESS-163 AC-6: $1: no row, and every line as it is without the file" "$H163_TERM" "$out"
+}
+
+h163_plain
+printf '{\n  "disableAllHooks": true\n}\n' > "$H163_LOCAL"
+h163_switch "settings.local.json holds it" "$H163_ONL"
+printf '{\n  "disableAllHooks": true,\n  "env": {}\n}\n' > "$H163_LOCAL"
+h163_switch "settings.local.json holds it with a comma after it" "$H163_ONL"
+printf '{\r\n\t"disableAllHooks": true  \r\n}\r\n' > "$H163_LOCAL"
+h163_switch "settings.local.json holds it, CRLF, a tab before and spaces after" "$H163_ONL"
+printf '{\r\n  "disableAllHooks": true,\r\n  "env": {}\r\n}\r\n' > "$H163_LOCAL"
+h163_switch "settings.local.json holds it with a comma, CRLF" "$H163_ONL"
+printf '{\n  "disableAllHooks": true' > "$H163_LOCAL"
+h163_switch "settings.local.json ends in it, with no newline" "$H163_ONL"
+h163_plain; h163_put '  "disableAllHooks": true,'
+h163_switch "settings.json holds it with a comma after it" "$H163_ONS"
+printf '{\n  "disableAllHooks": true\n}\n' > "$H163_W/last"
+sed '$d' "$H163_W/settings.json" | sed '$s/$/,/' > "$H163/.claude/settings.json"
+sed 1d "$H163_W/last" >> "$H163/.claude/settings.json"
+h163_switch "settings.json holds it as its last entry, no comma" "$H163_ONS"
+
+h163_plain
+h163_same "neither file holds it"
+printf '{\n  "disableAllHooks": false,\n  "env": {}\n}\n' > "$H163_LOCAL"
+h163_same "settings.local.json holds it as false"
+h163_plain; h163_put '  "disableAllHooks": false,'
+h163_same "settings.json holds it as false"
+h163_plain; printf '{\n  "x": "\\"disableAllHooks\\": true",\n  "disableAllHooksToo": true\n}\n' > "$H163_LOCAL"
+h163_same "settings.local.json only talks about it"
+
+# The switch anywhere on a line (AM-1, C-4b's table; the numbers are its rows).
+# h163_line <text>   settings.local.json is this text and a newline.
+h163_line() { h163_plain; printf '%s\n' "$1" > "$H163_LOCAL"; }
+# h163_twin <what> <text>   With the text the row; with each `true` in it made
+# `false`, and nothing else changed, no row.
+h163_twin() {
+  h163_line "$2"; h163_switch "settings.local.json, $1" "$H163_ONL"
+  h163_line "${2//true/false}"; h163_same "settings.local.json, $1, but false"
+}
+_cr=$'\r'; _tab=$'\t'
+h163_twin "the whole file on one line" '{ "disableAllHooks": true }'                               # 5, 17
+h163_twin "the whole file on one line, no spaces" '{"disableAllHooks":true}'                       # 6
+h163_twin "the whole file on one line, CRLF" "{ \"disableAllHooks\": true }$_cr"                   # 7
+h163_twin "a line of its own, no space after the colon" $'{\n  "disableAllHooks":true\n}'          # 9
+h163_twin "a line of its own, three spaces after the colon" $'{\n  "disableAllHooks":   true,\n  "env": {}\n}' # 10
+h163_twin "a line of its own, tabs round the colon" "{
+  \"disableAllHooks\"$_tab:${_tab}true
+}"                                                                                                 # 11
+h163_twin "a line of its own, a space before the colon" $'{\n  "disableAllHooks" : true\n}'        # 12
+h163_twin "one line, other settings before and after it" '{ "env": {}, "disableAllHooks": true, "model": "x" }' # 13
+h163_twin "one line, the same word as a value before it" '{ "a": "disableAllHooks", "disableAllHooks": true }' # 14
+h163_twin "one line, another key false before it" '{"x": false, "disableAllHooks":true}'           # 15
+# The same in settings.json: on its first line, the guard's hook left as it is.
+for _v in true false; do
+  h163_plain
+  sed "1s/^{/{\"disableAllHooks\":$_v,/" "$H163_W/settings.json" > "$H163/.claude/settings.json"
+  if [ "$_v" = true ]; then h163_switch "settings.json, on the line of its opening brace" "$H163_ONS"
+  else h163_same "settings.json, on the line of its opening brace, but false"; fi
+done
+# Lines that hold the letters and `true`, and not the setting as true.
+while IFS='|' read -r _what _text; do
+  h163_line "$_text"; h163_same "settings.local.json, one line, $_what"
+done <<'EOF_LINES'
+false, and another key true after it|{"disableAllHooks": false, "x": true}
+the string "true"|{ "disableAllHooks": "true" }
+true run on into letters|{ "disableAllHooks": trueish }
+true run on into a digit|{ "disableAllHooks": true1 }
+a key that ends in the same letters|{ "notdisableAllHooks": true }
+a key that begins with the same letters|{ "disableAllHooksToo": true }
+the text inside a string, its quotes escaped|{ "x": "\"disableAllHooks\": true" }
+a key that ends in an escaped quote and the word|{ "a\"disableAllHooks": true }
+the word as a value, and another key true|{ "a": "disableAllHooks", "b": true }
+EOF_LINES
+
+# Both files: a row each, in either order, each with its own second line.
+h163_put '  "disableAllHooks": true,'
+printf '{\n  "disableAllHooks": true\n}\n' > "$H163_LOCAL"
+h163_term
+assert_eq "HARNESS-163 AC-6: both files hold it: a row for each, two counted, exit 1" \
+  "$(printf '%s\n%s\n' "$H163_ONL" "$H163_ONS" | sort)
+counted 1, exit 1" "$(h163_rows | sort)
+counted $(exact_lines '2 thing(s) missing.' "$out"), exit $rc"
+
+# With CLAUDECODE=1 the same row, beside the guard's own.
+h163_plain; printf '{\n  "disableAllHooks": true\n}\n' > "$H163_LOCAL"
+h163_stamp 0; h163_doctor
+assert_eq "HARNESS-163 AC-6: with CLAUDECODE=1 and a fresh stamp: the same row beside the guard's ok row, one counted, exit 1" \
+  "$(printf '%s\n%s\n' "$H163_ONL" "  ok       guard        phase-guard.sh last ran 0s ago in this session" | sort)
+counted 1, exit 1" "$(h163_rows | sort)
+counted $(exact_lines '1 thing(s) missing.' "$out"), exit $rc"
+rm -rf "${H163_Q:?}"; h163_doctor
+assert_eq "HARNESS-163 AC-6: with CLAUDECODE=1 and no stamp: both MISSING rows, two counted, exit 1" \
+  "$(printf '%s\n%s\n%s\n' "$H163_ONL" "  MISSING  guard        no sign that phase-guard.sh ran in this session: no stamp for this session at $H163_AT_ID" "$H163_LOOK" | sort)
+counted 1, exit 1" "$(h163_rows | sort)
+counted $(exact_lines '2 thing(s) missing.' "$out"), exit $rc"
+
+# With nothing configured doctor exits 0 before its count, the row above it.
+printf 'BOOTSTRAPPED=no\n' > "$H163/.claude/harness/project.conf"
+h163_term; _got="$(h163_rows)
+exit $rc"; _with="$out"
+h163_plain; h163_term
+assert_eq "HARNESS-163 AC-6: with nothing configured the row is printed and doctor exits 0" "$H163_ONL
+exit 0" "$_got"
+assert_eq "HARNESS-163 AC-6: with nothing configured every other line is as it is without the file" "$out" \
+  "$(L="$H163_ONL" awk 'BEGIN { n = split(ENVIRON["L"], a, "\n"); for (i = 1; i <= n; i++) drop[a[i]] = 1 } !($0 in drop)' <<< "$_with")"
+rm -rf "${H163:?}" "${H163_W:?}"
+
 summary "doctor"

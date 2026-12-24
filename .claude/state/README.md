@@ -176,6 +176,15 @@ since been reused by a live process, the waiting run waits behind it: deleting
 the file by hand is the remedy, and the queued message names it.
 `HARNESS_RUN_QUEUE=off` switches the queue off; the harness's own suites set it.
 
+**Neither is the guard's stamp.** Beside the queue lock, in
+`guard-alive/<session id>` under the same directory, the phase guard
+(`.claude/hooks/phase-guard.sh`) leaves one empty file per Claude Code
+session and touches it on every call. `bash scripts/phase.sh set` and
+`bash scripts/doctor.sh` read its age to tell whether the guard ran in
+the session they were started from (HARNESS-163). It is hand-editable:
+yes. Deleting one is safe, and the next guarded call writes it again;
+they are never removed, and each is empty.
+
 `selftest.<pid>/` exists only during a run of `scripts/selftest.sh` with
 `SELFTEST_JOBS` of 2 or more over two or more suites: each suite's output goes
 to `<name>.out` there while it runs, and the script prints them in suite order.

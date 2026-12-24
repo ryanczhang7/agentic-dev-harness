@@ -165,6 +165,79 @@ case "$guard_entry" in
     printf '  MISSING  .claude/settings.json runs phase-guard.sh without "onFailure": "block": a guard that cannot start or times out lets the call run\n'
     missing=$((missing+1)) ;;
 esac
+# The switch itself (HARNESS-163 C-4b): "disableAllHooks": true in either
+# settings file turns every hook off, and this script is what can still say so.
+# Read as text, a line at a time, nothing parsed: the key, not straight after a
+# backslash (then it is the end of some other string), blanks, a colon, blanks,
+# `true`, and an end to it. Every occurrence on the line is tried, because the
+# word may stand as a value before it stands as the key. Limits, both known: the
+# key and `true` on different lines get no row; the key inside another object
+# gets one.
+switch_re=$'^[ \t]*:[ \t]*true([ \t\r,}]|$)'
+holds_switch() { # <file>
+  local line rest before key='"disableAllHooks"'
+  while IFS= read -r line || [ -n "$line" ]; do
+    rest="$line"
+    while [[ "$rest" == *"$key"* ]]; do
+      before=${rest%%"$key"*}
+      rest=${rest#*"$key"}
+      [[ "$before" != *\\ && "$rest" =~ $switch_re ]] && return 0
+    done
+  done < "$1"
+  return 1
+}
+for f in .claude/settings.local.json .claude/settings.json; do
+  if [ -f "$ROOT/$f" ] && holds_switch "$ROOT/$f"; then
+    printf '  MISSING  %s holds "disableAllHooks": true: no hook runs, so the phase lock is off in every session of this folder\n' "$f"
+    printf '               take the setting out and restart Claude Code\n'
+    missing=$((missing+1))
+  fi
+done
+# Did the guard run in this session (HARNESS-163 C-4)? Asked only inside Claude
+# Code: a terminal and CI have no guard. The guard leaves one stamp per session
+# outside the tree, and its age is the answer.
+#
+# guard_alive_reading   Sets guard_age to the stamp's age in seconds ('' when it
+# has none) and guard_why to '' when that is fresh, else to the reason it is not.
+# The same function as in scripts/phase.sh, copied for the reason `trim` is: this
+# script cannot depend on lib.sh. Change both, or doctor and `phase.sh set` give
+# two answers about one stamp.
+guard_alive_reading() {
+  local sid="${CLAUDE_CODE_SESSION_ID:-}" stamp now mtime
+  local dir="${HARNESS_RUN_QUEUE_DIR:-${HOME:+$HOME/.cache/agentic-harness}}"
+  guard_age=""; guard_why=""
+  case "$sid" in *[!A-Za-z0-9_-]*) sid="" ;; esac
+  if [ -z "$sid" ] || [ "${#sid}" -gt 128 ]; then
+    guard_why='CLAUDE_CODE_SESSION_ID is unset or is not usable as a file name'; return 0
+  fi
+  if [ -z "$dir" ]; then guard_why='neither HARNESS_RUN_QUEUE_DIR nor HOME is set'; return 0; fi
+  stamp="$dir/guard-alive/$sid"
+  if [ ! -f "$stamp" ]; then guard_why="no stamp for this session at $stamp"; return 0; fi
+  # GNU's spelling first: BSD's `stat -c` is an error, and GNU's `stat -f %m`
+  # fails without printing a number.
+  mtime="$(stat -c %Y -- "$stamp" 2>/dev/null)"
+  case "$mtime" in ''|*[!0-9]*) mtime="$(stat -f %m -- "$stamp" 2>/dev/null)" ;; esac
+  now="$(date +%s 2>/dev/null)"
+  case "$mtime" in ''|*[!0-9]*) now="" ;; esac
+  case "$now" in ''|*[!0-9]*) guard_why="the stamp at $stamp cannot be dated"; return 0 ;; esac
+  guard_age=$((now - mtime))
+  [ "$guard_age" -ge 0 ] || guard_age=0
+  [ "$guard_age" -le 900 ] \
+    || guard_why="the last stamp for this session is $guard_age seconds old (limit 900)"
+}
+if [ "${CLAUDECODE:-}" = 1 ]; then
+  guard_alive_reading
+  if [ -z "$guard_why" ]; then
+    printf '  ok       %-12s phase-guard.sh last ran %ss ago in this session\n' guard "$guard_age"
+  else
+    printf '  MISSING  %-12s no sign that phase-guard.sh ran in this session: %s\n' guard "$guard_why"
+    printf '               the phase lock may not be judging this session'"'"'s writes. Look for:\n'
+    printf '               "disableAllHooks": true left in .claude/settings.local.json (take the setting out, restart Claude Code)\n'
+    printf '               a session started in a folder whose .claude/settings.json does not run phase-guard.sh\n'
+    printf '               a harness in that folder from before this check (its doctor prints no guard row)\n'
+    missing=$((missing+1))
+  fi
+fi
 for f in paths.conf phases.conf models.conf procedure.md project.conf; do
   [ -f "$ROOT/.claude/harness/$f" ] \
     && printf '  ok       %s\n' ".claude/harness/$f" \

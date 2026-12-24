@@ -361,4 +361,284 @@ case "$d66b" in
 esac
 assert_eq "HARNESS-066 AC-6: census, one blank line, then exactly what plan.sh after Q-2 prints, to the end" "ends" "$e66b"
 
+# ---------------------------------------------------------------------------
+# HARNESS-163. `phase.sh set` refuses when the phase guard left no fresh stamp
+# for the session it is run from (AC-2, AC-3; Contract C-2, C-3), and _lib.sh
+# keeps every other suite out of it (AC-4).
+#
+# Nothing here writes under the real $HOME: the queue directory, and HOME where
+# a case needs one, are this block's own. The clock is fixed, by a `date` first
+# on PATH that answers `+%s` with H163_NOW, so a stamp's age is exact however
+# busy the host is. The path of that directory has no drive letter in it: the
+# colon would split the PATH entry and the stand-in would never be found.
+
+H163="$(make_project_fixture)"
+H163_W="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
+H163_W="$(cd "$H163_W" && pwd)"
+trap 'cleanup66; rm -rf "${H163:?}" "${H163_W:?}"' EXIT
+H163_Q="$H163_W/q"; H163_T=1700000000; H163_ID=h163-phase
+H163_ENV="$H163/.claude/state/current-story.env"
+H163_S="$H163/docs/backlog/stories/T-1.md"
+mkdir -p "$H163_W/bin" "$H163_W/nostat" "$H163_W/bsd" "$H163_W/home"
+H163_REAL_DATE="$(command -v date)"; export H163_REAL_DATE
+cat > "$H163_W/bin/date" <<'EOF'
+#!/usr/bin/env bash
+if [ $# -eq 1 ] && [ "$1" = +%s ]; then printf '%s\n' "$H163_NOW"; exit 0; fi
+exec "$H163_REAL_DATE" "$@"
+EOF
+# Two stand-ins for `stat`: one that cannot answer, and one that knows only the
+# BSD spelling and says every file was last written at H163_AT.
+printf '#!/usr/bin/env bash\nexit 1\n' > "$H163_W/nostat/stat"
+cat > "$H163_W/bsd/stat" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1 $2" = '-f %m' ]; then printf '%s\n' "$H163_AT"; exit 0; fi
+printf 'stat: illegal option -- c\n' >&2; exit 1
+EOF
+chmod +x "$H163_W/bin/date" "$H163_W/nostat/stat" "$H163_W/bsd/stat"
+
+# h163_as [-u NAME]... [NAME=value]... -- <phase.sh arguments>   One run as from a
+# Claude Code session, CLAUDECODE=1 with an id and a queue directory, changed
+# by what comes before the --. Sets p_rc, p_out and p_err.
+h163_as() {
+  local e=()
+  while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
+  ( cd "$H163" && env CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$H163_ID" HARNESS_RUN_QUEUE_DIR="$H163_Q" \
+      H163_NOW="$H163_T" PATH="$H163_W/bin:$PATH" env ${e[@]+"${e[@]}"} \
+      bash scripts/phase.sh "$@" > "$H163_W/out" 2> "$H163_W/err" )
+  p_rc=$?; p_out="$(cat "$H163_W/out")"; p_err="$(cat "$H163_W/err")"
+}
+h163_said() { printf 'exit %s\nstdout [%s]\nstderr [%s]' "$p_rc" "$p_out" "$p_err"; }
+# h163_stamp <age> [id]   The only stamp there is, <age> seconds old.
+h163_stamp() {
+  rm -rf "${H163_Q:?}"; mkdir -p "$H163_Q/guard-alive"
+  : > "$H163_Q/guard-alive/${2:-$H163_ID}"
+  touch -d "@$((H163_T - $1))" "$H163_Q/guard-alive/${2:-$H163_ID}"
+}
+h163_nostamp() { rm -rf "${H163_Q:?}"; mkdir -p "$H163_Q/guard-alive"; }
+# h163_reset   The story in RED, by both its records.
+h163_reset() { cp "$H163_W/env.was" "$H163_ENV"; cp "$H163_W/story.was" "$H163_S"; }
+h163_moved() { # what the last run changed, by name
+  local m=""
+  cmp -s "$H163_W/env.was" "$H163_ENV" || m="current-story.env"
+  cmp -s "$H163_W/story.was" "$H163_S" || m="$m${m:+, }the story file"
+  printf '%s' "${m:-nothing}"
+}
+# h163_refusal <reason> <id> <PHASE>   C-3's refusal, as the last run has to say it.
+h163_refusal() {
+  printf 'exit 1\nstdout []\nstderr [error: no sign that the phase guard ran before this command: %s. Nothing was changed.\nWhen the phase lock is on, every Write, Edit and Bash call passes through .claude/hooks/phase-guard.sh first, and each run leaves a stamp for the session. No fresh stamp means the lock may be off in this session. Stop and tell the user. bash scripts/doctor.sh names what to look for, in its guard row. If this command waited more than 15 minutes for approval, run it again.\nThe user may decide to go on:  bash scripts/phase.sh set %s %s --force]' "$1" "$2" "$3"
+}
+# h163_refused <what> <reason> [id] [PHASE]   The last run refused with that
+# reason, and neither record of the phase moved.
+h163_refused() {
+  assert_eq "HARNESS-163 $1: phase.sh set refuses, exit 1 and C-3's three lines" \
+    "$(h163_refusal "$2" "${3:-T-1}" "${4:-GREEN}")" "$(h163_said)"
+  assert_eq "HARNESS-163 $1: the refusal changed neither current-story.env nor the story file" nothing "$(h163_moved)"
+  h163_reset
+}
+# h163_went <what> [first line]   The last run did what set T-1 GREEN does from
+# a terminal, saying only that, after the given line when there is one.
+h163_went() {
+  assert_eq "HARNESS-163 $1" "exit 0
+stdout [${2:+$2
+}$H163_GREEN]
+stderr []
+current-story.env, the story file" "$(h163_said)
+$(h163_moved)"
+  h163_reset
+}
+
+story "$H163" T-1 PLANNED </dev/null
+git -C "$H163" checkout -q -b story/T-1-fixture
+( cd "$H163" && bash scripts/phase.sh set T-1 RED >/dev/null 2>&1 )
+cp "$H163_ENV" "$H163_W/env.was"; cp "$H163_S" "$H163_W/story.was"
+# What the command says from a terminal, which everything below is held to.
+H163_GREEN="$( cd "$H163" && bash scripts/phase.sh set T-1 GREEN 2>&1 )"
+h163_reset
+H163_NOID="CLAUDE_CODE_SESSION_ID is unset or is not usable as a file name"
+H163_AT_ID="$H163_Q/guard-alive/$H163_ID"
+
+describe "HARNESS-163 premise: the fixture's phase change works, and the clock is the test's"
+assert_eq "HARNESS-163 premise: from a terminal the story goes to GREEN, in two lines" "T-1 -> GREEN|2" \
+  "$(head -n 1 <<<"$H163_GREEN")|$(awk 'END { print NR }' <<<"$H163_GREEN")"
+assert_eq "HARNESS-163 premise: the stand-in for date answers +%s, and hands the rest to the real one" "$H163_T|1970" \
+  "$(H163_NOW="$H163_T" PATH="$H163_W/bin:$PATH" bash -c 'date +%s')|$(H163_NOW="$H163_T" PATH="$H163_W/bin:$PATH" bash -c 'date -u -d @0 +%Y')"
+
+describe "HARNESS-163 AC-2: phase.sh set refuses when the guard left no stamp, or an old one"
+
+h163_nostamp
+h163_as -- set T-1 GREEN
+h163_refused "AC-2: CLAUDECODE=1 and no stamp" "no stamp for this session at $H163_AT_ID"
+rm -rf "${H163_Q:?}"
+h163_as -- set T-1 GREEN
+h163_refused "AC-2: no guard-alive directory at all" "no stamp for this session at $H163_AT_ID"
+h163_stamp 0 h163-another
+h163_as -- set T-1 GREEN
+h163_refused "AC-2: a fresh stamp, but another session's" "no stamp for this session at $H163_AT_ID"
+h163_nostamp; mkdir "$H163_AT_ID"
+h163_as -- set T-1 GREEN
+h163_refused "AC-2: a directory where the stamp goes" "no stamp for this session at $H163_AT_ID"
+
+# The pair, one fixture, differing only in the stamp's age; 900 is not older
+# than 900. A stamp dated ahead of the clock was written, not missed.
+for _age in 901 86400; do
+  h163_stamp "$_age"
+  h163_as -- set T-1 GREEN
+  h163_refused "AC-2: a stamp $_age seconds old" "the last stamp for this session is $_age seconds old (limit 900)"
+done
+for _age in 900 899 0 -50; do
+  h163_stamp "$_age"
+  h163_as -- set T-1 GREEN
+  h163_went "AC-2 control: with a stamp $_age seconds old it goes on and says nothing new"
+done
+
+# The other readings of C-2: a stamp nobody can date, and a key nobody can build.
+h163_stamp 0
+h163_as PATH="$H163_W/nostat:$H163_W/bin:$PATH" -- set T-1 GREEN
+h163_refused "AC-2: a stat that cannot answer" "the stamp at $H163_AT_ID cannot be dated"
+h163_as H163_NOW=garbage -- set T-1 GREEN
+h163_refused "AC-2: a clock that prints garbage" "the stamp at $H163_AT_ID cannot be dated"
+h163_as PATH="$H163_W/bsd:$H163_W/bin:$PATH" H163_AT="$((H163_T - 901))" -- set T-1 GREEN
+h163_refused "AC-2: a stat that knows only the BSD spelling, 901 seconds" "the last stamp for this session is 901 seconds old (limit 900)"
+h163_as PATH="$H163_W/bsd:$H163_W/bin:$PATH" H163_AT="$((H163_T - 900))" -- set T-1 GREEN
+h163_went "AC-2 control: a stat that knows only the BSD spelling, 900 seconds: it goes on"
+
+h163_as -u CLAUDE_CODE_SESSION_ID -- set T-1 GREEN
+h163_refused "AC-2: no CLAUDE_CODE_SESSION_ID" "$H163_NOID"
+h163_as CLAUDE_CODE_SESSION_ID= -- set T-1 GREEN
+h163_refused "AC-2: an empty CLAUDE_CODE_SESSION_ID" "$H163_NOID"
+# Each of these ids has a fresh stamp under its own name, so nothing but the
+# check on the name stands in the way.
+H163_128="h163-$(printf '%0123d' 0)"
+h163_stamp 0 "$H163_128"
+h163_as CLAUDE_CODE_SESSION_ID="$H163_128" -- set T-1 GREEN
+h163_went "AC-2 control: an id of 128 characters is a name: it goes on"
+h163_stamp 0 "${H163_128}0"
+h163_as CLAUDE_CODE_SESSION_ID="${H163_128}0" -- set T-1 GREEN
+h163_refused "AC-2: an id of 129 characters" "$H163_NOID"
+for _id in 'h163 x' 'h163.x' '../h163-x' '../guard-alive/h163-x'; do
+  h163_stamp 0 "$_id"
+  h163_as CLAUDE_CODE_SESSION_ID="$_id" -- set T-1 GREEN
+  h163_refused "AC-2: the id [$_id]" "$H163_NOID"
+done
+
+# Where it looks: the run queue's directory, and $HOME's when that is not named.
+h163_stamp 0
+h163_as -u HARNESS_RUN_QUEUE_DIR -u HOME -- set T-1 GREEN
+h163_refused "AC-2: neither HARNESS_RUN_QUEUE_DIR nor HOME" "neither HARNESS_RUN_QUEUE_DIR nor HOME is set"
+h163_as HARNESS_RUN_QUEUE_DIR= HOME= -- set T-1 GREEN
+h163_refused "AC-2: both of them empty" "neither HARNESS_RUN_QUEUE_DIR nor HOME is set"
+h163_as -u HARNESS_RUN_QUEUE_DIR HOME="$H163_W/home" -- set T-1 GREEN
+h163_refused "AC-2: no HARNESS_RUN_QUEUE_DIR, and no stamp under HOME" \
+  "no stamp for this session at $H163_W/home/.cache/agentic-harness/guard-alive/$H163_ID"
+mkdir -p "$H163_W/home/.cache/agentic-harness/guard-alive"
+cp -p "$H163_AT_ID" "$H163_W/home/.cache/agentic-harness/guard-alive/$H163_ID"
+h163_as -u HARNESS_RUN_QUEUE_DIR HOME="$H163_W/home" -- set T-1 GREEN
+h163_went "AC-2 control: no HARNESS_RUN_QUEUE_DIR, and the stamp under HOME: it goes on"
+
+# Every target phase, the two that skip the other checks included, and the
+# phase as the command holds it: upper case.
+h163_nostamp
+for _ph in PLANNED RED GATES REVIEW DONE; do
+  h163_as -- set T-1 "$_ph"
+  h163_refused "AC-2: no stamp, to $_ph" "no stamp for this session at $H163_AT_ID" T-1 "$_ph"
+done
+h163_as -- set T-1 green
+h163_refused "AC-2: no stamp, the phase in lower case" "no stamp for this session at $H163_AT_ID"
+rm -f "$H163_ENV"
+h163_as -- set T-1 GREEN
+assert_eq "HARNESS-163 AC-2: with no current-story.env before the refusal there is none after" "exit 1, none" \
+  "exit $p_rc, $([ -e "$H163_ENV" ] && printf 'one was written' || printf none)"
+h163_reset
+
+describe "HARNESS-163 AC-2: the refusal comes after the usage errors and before the other two refusals"
+
+# h163_same <what> <arguments>   In a session with no stamp the command says
+# what it says from a terminal, and moves nothing.
+h163_same() {
+  local what="$1" want; shift
+  h163_as -u CLAUDECODE -- "$@"; want="$(h163_said)"
+  h163_as -- "$@"
+  assert_eq "HARNESS-163 AC-2: $what is still refused as such, exit 1" "exit 1, $want
+nothing" "exit $p_rc, $(h163_said)
+$(h163_moved)"
+}
+h163_same "a set with no story and no phase" set
+h163_same "a set with no phase" set T-1
+h163_same "an unknown phase" set T-1 NOPE
+h163_same "an id that is not one path component" set ../T-1 GREEN
+h163_same "a story with no file" set T-404 GREEN
+
+# T-2 has an unmet dependency and another branch: both other refusals wait.
+story "$H163" T-2 PLANNED <<'EOF'
+depends_on: [T-1]
+EOF
+h163_as -- set T-2 RED
+h163_refused "AC-2: no stamp, on a story with an unmet dependency and the wrong branch" \
+  "no stamp for this session at $H163_AT_ID" T-2 RED
+h163_as -u CLAUDECODE -- set T-2 RED --force
+H163_T2="$p_out"
+assert_eq "HARNESS-163 premise: from a terminal that story's --force prints the two warnings there are today" 2 \
+  "$(grep -c '^warning: --force overrides ' <<<"$H163_T2" || true)"
+story "$H163" T-2 PLANNED <<'EOF'
+depends_on: [T-1]
+EOF
+h163_as -- set T-2 RED --force
+assert_eq "HARNESS-163 AC-3: --force with no stamp warns of the guard check first, then of the other two" \
+  "exit 0
+stdout [warning: --force overrides the guard check (no stamp for this session at $H163_AT_ID)
+$H163_T2]
+stderr []" "$(h163_said)"
+h163_reset
+
+describe "HARNESS-163 AC-3: and only then"
+
+# Each beside its refused twin: the first case of AC-2, same fixture, no stamp.
+h163_as -u CLAUDECODE -- set T-1 GREEN
+h163_went "AC-3: CLAUDECODE unset and no stamp: it goes on and prints nothing new"
+h163_as -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u HARNESS_RUN_QUEUE_DIR -u HOME -- set T-1 GREEN
+h163_went "AC-3: a terminal with none of the variables set: it goes on and prints nothing new"
+for _cc in '' 0 11 true; do
+  h163_as CLAUDECODE="$_cc" -- set T-1 GREEN
+  h163_went "AC-3: CLAUDECODE is [$_cc], not 1, and no stamp: it goes on and prints nothing new"
+done
+h163_as -- set T-1 GREEN --force
+h163_went "AC-3: --force with no stamp goes on after C-3's warning" \
+  "warning: --force overrides the guard check (no stamp for this session at $H163_AT_ID)"
+h163_as -u CLAUDE_CODE_SESSION_ID -- set T-1 GREEN --force
+h163_went "AC-3: --force with no session id goes on after C-3's warning" \
+  "warning: --force overrides the guard check ($H163_NOID)"
+h163_stamp 901
+h163_as -- set T-1 GREEN --force
+h163_went "AC-3: --force with a stamp 901 seconds old goes on after C-3's warning" \
+  "warning: --force overrides the guard check (the last stamp for this session is 901 seconds old (limit 900))"
+h163_stamp 900
+h163_as -- set T-1 GREEN --force
+h163_went "AC-3: --force with a stamp 900 seconds old goes on and prints nothing new"
+
+# show, board and clear: what they print from a terminal, and no stamp dated.
+h163_nostamp
+for _cmd in show board clear; do
+  h163_as -u CLAUDECODE -- "$_cmd"; _want="$(h163_said)"; h163_reset
+  h163_as -- "$_cmd"
+  assert_eq "HARNESS-163 AC-3: phase.sh $_cmd with no stamp exits 0 and prints what it prints from a terminal" \
+    "exit 0, $_want" "exit $p_rc, $(h163_said)"
+  h163_reset
+done
+h163_stamp 0
+h163_stats() { # <arguments>   how many `stat`s a traced run in a session starts
+  ( export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$H163_ID" HARNESS_RUN_QUEUE_DIR="$H163_Q" H163_NOW="$H163_T" PATH="$H163_W/bin:$PATH"
+    ext_count "$(trace_script "$H163" "$H163_W/trace" phase.sh "$@")" stat )
+  h163_reset
+}
+assert_eq "HARNESS-163 AC-3: show, board and clear date no stamp; control: set dates it, once" \
+  "show 0, board 0, clear 0, set 1" \
+  "show $(h163_stats show), board $(h163_stats board), clear $(h163_stats clear), set $(h163_stats set T-1 GREEN)"
+
+describe "HARNESS-163 AC-4: a suite's fixtures do not see the session it is run from"
+
+assert_eq "HARNESS-163 AC-4: with both variables exported, sourcing _lib.sh leaves both unset" \
+  "CLAUDECODE unset, CLAUDE_CODE_SESSION_ID unset" \
+  "$(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=h163-lib bash -c '. "$1"
+     printf "CLAUDECODE %s, CLAUDE_CODE_SESSION_ID %s" "${CLAUDECODE-unset}" "${CLAUDE_CODE_SESSION_ID-unset}"' _ "$TESTS_DIR/_lib.sh")"
+
 summary "phase"

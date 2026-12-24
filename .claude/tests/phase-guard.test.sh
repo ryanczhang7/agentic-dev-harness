@@ -1851,4 +1851,168 @@ not JSON: exit 1, stdout [], stderr []
 an empty object: exit 1, stdout [], stderr []
 no tool_name: exit 1, stdout [], stderr []" "$(h162_malformed "$h_g" "$H162_A")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-163 AC-1. Every run of the guard leaves an empty file named after the
+# session, so that phase.sh and doctor.sh can tell a guard that ran from one
+# that was never asked to. h162_run (above) runs a guard on a whole input and
+# keeps its three answers; HARNESS_RUN_QUEUE_DIR in front of it says where the
+# stamp goes.
+#
+# NOTHING HERE WRITES UNDER THE REAL $HOME: every call that carries a session
+# id names a queue directory, or a HOME, that this block made. These cases hold
+# with HARNESS_GUARD_NO_FASTPATH=1 too: guard-equiv runs this suite that way.
+H163_A="$(make_fixture)"
+trap 'rm -rf "$FIX" $H031_FIXES $H035_FIXES "${H162_A:?}" "${H162_D:?}" "${H163_A:?}"' EXIT
+H163_D="$H162_D/h163"; mkdir -p "$H163_D"
+
+# h163_in <session id> <rest of the input>   A hook input as the client writes
+# it: `session_id` first, then what h162_write or h162_bash composed.
+h163_in() { printf '{"session_id":"%s",%s' "$1" "${2#\{}"; }
+# h163_look <queue dir> <id>   What is at the stamp's place, against a file
+# written just before the call: a stamp that was already there and was not
+# touched is older than that file.
+h163_look() {
+  local f="$1/guard-alive/$2"
+  if [ ! -e "$f" ]; then printf 'no stamp'
+  elif [ ! -f "$f" ]; then printf 'not a file'
+  elif [ -s "$f" ]; then printf 'a stamp with something in it'
+  elif [ "$f" -ot "$H163_D/mark" ]; then printf 'a stamp from before the call'
+  else printf 'a stamp from this call'; fi
+}
+# h163_mark   That file, written the way the guard writes the stamp, so both
+# times come from one clock.
+h163_mark() { rm -f "$H163_D/mark"; : > "$H163_D/mark"; }
+# h163_path <what> <guard> <input> <check> [args]   One path through the guard:
+# its answer, which is <check>'s to pin and is what it was before the stamp;
+# a stamp where there was none, directory included; and a stamp 2000 seconds
+# old brought up to date.
+h163_path() {
+  local what="$1" g="$2" in q="$H163_D/q" id=h163-path before
+  in="$(h163_in "$id" "$3")"; shift 3
+  rm -rf "${q:?}"; mkdir -p "$q"
+  h163_mark; before="$(h163_look "$q" "$id")"
+  HARNESS_RUN_QUEUE_DIR="$q" h162_run "$g" "$H163_A" "$in"
+  "$1" "HARNESS-163 AC-1: $what: the guard answers as it does without a session id" "${@:2}"
+  assert_eq "HARNESS-163 AC-1: $what: the guard leaves a stamp where there was none" \
+    "no stamp, then a stamp from this call" "$before, then $(h163_look "$q" "$id")"
+  mkdir -p "$q/guard-alive"; : > "$q/guard-alive/$id"; touch -d '2000 seconds ago' "$q/guard-alive/$id"
+  h163_mark; before="$(h163_look "$q" "$id")"
+  HARNESS_RUN_QUEUE_DIR="$q" h162_run "$g" "$H163_A" "$in"
+  assert_eq "HARNESS-163 AC-1: $what: the guard brings an old stamp up to date" \
+    "a stamp from before the call, then a stamp from this call" "$before, then $(h163_look "$q" "$id")"
+}
+
+describe "HARNESS-163 AC-1: the guard leaves a stamp on every path through it"
+
+H163_W="$(h162_write src/a.ts)"
+set_phase "$H163_A" ""
+h163_path "no story active, a Bash git status" "$H162_LIVE" "$(h162_bash 'git status')" h162_silent
+h163_path "no story active, a source Write" "$H162_LIVE" "$H163_W" h162_silent
+set_phase "$H163_A" RED
+h163_path "RED, a Bash git status (the fast path)" "$H162_LIVE" "$(h162_bash 'git status')" h162_silent
+h163_path "RED, a Bash redirect into docs (parsed, allowed)" "$H162_LIVE" "$(h162_bash 'echo hi > docs/x.md')" h162_silent
+h163_path "RED, a Bash redirect into source (parsed, denied)" "$H162_LIVE" "$(h162_bash 'echo hi > src/a.ts')" h162_denied T-1 src/a.ts
+h163_path "RED, a docs Write (allowed)" "$H162_LIVE" "$(h162_write docs/a.md)" h162_silent
+h163_path "RED, a source Write (denied)" "$H162_LIVE" "$H163_W" h162_denied T-1 src/a.ts
+h163_path "RED, lib.sh missing (refused)" "$H162_D/missing/phase-guard.sh" "$H163_W" h162_refused "$H162_LIB"
+mv "$H163_A/$H162_PC" "$H163_D/paths.conf"
+h163_path "RED, paths.conf missing (refused)" "$H162_LIVE" "$H163_W" h162_refused "$H162_PC"
+mv "$H163_D/paths.conf" "$H163_A/$H162_PC"
+
+describe "HARNESS-163 AC-1 control: a guard without the line that writes the stamp leaves none"
+
+# On copies, never on the live guard. Until the guard has the line there is
+# nothing to take out, and the first of these two says so.
+h162_copy h163-whole; cp "$REPO_ROOT/$H162_LIB" "$h_l"; H163_WHOLE="$h_g"
+h162_copy h163-cut; cp "$REPO_ROOT/$H162_LIB" "$h_l"; H163_CUT="$h_g"
+sed 's/^\( *\){ : > "$__pg_alive\/$__pg_sid"; } 2>\/dev\/null$/\1{ :; } 2>\/dev\/null/' "$H162_LIVE" > "$H163_CUT"
+assert_eq "HARNESS-163 AC-1 control: the copy differs from the guard in one line, the one that writes the stamp" 1 \
+  "$(awk 'NR == FNR { a[FNR] = $0; next } a[FNR] != $0 { n++ } END { print n + 0 }' "$H163_WHOLE" "$H163_CUT")"
+h163_copy() { # <guard>   what one call on that copy leaves
+  rm -rf "${H163_D:?}/q"; h163_mark
+  HARNESS_RUN_QUEUE_DIR="$H163_D/q" h162_run "$1" "$H163_A" "$(h163_in h163-copy "$H163_W")"
+  h163_look "$H163_D/q" h163-copy
+}
+assert_eq "HARNESS-163 AC-1 control: the whole copy leaves a stamp and the copy without the line leaves none" \
+  "whole: a stamp from this call; cut: no stamp" "whole: $(h163_copy "$H163_WHOLE"); cut: $(h163_copy "$H163_CUT")"
+
+describe "HARNESS-163 AC-1: which session ids become a file name"
+
+# h163_left <input>   One call; h_left is then every file it left anywhere in a
+# scratch directory of its own, by name. guard-alive/a/ is there beforehand, so
+# an id holding a slash has somewhere to land if it is let through.
+h163_left() {
+  rm -rf "${H163_D:?}/ids"; mkdir -p "$H163_D/ids/q/guard-alive/a"
+  HARNESS_RUN_QUEUE_DIR="$H163_D/ids/q" h162_run "$H162_LIVE" "$H163_A" "$1"
+  h_left="$( cd "$H163_D/ids" && find . -type f )"
+}
+_128="h163-$(printf '%0123d' 0)"
+for _id in h163-0bec0f5e-1630-4163-8163-0123456789ab "$_128" h163_A-z; do
+  h163_left "$(h163_in "$_id" "$H163_W")"
+  assert_eq "HARNESS-163 AC-1: a session id of ${#_id} characters, ${_id:0:9}..., leaves that one stamp" "./q/guard-alive/$_id" \
+    "$h_left"
+done
+# h163_none <what> <input>   No file, and the source write is denied as ever.
+h163_none() {
+  h163_left "$2"
+  h162_denied "HARNESS-163 AC-1: $1: the write is judged as before" T-1 src/a.ts
+  assert_eq "HARNESS-163 AC-1: $1: no stamp anywhere" "" "$h_left"
+}
+h163_none "no session_id in the input" "$H163_W"
+h163_none "an empty session_id" "$(h163_in '' "$H163_W")"
+h163_none "a session_id of 129 characters" "$(h163_in "${_128}0" "$H163_W")"
+h163_none "a session_id that climbs out, ../h163-x" "$(h163_in '../h163-x' "$H163_W")"
+h163_none "a session_id holding a slash, a/h163-x" "$(h163_in 'a/h163-x' "$H163_W")"
+h163_none "a session_id holding a space" "$(h163_in 'h163 x' "$H163_W")"
+h163_none "a session_id holding a dot" "$(h163_in 'h163.x' "$H163_W")"
+h163_none "a session_id holding a backslash" "$(h163_in 'a\\h163-x' "$H163_W")"
+h163_none "a session_id only inside tool_input" \
+  '{"tool_name":"Write","tool_input":{"session_id":"h163-inside","file_path":"src/a.ts","content":"x"}}'
+h163_none "a session_id only after tool_input" \
+  '{"tool_name":"Write","tool_input":{"file_path":"src/a.ts","content":"x"},"session_id":"h163-after"}'
+h163_none "a session_id only in the text of the file" \
+  '{"tool_name":"Write","tool_input":{"file_path":"src/a.ts","content":"{\"session_id\":\"h163-text\"}"}}'
+for _in in '' 'not json'; do
+  h163_left "$_in"
+  h162_silent "HARNESS-163 AC-1: the input [$_in]: exit 0 and both streams empty, as before"
+  assert_eq "HARNESS-163 AC-1: the input [$_in]: no stamp anywhere" "" "$h_left"
+done
+
+describe "HARNESS-163 AC-1: where the stamp goes, and what happens when it cannot be written"
+
+# Each case is a denied Write, so the answer has something in it to lose. The
+# first two are the ones that can be written; HOME is this block's own.
+H163_IN="$(h163_in h163-home "$H163_W")"
+# h163_env <NAME=value | -u NAME>...   The denied Write with that environment.
+h163_env() {
+  printf '%s' "$H163_IN" > "$H162_D/in"
+  env "$@" CLAUDE_PROJECT_DIR="$H163_A" bash "$H162_LIVE" < "$H162_D/in" > "$H162_D/out" 2> "$H162_D/err"
+  h_rc=$?
+  h_out=""; IFS= read -r -d '' h_out < "$H162_D/out"
+  h_err=""; IFS= read -r -d '' h_err < "$H162_D/err"
+}
+for _q in unset empty; do
+  rm -rf "${H163_D:?}/home"; mkdir -p "$H163_D/home"; h163_mark
+  if [ "$_q" = unset ]; then h163_env -u HARNESS_RUN_QUEUE_DIR HOME="$H163_D/home"
+  else h163_env HARNESS_RUN_QUEUE_DIR= HOME="$H163_D/home"; fi
+  assert_eq "HARNESS-163 AC-1: with HARNESS_RUN_QUEUE_DIR $_q the stamp goes under \$HOME/.cache/agentic-harness" \
+    "a stamp from this call" "$(h163_look "$H163_D/home/.cache/agentic-harness" h163-home)"
+done
+h163_still() { h162_denied "HARNESS-163 AC-1: $1: the denial stands and nothing is said on stderr" T-1 src/a.ts; }
+rm -rf "${H163_D:?}/q"; mkdir -p "$H163_D/q/guard-alive/h163-home"
+h163_env HARNESS_RUN_QUEUE_DIR="$H163_D/q"
+h163_still "a directory where the stamp goes"
+rm -rf "${H163_D:?}/q"; mkdir -p "$H163_D/q"; : > "$H163_D/q/guard-alive"
+h163_env HARNESS_RUN_QUEUE_DIR="$H163_D/q"
+h163_still "a file where guard-alive goes"
+: > "$H163_D/file"
+h163_env HARNESS_RUN_QUEUE_DIR="$H163_D/file"
+h163_still "a file where the queue directory goes"
+h163_env -u HARNESS_RUN_QUEUE_DIR HOME="$H163_D/file"
+h163_still "a HOME that is a file"
+h163_env -u HARNESS_RUN_QUEUE_DIR -u HOME
+h163_still "neither HARNESS_RUN_QUEUE_DIR nor HOME set"
+h163_env HARNESS_RUN_QUEUE_DIR= HOME=
+h163_still "both of them empty"
+
 summary "phase-guard"
