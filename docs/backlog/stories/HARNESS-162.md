@@ -824,6 +824,8 @@ name, below the table.
 - GREEN (2026-12-23): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override. One dispatch in two parts, resumed after the restore-point commit 6c0f095.
 - ADJUDICATE (2026-12-23, DV-4): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Upheld.
 - GATES (2026-12-23): no dispatch; the orchestrator ran the four deferred verifications.
+- DIFF-REVIEW round 1 (2026-12-23): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. Verdict: fix 1 first.
+- GATES (2026-12-23, findings 1 and 7): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -1157,6 +1159,98 @@ and discharges neither. All four stay with GATES.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Diff review, round 1 (2026-12-23)
+
+What this change does: the phase guard used to let a call run when it could not load `lib.sh` or `paths.conf`; it now refuses with exit 2 and one line on stderr. `settings.json` gives the guard's hook `"onFailure": "block"`, so the client refuses a call whose guard cannot start, times out or crashes. `doctor.sh`, `README.md` and `CLAUDE.md` carry the way out for the case where the guard cannot print it.
+
+**What I checked and found sound**
+
+- **`exit 2` ends the hook at every call site.** `could_not_load` is called at top level (lines 102, 111) and inside `check_path` (162). `check_path` is called at 245 and 246, and at 355, 361 and 365 inside a `while ... done <<< "$CANDIDATES"` loop. That loop is fed by a here-string, not a pipe, so it runs in the main shell. The suite pins both routes into site 3 (a Write and a Bash redirect into the other worktree).
+- **No new exit status other than 0 or 2.** The guard does not use `set -e`. `lib.sh` and the guard have no array expansion that `set -u` could trip on older bash. `lib.sh` has no top-level `exit`. `deny` still exits 0 with JSON on stdout; a C-2 refusal prints nothing on stdout.
+- **Other hooks.** `inject-state.sh`, `gate-reminder.sh` and `statusline.sh` are unchanged, and nothing outside the guard calls `check_path`, `judge_path` or `could_not_load`.
+- **Refresh.** `refresh-harness.sh` copies `settings.json` and the hooks whole (lines 310, 445), so a consumer gets the guard and the setting together. `settings.local.json` is gitignored, so the way out cannot be committed by accident.
+- **Doctor's parser.** On the real file it prints `ok`. On a one-line file, `"onFailure":"block"` without the space, `"onFailure": "allow"`, a setting-less guard object beside another hook that has the key, and a nested object before the key, it prints `MISSING`. Finding 6 is the one layout that reads `ok` wrongly.
+
+**The four questions the work left**
+
+1. `CLAUDE.md` against `README.md` on a timeout: finding 1.
+2. An empty or garbled `paths.conf`: finding 3.
+3. **`git checkout -- .claude/hooks .claude/settings.json`: no finding.** That step is only in Contract C-9, as a build-time instruction; `README.md` does not contain it. The published way out is doctor, restart, then `"disableAllHooks": true` in `.claude/settings.local.json`. That file is not committed and is read by the client, not the guard, so it works when the committed state is itself the broken one. A restore to the last commit would not help in that case, and nobody is told to rely on it.
+4. **DV-4's exit code: no finding; I agree with the adjudication.** Doctor's early exit at `scripts/doctor.sh:292-297` returns 0 before the count is read and treats every integrity row alike. AC-5 holds on a configured fixture. The follow-up story is the right place.
+
+**Must fix:**
+
+1. **`CLAUDE.md` tells the model to stop on a timeout that `README.md` says to retry** (`CLAUDE.md:73-75`)
+   - **What this is:** The paragraph every agent has in context, saying what to do when a call is refused because the guard could not run.
+   - **Problem:** It says any refusal holding `blocking because onFailure is "block"` means stop and tell the user. A timeout's message holds those words too (`timed out; blocking because onFailure is "block"`). `README.md` and Contract C-9 say to make that call again, and the audit measured about two timeouts per story.
+   - **Fix:** Reword the paragraph in `CLAUDE.md`, keeping AC-6's three phrases. For example: "A call refused with `blocking because onFailure is "block"` or `phase-guard: could not load` was never judged. After `timed out`, make the same call again; otherwise stop and tell the user: the way out is theirs, in `README.md`, "When the guard cannot run"." That is 257 bytes against today's 227, so the file goes from 11,222 to 11,252 of 11,300. No test changes: the suite's control text is its own copy.
+   - **If we skip it:** Every agent that follows `CLAUDE.md` as written halts its story about twice per story on a loaded host, for a refusal that a retry clears.
+   - **Route:** GATES
+
+**Should fix:**
+
+2. **Doctor says `ok` for a `lib.sh` the guard refuses to load** (`scripts/doctor.sh:123-131`)
+   - **What this is:** Doctor's row per hook file, which the guard's own refusal sends the user to ("`bash scripts/doctor.sh` names what is missing or broken").
+   - **Problem:** Doctor only runs `bash -n`. A zero-byte `lib.sh`, or one cut to its first 30 lines, parses. Measured on a copy: the guard exits 2 with `could not load .claude/hooks/lib.sh`, and doctor prints `ok       .claude/hooks/lib.sh`.
+   - **Fix:** In `scripts/doctor.sh`, give `lib.sh` the guard's own test: after `bash -n`, print `BROKEN` when no line defines `story_section`. Use builtins, as the rest of that block does. Add the two cases to `.claude/tests/doctor.test.sh`. The pinned address in `.claude/tests/sigpipe.test.sh` moves again, and the floors in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` rise.
+   - **If we skip it:** In the case PO decision D-1 added, the user is locked out, runs the one tool the message names, and is told everything is fine.
+   - **Route:** RED
+
+3. **An empty or cut-short `paths.conf` turns the test freeze off, silently** (`.claude/hooks/phase-guard.sh:111`, `:162`)
+   - **What this is:** The guard's check that its path rules exist, which is `[ -f ... ]` only. This is AC-2's "no `.claude/harness/paths.conf`".
+   - **Problem:** With no rule matching, `classify` answers `source` for every path. Measured on a copy with a story in GREEN: a Write and a Bash redirect to `tests/a.test.ts` are denied with the real file, and exit 0 in silence with a zero-byte file, its first 300 bytes, or garbage. Doctor prints `ok       .claude/harness/paths.conf` for all three. This is older than the story and the diff does not make it worse.
+   - **Fix:** A question for the user on AC-2: widen it now to "holds no rule line", or take a follow-up story. I recommend the follow-up. "No rule at all" is easy to detect, but a file cut short part-way still has rules and needs an end marker or a count, which is a design of its own. Either way the change is in `.claude/hooks/phase-guard.sh`, `scripts/doctor.sh` and `.claude/tests/phase-guard.test.sh`.
+   - **If we skip it:** A truncated write to `paths.conf` leaves test files editable in GREEN and GATES with no message anywhere, which is the same hole this story closes for a missing file.
+   - **Route:** AMEND
+
+4. **Nothing says the lock is off once `disableAllHooks` is left in** (`scripts/doctor.sh:158-163`)
+   - **What this is:** The `ok` row doctor prints for the setting, and the way out that tells the user to add `"disableAllHooks": true` and take it out afterwards.
+   - **Problem:** With that line still in `.claude/settings.local.json`, doctor prints `ok ... a phase guard that cannot run blocks the call`. Measured on a copy. No hook runs at all in that state, and `disableAllHooks` appears in no other script.
+   - **Fix:** In `scripts/doctor.sh`, read `.claude/settings.local.json` and print a counted row when it holds `"disableAllHooks": true`. Add the case to `.claude/tests/doctor.test.sh`. If HARNESS-163 already catches a session whose guard never ran, declining this with that reason is fair; I did not confirm that it does.
+   - **If we skip it:** A user who forgets the last step of the published way out works with the lock off indefinitely, and the tool they were sent to says the guard is protected.
+   - **Route:** RED
+
+5. **The "cut short where it still parses" half of the sentinel has no test** (`.claude/hooks/phase-guard.sh:99-102`)
+   - **What this is:** The `declare -F story_section` check, which is right only while `story_section` is the last function `lib.sh` defines.
+   - **Problem:** I changed the sentinel to `set_harness_root` on a copy. The zero-byte case is still refused, so every pinned assertion would pass, while a 30-line `lib.sh` gives exit 1 and two "command not found" lines. Nothing fails either when a later story adds a function below `story_section`.
+   - **Fix:** In `.claude/tests/phase-guard.test.sh`, add the 30-line case from C-2's table, and one assertion that the last function defined in `.claude/hooks/lib.sh` is `story_section`.
+   - **If we skip it:** The next function appended to `lib.sh` quietly weakens the check, and a cut-short library is refused only by a client that honours `onFailure`.
+   - **Route:** RED
+
+**Nice to have:**
+
+6. **Doctor reads `ok` for one layout where the key is in the wrong place** (`scripts/doctor.sh:146`)
+   - **What this is:** The parser's reset of "seen the key", which fires only on a line that is exactly `{`.
+   - **Problem:** With `"onFailure": "block",` at the matcher level and the hook object opened as `"hooks": [ {`, doctor prints `ok`, although the key is not in the hook object. Measured on a copy. C-4 says any other layout reads `MISSING`.
+   - **Fix:** In `scripts/doctor.sh`, reset on any line that ends in `{` while outside a guard object. Add the case to `.claude/tests/doctor.test.sh`.
+   - **If we skip it:** A hand-edited consumer file can be reported as protected when it is not. The shipped file is not affected.
+   - **Route:** RED
+
+7. **`README.md` does not name the one cause that was measured** (`README.md:197-203`)
+   - **What this is:** The bullet for `failed; blocking ...` on every call, which says doctor "names a missing or broken hook file".
+   - **Problem:** The audit's cause was `$CLAUDE_PROJECT_DIR` naming a worktree that had been removed. In that case every hook file in the tree the user is standing in is present, so doctor prints all `ok`.
+   - **Fix:** One clause in `README.md`: if doctor reports nothing, the folder the session started in may be gone (a removed worktree), and restarting Claude Code is the repair.
+   - **If we skip it:** The user still gets there, because "restart Claude Code" is the next step; they just spend a moment on a doctor run that shows nothing wrong.
+   - **Route:** GATES
+
+Not checked: macOS bash 3.2 and Linux (this host is Git Bash 5.x only); the client's own behaviour beyond DV-2's pasted results; the suites, which I read but did not run; whether HARNESS-163 covers finding 4; and whether the client offers a PowerShell tool, which the guard's matcher (`Write|Edit|MultiEdit|NotebookEdit|Bash`) would not cover, a gap older than this story.
+
+Verdict: fix 1 first.
+
+**What was done with round 1 (orchestrator, 2026-12-23).**
+
+- 1 and 7 (GATES): fixed in one `feature-developer` dispatch.
+- 2, 5 and 6 (RED, Should-fix and Nice-to-have): declined here and moved to
+  a follow-up story, the user's decision of 2026-12-23. The shipped files
+  behave correctly today.
+- 3 (AMEND): put to the user, who chose a separate story. No criterion
+  changes, so no `## Amendments` entry.
+- 4 (RED, Should-fix): declined. HARNESS-163 (planned) makes `phase.sh set`
+  refuse, and doctor say so, when the guard has not run in the session,
+  whatever turned it off.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1358,3 +1452,11 @@ and discharges neither. All four stay with GATES.
 
 - GATES (2026-12-23): GREEN's full gate run stands, tree 99c7cd126459e830f4abb4d0c5fcb5268e11aa72; not run again.
 - GATES: no real call was refused by the live guard while the four verifications ran.
+- GATES -> REVIEW, first attempt (2026-12-23). The suites `--floors` names,
+  one after another: settings 104/0, floors 9/0, doctor 202/0, phase-guard
+  414/0, guard-equiv 453/0, selftest-needed **1580 passed, 1 failed** (the
+  pin on `CLAUDE.md` lines 116-118; see `## Regressions`, R-1). The
+  `--changed` run was not started on that tree. No call was refused.
+- Finding 1's fix rewords C-8's `CLAUDE.md` paragraph: after `timed out`, make
+  the same call again; otherwise stop and tell the user. C-8's three phrases
+  are unchanged. The file is 11,252 bytes and the paragraph four lines.

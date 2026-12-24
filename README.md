@@ -198,9 +198,12 @@ run cannot tell whether one is.
   Bash call: the guard cannot start. Nothing inside the session can repair
   it, because the repair is itself a refused call. From your own terminal,
   `bash scripts/doctor.sh` names a missing or broken hook file; then
-  restart Claude Code. If it goes on, put `"disableAllHooks": true` in
-  `.claude/settings.local.json` by hand, repair, and take the line out
-  again. While it is there the phase lock is off.
+  restart Claude Code. If doctor reports nothing missing or broken, the
+  folder the session started in may be gone (a removed worktree), and
+  restarting Claude Code from a folder that exists is the repair. If it
+  goes on, put `"disableAllHooks": true` in `.claude/settings.local.json`
+  by hand, repair, and take the line out again. While it is there the
+  phase lock is off.
 - `phase-guard: could not load ...`: the same, and the message names the
   file.
 
