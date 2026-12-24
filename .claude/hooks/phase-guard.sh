@@ -73,6 +73,29 @@ while [ "${HOOK_INPUT: -1}" = $'\n' ]; do
   HOOK_INPUT=${HOOK_INPUT%$'\n'}
   [ -n "$__pg_cr" ] && HOOK_INPUT=${HOOK_INPUT%$'\r'}
 done
+# The stamp (HARNESS-163): one empty file per Claude Code session, touched on
+# every call, by which `phase.sh set` and doctor.sh can tell that this hook runs
+# at all. Written before lib.sh is loaded and before any exit, so a call that is
+# refused stamps too: the file says the guard started, not that it allowed.
+# The id becomes a file name, so it is checked first; and it is read only from
+# before `"tool_input"`, where no command or file text can reach. No usable id,
+# no stamp. Builtins only, but for the `mkdir` of a directory not there yet, and
+# no failure here changes the verdict, the output or the status.
+# phase-guard.test.sh edits the write line in a copy: keep it one whole line.
+__pg_sid=""
+case "${HOOK_INPUT%%\"tool_input\"*}" in
+  *'"session_id":"'*) __pg_sid=${HOOK_INPUT#*\"session_id\":\"}; __pg_sid=${__pg_sid%%\"*} ;;
+esac
+case "$__pg_sid" in
+  ''|*[!A-Za-z0-9_-]*) ;;
+  *)
+    __pg_alive=${HARNESS_RUN_QUEUE_DIR:-${HOME:+$HOME/.cache/agentic-harness}}
+    if [ -n "$__pg_alive" ] && [ "${#__pg_sid}" -le 128 ]; then
+      __pg_alive=$__pg_alive/guard-alive
+      [ -d "$__pg_alive" ] || mkdir -p "$__pg_alive" 2>/dev/null
+      { : > "$__pg_alive/$__pg_sid"; } 2>/dev/null
+    fi ;;
+esac
 # lib.sh's directory, by parameter expansion rather than `dirname`, and equal to
 # dirname's answer: no `/` at all is `.` (started by bare name, AC-7), otherwise
 # everything before the last `/`. A backslash after the last `/` is a separator

@@ -10,7 +10,9 @@
 #
 # `set` refuses to move a story past PLANNED while any story in its
 # `depends_on` is not DONE, or while the checkout is not on the story's branch.
-# Both refusals can be overridden with --force, which prints what was overridden
+# Inside Claude Code it also refuses when nothing shows that the phase guard ran in
+# this session within the last 15 minutes.
+# Each refusal can be overridden with --force, which prints what was overridden
 # so that the override is visible in the transcript.
 
 set -uo pipefail
@@ -66,6 +68,54 @@ set_frontmatter() { # <file> <key> <value>
 
 # story_deps <file>   The ids in depends_on, space-separated.
 story_deps() { frontmatter_list "$1" depends_on; }   # lib.sh
+
+# Whether the phase guard ran in this session (HARNESS-163). It leaves one empty
+# file per session id, outside the tree, on every call it is started for.
+#
+# guard_alive_reading   Sets guard_age to the stamp's age in seconds ('' when it
+# has none) and guard_why to '' when that is fresh, else to the reason it is not.
+# The same function as in scripts/doctor.sh, which cannot source lib.sh: change
+# both, or doctor and `set` give two answers about one stamp.
+guard_alive_reading() {
+  local sid="${CLAUDE_CODE_SESSION_ID:-}" stamp now mtime
+  local dir="${HARNESS_RUN_QUEUE_DIR:-${HOME:+$HOME/.cache/agentic-harness}}"
+  guard_age=""; guard_why=""
+  case "$sid" in *[!A-Za-z0-9_-]*) sid="" ;; esac
+  if [ -z "$sid" ] || [ "${#sid}" -gt 128 ]; then
+    guard_why='CLAUDE_CODE_SESSION_ID is unset or is not usable as a file name'; return 0
+  fi
+  if [ -z "$dir" ]; then guard_why='neither HARNESS_RUN_QUEUE_DIR nor HOME is set'; return 0; fi
+  stamp="$dir/guard-alive/$sid"
+  if [ ! -f "$stamp" ]; then guard_why="no stamp for this session at $stamp"; return 0; fi
+  # GNU's spelling first: BSD's `stat -c` is an error, and GNU's `stat -f %m`
+  # fails without printing a number.
+  mtime="$(stat -c %Y -- "$stamp" 2>/dev/null)"
+  case "$mtime" in ''|*[!0-9]*) mtime="$(stat -f %m -- "$stamp" 2>/dev/null)" ;; esac
+  now="$(date +%s 2>/dev/null)"
+  case "$mtime" in ''|*[!0-9]*) now="" ;; esac
+  case "$now" in ''|*[!0-9]*) guard_why="the stamp at $stamp cannot be dated"; return 0 ;; esac
+  guard_age=$((now - mtime))
+  [ "$guard_age" -ge 0 ] || guard_age=0
+  [ "$guard_age" -le 900 ] \
+    || guard_why="the last stamp for this session is $guard_age seconds old (limit 900)"
+}
+
+# guard_alive_check <id> <phase> <force>
+# Only inside Claude Code: a terminal and CI have no guard to look for. The
+# message is read by an agent, so it says to stop, and leaves --force to the user.
+guard_alive_check() {
+  [ "${CLAUDECODE:-}" = 1 ] || return 0
+  local guard_age guard_why
+  guard_alive_reading
+  [ -n "$guard_why" ] || return 0
+  if [ "$3" = 1 ]; then
+    printf 'warning: --force overrides the guard check (%s)\n' "$guard_why"
+    return 0
+  fi
+  die "no sign that the phase guard ran before this command: $guard_why. Nothing was changed.
+When the phase lock is on, every Write, Edit and Bash call passes through .claude/hooks/phase-guard.sh first, and each run leaves a stamp for the session. No fresh stamp means the lock may be off in this session. Stop and tell the user. bash scripts/doctor.sh names what to look for, in its guard row. If this command waited more than 15 minutes for approval, run it again.
+The user may decide to go on:  bash scripts/phase.sh set $1 $2 --force"
+}
 
 # guard_transition <id> <file> <target-phase> <branch> <force>
 # The checks that make `depends_on` and `branch` mean something. Refuse rather
@@ -165,6 +215,7 @@ cmd_set() {
   type="$(frontmatter "$file" type)"; [ -z "$type" ] && type="feature"
   branch="$(frontmatter "$file" branch)"; [ -z "$branch" ] && branch="story/$id-$slug"
 
+  guard_alive_check "$id" "$phase" "$force"
   guard_transition "$id" "$file" "$phase" "$branch" "$force"
 
   mkdir -p "$(dirname "$STATE")"

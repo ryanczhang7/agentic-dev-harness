@@ -5,7 +5,7 @@ slug: phase-sh-set-refuses-to-move-a-story-whe
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-163-phase-sh-set-refuses-to-move-a-story-whe
 depends_on: [HARNESS-161]      # true ordering: HARNESS-161 found what a script can know about its session, which decided where the stamp lives; it is DONE. HARNESS-162 shared phase-guard.sh, doctor.sh and their suites and has merged (release 182). The floors files and VERSION are shared with the rest: collisions, which touches: declares
 touches: [.claude/hooks/phase-guard.sh, scripts/phase.sh, scripts/doctor.sh, .claude/state/README.md, .claude/tests/_lib.sh, .claude/tests/phase-guard.test.sh, .claude/tests/phase.test.sh, .claude/tests/spawns.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -972,6 +972,7 @@ name, below the table.
 - RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - ADJUDICATE (2026-12-24, AM-1): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Upheld.
 - RED (2026-12-24, AM-1's cases): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- GREEN (2026-12-24): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 
 ## Out of scope
 
@@ -1549,10 +1550,21 @@ which sees the 25; it goes green when `phase-guard` does.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-24T08:04:30Z
+    commit: 8ea0496 (working tree had uncommitted changes)
+    tree:   67cd7aa01785bfc3004c2e6f33ab30ab849b656f
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1702,3 +1714,50 @@ which sees the 25; it goes green when `phase-guard` does.
 
   It needs a story of its own, not yet in the backlog. GREEN here leaves the
   guard's path resolution alone.
+- **GREEN (2026-12-24), by the `feature-developer` dispatch, resolved to
+  `claude-opus-5-6`, in C-10's order.**
+  1. `scripts/doctor.sh`: 73 lines after HARNESS-162's `case`, C-4b's row
+     first, then C-4's. `sigpipe.test.sh`'s address 175 -> 248. `doctor` 275
+     and `sigpipe` 91 green before the guard was touched.
+  2. The guard as a candidate outside the tree: `bash -n`, C-10's five runs
+     as wanted (the unset-HOME run first failed on my own `env` option
+     order, status 127, and was 0 with both streams empty once that was
+     fixed), then the whole `phase-guard` suite on it in a scratch clone,
+     480 passed. Installed with one `cp`, `mv`, `bash -n`; mode unchanged.
+  3. The first call under the new guard, the same session id a subagent sees
+     in `CLAUDE_CODE_SESSION_ID`:
+
+    -rw-r--r-- 1 ryanc 197609 0 Dec 24 01:27 /c/Users/ryanc/.cache/agentic-harness/guard-alive/50de93ba-4d5e-42a5-809d-92380e90a179
+
+     The next call read the clock as 01:27:13, the file as 01:27:12, and
+     doctor printed `phase-guard.sh last ran 1s ago in this session`. DV-2 is
+     still GATES' to run; this is not a claim on it.
+  4. `phase-guard` 480, `guard-equiv` 453, `spawns` 171, one at a time.
+  5. `scripts/phase.sh`, then `phase` 158.
+  6. `.claude/state/README.md` and `VERSION` (183). Floors not touched.
+- **GREEN, the controls RED marked "candidate", measured on the shipped
+  files.** All equal to RED's numbers:
+
+    lines that differ in a copy without the write            1
+    twins idle, fast, docs, source, Write source, Write docs 0 0 10 12 4 2 (same without a session id)
+    guard-alive missing                                      1 mkdir, 1 in all
+    age 0, 899, 900 / 901, phase.sh and doctor.sh            go on / refused
+    id of 128 / 129 characters, both scripts                 usable / not usable
+    stat in show, board, clear, set                          0 0 0 1
+
+  The `stat` row and "the copy leaves no stamp" are the suites' own
+  equality assertions, passing; the rest I also ran by hand. C-4b's 33 rows
+  were run through the shipped `doctor.sh` in the scratch clone: 33 as the
+  table says.
+- **GREEN, runs.** The six suites of the handoff: 1204 assertions, all green,
+  at the floors. Twenty more suites (`guard-equiv`, `sigpipe`,
+  `selftest-needed`, `worktree`, `gates` and those that name a changed file):
+  8036, all green. `gates.sh` exits 0 with every gate unconfigured: it judged
+  nothing.
+- **GREEN, a limit of C-1's shape, not changed.** `${HOOK_INPUT%%"tool_input"*}`
+  is slow on a large input that holds no `"tool_input"`: 2 MB took 91 s here
+  (2.5 s before), 256 KB 1.7 s (0.4 s). With `"tool_input"` near the front, as
+  the client writes it, 2 MB costs 2.7 s against 2.6 s. No input without it
+  is known for the tools this hook is matched to.
+- **GREEN, refused calls:** none; no timed-out call, no retry. No departure
+  from the contract.
