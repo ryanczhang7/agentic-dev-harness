@@ -4,8 +4,8 @@ title: The changed-suites self-test runs on windows-latest in CI, on the Git for
 slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -247,6 +247,20 @@ check reads, and nothing else:
 - the second step holds the line `bash scripts/doctor.sh --git-bash`;
 - the third step's `env:` is `SELFTEST_JOBS: 4` and its `run:` value is
   the one line above, compared as a whole string.
+- no line begins with `continue-on-error`, the second step's only keys are
+  `name:` and `run: |`, the third holds nothing but its `name:`, `env:` and
+  `run:`, and the verify line holds nothing after the file name.
+  *(Amended in RED, 2026-12-25: a step that may fail without failing the
+  job, an `if:` on it, or `|| true` after the verify command would each
+  pass the list above and break AC-1's "the step's status is that run's" or
+  AC-4's "fails before running it".)*
+
+How the check reads the blocks, also said in RED: `on:`, `permissions:`,
+`concurrency:`, the job's lines before `steps:`, the checkout step and the
+third step are compared as C-1's own lines, in C-1's order and indentation,
+comments and blank lines dropped. "Runs that file" is a line after the
+verify line, before the second step, that names the downloaded file. A step
+besides the four is allowed. The URL is not read.
 
 *Why each line is what it is.*
 
@@ -371,6 +385,13 @@ nothing to read, is found as `none`.
   file, no `sha256` line, or no tool to hash with. It hashes with
   `sha256sum`, else `shasum -a 256`. Hex is compared without regard to
   case.
+  *(Amended in RED, 2026-12-25: it hashes the file's bytes from standard
+  input, `sha256sum < "$2"`, not `sha256sum "$2"`. GNU `sha256sum` puts a
+  backslash before the digest of a file whose name holds one, and
+  `$RUNNER_TEMP` is `D:\a\_temp` on a Windows runner, so the job's own
+  verify line would call the right download a MISMATCH. Seen here: `sha256sum
+  'dl\x.bin'` prints `\ba7816bf... *dl\\x.bin`. A test pins the outcome, not
+  the spelling. The rows print `<file>` as it was given.)*
 
 Constraints the tree already places on `doctor.sh`: no `cut -d'|'` and
 no copy of the `sed` trim body (`gates.test.sh` 1596 to 1604); `trim`,
@@ -568,6 +589,9 @@ files only.
   numbers.
 - `floors.conf` and the table in `floors.test.sh`: `ci-local` and
   `doctor`, raised to the counts the suites execute, in both files.
+  *(Amended in RED, 2026-12-25: RED raised both, `ci-local` 52 to 78 and
+  `doctor` 275 to 303, the counts the suites execute. GREEN confirms them
+  and changes neither.)*
 - `.claude/harness/VERSION`: `187` with the date, or the next free
   number if another release landed first.
 - `README.md`: under `## CI`, one bullet for `selftest-windows.yml`
@@ -733,6 +757,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Re-planned against `38f5a34`. The user's answers matched what it had written, so the orchestrator (Opus 5.6, `claude-opus-5-6`) closed the open-question wording itself, with no second dispatch; no criterion's demand and no contract block changed.
+- RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -760,28 +785,200 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All at the level of the script or file itself, on fixtures; nothing needs a
+runner. Titles begin `HARNESS-166 AC-<n>`.
+
+| AC | Suite | What is asserted | Assertions |
+|---|---|---|---|
+| AC-1 | `ci-local` | `h166_shape`, a function of a file path, finds no deviation from C-1 in the real workflow (`left_pin`) | 1 |
+| AC-1 | `ci-local` | controls: the same check on C-1's text written by the suite, as it is and with one thing changed (`--ci`, a `paths:` filter, and eleven more) | 14 |
+| AC-1 | `ci-local` | the `run:` line taken from the real workflow, against stubs: C-1's six rows, exit status and what ran in one comparison (`left_pin`) | 6 |
+| AC-2 | none | a `git diff` at GATES; no test, by the story | 0 |
+| AC-3 | `doctor` | `--git-bash`: the 5.2.37 control both ways (exit and row apart), each name differing, three tools printing nothing, a match off MSYS, exit 2 for each missing line and for no record | 11 |
+| AC-3 | `doctor` | the real record's shape, never its values (`left_pin`) | 1 |
+| AC-4 | `doctor` | the plain row: ok, STALE counted once, a missing line; and no row off MSYS, with `BOOTSTRAPPED=yes`, with no record | 6 |
+| AC-4 | `doctor` | `--verify-sha256`: match, mismatch, capitals, a backslash in the path, `shasum` only, five exit-2 cases | 10 |
+| AC-5 | `ci-local` | the real tree: the marked set, and `--dry-run` being `gates.yml` then `boundaries.yml` plus the note (`left_pin`) | 2 |
+| AC-5 | `ci-local` | a fixture of eleven workflows, four marked and six near misses: whole stdout, whole stderr; then the marker on `gates.yml` | 3 |
+
+Floors, in both files: `ci-local` 52 to 78, `doctor` 275 to 303.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**State.** 40 new assertions fail, 14 pass (all 14 are controls of a check
+that lives in the suite). No existing assertion changed. RED ran on the model
+Opus 5.6 (`claude-opus-5-6`).
+
+**Commands**, run in this order on the final tree, each `fresh` under
+`bash scripts/attest.sh check -- <same words>`:
+
+| Command | Exit | `last:` | Log under `.claude/state/attest-logs/` |
+|---|---|---|---|
+| `bash scripts/selftest.sh ci-local doctor floors` | 1 | `2 of 3 harness suite(s) FAILED.` | `20261225T232035Z.16941.log` |
+| `bash scripts/selftest.sh sigpipe grep-count shipped-docs` | 0 | `3 harness suite(s) passed.` | `20261225T232237Z.1936.log` |
+| `bash scripts/gates.sh --fast` | 0 | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20261225T232532Z.14548.log` |
+
+The gates cannot be red here: every gate in this repository is unconfigured.
+`ci-local: 66 passed, 12 failed`, `doctor: 275 passed, 28 failed`,
+`floors: 9 passed, 0 failed`. The runner also says both suites are below
+their floors, which count passes; that ends with GREEN.
+
+**Every failing assertion**, from the first log:
+
+```
+FAIL HARNESS-166 AC-1: selftest-windows.yml deviates from C-1 nowhere
+FAIL HARNESS-166 AC-1: no base ref: every suite
+FAIL HARNESS-166 AC-1: run: the changed suites against the base, and a pass passes
+FAIL HARNESS-166 AC-1: run: a failing suite fails the step
+FAIL HARNESS-166 AC-1: skip: the step passes and no suite runs
+FAIL HARNESS-166 AC-1: a usage error (2) fails the step and no suite runs
+FAIL HARNESS-166 AC-1: a killed selftest-needed.sh (141) fails the step and no suite runs
+FAIL HARNESS-166 AC-5: the workflows whose first line is the marker are exactly selftest-windows.yml
+FAIL HARNESS-166 AC-5: ci-local.sh --dry-run prints exactly the steps of gates.yml then boundaries.yml, and the note for the marked one
+FAIL HARNESS-166 AC-5: the marked workflows' steps are not listed; with the marker deleted, on line 2, or not exactly it, they are
+FAIL HARNESS-166 AC-5: each marked workflow is named on stderr with its reason, before its triggers are read, and nothing else is
+FAIL HARNESS-166 AC-5 control: the marker on a copy of gates.yml: the marked-set check names it, and ci-local.sh drops the same files
+FAIL HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 exits 1
+FAIL HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 prints the STALE row naming both, and the hint
+FAIL HARNESS-166 AC-3: the same shell with the record changed to 5.2.37: the ok row, exit 0
+FAIL HARNESS-166 AC-3: a match off MSYS, the record CRLF and with no sha256 line: the ok row, exit 0
+FAIL HARNESS-166 AC-3: another git: its STALE row, exit 1
+FAIL HARNESS-166 AC-3: another msys: its STALE row, exit 1
+FAIL HARNESS-166 AC-3: three tools that print nothing: found none, three rows in order, one hint, exit 1
+FAIL HARNESS-166 AC-3: a record with no git line: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-3: a record with no bash line: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-3: a record with no msys line: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-3: no record: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-4: a match: the ok row under bash ver, nothing counted, exit 0
+FAIL HARNESS-166 AC-4: a record with no bash line: one STALE row saying so, counted, exit 1
+FAIL HARNESS-166 AC-4: two names differ: two STALE rows and the hint, counted once, exit 1
+FAIL HARNESS-166 AC-4: the same shell and record, but not MSYS: no row, nothing counted, exit 0
+FAIL HARNESS-166 AC-4: the same shell and record, but BOOTSTRAPPED=yes: no row, nothing counted, exit 0
+FAIL HARNESS-166 AC-4: the same shell and record, but no record: no row, nothing counted, exit 0
+FAIL HARNESS-166 AC-4: the recorded download: the ok row, exit 0
+FAIL HARNESS-166 AC-4: another file: the MISMATCH row naming both digests, exit 1
+FAIL HARNESS-166 AC-4: the digest recorded in capitals: the ok row, exit 0
+FAIL HARNESS-166 AC-4: a path with a backslash in it: the ok row, exit 0
+FAIL HARNESS-166 AC-4: --verify-sha256 with no file: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-4: --verify-sha256 of a file that is not there: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-4: a record with no sha256 line: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-4: --verify-sha256 and no record: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-4: nothing to hash with: exit 2, nothing on stdout, one line on stderr
+FAIL HARNESS-166 AC-4: no sha256sum but a shasum: the ok row, exit 0
+FAIL HARNESS-166 AC-3: the real git-bash.conf has git, bash, msys and sha256 once each, a value for each, 64 hex digits for the last
+```
+
+Why these are the right failures: the workflow and the record do not exist,
+`ci-local.sh` has no marker rule, and `doctor.sh` ignores its arguments, so
+`--git-bash` prints the ordinary report and exits 0. Verbatim, one of each:
+
+```
+    FAIL HARNESS-166 AC-1: selftest-windows.yml deviates from C-1 nowhere
+         expected: 
+         actual:   no such file
+    FAIL HARNESS-166 AC-1: a usage error (2) fails the step and no suite runs
+         expected: exit 1, ran [selftest-needed.sh origin/main]
+         actual:   exit 0, ran
+    FAIL HARNESS-166 AC-5: each marked workflow is named on stderr with its reason, before its triggers are read, and nothing else is
+         expected: note: not running m-crlf.yml: not replayed (why)
+         note: not running m-paren.yml: not replayed (why (and how))
+         note: not running m-plain.yml: not replayed (why)
+         note: not running m-push.yml: not replayed (why)
+         actual:   note: not running m-push.yml: it does not trigger on pull_request
+    FAIL HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 exits 1
+         expected: 1
+         actual:   0
+    FAIL HARNESS-166 AC-3: no record: exit 2, nothing on stdout, one line on stderr
+         expected: exit 2, stdout [], 1 line(s) on stderr
+         actual:   exit 0, stdout [Harness prerequisites
+           ok       git          /tmp/tmp.pSdxm], 0 line(s) on stderr
+    FAIL HARNESS-166 AC-4: a match: the ok row under bash ver, nothing counted, exit 0
+         expected:   ok       git-bash     git 9.9.9.windows.9, bash 5.3.15, msys 8.8.8, as recorded
+         counted 0, exit 0
+         actual:   counted 0, exit 0
+    FAIL HARNESS-166 AC-4: a record with no bash line: one STALE row saying so, counted, exit 1
+```
+
+**What the tests pin.**
+
+- `.github/workflows/selftest-windows.yml`: C-1, line 1 exactly, and the
+  extra bullet RED added to C-1. The job's lines and the third step are
+  compared with C-1's two-space indentation.
+- `.claude/harness/git-bash.conf`: the four names in C-2's order, once each.
+- `doctor.sh --git-bash`: whole stdout, empty stderr, exit 0 or 1; or exit
+  2, empty stdout, exactly one line on stderr.
+- Plain `doctor.sh`: the rows are the only lines between `bash ver` and
+  `harness ver`; `1 thing(s) missing.` however many names differ.
+- `doctor.sh --verify-sha256 <file>`: the same, with C-3's rows.
+- `ci-local.sh`: whole stdout and whole stderr of `--dry-run`.
+
+Not pinned: the wording of the exit-2 lines, a record with an empty value,
+which name is given when two lines are missing, a workflow step besides the
+four, the download URL, and how the code is arranged (but keep `gb_same` as
+C-3 writes it: DV-2's expression matches that line).
+
+**Passed on arrival: 14.** The `HARNESS-166 AC-1 control:` assertions. They
+judge `h166_shape`, which is in the suite, so no production line exists to
+mutate; they earn each other. C-1's own text gives no deviation, and each of
+thirteen altered copies gives exactly the line expected of it, so a check
+that always complained or never did would fail. GREEN has to see all 14 still
+pass. No `mutate.sh` run was owed or made; `mutate.sh --check` is clean.
+
+**Controls inside assertions that are red now, for GREEN to confirm.** The
+"prints nothing" and "still replayed" cases hold today, so each is compared
+together with something that does not. RED measured them on a throwaway clone
+holding a reference implementation, since deleted: `ci-local: 78 passed, 0
+failed`, `doctor: 303 passed, 0 failed`, and with one condition dropped:
+
+| Dropped in the clone | Expected and measured to fail |
+|---|---|
+| the MSYS condition | `... but not MSYS: no row ...`, only that (`doctor` 302 passed, 1 failed) |
+| the `BOOTSTRAPPED` condition | `... but BOOTSTRAPPED=yes: no row ...`, only that (302, 1) |
+| hashing from stdin (`sha256sum "$2"` instead) | `a path with a backslash in it`, only that (302, 1) |
+| "first line only" for the marker | the three AC-5 fixture assertions (`ci-local` 75, 3) |
+| the exact `(<reason>)` form | the same three (75, 3) |
+
+In the same clone `doctor.sh` on this tree kept its `ok ... ci` row with the
+new workflow present, printed the `ok git-bash` row for C-2's record on this
+machine, and `--git-bash` exited 0.
+
+**Declined.** DV-1, DV-2, DV-3 and DV-4 were not run, here or in the clone.
+DV-2 and DV-4 need the implementation and are GATES's; DV-1 and DV-3 need the
+job on a pull request and are REVIEW's. By reading, DV-2 turns more than its
+two assertions red: also `another git`, `another msys`, `three tools`, `two
+names differ` and the three `no row` ones. AC-2 has no test; its diff is
+pasted in `## Notes` at GATES.
+
+**C-9 checked against the tree.** The list holds; nothing reads
+`doctor.sh`'s output that it does not name. It leaves out four mentions, none
+needing a change: `procedure.md` 307, `project.conf` 100 and 121,
+`quality-gates/reference/configuring.md` 42, and `gates.yml`'s comments at
+180 and 212. The three `sigpipe.test.sh` addresses (580 to 582) are right
+today. C-8's six `--dry-run` lines were reproduced.
+
+**Contract amended, in place:** C-1 (nothing may let a step's failure
+through, and how the check reads the blocks), C-3 (hash the bytes from stdin:
+a path with a backslash, which `$RUNNER_TEMP` is on a Windows runner, makes
+`sha256sum FILE` print a digest beginning with a backslash, and the job would
+have refused the right download), C-10 (RED raised the floors).
+
+**For GREEN.**
+
+1. Write the workflow from C-1 and the record from C-2, with their comments.
+2. `doctor.sh`: the options before the first `printf`, the row under `bash
+   ver`. `BOOTSTRAPPED` is read at line 248 and the row needs it earlier; a
+   CRLF `BOOTSTRAPPED=yes` must count as yes.
+3. `ci-local.sh`: the marker rule before the `pull_request` test in
+   `workflow_files`; bring its header up to date.
+4. `sigpipe.test.sh` 580 to 582, `VERSION`, `README.md`, as C-10 says. If
+   the `BOOTSTRAPPED` read moves instead of being copied, its address moves
+   with it.
+5. `bash scripts/selftest.sh ci-local doctor floors sigpipe grep-count gates`:
+   `gates` holds the text constraints on `doctor.sh`.
+
+**Files RED touched:** `.claude/tests/ci-local.test.sh`,
+`.claude/tests/doctor.test.sh`, `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh`, and this file.
 
 ## Regressions
 
@@ -945,3 +1142,4 @@ choice the criteria do not make. For the user to overrule.**
   replayed locally, and the `doctor` options exist because the job
   calls them. Cutting `doctor.sh --git-bash` into a story of its own
   would ship an option nothing calls.
+- RED (2026-12-25), checked by the orchestrator: the whole test diff read; all three attested runs `fresh`, none re-run. From the log: `ci-local` 66 passed, 12 failed, `doctor` 275 passed, 28 failed, `floors` 9 passed; each failure is for a missing file, option or rule. `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured. `mutate.sh --check` clean. DV-4 will also turn the workflow-shape assertion red, since that reads line 1 (the dispatch's report; not in its handoff).

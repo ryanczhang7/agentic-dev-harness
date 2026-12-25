@@ -143,10 +143,10 @@ done <<'COUNTS'
 attest 265
 boundaries 751
 briefs 31
-ci-local 52
+ci-local 78
 classify 77
 dispatch 355
-doctor 275
+doctor 303
 floors 9
 gate-reminder 172
 gates 1242
