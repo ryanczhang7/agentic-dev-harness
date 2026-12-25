@@ -78,13 +78,18 @@ done
 # at all. Written before lib.sh is loaded and before any exit, so a call that is
 # refused stamps too: the file says the guard started, not that it allowed.
 # The id becomes a file name, so it is checked first; and it is read only from
-# before `"tool_input"`, where no command or file text can reach. No usable id,
-# no stamp. Builtins only, but for the `mkdir` of a directory not there yet, and
-# no failure here changes the verdict, the output or the status.
+# before `"tool_input"`, where no command or file text can reach, in the first
+# 4096 characters: the client writes it first, and a search of the whole input
+# costs more the larger it is (HARNESS-174). An id that is cut there is not one.
+# No usable id, no stamp. Builtins only, but for the `mkdir` of a directory not
+# there yet, and no failure here changes the verdict, the output or the status.
 # phase-guard.test.sh edits the write line in a copy: keep it one whole line.
 __pg_sid=""
-case "${HOOK_INPUT%%\"tool_input\"*}" in
-  *'"session_id":"'*) __pg_sid=${HOOK_INPUT#*\"session_id\":\"}; __pg_sid=${__pg_sid%%\"*} ;;
+__pg_head=${HOOK_INPUT:0:4096}
+case "${__pg_head%%\"tool_input\"*}" in
+  *'"session_id":"'*)
+    __pg_sid=${__pg_head#*\"session_id\":\"}
+    case "$__pg_sid" in *\"*) __pg_sid=${__pg_sid%%\"*} ;; *) __pg_sid="" ;; esac ;;
 esac
 case "$__pg_sid" in
   ''|*[!A-Za-z0-9_-]*) ;;
@@ -241,6 +246,14 @@ decline() {
   return 0
 }
 
+# unaccountable <target>   A relative target written after a `cd` nobody can
+# follow. It is skipped, as decline()'s are, and leaves its own line.
+unaccountable() {
+  printf 'declined %s in %s: unaccountable directory for %s\n' "${STORY_ID:-none}" "$PHASE" "$1" \
+    >> "$HARNESS_ROOT/.claude/state/phase-guard-declined.log" 2>/dev/null || true
+  return 0
+}
+
 # no_candidate <command>   A command that WAS a write and from which no target
 # could be parsed. The other half of decline(): that one is a parse the guard
 # could not BELIEVE, this one is a target it could not FIND, and one event gets
@@ -286,7 +299,15 @@ case "$TOOL" in
     # for the same one the lock uses. The answer is a verdict line followed by
     # `TARGET` or `TARGET<TAB>ROLE` lines, target first so the filter below can
     # keep anchoring on the path.
-    ANSWER="$(write_candidates "$MASKED")"
+    #
+    # A relative path means nothing without the directory the shell is in when it
+    # is written: `cd /tmp/scratch && rm -rf gate-logs` names no repo path at all,
+    # and `rm src/main.ts; cd docs` deletes production code. So the command is cut
+    # where its directory changes, starting in the session's cwd, which is not
+    # always the root (HARNESS-035), and each target is judged in its own piece's.
+    command_segments "$MASKED" "$SESSION_CWD"
+    SEGMENTS=${#__lib_seg_dir[@]}
+    ANSWER="$(write_candidates "$__lib_seg_text")"
     VERDICT="${ANSWER%%$'\n'*}"
     CANDIDATES="${ANSWER#*$'\n'}"
     [ "$CANDIDATES" = "$ANSWER" ] && CANDIDATES=""
@@ -296,7 +317,12 @@ case "$TOOL" in
     # variable the command text assigns is resolved; one it does not is declined
     # and logged, which is what the guard already does with every other parse it
     # cannot believe. See lib.sh.
-    CANDIDATES="$(printf '%s\n' "$CANDIDATES" | grep -vE '^\s*$|^-|\*|^/dev/' | sort -u)"
+    # With more than one piece, each line gets its piece's number in front, from
+    # the marks command_segments left, and the pieces keep the command's order.
+    CANDIDATES="$(printf '%s\n' "$CANDIDATES" | grep -vE '^\s*$|^-|\*|^/dev/' \
+      | if [ "$SEGMENTS" = 1 ]; then sort -u
+        else awk '/^\035/ { n = substr($0, 2); next } { print n + 0 "\t" $0 }' | sort -u -t $'\t' -k1,1n -k2
+        fi)"
     # A write command from which NOTHING could be parsed is the case an empty
     # candidate list cannot express on its own, and it is the one worth a trace:
     # before it existed, "the parser found nothing to judge" and "it found
@@ -304,6 +330,10 @@ case "$TOOL" in
     # The verdict is what separates them, so this fires when, and only when, the
     # command was a write and the filtered list is empty.
     if [ -z "$CANDIDATES" ]; then
+      # The marks are writes themselves, so the verdict is asked for without them.
+      if [ "$SEGMENTS" != 1 ]; then
+        VERDICT="$(write_candidates "$MASKED")"; VERDICT=${VERDICT%%$'\n'*}
+      fi
       [ "$VERDICT" = "W" ] && no_candidate "$CMD"
       exit 0
     fi
@@ -328,15 +358,17 @@ case "$TOOL" in
 $m_resolved"
         done <<< "$(mutate_targets "$MASKED")" ;;
     esac
-    # Where the shell will actually be when those targets are written. A
-    # relative path means nothing without it: `cd /tmp/scratch && rm -rf
-    # gate-logs` names no repo path at all. An unaccountable cwd skips relative
-    # candidates rather than blocking them - fail open. The shell starts in the
-    # session's cwd, which is not always the root (HARNESS-035).
-    CWD_PREFIX=""; CWD_KNOWN=1
-    CWD_PREFIX="$(command_cwd "$MASKED" "$SESSION_CWD")" || CWD_KNOWN=0
+    SEG=0; JUDGED=$'\n'
     while IFS= read -r candidate; do
       [ -z "$candidate" ] && continue
+      if [ "$SEGMENTS" != 1 ]; then SEG=${candidate%%$'\t'*}; candidate=${candidate#*$'\t'}; fi
+      CWD_KNOWN=${__lib_seg_known[SEG]}; CWD_PREFIX=${__lib_seg_dir[SEG]}
+      # The same target in the same directory has the same answer: a loop written
+      # out by hand is judged once, not once per `cd`.
+      if [ "$CWD_KNOWN" = 1 ]; then
+        case "$JUDGED" in *$'\n'"$CWD_PREFIX"$'\t'"$candidate"$'\n'*) continue ;; esac
+        JUDGED+="$CWD_PREFIX"$'\t'"$candidate"$'\n'
+      fi
       # The ROLE comes off FIRST - before resolution, before the exemption test
       # and before the plausibility test. $EXEMPT is an exact string compare
       # against the resolved mutate.sh argument, and a role left on the string
@@ -386,6 +418,8 @@ $target"*) continue ;; esac
         target="$(normalize_rel "${CWD_PREFIX:+$CWD_PREFIX/}$target")" || continue
         [ -n "$target" ] && target="$target$SLASH"
         check_path "$target" "$role"
+      else
+        unaccountable "$target"
       fi
     done <<< "$CANDIDATES"
     ;;

@@ -2015,4 +2015,226 @@ h163_still "neither HARNESS_RUN_QUEUE_DIR nor HOME set"
 h163_env HARNESS_RUN_QUEUE_DIR= HOME=
 h163_still "both of them empty"
 
+# ---------------------------------------------------------------------------
+# HARNESS-174. Each write is judged in the directory the shell is in when it
+# runs, not in the one the command ends in. One row, one guard call, one
+# assertion, on the whole answer: `denied on <the path: line>`, or `allowed`,
+# which is status 0 with stdout, stderr and the decline log all empty. guard()
+# merges the streams and cannot see the log, so h162_run (above) asks. These
+# rows hold with HARNESS_GUARD_NO_FASTPATH=1 too: guard-equiv runs them so.
+#
+# In a command below, OUT is an absolute directory outside the fixture and
+# ROOT is the fixture's root; h174_row puts the paths in.
+H174_A="$(make_fixture)"
+trap 'rm -rf "$FIX" $H031_FIXES $H035_FIXES "${H162_A:?}" "${H162_D:?}" "${H163_A:?}" "${H174_A:?}"' EXIT
+H174_D="$H162_D/h174"; H174_OUT="$H174_D/out"; mkdir -p "$H174_OUT"
+H174_LOG="$H174_A/.claude/state/phase-guard-declined.log"
+set_phase "$H174_A" RED
+
+# h174_ask <command> [cwd]   One Bash call on the fixture, the session standing
+# in <cwd> (its root when not given). Sets h_got to the answer, and h_log to
+# the decline log, byte for byte.
+h174_ask() {
+  local c="${1//OUT/$H174_OUT}" p
+  c="${c//ROOT/$H174_A}"
+  : > "$H174_LOG"
+  GUARD_CWD="${2:-$H174_A}"
+  h162_run "$H162_LIVE" "$H174_A" \
+    "{$(hook_cwd_field)\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$(json_str "$c")\"}}"
+  GUARD_CWD=""
+  h_log=""; IFS= read -r -d '' h_log < "$H174_LOG"
+  h_got="$(h162_said), log [$h_log]"
+  case "$h_rc|$h_err|$h_out" in
+    '0||') [ -z "$h_log" ] && h_got=allowed ;;
+    '0||{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",'*'\n  path:     '*)
+      p="${h_out#*'\n  path:     '}"; h_got="denied on ${p%%'\n'*}" ;;
+  esac
+}
+# h174_row <AC-n> <command> <answer> [cwd, as the row names it]
+h174_row() {
+  h174_ask "$2" "${4:+${4//ROOT/$H174_A}}"
+  assert_eq "HARNESS-174 $1: ${2//$'\n'/ (newline) }${4:+ (cwd $4)}" "$3" "$h_got"
+}
+
+describe "HARNESS-174 AC-1: a write before a cd is judged where it is written"
+
+h174_row AC-1 'echo a > src/main.ts; cd OUT' 'denied on src/main.ts'
+h174_row AC-1 'rm src/main.ts && cd docs && ls' 'denied on src/main.ts'
+h174_row AC-1 'cd src; rm main.ts; cd OUT' 'denied on src/main.ts'
+h174_row AC-1 'cd src && touch new.ts && cd ../docs && touch new.md' 'denied on src/new.ts'
+h174_row AC-1 $'rm src/main.ts\ncd OUT' 'denied on src/main.ts'
+h174_row AC-1 'rm src/main.ts; cd "$HOME"' 'denied on src/main.ts'
+h174_row AC-1 'rm src/main.ts; cd -' 'denied on src/main.ts'
+h174_row AC-1 'rm src/main.ts; cd' 'denied on src/main.ts'
+h174_row AC-1 'rm src/main.ts; cd ~/x' 'denied on src/main.ts'
+# The controls: not a guard that refuses whatever precedes a cd, and the write
+# after a cd still judged after it.
+h174_row 'AC-1 control' 'touch tests/a.test.ts; cd src' allowed
+h174_row 'AC-1 control' 'cd src && rm main.ts' 'denied on src/main.ts'
+
+describe "HARNESS-174 AC-2: a write between a cd away and a cd back is judged where it is written"
+
+h174_row AC-2 'cd OUT && touch fns.sh; cd ROOT && git status' allowed
+h174_row AC-2 'cd OUT && rm -rf src; cd ROOT/src' allowed
+h174_row AC-2 'cd ROOT/docs; touch x.conf; cd ROOT; git status' allowed
+h174_row AC-2 'cd docs && touch x.conf && cd .. && git status' allowed
+h174_row AC-2 'rm main.ts; cd ..' 'denied on src/main.ts' ROOT/src
+# The second write of each is in the root, where the name is source: "allowed"
+# above is not a guard that stopped judging after a cd.
+h174_row 'AC-2 control' 'cd OUT && touch fns.sh; cd ROOT && touch fns.sh' 'denied on fns.sh'
+h174_row 'AC-2 control' 'cd ROOT/docs; touch x.conf; cd ROOT; touch x.conf' 'denied on x.conf'
+
+describe "HARNESS-174 AC-3: a cd inside ( ) or \$( ) ends with it"
+
+h174_row AC-3 '( cd OUT; ls ); rm src/main.ts' 'denied on src/main.ts'
+h174_row AC-3 'x=$(cd OUT && pwd); rm src/main.ts' 'denied on src/main.ts'
+h174_row AC-3 '( cd "$HOME"; ls ); rm src/main.ts' 'denied on src/main.ts'
+h174_row AC-3 '( cd OUT; ls ) > src/out.ts' 'denied on src/out.ts'
+h174_row AC-3 'cd src && ( cd ../docs && touch new.md ) && rm main.ts' 'denied on src/main.ts'
+h174_row AC-3 '( cd docs ); touch new.ts' 'denied on new.ts'
+h174_row 'AC-3 control' '(cd src && echo x > a.ts)' 'denied on src/a.ts'
+h174_row 'AC-3 control' 'cd src && (echo x > a.ts)' 'denied on src/a.ts'
+h174_row 'AC-3 control' '( cd OUT && touch x )' allowed
+h174_row 'AC-3 control' '( cd docs && touch x.conf ); cd src && ls' allowed
+# Contract C-2, two rows the criterion's table does not reach: a redirect on
+# the cd itself is opened before the cd runs, and the `)` of a case pattern
+# closes nothing, so the directory stays src.
+h174_row 'AC-3 (C-2)' 'cd OUT > src/out.ts' 'denied on src/out.ts'
+h174_row 'AC-3 (C-2)' 'cd src; case x in x) rm main.ts;; esac' 'denied on src/main.ts'
+
+describe "HARNESS-174 AC-4: a cd the guard cannot follow hides only what comes after it, and says so"
+
+# h174_skipped <command> <target>...   Allowed, both streams empty, and the log
+# holds exactly one line per target, in this order.
+h174_skipped() {
+  local c="$1" want="" t; shift
+  for t in "$@"; do want="${want}declined T-1 in RED: unaccountable directory for $t"$'\n'; done
+  h174_ask "$c"
+  assert_eq "HARNESS-174 AC-4: $c: allowed, and the log names each target skipped: $*" \
+    "exit 0
+stdout []
+stderr [], log [$want]" "$(h162_said), log [$h_log]"
+}
+h174_row AC-4 'rm src/main.ts; cd -; rm src/lib/layer-imports.ts' 'denied on src/main.ts'
+h174_skipped 'cd "$TMPDIR" && rm -rf src' src
+h174_skipped 'cd - && rm src/a.ts src/b.ts' src/a.ts src/b.ts
+h174_row AC-4 'cd - && rm ROOT/src/main.ts' 'denied on src/main.ts'
+h174_row 'AC-4 control' 'touch docs/new.md; cd -' allowed
+# Contract C-2: an absolute cd makes the directory known again, a relative one
+# does not.
+h174_row 'AC-4 (C-2)' 'cd -; cd ROOT/src; rm main.ts' 'denied on src/main.ts'
+h174_skipped 'cd -; cd src; rm main.ts' main.ts
+
+describe "HARNESS-174 AC-5: the word cd changes the directory only where the shell would run it"
+
+h174_row AC-5 'echo cd OUT; rm src/main.ts' 'denied on src/main.ts'
+h174_row AC-5 'grep -n cd OUT/x; rm src/main.ts' 'denied on src/main.ts'
+# Data, not a command: one line of a heredoc body that is the word cd alone.
+h174_row AC-5 $'cat > docs/x.md <<EOF\ncd\nEOF\nrm src/main.ts' 'denied on src/main.ts'
+# After a backslash-newline the word is still the first of its command. The
+# guard used to miss this cd, so the root was judged as if it were OUT.
+h174_row AC-5 $'cd OUT && \\\ncd ROOT && rm src/main.ts' 'denied on src/main.ts'
+# The control: a guard that stopped recognising cd altogether fails each.
+h174_row 'AC-5 control' 'builtin cd OUT; rm src/main.ts' allowed
+h174_row 'AC-5 control' 'if cd OUT; then rm src/main.ts; fi' allowed
+h174_row 'AC-5 control' 'X=1 cd src && rm main.ts' 'denied on src/main.ts'
+h174_row 'AC-5 control' 'command cd src && rm main.ts' 'denied on src/main.ts'
+h174_row 'AC-5 control' '{ cd src; rm main.ts; }' 'denied on src/main.ts'
+# The rest of the criterion's word list in one call: a word left out drops its
+# directory from the path.
+h174_row 'AC-5 control' \
+  'if cd a; then cd b; elif cd c; then ls; else cd d; fi; while cd e; do cd f; done; until cd g; do ls; done; ! cd h; time cd i; rm main.ts' \
+  'denied on a/b/c/d/e/f/g/h/i/main.ts'
+
+# AM-1: the words the criterion's list was missing. Each of the first five moves
+# the directory from docs to src; the sixth is the same in the other direction.
+h174_row 'AC-5 (AM-1)' 'cd docs; eval cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; command -p cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; time -p cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; builtin -- cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; a[0]=1 cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'eval cd OUT; rm src/main.ts' allowed
+# The control: -v only looks the name up, so not every option word is passed over.
+h174_row 'AC-5 (AM-1) control' 'command -v cd docs; rm src/main.ts' 'denied on src/main.ts'
+
+describe "HARNESS-174 R-1: text that is not ASCII in front of a cd moves no cut"
+
+# awk gives the cuts in bytes; under a UTF-8 locale bash slices in characters
+# unless told otherwise. So the guard runs under one here, through a wrapper,
+# and this shell's own locale stays as it is. H174_LC is the first locale in
+# which bash counts e-acute, two bytes, as one character and warns of nothing.
+# With none, the rows below would pass whatever the guard does, so the premise
+# fails instead of the rows being skipped.
+H174_LC=""; _tried=""
+for _l in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+  _n="$(LC_ALL="$_l" bash -c 'v=$'\''\303\251'\''; printf %s "${#v}"' 2>&1)"
+  [ "$_n" = 1 ] && { H174_LC="$_l"; break; }
+  _tried="$_tried $_l"
+done
+assert_eq "HARNESS-174 R-1 premise: this host has a UTF-8 locale in which bash counts characters" \
+  "found" "$([ -n "$H174_LC" ] && printf found || printf 'none of:%s' "$_tried")"
+printf 'LC_ALL=%q exec bash %q\n' "$H174_LC" "$H162_LIVE" > "$H174_D/utf8.sh"
+H174_E=$'\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251'
+H162_LIVE="$H174_D/utf8.sh" h174_row R-1 "echo \"$H174_E\"; cd docs; touch a.ts" allowed
+H162_LIVE="$H174_D/utf8.sh" h174_row R-1 "echo \"$H174_E\"; cd docs; touch a.ts; cd ../src; touch b.ts" 'denied on src/b.ts'
+
+describe "HARNESS-174 R-2: a command in several pieces is logged as a write with no target only when it is a write"
+
+# The guard marks each piece with a write of its own. Here no target is left to
+# judge, so the marks must not be what makes the command a write.
+h174_row R-2 'cd docs; echo trm; cd ..' allowed
+h174_ask 'cd docs; rm -rf; cd ..'
+assert_eq "HARNESS-174 R-2: cd docs; rm -rf; cd ..: allowed, and the log is the one no-candidate line" \
+  "exit 0
+stdout []
+stderr [], log [declined T-1 in RED: no-candidate write command: cd docs; rm -rf; cd ..
+]" "$(h162_said), log [$h_log]"
+
+describe "HARNESS-174 AC-6: the session id is read from the first 4096 characters of the input"
+
+set_phase "$H174_A" ""
+# h174_run <input file>   One run on that file, no story active, with a queue
+# directory of its own. h_left is every file it left there, by name; h_cpu the
+# CPU it used, user plus system, in milliseconds. The same shape every time:
+# one bash, a file on stdin, nothing else inside `time`.
+h174_run() {
+  local TIMEFORMAT='%U %S' t
+  rm -rf "${H174_D:?}/q"; mkdir -p "$H174_D/q"
+  t="$( { time HARNESS_RUN_QUEUE_DIR="$H174_D/q" CLAUDE_PROJECT_DIR="$H174_A" \
+      bash "$H162_LIVE" < "$1" > "$H174_D/run.out" 2> "$H174_D/run.err"; } 2>&1 )"
+  h_cpu="$(awk '{ printf "%d", ($1 + $2) * 1000 + 0.5 }' <<< "$t")"
+  h_left="$( find "$H174_D/q" -type f )"; h_left="${h_left//"$H174_D/q/"/}"
+}
+# h174_as <n>   n letters a.
+h174_as() { printf "%0${1}d" 0 | tr 0 a; }
+{ printf '%s' '{"session_id":"h174-big","cwd":"/x","tool_name":"Write","tool_input":{"file_path":"docs/a.md","content":"'
+  h174_as 524288; printf '"}}'; } > "$H174_D/W"
+sed 's/"tool_input"/"tool_inpux"/' "$H174_D/W" > "$H174_D/N"
+h174_run "$H174_D/N"; _ncpu=$h_cpu; _nleft=$h_left
+h174_run "$H174_D/W"; _wcpu=$h_cpu
+_said="at most 3 times"
+[ "$_ncpu" -le $((3 * _wcpu)) ] || _said="more than 3 times: $_ncpu ms without the key, $_wcpu ms with it"
+assert_eq "HARNESS-174 AC-6: 512 KB with no tool_input key costs at most 3 times the CPU of the same bytes with it" \
+  "at most 3 times" "$_said"
+assert_eq "HARNESS-174 AC-6: and each of the two runs leaves its stamp" \
+  "guard-alive/h174-big, guard-alive/h174-big" "$_nleft, $h_left"
+
+# h174_head <n> <id>   An input whose id's CLOSING quote is character n, a
+# field of letters a in front of it.
+h174_head() {
+  printf '{"pad":"%s","session_id":"%s","tool_name":"Write","tool_input":{"file_path":"docs/a.md","content":"x"}}' \
+    "$(h174_as $(($1 - 8 - 16 - ${#2} - 1)))" "$2"
+}
+printf '{"pad":"%s","session_id":"h174-late","tool_name":"Write","tool_input":{"file_path":"docs/a.md","content":"x"}}' \
+  "$(h174_as 4096)" > "$H174_D/late"
+h174_run "$H174_D/late"
+assert_eq "HARNESS-174 AC-6: an id after a field of 4096 characters leaves no stamp" "" "$h_left"
+h174_head 4097 h174-cut > "$H174_D/cut"
+h174_run "$H174_D/cut"
+assert_eq "HARNESS-174 AC-6: an id whose closing quote is character 4097 leaves no file of any name" "" "$h_left"
+h174_head 4096 h174-fits > "$H174_D/fits"
+h174_run "$H174_D/fits"
+assert_eq "HARNESS-174 AC-6 control: an id whose closing quote is character 4096 leaves its stamp" \
+  "guard-alive/h174-fits" "$h_left"
+
 summary "phase-guard"

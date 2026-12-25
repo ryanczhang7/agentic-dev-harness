@@ -1125,88 +1125,192 @@ normalize_rel() {
   return 0
 }
 
-# command_cwd <masked command>   The repo-relative directory that command's
-# RELATIVE paths resolve against - "" for the repo root. Returns 1 when the
-# command changes directory somewhere the guard cannot account for: another
-# checkout, a scratch directory, $HOME, a variable, an option it does not
-# understand.
+# _SEG_AWK   Where a masked command changes directory. One line per change:
 #
-# Without this the guard resolves every relative path against the repo root
-# regardless of where the shell actually is, and `cd /tmp/scratch && rm -rf
-# gate-logs` is reported as deleting production code. That was observed in the
-# field, and a false positive is expensive here: law 5 of CLAUDE.md tells
-# agents never to route around a block, which only holds while blocks mean
-# something.
+#     <offset> \037 <from> \037 <op> \037 <directory>
 #
-# It cuts the other way too. `cd src && echo x > main.ts` used to be measured
-# against the root, where `main.ts` classifies as source only by luck; now it
-# is `src/main.ts`, which is what the shell will actually write.
+# A piece starts at byte <offset>, in the directory of piece <from>, and then,
+# by <op>: `d` a cd into <directory>, `?` a cd nobody can follow, `=` no cd
+# (the subshell that moved has closed). Pieces count from 0, the one the
+# command starts in, which is not printed.
 #
-# Fail open, as ever: returning 1 means relative candidates are skipped, not
-# that they are blocked.
+# Quotes need no tracking. The masker leaves an operator raw only where it is
+# one, with one exception, the parens of a quoted `"$( ... )"`: those come in
+# pairs, with nothing raw between them, so they open and close and change
+# nothing.
+_SEG_AWK='
+    function word(w) {
+      sub(/^\010+/, "", w)                  # a backslash-newline before it
+      if (w == "") return
+      if (redir) { redir = 0; return }
+      if (first) {
+        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?[+]?=/ || index(PREFIX, " " w " ") > 0) return
+        if (w == "function") { redir = 1; return }   # its name is no command
+        first = 0; has = 0; arg = ""
+        chdir = (w == "cd")   # HARNESS-174: a cd in command position
+        return
+      }
+      if (chdir && !has) { has = 1; arg = w }
+    }
+    function cut(from, op, dir) { n++; printf "%d\037%d\037%s\037%s\n", at, from, op, dir }
+    # The simple command ends at p: a cd takes effect here, so that a redirect
+    # on it belongs to the directory it leaves.
+    function endcmd(p) {
+      if (chdir) {
+        gsub(/["\047]/, "", arg)
+        if (!has || arg != "") {            # cd "" goes nowhere
+          at = p   # HARNESS-174: ends the segment before the cd applies
+          if (!has || arg ~ /^[-~]/ || arg ~ /[$\010]/) cut(cur, "?", ""); else cut(cur, "d", arg)
+          cur = n
+        }
+      }
+      chdir = 0; first = 1; redir = 0
+    }
+    # A subshell starts where its parent is. What the parent was in the middle
+    # of is put back only after a substitution, which is part of a word; after
+    # any other `)` a command may start: `f() {`, `a=(b) cd x`, `case` patterns.
+    function open_paren(subst) {
+      d++; s_cur[d] = cur; s_sub[d] = subst
+      s_first[d] = first; s_chdir[d] = chdir; s_has[d] = has; s_arg[d] = arg; s_redir[d] = redir
+      chdir = 0; first = 1; redir = 0
+    }
+    function close_paren(p) {
+      chdir = 0; first = 1; redir = 0       # a cd that ends here moved nothing
+      if (d == 0) return
+      if (cur != s_cur[d]) { at = p; cur = s_cur[d]; cut(cur, "=", "") }
+      if (s_sub[d]) {
+        first = s_first[d]; chdir = s_chdir[d]; has = s_has[d]; arg = s_arg[d]; redir = s_redir[d]
+        glued = 1
+      }
+      d--
+    }
+    BEGIN {
+      # `-p` and `--` for `command -p cd`, `time -p cd`, `builtin -- cd`. No other
+      # option: `command -v cd` and `-V` look the name up and move nothing.
+      PREFIX = " builtin command eval time -p -- ! if then else elif while until do { "
+      # The heredoc opener, as mask_shell_quotes has it.
+      HD = "^<<-?[ \t]*(\"[^\"]+\"|\047[^\047]+\047|[A-Za-z_][A-Za-z0-9_.-]*)"
+      first = 1; n = 0; cur = 0; d = 0; at = 0; base = 0; delim = ""
+    }
+    delim != "" {                           # a heredoc body is data
+      base += length($0) + 1
+      gsub(/^[ \t]+|[ \t]+$/, ""); if ($0 == delim) delim = ""
+      next
+    }
+    {
+      pending = ""; p = 0; prev = ""
+      s = $0      # gawk 5.4 reads substr($0, p, 1) in time proportional to the line
+      nw = split($0, W, /[ \t|&;()<>]/)     # one character each, so p counts
+      for (k = 1; k <= nw; k++) {
+        w = W[k]; p += length(w) + 1; c = substr(s, p, 1)
+        if (w != "") prev = ""
+        if ((c == "<" || c == ">") && w ~ /^[0-9]+$/) w = ""   # 2>
+        if (glued) glued = 0; else word(w)
+        if (c == "<" || c == ">") {
+          if (c == "<" && prev != "<" && substr(s, p, 3) != "<<<" && match(substr(s, p), HD)) {
+            pending = substr(s, p, RLENGTH)
+            sub(/^<<-?[ \t]*/, "", pending); gsub(/["\047]/, "", pending)
+          }
+          redir = 1
+        }
+        else if (c == "(") {
+          if (prev == "<" || prev == ">") { redir = 0; open_paren(1) }
+          else open_paren(w ~ /[$]$/)
+        }
+        else if (c == ")") close_paren(base + p - 1)
+        else if (c == ";") endcmd(base + p - 1)
+        else if (c == "|") { if (prev != ">") endcmd(base + p - 1) }          # >|
+        else if (c == "&") {                                                  # >& &>
+          if (prev != ">" && prev != "<" && substr(s, p + 1, 1) != ">") endcmd(base + p - 1)
+        }
+        prev = c
+      }
+      glued = 0
+      base += length($0) + 1
+      endcmd(base - 1)
+      delim = pending
+    }'
+
+# command_segments <masked command> [<start>]   Cuts a command into pieces, each
+# written in one directory, so that every write is judged where the shell is
+# when it runs and not where the command ends (HARNESS-174). <start> is the
+# absolute directory the shell starts in, the session's `cwd` (HARNESS-035);
+# the root when not given. Sets, for pieces 0, 1, ... in command order:
 #
-# HARNESS-035: <start>, when given, is the absolute directory the shell starts
-# in - the session's `cwd` - rather than the root. And a directory OUTSIDE the
-# root that the guard can name is no longer a dead end: it is printed as an
-# absolute path, so `cd <linked worktree> && echo x > src/a.ts` reaches the
-# guard as `<linked worktree>/src/a.ts` and is judged by that worktree's lock.
-# Return 1 is kept for what it always meant: a directory nobody can name.
-command_cwd() {
-  local masked="$1" start="${2:-}" tgt cur="" out="" rel joined lp lr r
-  # A bare `cd` goes home. Nothing after it is a repo path.
-  printf '%s\n' "$masked" | grep -qE '(^|[|&;(])[[:space:]]*cd[[:space:]]*($|[|&;)])' && return 1
-  _drive_form "${HARNESS_ROOT%/}"; lr="$(lower "$__lib_fs")"
-  # The start directory. Spelled exactly as the root, or under it - the ordinary
-  # case, since the root was found by walking up from it - this costs nothing;
-  # any other spelling goes through the absolute branch below.
-  if [ -n "$start" ]; then
-    _to_slashes "${start%/}"; start=$__lib_fs
-    _to_slashes "${HARNESS_ROOT%/}"; r=$__lib_fs
-    if [ "$start" = "$r" ]; then
-      start=""
-    elif [[ "$start" == "$r"/* ]] && joined="$(normalize_rel "${start#"$r"/}")"; then
-      cur="$joined"; start=""
-    fi
-  fi
-  while IFS= read -r tgt; do
-    [ -z "$tgt" ] && continue
-    tgt="$(printf '%s' "$tgt" | unmask_shell_quotes)"
-    case "$tgt" in
-      *$'\n'*) return 1 ;;   # not a directory name
-      -*)      return 1 ;;   # `cd -`, `cd -P dir`, `cd --`
-      '~'|'~/'*) return 1 ;;
-      *'$'*)   return 1 ;;   # a variable the guard cannot expand
+#   __lib_seg_known[i]   1, or 0 when nobody can say which directory: a `cd`
+#                        with no argument, or one that begins `-` or `~` or
+#                        holds a `$`, until an absolute one or the end of that
+#                        subshell
+#   __lib_seg_dir[i]     that directory: relative to the root, empty for the
+#                        root itself, absolute when it is outside
+#   __lib_seg_text       what to give write_candidates: the command, with a line
+#                        `touch \035<i> >\035<i>` where piece i starts. Each of
+#                        write_candidates' two lists then says where a piece
+#                        begins, and one parse does for them all; a parse per
+#                        piece costs seven processes each. With one piece it is
+#                        the command itself.
+#
+# Every cut is at a separator, so no word or operand list is split. Variables
+# and not output, because the subshell and the pipe are the cost: a heredoc can
+# be hundreds of KB, and only offsets come out of the awk.
+#
+# Read as if it ran, once and successfully: a `cd` in a pipe, before `&` or
+# `||`, in a loop, or in a function body. Not read: pushd, popd, `git -C`.
+command_segments() {
+  local masked="$1" start="${2:-}" n=0 i lc at from op dir
+  local ats
+  ats=(0)
+  __lib_seg_text=$masked; __lib_seg_known=(1); __lib_seg_dir=("")
+  case "$start" in
+    '') ;;
+    *'$'*|*$'\n'*) __lib_seg_known[0]=0 ;;
+    *) _seg_cd 0 "$start" ;;
+  esac
+  case "$masked" in *cd*) ;; *) return 0 ;; esac
+  while IFS=$'\037' read -r at from op dir; do
+    [ -n "$at" ] || continue
+    n=$((n + 1)); ats[n]=$at
+    __lib_seg_known[n]=${__lib_seg_known[from]}; __lib_seg_dir[n]=${__lib_seg_dir[from]}
+    case "$op" in
+      '?') __lib_seg_known[n]=0 ;;
+      d)   _seg_cd "$n" "$dir" ;;
     esac
-    if path_is_absolute "$tgt"; then
-      _drive_form "${tgt%/}"; lp="$(lower "$__lib_fs")"
-      if [ "$lp" = "$lr" ]; then cur=""; continue; fi
-      rel="$(to_rel "$tgt")"
-      if [ -z "$rel" ]; then
-        abs_norm "$tgt" || return 1
-        cur="OUTSIDE"; out=$__lib_abs
-      else cur="$rel"; fi
-      continue
-    fi
-    if [ "$cur" = "OUTSIDE" ]; then
-      abs_norm "$out/$tgt" || return 1
-      out=$__lib_abs
-      continue
-    fi
-    if joined="$(normalize_rel "${cur:+$cur/}$tgt")"; then
-      cur="$joined"
-    else
-      # Climbed above the root: `cd ../sibling-worktree`. Still nameable.
-      abs_norm "$HARNESS_ROOT/${cur:+$cur/}$tgt" || return 1
-      cur="OUTSIDE"; out=$__lib_abs
-    fi
-  done <<< "$( [ -n "$start" ] && printf '%s\n' "$start"
-    printf '%s\n' "$masked" \
-    | grep -oE '(^|[|&;(]|[[:space:]])cd[[:space:]]+[^|&;><[:space:]]+' \
-    | sed -E -e 's/.*[[:space:]]cd[[:space:]]+|^cd[[:space:]]+|.*[|&;(]cd[[:space:]]+//' \
-             -e 's/["'"'"']//g')"
-  if [ "$cur" = "OUTSIDE" ]; then printf '%s' "$out"; return 0; fi
-  printf '%s' "$cur"
+  done <<< "$(printf '%s' "$masked" | LC_ALL=C awk "$_SEG_AWK" | unmask_shell_quotes)"
+  [ "$n" = 0 ] && return 0
+  # The offsets are bytes, whatever the awk, so the slices are too.
+  lc=${LC_ALL+x$LC_ALL}
+  LC_ALL=C
+  ats[n + 1]=${#masked}
+  __lib_seg_text=""
+  for ((i = 0; i <= n; i++)); do
+    __lib_seg_text+="touch "$'\035'"$i >"$'\035'"$i"$'\n'"${masked:ats[i]:ats[i + 1] - ats[i]}"$'\n'
+  done
+  if [ -n "$lc" ]; then { LC_ALL=${lc#x}; } 2>/dev/null; else unset LC_ALL; fi
   return 0
+}
+
+# _seg_cd <i> <directory>   Moves piece i there, from where it is. A relative
+# path from an unknown directory stays unknown. No process and no subshell while
+# the path is under HARNESS_ROOT as spelled; any other goes to to_rel in one, as
+# it may be the root spelled another way.
+_seg_cd() {
+  local root rel to="$2"
+  abs_norm "$HARNESS_ROOT"; root=$__lib_abs
+  if path_is_absolute "$to"; then :
+  elif [ "${__lib_seg_known[$1]}" = 0 ]; then return 0
+  elif path_is_absolute "${__lib_seg_dir[$1]}"; then to=${__lib_seg_dir[$1]}/$to
+  else to=$root/${__lib_seg_dir[$1]}/$to
+  fi
+  if abs_norm "$to"; then __lib_seg_known[$1]=1; else __lib_seg_known[$1]=0; return 0; fi
+  case "$__lib_abs" in
+    "$root")   __lib_seg_dir[$1]="" ;;
+    "$root"/*) __lib_seg_dir[$1]=${__lib_abs#"$root"/} ;;
+    *)
+      # `/.` so that the root, for which to_rel prints nothing, has an answer.
+      rel="$(to_rel "$__lib_abs/.")"
+      if [ -n "$rel" ]; then rel=${rel%.}; __lib_seg_dir[$1]=${rel%/}
+      else __lib_seg_dir[$1]=$__lib_abs; fi ;;
+  esac
 }
 
 # classify <relpath>   -> vendor | harness | docs | test | config | ignored | source

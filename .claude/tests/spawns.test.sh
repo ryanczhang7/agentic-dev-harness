@@ -662,6 +662,27 @@ assert_eq "HARNESS-163 AC-1: with no guard-alive directory yet, git status costs
   "$(_t="$(spawn_tally "$WORK/h163-first")"; printf '%s mkdir, %s in all, ' "$(spawn_count "$_t" mkdir)" "$(spawn_count "$_t" TOTAL)")$(if [ -f "$H163_Q/guard-alive/h163-first" ]; then printf 'a stamp'; else printf 'no stamp'; fi)"
 
 # ===========================================================================
+# HARNESS-174 AC-8. A command that holds a `cd` is judged piece by piece. The
+# bounds are the criterion's own (settled, not tuned here): what each command
+# cost before the story plus 3 for one more scan of the command, and for the
+# two rows whose writes are in two directories, and are parsed twice, the 26
+# that is the most this suite allows any call. h129_bound's classify assertion
+# is the control: a guard that judged nothing cannot pass by spending nothing.
+describe "HARNESS-174 AC-8  a command that changes directory costs a bounded number of processes"
+
+set_phase "$FIXG" RED
+h129_bound "HARNESS-174 AC-8: cd src && echo x > main.ts" h174-redir Bash command \
+  'cd src && echo x > main.ts' 16 src/main.ts
+h129_bound "HARNESS-174 AC-8: cd src && cd ../docs && cd ../src && rm main.ts" h174-walk Bash command \
+  'cd src && cd ../docs && cd ../src && rm main.ts' 18 src/main.ts
+h129_bound "HARNESS-174 AC-8: rm src/main.ts; cd docs" h174-before Bash command \
+  'rm src/main.ts; cd docs' 16 src/main.ts
+h129_bound "HARNESS-174 AC-8: ( cd docs && echo a > notes.md ); rm src/main.ts" h174-sub Bash command \
+  '( cd docs && echo a > notes.md ); rm src/main.ts' 26 src/main.ts
+h129_bound "HARNESS-174 AC-8: cd docs && echo a > notes.md; cd ../src && touch new.ts" h174-two Bash command \
+  'cd docs && echo a > notes.md; cd ../src && touch new.ts' 26 src/new.ts
+
+# ===========================================================================
 describe "HARNESS-129 AC-7  to_rel leaves the shell as it found it"
 
 # In-process, in THIS shell, with lib.sh as sourced above (against $FIX). Every

@@ -157,7 +157,7 @@ lib 356
 mutate 330
 new-story 80
 phase 158
-phase-guard 480
+phase-guard 544
 plan 318
 policy 44
 procedure 744
@@ -174,7 +174,7 @@ selftest-needed 1581
 settings 111
 shipped-docs 27
 sigpipe 91
-spawns 171
+spawns 211
 story 103
 tidy 206
 worktree 73
