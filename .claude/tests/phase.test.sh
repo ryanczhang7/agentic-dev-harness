@@ -641,4 +641,18 @@ assert_eq "HARNESS-163 AC-4: with both variables exported, sourcing _lib.sh leav
   "$(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=h163-lib bash -c '. "$1"
      printf "CLAUDECODE %s, CLAUDE_CODE_SESSION_ID %s" "${CLAUDECODE-unset}" "${CLAUDE_CODE_SESSION_ID-unset}"' _ "$TESTS_DIR/_lib.sh")"
 
+describe "HARNESS-165 AC-5: the board recommends each story the command plan.sh next gives it"
+
+# The last block, so $FIX's backlog is emptied for it. The ID, PHASE and NEXT
+# columns of every row, header included, as one value: a missing row, an extra
+# one and a wrong command all read as different.
+rm -f "$FIX"/docs/backlog/stories/*.md
+for ph in GREEN PLANNED REVIEW; do story "$FIX" "B-$ph" "$ph" </dev/null; done
+assert_eq "HARNESS-165 AC-5: the board's NEXT column is complete-story at GREEN and PLANNED, advance-story at REVIEW" \
+  "ID PHASE NEXT
+B-GREEN GREEN complete-story
+B-PLANNED PLANNED complete-story
+B-REVIEW REVIEW advance-story" \
+  "$(phase board | awk '!NF { exit } NR != 2 { print $1, $2, $4 }')"
+
 summary "phase"
