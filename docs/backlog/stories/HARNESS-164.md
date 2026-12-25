@@ -4,8 +4,8 @@ title: complete-story starts from the story's current phase and reports what a p
 slug: complete-story-starts-from-the-story-s-c
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-164-complete-story-starts-from-the-story-s-c
 depends_on: []      # none. HARNESS-165 depends on this one. HARNESS-147 and 150 wrote complete-story.md and are DONE; HARNESS-167 (PLANNED, blocked on 166) will write it later. It shares procedure.test.sh, reporting.test.sh, the floors files and VERSION with others: collisions, which touches: declares
 touches: [.claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -417,6 +417,19 @@ The expression matches exactly one line of the file on `c21dc93`
 here, as a block: the failing assertion's name, the suite's count line,
 and the line `mutate.sh` prints when it has restored the file.
 
+**DV-1, run 2026-12-25 at GATES: caught, by exactly one assertion.**
+
+    === mutate: .claude/commands/complete-story.md (1 line(s) changed by /^  .BLOCKED. for anything other than a tool you can install;$/d) ===
+        FAIL HARNESS-164 AC-2: h164_stop_problems over the real tree prints nothing: the stop list is C-2's text exactly, eight items and nothing else
+             expected:
+             actual:   .claude/commands/complete-story.md: its stop list differs at line 5: has [- the epic's done-when needs something no story so far delivers, so this story], wants [  `BLOCKED` for anything other than a tool you can install;]
+    procedure: 785 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .claude/state/mutations/.claude_commands_complete-story.md.20261225T050953Z.1492.bak) ===
+
+With the file back, `attest.sh check` calls the record of
+`selftest.sh procedure reporting floors` (786, 53 and 9 passed) `fresh`: the
+tree is the one that run passed on.
+
 **DV-2. One run from the middle, observed.** No suite can show that an
 orchestrator follows C-1 and C-3, and the run that plans this story
 cannot show it either: a command's text is expanded when it is typed,
@@ -461,6 +474,14 @@ prints three hunk headers whose old-file line numbers are 27 or later
 12). Measured on the scratch copy that C-5 describes: `-27,0`, `-148`
 and `-156,3`. RED cannot run it: its diff holds no change to the command
 yet. **Owner: GATES.** Paste both outputs here, as a block. No mutation.
+
+**DV-3, run 2026-12-25 at GATES: both hold.** The first command exits 0 and
+prints nothing; the second prints three hunks, none above old line 27:
+
+    exit 0
+    @@ -27,0 +28,14 @@ test-developer brief is in `PLANNED`).
+    @@ -148 +162,5 @@ Stop and ask the user only when:
+    @@ -156,3 +174,15 @@ an assertion that it passed.
 
 Budget (`rules.md`, "Mutation work per story"): one mutation, DV-1. It
 is the "defect put back" for the central claim, that no stop condition
@@ -532,6 +553,7 @@ name, below the table.
 - PLANNED, the re-plan (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator checked C-2's two baselines (`cksum` 2735853091 over the file, 3868551236 over the block).
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override. Its result is under `## Notes`, "GREEN, 2026-12-25".
+- DIFF-REVIEW, round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override.
 
 ## Out of scope
 
@@ -732,6 +754,81 @@ around the five report lines. The contract fixes all three.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+**Round 1 (2026-12-25), tree at `987a0b6`.**
+
+**The orchestrator's decision, 2026-12-25.** Finding 1 (Should fix, `RED`) is
+**declined here**: nothing in the shipped file is wrong, no criterion is
+unmet, and the review ships. It is a real gap in the suite, so it is recorded
+in `## Notes` for a follow-up story with findings 2 and 3 (Nice to have,
+`RED`), which are listed and not acted on. No route was followed, so there is
+no return and no second round.
+
+What this change does: `/complete-story`'s prompt gains a paragraph on continuing a story from the phase it is in, a line naming `/advance-story <id>` for a single phase, two more reasons to stop and ask the user, and a five-line end report. Two test suites pin that text as whole lines. The floors and the release number rise to match.
+
+**Should fix:**
+
+1. **The end-report check lets an extra line through** (`.claude/tests/reporting.test.sh`, `h164_report_problems`)
+   - **What this is:** The check for AC-3. It looks for each of C-3's 15 lines once, in order, and counts the lines that begin `- **` (must be 5).
+   - **Problem:** It never asks whether the region holds anything else. In the scratch clone I added each of these to the real `complete-story.md`, one at a time, and `reporting` stayed at `53 passed, 0 failed`:
+     - after line 186, `- Time: how long each phase took.` (a sixth visible item, not bold);
+     - after line 186, `* **Time:** how long.` (a sixth item with another bullet mark);
+     - after line 175, `Skip any line that has nothing to report, and all five when the user is in a hurry.`
+     
+     The needle `- **` is narrower than "a list item", so the cap of five that AC-3's control names can be passed unseen. AC-1 and AC-2 both have a control for an added line; AC-3 has none.
+   - **Fix:** In `.claude/tests/reporting.test.sh`, also require the region to hold exactly C-3's 15 non-blank lines (or compare the region whole, as `h164_stop_problems` does). Add one fixture control with an unbolded sixth item. The new real-tree assertion passes on arrival, so it is earned with one `mutate.sh` insertion on `.claude/commands/complete-story.md`. Floors rise in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. AC-3's wording does not change: the region still "holds C-3's text as whole lines, in order".
+   - **If we skip it:** A later edit can grow the report past five items, or add a sentence that excuses it, and the suite stays green. Nothing is wrong in the file today.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **A closed story is pointed at the less useful command** (`.claude/commands/complete-story.md:37-38`)
+   - **What this is:** C-1's last sentence, for a story at REVIEW or DONE: relay `bash scripts/plan.sh <id>` as printed, and stop.
+   - **Problem:** For a DONE story that prints `HARNESS-174 is DONE. Nothing to drive; start the next story.` and then the whole model table (measured in the clone). It names no next story. `rules.md`, "Reporting to the user", says the next action after a story closes comes from `bash scripts/plan.sh after <id>`, which names `Next:` and its command.
+   - **Fix:** Say `plan.sh after <id>` for DONE, in `.claude/commands/complete-story.md`, with the literal in `.claude/tests/procedure.test.sh` (`H164_START`) and Contract C-1 changed to match. AC-1's wording does not change.
+   - **If we skip it:** A user who types the command on a closed story gets a correct but empty answer and has to run `plan.sh after` themselves.
+   - **Route:** RED
+
+3. **The paragraph does not say where the current phase's own steps are** (`.claude/commands/complete-story.md:28-36`)
+   - **What this is:** C-1 says the printed block is the one that leaves the current phase, and to do "only what is missing" for the phase the story is in.
+   - **Problem:** The steps a phase does are in the block that enters it. A story at GATES is shown GATES → REVIEW; the GATES-owned deferred verifications and `mutate.sh --check` are steps 2 and 3 of GREEN → GATES, which is not printed. Case: a session ends right after `phase.sh set <id> GATES`, with one deferred verification already pasted by an earlier phase and a GATES-owned one empty. `check-boundaries.sh` is satisfied by the one block (the story's own Notes say so), so only the reader can notice. The table does send the reader to `Deferred verifications`, which is why this is not higher.
+   - **Fix:** One sentence in C-1 naming the earlier block (`--parts <the phase before>`), in `.claude/commands/complete-story.md`, with `H164_START` in `.claude/tests/procedure.test.sh` and Contract C-1 changed to match. No acceptance criterion changes.
+   - **If we skip it:** A resumed story at GATES can open its PR with a GATES-owned verification unrun, if the reader does not look.
+   - **Route:** RED
+
+**The five places the GREEN dispatch noted, judged:**
+
+1. *No fresh record, and what to do then.* Not a defect. The same file says it at lines 61-66 ("run the command itself, directly, only when the answer is not `fresh`"), and GREEN → GATES step 5 says it for the gate run. One wrinkle: "finish it before you leave it" and step 1, "Set the phase", give two orders for a stale GREEN record. Both end with a full gate run on the tree, and GREEN and GATES allow the same writes, so the result is the same. A wording change would be RED (test literal and C-1), with no criterion changed.
+2. *Item 4 against the lines on a return to RED.* Present before this story; AC-2 pins item 4 unchanged. One real ambiguity sits in it: a review finding routed `RED` for a missing test, or a mechanical return (a reflow of a test file), is a return to RED where no test is "wrong", so a reader cannot tell whether to stop. The contract's table maps "a RED route" to item 4, so the plan assumes it stops. Settling that changes item 4, which is AMEND on AC-2. It is a question for a later story, not a fault in this diff.
+3. *"Only when" is not every stop.* Present before this story. The list is of stops that ask; C-1's stop at REVIEW or DONE reports and asks nothing, as do the procedure's other stops (a `phase.sh` refusal, a dirty `mutate.sh --check`, a run found in flight). No contradiction is introduced. Rewording the opening line is AMEND on AC-2, which quotes it.
+4. *DONE prints every block.* Not a defect. Confirmed: the first printed line is `procedure: printing every block: HARNESS-174 is in phase DONE, which has no block of its own`, then 782 lines. C-1's first sentence is untrue there, and for a bootstrap, chore or spike story, but the banner says so and C-1's last sentence is specific and comes after. A wording change would be RED.
+5. *`plan.sh` is not in `allowed-tools`.* Present before this story: the file already calls `plan.sh models` and `plan.sh after`. This diff adds one more call on the REVIEW and DONE path. The fix is in the frontmatter, which DV-3 keeps out of this story's diff and the `procedure` suite pins, so it belongs to another story.
+
+**Checked and found sound:**
+
+- **The command read as its reader**, with the procedure blocks and `advance-story.md`, at each phase:
+  - PLANNED: unchanged.
+  - RED, handoff empty: the RED → GREEN block and C-1 both say RED is not finished; the brief is in `--parts PLANNED`, which the paragraph above C-1 names.
+  - RED, handoff filled: no second dispatch.
+  - GREEN, fresh: no dispatch; this run did exactly that (Notes).
+  - GREEN, stale or no record: step 5.
+  - GATES, review not begun: step 1.
+  - GATES, review shipped with a self-test running: the review is not repeated, and the procedure's "ask `run-status.sh` once and stop" applies.
+  - REVIEW and DONE: C-1 declines the printed REVIEW block plainly.
+  - SCAFFOLD: neither C-1 nor the procedure names it; unchanged by this diff, and out of scope.
+- **The two new stop items** match the procedure: step 1 of GATES → REVIEW for `AMEND`, and the adjudication rule ("an upheld `AC` claim still goes to the user").
+- **The end report** keeps everything the old paragraph asked for, leads with the PR link, ends with `plan.sh after`, and `plan.sh after` does list the story under `In flight:` (measured).
+- **Contract claims measured:** `plan.sh` output for a DONE story and for a story in flight is as C-1 and C-5 quote it.
+- **AC-1, AC-2, AC-4 guards.** Whole-line and whole-extract comparisons; I found no edit inside what each criterion names that they miss. A sentence added outside the pinned paragraph or after the list's closing line passes (tried both), which is beyond what the criteria claim. The controls are real: each builds a fixture with one thing changed and expects one exact report line.
+- **Counts.** 42 new assertions in `procedure` and 22 in `reporting`, matching the floors. Both suites pass in a fresh clone: `procedure: 786 passed, 0 failed`, `reporting: 53 passed, 0 failed`.
+- **Portability.** The new test code uses bash only: no awk, grep or sed, so mawk against gawk does not arise. `mapfile` needs bash 4, as nine other places in the same suite already do. No commit is read, so a vendored copy works. `reporting`'s `load` does not strip a carriage return, where `procedure`'s does; that suite's existing whole-line needles have the same property, so a CRLF checkout gains no new exposure.
+- **Other files.** `VERSION` 184 to 185; the two floor tables agree; no existing assertion is edited or removed.
+
+Not checked: Linux and mawk were not run (this host is Git Bash only); the judgement there is from reading the code, which calls no external tool but `mkdir`.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -894,3 +991,27 @@ around the five report lines. The contract fixes all three.
      last sentence arrives after much text that says otherwise.
   5. `plan.sh` is not in this command's `allowed-tools`; no command file
      lists it.
+- GATES (2026-12-25): GREEN's full gate run stands, tree c00819ce; not run again.
+- **`/complete-story HARNESS-164`, typed by the user at GREEN (2026-12-25).**
+  The command text the session received held the line beginning `**Start
+  where the story is.**` (DV-2 (a)). The three GREEN records answered
+  `fresh`, `exit: 0`, and no GREEN dispatch was made.
+- **Self-test at GATES (2026-12-25).** The three suites whose floors moved, each alone, then the `--changed` run; the last answers `fresh`:
+
+      procedure rc=0: 1 harness suite(s) passed.
+      reporting rc=0: 1 harness suite(s) passed.
+      floors rc=0: 1 harness suite(s) passed.
+      selftest: --changed — 14 of 38 suite(s) selected: attest dispatch doctor floors grep-count lib phase policy procedure reporting shipped-docs sigpipe story worktree
+      exit:     0
+      duration: 197s
+      last:     14 harness suite(s) passed.
+      log:      .claude/state/attest-logs/20261225T051249Z.5456.log
+- **For a follow-up story, not in the backlog yet (2026-12-25).** From the
+  diff review: `h164_report_problems` accepts an extra line in the end report
+  that does not begin `- **` (finding 1); C-1 sends a DONE story to
+  `plan.sh <id>`, where `plan.sh after <id>` names the next story (finding
+  2); C-1 does not say that the current phase's own steps are in the block
+  before the printed one, so a GATES-owned verification could be missed on a
+  resume (finding 3). And from its judgement of the GREEN dispatch's point 2:
+  whether a review finding routed `RED`, or a mechanical return, is a stop is
+  not clear from item 4, and settling it changes AC-2's text.
