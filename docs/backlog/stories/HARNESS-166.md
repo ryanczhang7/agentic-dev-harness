@@ -7,9 +7,9 @@ type: feature
 status: todo
 phase: PLANNED
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
-depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-162, 163 and 168, and the floors files and VERSION with the rest: collisions, which touches: declares
-touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
-required_gates: []  # every gate is unconfigured here; the artifact is judged by the ci-local and doctor suites, which CI runs in full on the PR, and by the new job on the PR itself
+depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
+touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
+required_gates: []  # every gate is unconfigured here (gates.sh --list, 2026-12-25: all eight `<unconfigured>`); the artifact is judged by the ci-local and doctor suites, which CI runs in full on the PR, and by the new job on the PR itself
 ---
 
 ## Context
@@ -20,18 +20,42 @@ harness PR opens, the orchestrator runs `SELFTEST_JOBS=4 bash
 scripts/selftest.sh --changed` on the user's machine. It is the only run
 of the suites under Windows and Git Bash before the PR, and Windows-only
 failures are real: HARNESS-038 fixed two suites that failed on
-`windows-latest` and passed on Ubuntu. Measured since 2026-11-15, that
-local run took 249 to 11,601 seconds, and other projects' gate runs
-queued about 700 minutes behind it.
+`windows-latest` and passed on Ubuntu and on the user's machine.
 
 This story adds the same run as a CI job on `windows-latest`. The harness
 repository is public, so the job's minutes are free. HARNESS-167 then
 makes the local run optional; it depends on this story and on this
 story's proofs.
 
-**The risk:** the runner's Git Bash is not the user's. Measured at
-planning on the user's machine: `git version 2.55.0.windows.5`, `GNU
-bash, version 5.3.15(2)-release`, MSYS runtime `3.6.10`. The runner image
+**Re-checked on 2026-12-25, `main` at `38f5a34`, release 186.** The
+story was planned on 2026-12-08 and releases up to 186 have landed since.
+What changed, and what did not:
+
+- **The local run is shorter than the audit measured.** The audit's
+  249 to 11,601 seconds covers 2026-11-15 to 12-08. Since the machine-wide
+  queue landed, `.claude/state/attest.log` records every run of all 38
+  suites at `SELFTEST_JOBS=4` between 1,313 and 1,753 seconds (seven
+  runs, 2026-12-11 to 12-25), and smaller selections between 140 and
+  1,124 seconds. The audit's "about 700 minutes queued behind it" is
+  from the earlier period and was not re-measured. See PO decision D-3.
+- **The Ubuntu job** took 2m40s to 3m36s on the last five story pull
+  requests (HARNESS-162, 163, 174, 164, 165), at five suites at a time.
+- **`selftest.sh --changed [base-ref]` takes a base** and hands it to
+  `selftest-needed.sh --suites` (`scripts/selftest.sh` line 425). When no
+  harness path changed it prints `selftest: --changed selected no suite`
+  and **exits 1** (line 441; `selftest.test.sh` line 2297 pins it). The
+  2026-12-08 text said that case exits 0. It does not, so AC-1 asks
+  `selftest-needed.sh` first (question Q-1).
+- **`doctor.sh` takes no option today** and is 457 lines. In this
+  repository it exits 0 whatever it counted: an unconfigured
+  `project.conf` leaves by the `exit 0` at line 365 to 370, above the
+  count of `MISSING` rows (measured: `rc=0`).
+- **`ci-local.sh --dry-run` prints six lines today** (Contract C-8).
+- **The user's machine still reports the versions recorded on
+  2026-12-08**: `git version 2.55.0.windows.5`, `GNU bash, version
+  5.3.15(2)-release`, `uname -r` `3.6.10-710e5275.x86_64`.
+
+**The risk:** the runner's Git Bash is not the user's. The runner image
 ships whichever Git for Windows GitHub last installed.
 
 **How this story makes that safe.**
@@ -45,19 +69,28 @@ ships whichever Git for Windows GitHub last installed.
    probe pull request that is never merged (DV-1).
 3. **The Ubuntu full run stays**, untouched (AC-2).
 4. **The job trusts `selftest-needed.sh` exactly as the local run does**:
-   it runs the same command (AC-1).
+   it asks the same question and runs the same command (AC-1).
 5. **This story's own pull request runs both**, the local run and the
    job, and their verdicts are compared (DV-3).
 
-**What it costs, said plainly.** The first round cut harness PR wall time
-from 5.2 to 2.7 minutes, and that is the Ubuntu job, which this story
-does not touch. But a PR is not ready until its slowest check ends, and
-`gates.yml` records the self-test at 21 to 27 minutes on `windows-latest`
-against 31 seconds on Ubuntu, one suite at a time. The audit estimates 60
-to 90 minutes for a selection of every suite at four at a time. So PR
-wall time goes up, to the Windows job's duration, in exchange for 4 to
-190 minutes of local run and the queue behind it. The job's duration is
-bounded by a number (AC-1) and measured on this story's own PR (DV-3).
+**What the pin does not make equal.** The version of Git, bash and the
+MSYS runtime is pinned. The rest of the shell is the runner's: its
+`PATH`, its `TEMP`, and whether `TMPDIR` is set. On the user's machine
+`TMPDIR` is `/c/Users/<user>/AppData/Local/Temp`; HARNESS-038's failure
+on the runner showed `mktemp` returning `/tmp/...` there. So the job can
+fail where the local run passes, as it did for HARNESS-038, and that is
+what it is for. DV-3 records the differences it can see.
+
+**What it costs, said plainly.** A PR is not ready until its slowest
+check ends. `gates.yml` records the self-test at 21 to 27 minutes on
+`windows-latest` against 31 seconds on Ubuntu, one suite at a time, at
+an early release with far fewer suites. The audit estimates 60 to 90
+minutes for every suite at four at a time. The user's own Windows
+machine now does that run in 22 to 29 minutes. Nobody has measured it on
+the runner. So PR wall time goes up from about 3 minutes to the Windows
+job's duration, in exchange for 2 to 29 minutes of local run and the
+queue behind it. The job's duration is bounded by a number (AC-1) and
+measured on this story's own PR (DV-3).
 
 **"Required" is not something this story can make true.** Read at
 planning: `main` has no branch protection and one ruleset, "Do not
@@ -65,12 +98,13 @@ delete". No check is required to merge today, `gates` and `boundaries`
 included. Making the job required is a repository setting only the user
 can change, and it interacts with pushing the REVIEW → DONE commit
 straight to `main`. HARNESS-167 carries that question; this story builds
-the job and proves it.
+the job and proves it (PO decision D-1).
 
 **The gate that fails if this story breaks:** every gate in this
-repository's `project.conf` has an empty command. The artifact is judged
-by `bash scripts/selftest.sh ci-local doctor`, by the job itself on the
-PR, and CI runs every suite on the PR.
+repository's `project.conf` has an empty command, so none can. The
+artifact is judged by `bash scripts/selftest.sh ci-local doctor
+sigpipe`, by the job itself on the PR, and CI runs every suite on the
+PR. `required_gates: []` is right.
 
 ## Acceptance criteria
 
@@ -81,12 +115,17 @@ PR, and CI runs every suite on the PR.
   `windows-latest`, with `timeout-minutes: 150`, the public-repository
   `if`, the per-pull-request concurrency group of `gates.yml`, and
   `fetch-depth: 0`; and its self-test step runs, in `bash`, with
-  `SELFTEST_JOBS: 4`, the one line `bash scripts/selftest.sh --changed
-  "origin/$GITHUB_BASE_REF"` on a pull request and `bash
-  scripts/selftest.sh` when there is no base ref. *Control:* the suite
-  fails on a copy of the file with `--ci` in place of `--changed`, and on
-  one with a `paths:` filter, since a filtered check never reports and a
-  check that never reports cannot be waited for.
+  `SELFTEST_JOBS: 4`, C-1's one line. That line runs `bash
+  scripts/selftest.sh` when there is no base ref. On a pull request it
+  first asks `bash scripts/selftest-needed.sh "origin/$GITHUB_BASE_REF"`.
+  On `run` (exit 0) it runs `bash scripts/selftest.sh --changed
+  "origin/$GITHUB_BASE_REF"` and the step's status is that run's. On
+  `skip` (exit 1) the step passes and no suite runs. On any other status
+  the step fails and no suite runs. *Control:* the suite fails on a copy
+  of the file with `--ci` in place of `--changed`, and on one with a
+  `paths:` filter, since a filtered check never reports and a check that
+  never reports cannot be waited for; and the line, run against a
+  `selftest-needed.sh` that exits 2, exits non-zero.
 - **AC-2 (the Ubuntu run stays)** — Given `.github/workflows/gates.yml`
   and `.github/workflows/boundaries.yml`, then each is byte for byte the
   file on the story's base. *Control:* `git diff --exit-code <base> --
@@ -105,13 +144,16 @@ PR, and CI runs every suite on the PR.
   `5.3.15` exits 1 and names both; the same fixture with the record
   changed to `5.2.37` exits 0.
 - **AC-4 (the user's machine against the record)** — Given a Windows
-  Git Bash shell and the file, when plain `bash scripts/doctor.sh` runs,
-  then it prints C-3's `ok` row or its `STALE` row, and `STALE` is
-  counted as missing. Given a shell that is not MSYS, or no file, then it
-  prints neither. Given the install step, then it verifies the
-  installer's SHA-256 against the recorded one and fails before running
-  it on a mismatch. *Control:* the `STALE` fixture of AC-3 under plain
-  `doctor.sh`; and a wrong checksum in a fixture fails C-4's verify
+  Git Bash shell, the file, and a tree whose `project.conf` does not say
+  `BOOTSTRAPPED=yes`, when plain `bash scripts/doctor.sh` runs, then it
+  prints C-3's `ok` row or its `STALE` row, and `STALE` is counted as
+  missing. Given a shell that is not MSYS, or no file, or a tree that
+  says `BOOTSTRAPPED=yes`, then it prints neither and counts nothing.
+  Given the install step, then it verifies the installer's SHA-256
+  against the recorded one and fails before running it on a mismatch.
+  *Control:* the `STALE` fixture of AC-3 under plain `doctor.sh`; the
+  same fixture with `BOOTSTRAPPED=yes` prints no `git-bash` row and
+  exits 0; and a wrong checksum in a fixture fails C-4's verify
   function.
 - **AC-5 (the local replay does not grow)** — Given
   `scripts/ci-local.sh`, when it lists the workflows it will replay, then
@@ -124,9 +166,12 @@ PR, and CI runs every suite on the PR.
   comparison fails; with the marker added to a copy of `gates.yml`, the
   suite fails naming it.
 
+AC-1's `selftest-needed.sh` clause and AC-4's `BOOTSTRAPPED` clause are
+the user's answers to Q-1 and Q-2, 2026-12-25 (`## Notes`).
+
 ## Contract
 
-**Writes:** `.github/workflows/selftest-windows.yml`, `.claude/harness/git-bash.conf`, `scripts/doctor.sh`, `scripts/ci-local.sh`, `.claude/tests/ci-local.test.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `.github/workflows/selftest-windows.yml`, `.claude/harness/git-bash.conf`, `scripts/doctor.sh`, `scripts/ci-local.sh`, `.claude/tests/ci-local.test.sh`, `.claude/tests/doctor.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`, `README.md`
 
 RED may amend any block below, in place, with a reason, and GREEN builds
 what the amended block says. The acceptance criteria are frozen; this
@@ -138,12 +183,18 @@ where Windows minutes bill at twice the rate.
 
     # ci-local: not replayed (a subset of the gates.yml self-test, on another OS)
     name: selftest-windows
+
     on:
       pull_request:
       workflow_dispatch:
+
+    permissions:
+      contents: read
+
     concurrency:
       group: selftest-windows-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
     jobs:
       selftest-windows:
         if: github.event.repository.private == false
@@ -157,23 +208,98 @@ where Windows minutes bill at twice the rate.
             with:
               fetch-depth: 0
           - name: Install the recorded Git for Windows
-            ...
+            run: |
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/recorded-git.exe" https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/PortableGit-2.55.0.5-64-bit.7z.exe
+              bash scripts/doctor.sh --verify-sha256 "$RUNNER_TEMP/recorded-git.exe"
+              "$RUNNER_TEMP/recorded-git.exe" -o"$(cygpath -w "$RUNNER_TEMP/recorded-git")" -y
+              cygpath -w "$RUNNER_TEMP/recorded-git/cmd" >> "$GITHUB_PATH"
+              cygpath -w "$RUNNER_TEMP/recorded-git/bin" >> "$GITHUB_PATH"
           - name: The shell is the recorded one
-            run: bash scripts/doctor.sh --git-bash
+            run: |
+              command -v bash git; uname -s; git config --show-origin --get core.autocrlf || true
+              bash scripts/doctor.sh --git-bash
           - name: Harness self-test, the suites this change can break
             env:
               SELFTEST_JOBS: 4
-            run: if [ -n "${GITHUB_BASE_REF:-}" ]; then bash scripts/selftest.sh --changed "origin/$GITHUB_BASE_REF"; else bash scripts/selftest.sh; fi
+            run: if [ -z "${GITHUB_BASE_REF:-}" ]; then bash scripts/selftest.sh; elif bash scripts/selftest-needed.sh "origin/$GITHUB_BASE_REF"; then bash scripts/selftest.sh --changed "origin/$GITHUB_BASE_REF"; else [ "$?" = 1 ]; fi
 
-`--changed` and not `--ci`: `--ci` is the Ubuntu job's skip rule and
-never skips in this repository anyway; `--changed <base>` is the local
-run's own selection, which is the run this job stands in for. When
-`selftest-needed.sh` selects nothing, the step exits 0 in seconds and
-the check still reports. 150 minutes is the audit's 90-minute upper
-estimate plus the install and two-thirds again; a job that reaches it is
-a finding, not a number to raise. The header comment says what the job
-is for, that it is free only on a public repository, and that a consumer
-should not copy it.
+Comment lines may stand anywhere after line 1. A header comment says what
+the job is for, that it is free only on a public repository, and that a
+project built on this harness deletes this file and
+`.claude/harness/git-bash.conf` in its bootstrap story. What the shape
+check reads, and nothing else:
+
+- line 1 is C-5's marker, exactly;
+- the top-level `on:` holds `pull_request:` and `workflow_dispatch:` and
+  nothing else, and no line of the file that is not a comment begins,
+  after blanks, with `paths:`, `paths-ignore:`, `branches:` or
+  `branches-ignore:`;
+- top-level `permissions:` holds `contents: read` and nothing else;
+- the `concurrency:` block is `gates.yml`'s with `gates-` replaced by
+  `selftest-windows-`;
+- `jobs:` holds one job, `selftest-windows`, with the four lines `if:`,
+  `runs-on:`, `timeout-minutes:` and the `shell: bash` default as above;
+- every `uses:` is `actions/checkout@v5`, and it carries `fetch-depth: 0`;
+- the three step names appear once each, in this order;
+- in the install step, the `--verify-sha256` line is the line after the
+  `curl` line and names the same file, and the line that runs that file
+  comes after both;
+- the second step holds the line `bash scripts/doctor.sh --git-bash`;
+- the third step's `env:` is `SELFTEST_JOBS: 4` and its `run:` value is
+  the one line above, compared as a whole string.
+
+*Why each line is what it is.*
+
+- **`--changed <base>` and not `--ci`.** `--ci` is the Ubuntu job's skip
+  rule; `--changed <base>` is the local run's own selection, which is
+  the run this job stands in for.
+- **`selftest-needed.sh` first.** `selftest.sh --changed` exits 1 when
+  nothing is selected, and a job that is red on every pull request with
+  no harness path is a check nobody can require. `selftest-needed.sh
+  <base>` answers 0 `run`, 1 `skip`, 2 usage, and every doubt answers
+  `run`. Only its 1 is a pass. Measured on stubs at planning, under
+  `bash --noprofile --norc -e -o pipefail -c`, which is how Actions runs
+  a `bash` step:
+
+  | `GITHUB_BASE_REF` | `selftest-needed.sh` exits | `selftest.sh` exits | the line exits | what ran |
+  |---|---|---|---|---|
+  | empty | not asked | 0 | 0 | `selftest.sh` |
+  | `main` | 0 | 0 | 0 | `selftest-needed.sh origin/main`, then `selftest.sh --changed origin/main` |
+  | `main` | 0 | 1 | 1 | the same two |
+  | `main` | 1 | not run | 0 | `selftest-needed.sh origin/main` only |
+  | `main` | 2 | not run | 1 | `selftest-needed.sh origin/main` only |
+  | `main` | 141 | not run | 1 | `selftest-needed.sh origin/main` only |
+
+  The suite runs the line taken from the real file against stubs of the
+  two scripts and asserts these six rows (C-7).
+- **`$GITHUB_BASE_REF`, the environment variable, and no `${{ }}` in a
+  `run:` line.** A value the pull request's author influences never
+  becomes shell text.
+- **`origin/<base>` on a merge-ref checkout.** Actions checks out the
+  merge of the head into the base. With `fetch-depth: 0` the base branch
+  is fetched as `origin/<base>`, and `selftest-needed.sh` takes `git
+  merge-base origin/<base> HEAD`, which is the base's tip: the diff it
+  reads is the pull request's change. `gates.yml`'s `--ci` step already
+  asks the same question the same way on every pull request.
+- **Everything the install step writes goes under `$RUNNER_TEMP`.**
+  `selftest-needed.sh` counts untracked files as changed paths, and one
+  it cannot place selects every suite.
+- **150 minutes** is the audit's 90-minute upper estimate, the install,
+  and two-thirds again. A job that reaches it is a finding, not a number
+  to raise.
+- **`permissions: contents: read`.** This is a public repository and
+  `pull_request` runs for forks. The job needs to read the repository
+  and nothing else; it uses no secret. The two existing workflows set no
+  `permissions:`, and AC-2 leaves them as they are. `actions/checkout@v5`
+  is pinned by major tag, as both existing workflows pin it. No cache
+  action: one download per run, checked every time.
+- **Line endings.** `.gitattributes` says `* text=auto eol=lf` and names
+  `*.sh`, `*.conf`, `*.md`, `*.yml` with `eol=lf`. An `eol` attribute
+  outranks `core.autocrlf`, so the checkout is LF whatever the runner's
+  Git is configured to. The second step prints the installed Git's
+  `core.autocrlf` (the user's machine says `true`, from
+  `C:/Program Files/Git/etc/gitconfig`) for DV-3 to compare, because
+  fixture repositories the suites create have no `.gitattributes`.
 
 **C-2. The record,** `.claude/harness/git-bash.conf`, `project.conf`'s
 grammar (`#` comments, `|`-separated, trimmed):
@@ -181,90 +307,370 @@ grammar (`#` comments, `|`-separated, trimmed):
     git    | 2.55.0.windows.5
     bash   | 5.3.15
     msys   | 3.6.10
-    sha256 | <the SHA-256 of the installer the job downloads>
+    sha256 | 5aa8a20f6e9abb2c755f0e73c91c687701a46b309ad84a0ca6509380fa4ae290
 
-`git` is the third word of `git --version`; `bash` is `bash --version`'s
-version up to the first `(`; `msys` is `uname -r` up to the first `-`.
-All three measured on the user's machine at planning. GREEN fills
-`sha256` from the release the job downloads and says in `## Notes` where
-the value came from.
+`git` is the third word of `git --version`; `bash` is the fourth word of
+the first line of `bash --version`, up to the first `(`; `msys` is
+`uname -r` up to the first `-`. All three measured on the user's machine
+on 2026-12-08 and again on 2026-12-25. `sha256` is the digest GitHub
+publishes for the asset `PortableGit-2.55.0.5-64-bit.7z.exe`
+(58,960,208 bytes) of release `v2.55.0.windows.5`, published
+2026-08-20: the `digest` field of
+`gh api repos/git-for-windows/git/releases/tags/v2.55.0.windows.5`,
+read on 2026-12-25. Nothing was downloaded at planning and GREEN
+downloads nothing either: the job's verify line is what checks the
+bytes. The file's comment says that the URL in the workflow and these
+four lines change together, and how to read the three versions and the
+digest. The same release's installer, `Git-2.55.0.5-64-bit.exe`, has
+digest `d065a4e23c3d9a6b5073d609b5be0830227ec3ca053c083ba385061ddfaf94c6`;
+it is the fallback of C-4.
 
-**C-3. doctor's lines.**
+**C-3. doctor's two options and one row.** `scripts/doctor.sh` reads its
+first argument. `--git-bash` and `--verify-sha256 <file>` are handled
+after the four helpers are defined (line 44 today) and before the first
+`printf` (line 55 today), and each prints only its own lines and exits.
+Any other argument is ignored, as every argument is today.
 
-    ok       git-bash: git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10 - as recorded
-    STALE    git-bash     recorded <name> <recorded>, found <found>. The Windows CI job runs the recorded one: update .claude/harness/git-bash.conf, or run the self-test locally before a PR
+The comparison is one function, on one line, at column 0, and it is the
+only place a recorded value meets a found one:
 
-`--git-bash` prints only these and exits 0 or 1. It runs the comparison
-on any shell; plain `doctor.sh` prints the row only where `uname -s`
-begins `MINGW` or `MSYS` and the file exists.
+    gb_same() { [ "$1" = "$2" ]; }
 
-**C-4. The install step.** The implementer's choice of mechanism: the
-Git for Windows release asset for the recorded version from
-`github.com/git-for-windows/git/releases`, or a package manager pinned to
-that version. Fixed here: the download is verified against `sha256`
-before it is run, by a function in `scripts/doctor.sh` (`--verify-sha256
-<file>`) so the check has a test; the recorded Git's `bash` is first on
-`PATH` for every later step; and C-3's step, not this one, is what proves
-it worked. The step may cache the download keyed on `sha256`.
+The rows, with `printf` formats, the columns of the existing rows:
+
+    printf '  ok       %-12s git %s, bash %s, msys %s, as recorded\n' git-bash ...
+    printf '  STALE    %-12s recorded %s %s, found %s\n' git-bash <name> <recorded> <found>
+    printf '               the Windows CI job installs the recorded one: update .claude/harness/git-bash.conf to this machine, or run the self-test locally before a PR\n'
+
+so, for the record of C-2:
+
+      ok       git-bash     git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10, as recorded
+      STALE    git-bash     recorded bash 5.3.15, found 5.2.37
+
+One `STALE` row per name that differs, in the order `git`, `bash`,
+`msys`, then the one hint line. A tool that cannot be run, or prints
+nothing to read, is found as `none`.
+
+- `bash scripts/doctor.sh --git-bash`: on any shell, MSYS or not. Exit 0
+  and the `ok` row; exit 1 and the `STALE` rows and the hint; exit 2 and
+  one line on stderr when the file is absent or lacks one of `git`,
+  `bash`, `msys` (it cannot compare, and that is never a pass).
+- Plain `bash scripts/doctor.sh`: the same rows, directly under the
+  `bash ver` row, only where `uname -s` begins `MINGW` or `MSYS`, the
+  file exists, and `project.conf`'s `BOOTSTRAPPED`, read as line 248 to
+  249 reads it, is not `yes`. `STALE` adds one to `missing`, once,
+  however many names differ. A file that lacks a line prints one
+  `STALE    git-bash     .claude/harness/git-bash.conf has no <name> line`
+  row and counts once. In this repository the count does not change the
+  exit status (Context); the fixture that shows the count has a
+  configured gate command and `BOOTSTRAPPED=no`.
+- `bash scripts/doctor.sh --verify-sha256 <file>`: exit 0 and
+  `  ok       sha256       <file> is the recorded download`; exit 1 and
+  `  MISMATCH sha256       recorded <recorded>, found <found>: <file> is not the recorded download`;
+  exit 2 and one line on stderr for no file argument, an unreadable
+  file, no `sha256` line, or no tool to hash with. It hashes with
+  `sha256sum`, else `shasum -a 256`. Hex is compared without regard to
+  case.
+
+Constraints the tree already places on `doctor.sh`: no `cut -d'|'` and
+no copy of the `sed` trim body (`gates.test.sh` 1596 to 1604); `trim`,
+`from_field`, `field` and `rest` stay byte for byte as `gates.sh` and
+`task.sh` have them (line 1606 on); no `| grep -q` and no printing
+`grep -c` fallback (`check-sigpipe.sh`, `check-grep-count.sh`, which
+scan it). Read the record with `field` and parameter expansion.
+
+**C-4. The install step.** Planned mechanism: the self-extracting
+PortableGit archive of the recorded release, unpacked under
+`$RUNNER_TEMP`, with its `cmd` and then its `bin` directory written to
+`$GITHUB_PATH`. Fixed, whatever the mechanism: the download is verified
+by `doctor.sh --verify-sha256` on the line after it arrives and before
+anything runs it; nothing is written into the checkout; and C-3's step,
+not this one, is what proves it worked.
+
+*How the recorded bash becomes the shell of the later steps, read from
+the runner's source* (`actions/runner` at `55f52e5`,
+`src/Runner.Worker/Handlers/ScriptHandler.cs`, 2026-12-25): for `shell:
+bash` the runner calls `WhichUtil.Which("bash", ..., prependPath)`, and
+`prependPath` is the list of directories earlier steps wrote to
+`$GITHUB_PATH`, newest first, searched before the runner's own `PATH`
+(`src/Runner.Sdk/Util/WhichUtil.cs`). So `bin` is written last, and the
+next step's shell is `<unpacked>\bin\bash.exe`, the launcher that sets
+`MSYSTEM` as the user's shell has it (`uname -s` begins `MINGW64_NT`).
+`usr\bin` is not written there: found first, it would be started
+without the launcher.
+
+*What only the real run can show:* that the archive unpacks unattended
+with `-y`, that the launcher puts its own `git` and `uname` ahead of the
+image's, and the image's Git version. No phase before REVIEW can run the
+job: `workflow_dispatch` needs the file on the default branch and
+`pull_request` needs the pull request. The first run is the story's own
+PR, and the `The shell is the recorded one` step is where a wrong guess
+shows, before any suite runs. A failure there is PR feedback routed
+GATES; the workflow file classifies `harness`, so the fix is legal in
+any phase, and it changes the gated tree, so the gates run again. If
+PortableGit cannot be made to work, the fallback is the release's
+installer run silently from a step that is not `bash` (a running shell
+cannot replace itself), with `sha256` changed to its digest (C-2) and
+the reason in `## Notes`. If neither works, stop and say so rather than
+comparing loosely.
 
 **C-5. ci-local's rule.** A workflow whose first line is exactly
 
     # ci-local: not replayed (<reason>)
 
-is dropped by `workflow_files`, with
+(`<reason>` one or more characters; one trailing carriage return
+ignored) is dropped by `workflow_files` before the `pull_request` test,
+with
 
     note: not running selftest-windows.yml: not replayed (<reason>)
 
-on stderr, as the pull-request rule already drops a workflow.
-`.claude/tests/ci-local.test.sh` derives its expected steps with the same
-rule, and asserts that the set of workflows carrying the marker is
-exactly `selftest-windows.yml`. Replaying the job locally would run a
-subset of what the `gates.yml` step already runs, and the installer.
+on stderr, as the pull-request rule already drops a workflow. The marker
+on any other line means nothing. Replaying the job locally would run a
+subset of what the `gates.yml` step already runs, and a download.
 
-**C-6. Oracle partition.** AC-1, AC-2 and AC-5 are **mechanical**. The
-versions of AC-3 and AC-4 are **settled**: read them out of C-2; do not
-re-measure them in a test.
+**C-6. Oracle partition.** AC-1, AC-2 and AC-5 are **mechanical**: pin
+them exactly. The versions and the digest of AC-3 and AC-4 are
+**settled**: read them out of C-2; do not re-measure them in a test, and
+do not pin the real file's values in an assertion, or the suite goes red
+on the day the user updates Git and the record together.
 
-**C-7. Callers.** `workflow_files` in `scripts/ci-local.sh` is read by
-`ci-local.test.sh` only. `doctor.sh` gains two options and one row;
-`.claude/tests/doctor.test.sh` and `refresh.test.sh` read its output, and
-RED says in the handoff that it ran both.
+**C-7. How the suites reach it.** Both suites ship to consumers, and CI
+runs them on Ubuntu, so:
+
+- **A "shell reporting a version" is a directory of stubs first on
+  `PATH`**: `git` (answers `--version`), `uname` (answers `-s` and
+  `-r`), `bash`. `HARNESS-163`'s block in `doctor.test.sh` (line 1017
+  on) stubs `date` and `stat` the same way. The `bash` stub answers
+  `--version` and hands every other call to the real shell, because
+  plain `doctor.sh` runs `bash -n` on the hooks; and the suite starts
+  `doctor.sh` by the real shell's path (`"$BASH"`), since `bash` on
+  `PATH` is now the stub. `uname -s` is stubbed in every case, MSYS and
+  not, so each case means the same on Ubuntu and on Windows.
+- **The record in a fixture is the fixture's own file.** `make_fixture`
+  copies `paths.conf`, `phases.conf` and `models.conf` and nothing else
+  from `.claude/harness/`, so no existing fixture holds a
+  `git-bash.conf` and no existing `doctor.sh` run in any suite gains a
+  row.
+- **An assertion over the real `selftest-windows.yml` or the real
+  `git-bash.conf` goes through `left_pin`** (`_lib.sh` line 680), with
+  the reading `left_reading "$REPO_ROOT" HARNESS-166`. A refresh ships
+  neither file, a consumer's workflows are its own, and the floor is
+  measured here: `left_pin` executes exactly one assertion on every
+  reading and judges only the `template` one. The constant holding the
+  id lives in the suite that uses it; `_lib.sh` is not written, because
+  a change there selects every suite. What goes through it: C-1's shape
+  check of the real file; C-1's six rows, run on the line taken from the
+  real file; the real record's shape (the four names once each, a
+  non-empty value, 64 hex digits for `sha256`); "the workflows whose
+  first line is the marker are exactly `selftest-windows.yml`"; and
+  "`ci-local.sh --dry-run` prints exactly the steps of `gates.yml` then
+  `boundaries.yml`", derived as line 40 to 60 derives them and compared
+  both ways, which is AC-5's "same steps, in the same order, as on the
+  base".
+- **The controls run on fixtures** and are plain assertions on every
+  reading: a project fixture with a marked workflow beside `gates.yml`
+  (dropped, and the note printed); the same with the marker deleted (its
+  steps appear in `--dry-run`); with the marker on line 2 (not honoured);
+  with the marker on a copy of `gates.yml` (the marked-set check names
+  it). C-1's shape check is a function of a file path, so AC-1's two
+  controls run it on fixture files the suite writes itself from C-1's
+  text, not on copies of the real file, which a consumer does not have.
+- `doctor.test.sh` holds the `--git-bash`, plain-row and
+  `--verify-sha256` cases; `ci-local.test.sh` holds everything about the
+  workflow file and the marker.
+
+**C-8. Baselines RED reads out.**
+
+- `bash scripts/ci-local.sh --dry-run` at `38f5a34`, stdout, six lines:
+  `bash scripts/selftest.sh --ci`; `FORCE_COLOR=1 CLICOLOR_FORCE=1
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always
+  bash scripts/selftest.sh`; `bash scripts/gates.sh --list`; `bash
+  scripts/gates.sh --audit`; `bash scripts/gates.sh`; `bash
+  scripts/check-boundaries.sh origin/main`.
+- Floors today: `ci-local` 52, `doctor` 275 (`floors.conf` lines 44 and
+  47, `floors.test.sh` lines 146 and 149). `sigpipe`'s count does not
+  change.
+- `sigpipe.test.sh` lines 580 to 582 pin three addresses this story
+  moves: `scripts/ci-local.sh:208:dirty="$(git status`,
+  `scripts/doctor.sh:68:v="$(grep` and
+  `scripts/doctor.sh:248:BOOTSTRAPPED="$(grep`.
+- `.claude/harness/VERSION` is `186 (2026-12-25)`.
+
+**C-9. Callers, searched on 2026-12-25 across `scripts/`, `.claude/`,
+`.github/`, `README.md` and `CLAUDE.md`.** RED's handoff states that it
+checked this list against the tree.
+
+*`doctor.sh`: two options, and one row on some machines.*
+
+- No script reads `doctor.sh`'s output. `gates.sh` 1458 and
+  `refresh-harness.sh` 530 print its name; `phase.sh` 77, `selftest.sh`
+  114, `task.sh` 10 and `phase-guard.sh` 77 and 122 mention it.
+- `.claude/settings.json` 7 allows `Bash(bash scripts/doctor.sh:*)`,
+  which covers both options. `.claude/commands/setup-environment.md` 3
+  and 7 run it plain and read the output: no change.
+- `doctor.test.sh`: every existing run is in a fixture with no record
+  (`doctor`, `run_doctor`, `run_doctor_eof`, `h138_doctor`,
+  `h162_doctor`, `h163_doctor`).
+- `_lib.sh` 395, `doctor_golden`: reads the `Project toolchain` and
+  `Test discovery` sections only.
+- `worktree.test.sh` 348 to 407: fixture runs that assert exit 0 or 1
+  and the `worktree` row. No record in those fixtures.
+- `gates.test.sh` 1596 to 1620: the text constraints in C-3.
+- `sigpipe.test.sh` 581 and 582, and the two tree guards, which scan
+  `doctor.sh` and `ci-local.sh`: **must change** (the two addresses).
+- `settings.test.sh` 829 and 911 and `story.test.sh` 493 quote README
+  and CLAUDE.md lines that name `doctor.sh`; those lines do not change.
+- No suite runs `$REPO_ROOT/scripts/doctor.sh` against the real tree.
+- Documents that describe it: `README.md` 33, 65, 84, 201, 289, 365,
+  378, 498, 544; `CLAUDE.md` 119; `quality-gates/SKILL.md` 306, 314,
+  509; `parallel-stories/SKILL.md` 20, 62; the stack-profile
+  references. None lists its rows. No change.
+
+*`workflow_files`, and the list of workflows.*
+
+- `scripts/ci-local.sh`: defined at 89, called once, at 173. Its header
+  (line 8, "The two workflows ... are five bash commands") is GREEN's to
+  bring up to date. Line 208 is the pinned address: **`sigpipe.test.sh`
+  580 must change.**
+- `ci-local.test.sh`: 17 (`WF`), 40 to 60 (the derivation, from
+  `gates.yml` and `boundaries.yml` by name), and fixtures from 69 on.
+- `scripts/doctor.sh` 283 to 363 reads every `*.yml`: `wf_all`, and the
+  `--ci` schedule rule. The new file names `scripts/selftest.sh` on
+  lines that are not comments and has no `schedule:`; `gates.yml` has
+  both, so the row stays `ok`. RED confirms it with `bash
+  scripts/doctor.sh` once the file exists, or says who does.
+- `scripts/selftest-needed.sh`: a workflow is a harness path. A new one
+  is placed by the suite that names it, else it selects every suite.
+- `scripts/refresh-harness.sh` 30 and 517 leave `.github/workflows/`
+  alone; 307 and 441 list the single files it ships from
+  `.claude/harness/`, and `git-bash.conf` is not added (decision D-6).
+  `refresh.test.sh` 32 to 172 asserts workflows untouched.
+- `proven-tree.test.sh` 35 and `lib.test.sh` 32 name `gates.yml` only.
+  `sigpipe.test.sh` 527 and `grep-count.test.sh` 271 are comments.
+- Documents: `README.md` 396 to 420 ("Two required jobs") and 447 ("the
+  two CI jobs") **must change** (one bullet, one line). `README.md` 514,
+  `tdd-cycle/SKILL.md` 172 and `gates.yml`'s own comments (180, "globs
+  `*.yml`") do not. `CLAUDE.md` is not written (decision D-5).
+
+*`.claude/harness/*.conf`.* `doctor.sh` 241 to 245 checks five named
+files; `git-bash.conf` is not added, since a consumer has none.
+`_lib.sh` 132 to 134 and `selftest-needed.sh`'s rule for the three
+fixture confs name three files. `.claude/state/README.md` lists state
+files only.
+
+**C-10. What GREEN writes beyond the code, in the same commit.**
+
+- `sigpipe.test.sh` 580 to 582: the three addresses, to wherever the
+  three lines now are. `bash scripts/selftest.sh sigpipe` says whether
+  they are right (`C-5 freshness: all twelve status-discarded lines are
+  still where this suite says they are`). This is `HARNESS-163`'s
+  arrangement: the suite classifies `harness`, and only GREEN knows the
+  numbers.
+- `floors.conf` and the table in `floors.test.sh`: `ci-local` and
+  `doctor`, raised to the counts the suites execute, in both files.
+- `.claude/harness/VERSION`: `187` with the date, or the next free
+  number if another release landed first.
+- `README.md`: under `## CI`, one bullet for `selftest-windows.yml`
+  (this repository's own, public only, not a required job, delete it
+  and `git-bash.conf` in your bootstrap story), and line 447.
 
 ## Deferred verifications
 
-**DV-1. A known Windows-only failure is caught.** On a branch
-`probe/HARNESS-166-038` cut from this story's branch, the HARNESS-038
-fix is put back out: its commit's changes to
-`.claude/tests/phase-guard.test.sh` and `.claude/tests/worktree.test.sh`
-are reverse-applied, or, where they no longer apply, one premise in each
-suite is made to compare a directory by its spelling again. A draft pull
-request is opened for it. `selftest-windows` **must** fail, naming those
-suites, and the Ubuntu `gates` job **must** pass on the same commit. If
-the Windows job passes, it does not stand in for the local run:
-HARNESS-167 is not started, and that is put to the user. The pull
-request is closed unmerged and the branch deleted. RED and GREEN cannot
-run this: it needs the workflow on a pushed branch. **Owner: REVIEW.**
-Paste both jobs' conclusions with their run URLs, the failing assertion
-lines, and the line showing the pull request closed.
+No result is written in this section before its phase runs it. Until
+then it holds no fenced block and no line indented by four spaces: block
+3h of `check-boundaries.sh` reads either as a result.
 
-**DV-2. The defect put back.** With the comparison in `doctor.sh
---git-bash` made to succeed whatever it finds, AC-3's control (the
-`5.2.37` fixture) **must** fail. **Owner: GATES.**
-`bash scripts/mutate.sh scripts/doctor.sh '<expression>' -- bash scripts/selftest.sh doctor`.
-Paste the failing assertion and the restore line here.
+**DV-1. A known Windows-only failure is caught.** After this story's
+pull request is open, a branch `probe/HARNESS-166-038` is cut from the
+story branch's head, and HARNESS-038's fix is taken out of
+`.claude/tests/phase-guard.test.sh` and `.claude/tests/worktree.test.sh`:
+`git diff 00f6a7e~1 00f6a7e -- .claude/tests/phase-guard.test.sh
+.claude/tests/worktree.test.sh | git apply -R` (at `38f5a34`, `git apply
+-R --check` on that diff exits 0). If it no longer applies, the one line
+`_same_dir() { [ "$1" = "$2" ] || [ "$1" -ef "$2" ]; }` (line 1366 and
+line 200 today) becomes `_same_dir() { [ "$1" = "$2" ]; }` in both. Either
+way the two suites execute as many assertions as before, so no floor
+moves. The branch is pushed and a draft pull request opened against
+`main`. It has its own number, so its concurrency groups are its own and
+the story's pull request is not disturbed. On that pull request
+`selftest-windows` **must** fail, and its log **must** show `FAIL` lines
+in `phase-guard` (`B shares A's .git`) and in `worktree` (`shares the
+main checkout's .git`); the Ubuntu `gates` job **must** pass on the same
+commit. Its `boundaries` check is not read: the branch changes test
+files outside a cycle. If the Windows job passes, it does not stand in
+for the local run: HARNESS-167 is not started, and that is put to the
+user. The pull request is closed unmerged and the branch deleted. RED,
+GREEN and GATES cannot run this: it needs the workflow on a pushed
+branch with a pull request. **Owner: REVIEW.** Paste both jobs'
+conclusions with their run URLs, the `FAIL` lines, and the line showing
+the pull request closed.
+
+**DV-2. The defect put back.** With `gb_same` made to succeed whatever
+it is given, AC-3's control (the bash `5.2.37` fixture) **must** fail in
+two assertions, the one on exit 1 and the one on the `STALE` row naming
+both values, and its other half (the record changed to `5.2.37`, exit
+0) **must** stay green. The mutated script prints the `ok` row, which
+holds neither `STALE` nor `found`, so the row assertion cannot be met by
+the wording surviving. RED cannot run this: there is no comparison to
+mutate. **Owner: GATES.**
+`bash scripts/mutate.sh scripts/doctor.sh 's/^gb_same() { \[ "\$1" = "\$2" \]; }$/gb_same() { return 0; }/' -- bash scripts/selftest.sh doctor`
+(the expression was run at planning on a file holding C-3's line and
+changed it; `mutate.sh` exits 3 if it matches nothing). Paste the
+failing assertions and the restore line here.
 
 **DV-3. The job and the local run agree, and what the job costs.** This
-story still makes the local run (`SELFTEST_JOBS=4 bash scripts/selftest.sh
---changed`), as the procedure says today. On its own pull request the
-job's per-suite results **must** equal the local run's, suite for suite,
-and the `The shell is the recorded one` step **must** print C-3's `ok`
-line. **Owner: REVIEW.** Paste the two suite summaries, the `ok` line,
-and the job's wall time beside the Ubuntu job's and the local run's.
+story still makes the local run (`SELFTEST_JOBS=4 bash
+scripts/selftest.sh --changed`), as the procedure says today. On the
+first run of `selftest-windows` on this story's own pull request: the
+`The shell is the recorded one` step **must** print C-3's `ok` row; the
+job's `selftest: --changed` header **must** name the suites the local
+run's header names; and each suite's `<name>: N passed, M failed` line
+**must** equal the local run's, suite for suite. A difference in any of
+the three is a finding put to the user before HARNESS-167 starts, not
+something to explain away. Also recorded, with nothing required of
+them: the `command -v`, `uname -s` and `core.autocrlf` lines of that
+step beside the user's (`/usr/bin/bash`, `/mingw64/bin/git`,
+`MINGW64_NT-10.0-26300`, `true`); and the job's wall time beside the
+Ubuntu job's and the local run's. A wall time above 135 minutes, within
+10% of the bound, is a finding. No earlier phase can run the job.
+**Owner: REVIEW.** Paste the two headers, the two suite summaries, the
+`ok` row and the three durations.
+
+**DV-4. The marker rule, against the real file.** With line 1 deleted
+from the real `.github/workflows/selftest-windows.yml`, the `ci-local`
+suite **must** fail in the assertion that the marked workflows are
+exactly `selftest-windows.yml` and in the assertion that `--dry-run`
+prints exactly the steps of `gates.yml` and `boundaries.yml`. The suite
+only ever runs the real tree's `ci-local.sh` with `--dry-run`, so the
+mutated run starts no step. RED cannot run this: the file does not
+exist. **Owner: GATES.**
+`bash scripts/mutate.sh .github/workflows/selftest-windows.yml '1d' -- bash scripts/selftest.sh ci-local`.
+Paste the failing assertions and the restore line here.
+
+**Who runs the two REVIEW entries, and when.** `/complete-story` ends
+its work at the open pull request. DV-1 and DV-3 start there: the
+session that opened the pull request opens the probe and waits for both
+Windows runs with one background `gh run watch` each, if it is still
+running; otherwise the next session on this story does, with the story
+at REVIEW. Both results go into this section in **one** commit to the
+story's branch that changes this file only, made after the story's
+first Windows run has ended, because a push cancels a run in flight and
+starts all three workflows again. At the REVIEW commit block 3h is
+satisfied by DV-2's and DV-4's pasted blocks, as it reads the section
+as a whole, so the pull request opens green with DV-1 and DV-3 empty.
+That is this story's to keep honest: REVIEW → DONE does not close it
+while either holds no result, and the user is told the pull request is
+not ready to merge until that commit is on it. If HARNESS-175 lands
+first, `boundaries` is red on this pull request from the moment it
+opens until that commit; that is the rule working, not a failure to
+fix.
 
 Budget (`rules.md`, "Mutation work per story"): DV-2 is the one "defect
-put back". DV-1 is the probe against the real thing that the brief for
-this story requires, run once. DV-3 costs nothing the story does not run
-anyway.
+put back". DV-4 is the probe against a real line of the tree that a
+story changing a rule over the tree owes. DV-1 is the probe against the
+real runner that the brief for this story requires, run once. DV-3
+costs nothing the story does not run anyway. What RED owes for a test
+that passes on arrival is RED's, by the law, and is not listed here.
 
 ## Amendments
 
@@ -325,20 +731,27 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Re-planned against `38f5a34`. The user's answers matched what it had written, so the orchestrator (Opus 5.6, `claude-opus-5-6`) closed the open-question wording itself, with no second dispatch; no criterion's demand and no contract block changed.
 
 ## Out of scope
 
 - **Making the local run optional.** HARNESS-167, after DV-1 and DV-3.
 - **Making the check required to merge.** A repository setting; see
   Context and HARNESS-167.
-- **`gates.yml` and `boundaries.yml`.** Not touched (AC-2).
-- **Consumers.** Their Windows minutes are billed. The job runs only on
-  a public repository, and a refresh leaves `.github/workflows/` alone.
+- **`gates.yml` and `boundaries.yml`.** Not touched (AC-2), so neither
+  gains a `permissions:` block here.
+- **Consumers.** Their Windows minutes are billed. A refresh ships
+  neither the workflow nor `git-bash.conf`. A project cloned from this
+  repository after this release does carry both: the job runs only on a
+  public repository, the `doctor` row stops at `BOOTSTRAPPED=yes`, and
+  the README tells the bootstrap story to delete both.
+- **`selftest.sh --changed`'s exit status when it selects nothing.** It
+  stays 1; the job asks `selftest-needed.sh` first.
 - **The colour-forced run, `--list`, `--audit` and `gates.sh`** on
   Windows. The job is the self-test and nothing else.
 - **Making the suites faster on Windows.**
+- **Caching the download.**
 
 ## Design notes
 
@@ -449,7 +862,86 @@ name, below the table.
   nothing in the Ubuntu job; one Windows job per harness PR, bounded at
   150 minutes, free on a public repository. PR wall time rises to that
   job's duration; DV-3 measures it.
-- Whether `2.55.0.windows.5` can be installed on the runner from a
-  release asset was not checked at planning. If it cannot, C-4 falls
-  back to its second mechanism; if neither works, stop and say so rather
-  than comparing loosely.
+- **Re-planned 2026-12-25 against `main` at `38f5a34`, release 186**, by
+  the PLANNED dispatch of `/complete-story HARNESS-166`. Every line
+  number, version and quoted line above was read from that tree. What
+  the re-check changed: the self-test step asks `selftest-needed.sh`
+  first (Q-1); the `doctor` row stops at `BOOTSTRAPPED=yes` (Q-2); the
+  checksum is recorded now, from GitHub's published digest, and the
+  download is the PortableGit archive (D-7); `sigpipe.test.sh` and
+  `README.md` joined `touches`; the suites reach the two unshipped files
+  through `left_pin`; DV-2 has a runnable expression and DV-4 is new.
+- **The 2026-12-08 note, answered.** "Whether `2.55.0.windows.5` can be
+  installed on the runner from a release asset was not checked." The
+  release and its assets exist and GitHub publishes a SHA-256 for each
+  (C-2). Whether it installs unattended on the runner is still unknown
+  until the job runs (C-4).
+
+**Questions for the user (2026-12-25), answered the same day: (a) to both,
+as the criteria were already written.**
+
+- **Q-1 (AC-1). A pull request that changes no harness path.**
+  `selftest.sh --changed` exits 1 when it selects nothing, so the step
+  as first planned is red on every such pull request (7 of the 100
+  merges HARNESS-126 counted). (a) Recommended, and what AC-1 says: the
+  step asks `selftest-needed.sh` first, passes on its `skip`, fails on
+  anything but `run` or `skip`. In code: the one `run:` line of C-1 and
+  the six-row assertion. (b) Leave the line as `selftest.sh --changed
+  <base>`: the check is red on those pull requests and cannot be made
+  required. In code: a shorter line, no six-row assertion. (c) Make
+  `--changed` exit 0 on no selection: a change to `selftest.sh`, which
+  selects every suite, moves two pinned assertions (`selftest.test.sh`
+  2297, `run-queue.test.sh` 290) and changes what the procedure reads
+  locally; a story of its own.
+- **Q-2 (AC-4). What the record means outside this repository.** A
+  refresh ships neither file, so an existing consumer sees nothing. A
+  project cloned from this repository after this release carries
+  `git-bash.conf`, and on a Windows machine with another Git its
+  `doctor.sh` would print `STALE` and, once the project has gate
+  commands, exit 1 over a record that is about this repository's CI.
+  (a) Recommended, and what AC-4 says: plain `doctor.sh` prints the row
+  only where `BOOTSTRAPPED` is not `yes`, which is this repository and a
+  clone not yet bootstrapped; there the unconfigured tree exits 0
+  anyway. In code: one more condition and one more fixture. (b) Print
+  the row wherever the file exists and never count it: the exit status
+  never moves, and a clone keeps a misleading line for good. In code:
+  no `missing` increment, AC-4's "counted as missing" goes. (c) As
+  planned on 2026-12-08: counted wherever the file exists. In code: no
+  condition; a cloned project on Windows fails README step 6 until it
+  deletes the file.
+
+**PO decisions (2026-12-25), each a gap against decided item 8 or a
+choice the criteria do not make. For the user to overrule.**
+
+- **D-1. "Required" is not delivered.** Item 8 says "as a required
+  `windows-latest` CI job". No check is required on `main` and the
+  setting is the user's. HARNESS-167 carries it.
+- **D-2. "The local run becomes optional" is not delivered.**
+  HARNESS-167, only after DV-1 and DV-3.
+- **D-3, put to the user 2026-12-25: build it.** The evidence under item 8 has moved. Item 8 says the local
+  run takes 15 to 190 minutes. Since 2026-12-11 it takes 2 to 29 (the
+  machine-wide queue landed in between). The job will not be shorter
+  than that and may well be longer, so after HARNESS-167 a harness pull
+  request waits longer on CI than it waits locally today; what is still
+  bought is the user's machine and the queue behind it. The decision
+  stands as approved and DV-3 measures the job. Whether the local run
+  is then dropped is HARNESS-167's question, with that number in hand.
+- **D-4. `permissions: contents: read` is contract, not a criterion.**
+  C-1's shape check reads it; no acceptance criterion names it.
+- **D-5. `CLAUDE.md` is not written.** Its `ci-local.sh` paragraph says
+  "the whole CI sequence". `ci-local.sh` prints the note naming the
+  workflow it does not replay and its header says why; `CLAUDE.md` is a
+  file with text pins of its own (`LEFT_SINCE_CLAUDE_MD`), and one more
+  sentence there is paid on every call of every agent.
+- **D-6. `git-bash.conf` is not shipped by a refresh** and is not one
+  of the files `doctor.sh` reports `MISSING`. It records this
+  repository's CI and the user's machine.
+- **D-7. The download is the PortableGit archive, not the installer.**
+  The installer replaces the Git whose `bash` is running the step; the
+  archive unpacks beside it. Same release, same binaries. C-4 has the
+  fallback.
+- **D-8. Still one cycle.** Eleven files, but one behaviour: the job.
+  The marker rule exists because a third workflow would otherwise be
+  replayed locally, and the `doctor` options exist because the job
+  calls them. Cutting `doctor.sh --git-bash` into a story of its own
+  would ship an option nothing calls.
