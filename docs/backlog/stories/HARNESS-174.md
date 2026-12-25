@@ -4,8 +4,8 @@ title: The phase guard judges each write in the directory the shell is in at tha
 slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -337,6 +337,12 @@ guard at `1c78049`. The first two are pinned by a row each under AC-5:*
   src`, is not read as an assignment, so that `cd` is missed. A stated limit,
   not tested: the scan splits words at spaces, as bash does nearly everywhere.
   `a[0]`, `a[b[0]]`, `a["x y"]` and `a[$i]+=` are read.
+- *Added 2026-12-25 (diff review round 2), three more stated limits, not tested.*
+  A subscript that holds a `$( )`, `a[$(echo 1)]=1 cd src`, is not read
+  either. An escaped separator after `eval cd DIR`, as in `eval cd ../src \;
+  touch new.ts`, is read as an argument, so that write is judged in the old
+  directory. And `-p` and `--` are passed over at the start of any command,
+  as AC-5 says, so `-p cd OUT`, which bash cannot run, is read as a `cd`.
 
 "Unchanged" rows keep today's verdicts, wrong ones included; `## Notes`
 has what was measured for each, and `## Out of scope` says they stay.
@@ -830,6 +836,7 @@ name, below the table.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. `Verdict: Ship.`, six findings. The orchestrator reproduced findings 1 and 2 on commands of its own.
 - RED, the return (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GREEN, the return (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- DIFF-REVIEW round 2 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. `Verdict: Ship.`, three findings, all Nice to have.
 ## Out of scope
 
 The Feature Developer stops at the directory a relative target is resolved
@@ -1564,6 +1571,86 @@ Left behind, all outside the worktree: my scripts and the two mutated hook copie
 
 Verdict: Ship.
 
+### Round 2 (review of the fix `c8fdbea..af26c60`)
+
+Reviewer: `lead-po` on the DIFF-REVIEW row, resolved to `claude-fable-5-2` (Fable 5.2). No override was visible to me.
+
+What this change does: The fix adds `eval`, `-p` and `--` to the words that may stand before `cd`, and accepts `NAME[...]=value` as an assignment in front of it (AM-1). It makes the scan read a copy of the line, so one very long line no longer slows it. It adds 12 assertions: 7 rows for AM-1, 3 for non-ASCII text in front of a `cd`, 2 for the second verdict question.
+
+Nothing has to be fixed before this ships. Findings 1 to 4 of round 1 are fixed as described. I found three small things, all Nice to have, all in shapes that are rare or not valid shell.
+
+How I checked: the hooks at `1c78049`, `c8fdbea` and `af26c60` taken with `git archive` into one scratch directory, 104 command shapes of my own through all three on a `make_fixture` tree in RED, on Git Bash (gawk 5.4.1). The AM-1 rows, the R-1 rows and ten probes were run again on Linux (WSL Ubuntu 24.04, bash 5.2.21) under gawk and under mawk 1.3.4.
+
+**Nice to have:**
+
+1. **`eval cd DIR \; write`: the write is judged in the directory before the `cd`** (`.claude/hooks/lib.sh`, `word()` and `endcmd()` in `_SEG_AWK`)
+   - **What this is:** `eval` joins its words and runs them as a new command, so an escaped `\;` or `\&\&` becomes a real separator. The scan takes everything after `eval cd DIR` as arguments of one command.
+   - **Problem:** The `cd` is applied only at the end of the `eval`, so a write inside it is judged where the shell was before. Measured, fixture in RED, cwd the root:
+
+         cd docs; eval cd ../src \; touch new.ts     1c78049: DENY(src/new.ts)   c8fdbea: allow   af26c60: allow
+         eval cd docs \&\& touch new.ts              1c78049: allow              c8fdbea: DENY(new.ts)   af26c60: DENY(new.ts)
+
+     The first is the only shape I found, besides finding 2, that `1c78049` refused correctly and `af26c60` allows outside C-2's stated limits. Bash writes `src/new.ts` there.
+   - **Fix:** State it as a limit in C-2, in `docs/backlog/stories/HARNESS-174.md`, beside the `eval "cd X"` note. Or add a row in `.claude/tests/phase-guard.test.sh` and, in `.claude/hooks/lib.sh`, make a `cd` reached through `eval` that has a second argument word one nobody can follow (`?`).
+   - **If we skip it:** A write to frozen source passes the lock in a shape that is very rare. AM-1 already leaves `eval "cd X"` as data; this is the same family spelled with a backslash.
+   - **Route:** RED
+
+2. **`a[$(...)]=v cd DIR` is not read as an assignment** (`.claude/hooks/lib.sh:1147`)
+   - **What this is:** The new pattern for `NAME[...]=`. The scan splits words at `(`, so a subscript holding `$( )` reaches it as `a[$`, with no `=`.
+   - **Problem:** That word is taken as the command, and the `cd` after it is missed:
+
+         cd docs; a[$(echo 1)]=1 cd ../src; touch new.ts    1c78049: DENY(src/new.ts)   c8fdbea: allow   af26c60: allow
+         cd docs; a[i + 1]=1 cd ../src; touch new.ts        1c78049: DENY(src/new.ts)   c8fdbea: allow   af26c60: allow
+
+     The second is C-2's stated limit. The first is not stated; C-2 names only a raw space.
+   - **Fix:** Widen C-2's note in `docs/backlog/stories/HARNESS-174.md` to "a raw space or a `$( )`". A code fix would need a row in `.claude/tests/phase-guard.test.sh` first and is not worth it.
+   - **If we skip it:** The contract's list of what is read is one case short. Nothing else.
+   - **Route:** RED
+
+3. **`-p` and `--` are passed over at the start of any command, not only after `command`, `builtin`, `time` or `eval`** (`.claude/hooks/lib.sh:1190`, AC-5)
+   - **What this is:** The two option words are in the same list as `builtin` and `if`, so a command that begins with one is read as if the next word were its command. AC-5 as amended says exactly this.
+   - **Problem:** A line that begins `-p cd DIR` or `-- cd DIR` is not valid shell (bash prints `command not found` and moves nowhere), and the guard now takes it as a `cd`. `c8fdbea` judged these right; `1c78049` did not either:
+
+         -p cd OUT; rm src/main.ts                    1c78049: allow   c8fdbea: DENY(src/main.ts)   af26c60: allow
+         builtin -p cd OUT; rm src/main.ts            1c78049: allow   c8fdbea: DENY(src/main.ts)   af26c60: allow
+         git add(newline)  -- cd OUT; rm src/main.ts  1c78049: allow   c8fdbea: DENY(src/main.ts)   af26c60: allow
+
+     With the backslash present (`git add \`, newline, `-- cd OUT; rm src/main.ts`) all is right: `af26c60` denies on `src/main.ts`.
+   - **Fix:** Pass `-p` and `--` over only when the word before them was `command`, `builtin`, `time` or `eval`: one flag in `word()` in `.claude/hooks/lib.sh`, a row in `.claude/tests/phase-guard.test.sh`, and AC-5's sentence changed to say "after one of those words". I would leave it.
+   - **If we skip it:** A command that is already broken, and holds the literal word `cd` right after a leading `-p` or `--`, is judged in the wrong directory. No worse than release 183.
+   - **Route:** AMEND
+
+**The five questions**
+
+1. **Round-1 findings 1 to 4: fixed.**
+   - Finding 1: all five AM-1 shapes are denied on `src/new.ts` again, `eval cd OUT; rm src/main.ts` is allowed, and `command -v cd docs; rm src/main.ts` stays denied. Also right: `eval -- cd`, `eval eval cd`, `command eval cd`, `time -- cd`, `time -p command -p builtin -- cd`, a redirect between the words (`eval >/dev/null cd ../src`), `if eval cd`, `! eval cd`, `{ eval cd; }`, `( eval cd ../src; touch a.ts )`.
+   - Finding 2: one line of 479 KB then ` cd src; touch a.ts`, whole guard, twice each, back to back: `c8fdbea` 20225 ms and 18954 ms, `af26c60` 2603 ms and 2670 ms, same denial on `src/a.ts`.
+   - Findings 3 and 4: the rows are there and discriminate (question 4).
+   - Findings 5 and 6: the reasons for declining hold. C-2's correction says what I measured in round 1, and AC-7 does forbid editing those labels.
+2. **Does the fix break anything: no, apart from finding 3.**
+   - The assignment pattern matches only words bash also reads as assignments. `x[1]==y cd ../src` is one (bash assigns `=y`), and it is denied on `src/new.ts`. `a[0]=1; touch new.ts` moves nothing.
+   - A `cd` that is an argument stays one: `[ -p cd ]`, `test -p cd`, `[[ -p cd ]]`, `(( -- cd ))`, `mkdir -p cd ../src`, `grep -- cd ../src`, `git log -- cd ..`, `xargs -- cd`, `sudo -- cd`, `for x in -p cd ..`, `a=(-p cd ../src)`, `a=(eval cd ../src)`, `find . \( -p cd ../src \)`, `case $1 in -p) ...;; --) ...;; esac` on one line and on several. All answer as `c8fdbea` did.
+   - `eval` before something else: `eval rm src/main.ts` denied, `eval touch docs/a.md` allowed, `eval echo cd ..` no move, `eval "$(echo cd ..)"` and `eval $(echo cd ..)` no move, `eval; rm src/main.ts` denied. `evals`, `--x` and `-pp` are not taken for the listed words. A heredoc body holding `eval cd OUT` or `-- cd OUT` is data.
+   - `eval cd`, `eval cd "$X"` and `eval cd -` are now a `cd` nobody can follow: allowed as before, with the log line `unaccountable directory for new.ts`. That is AC-4 applied, and new.
+   - gawk and mawk: on Linux all seven AM-1 rows and ten probes gave the same answer under both, and the same as Git Bash.
+3. **Three guards compared:** `1c78049` refused correctly and `af26c60` allows only in findings 1 and 2, and in round 1's finding 5 (the `case` pattern in a subshell, already stated in C-2). Every other old-deny, new-allow row is the old guard being wrong (`mkdir -p cd ../src`, `exec cd`, `env cd`, a `cd` in a subshell or `$( )`).
+4. **The 12 assertions pin what they claim.**
+   - AM-1's six rows each depend on one new element, and each is the opposite answer at `c8fdbea`. The seventh, the `-v` control, is earned by the widened guard in `## Regressions`.
+   - R-1 on Linux, guard under `LC_ALL=C.UTF-8`, against a copy with the `LC_ALL=C` line of `command_segments` replaced by `:`:
+
+         echo "ééééééééééééé"; cd docs; touch a.ts                        gawk: guard allow, mutant DENY(a.ts)              mawk: the same
+         echo "ééééééééééééé"; cd docs; touch a.ts; cd ../src; touch b.ts  gawk: guard DENY(src/b.ts), mutant DENY(a.ts)     mawk: the same
+
+   - The premise on Ubuntu, bash 5.2.21: `C.UTF-8` gives `1` and is chosen first. `xx_YY.UTF-8` gives a warning and `2`, `C` and `POSIX` give `2`, so none of those can be chosen. The premise asks the same bash, under the same locale the wrapper then gives the guard, so it cannot pass where the rows would be blind. It fails only on a host with none of the four locales, which is what it is for.
+   - R-2 on Linux: `cd docs; echo trm; cd ..` allowed with an empty log, `cd docs; rm -rf; cd ..` allowed with the one `no-candidate` line, under gawk and mawk.
+5. **Comments and the story's claims: true.** The `PREFIX` comment, the `s = $0` comment and the corrected `_seg_cd` comment match the code and what I measured. AM-1's nine measured rows match mine. C-2's new note (`a[0]`, `a[b[0]]`, `a["x y"]`, `a[$i]+=` read; `a[i + 1]=` not) is right as far as it goes (finding 2). The notes' before-and-after times have the same ratio as mine. 7 + 3 + 2 is 12, and both floor tables went from 532 to 544.
+
+Not checked: the `phase-guard` suite itself was not run by me (a self-test was running in the worktree; I ran the guards on the rows' commands instead); macOS and bash 3.2; BWK awk and busybox awk; whether GitHub's ubuntu image resolves `awk` to mawk or gawk (both gave the same answers here).
+
+Left behind: nothing. My one scratch directory (`C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h174r2`) is deleted, including its fixtures. The worktree is as I found it: HEAD `af26c60`, the only change the uncommitted `docs/backlog/stories/HARNESS-174.md` that was already there. I changed no file in it, ran no `gates.sh` or `selftest.sh`, and touched no live hook. No auto-mode denial occurred. One of my comparison runs was moved to the background by the tool after 180 s and finished by itself.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1766,3 +1853,14 @@ No hook timeout and no auto-mode denial.
 - GATES, the return (2026-12-25): GREEN's full gate run stands, tree
   91da964e3185; not run again. DV-1 and DV-3 are not run again: their two lines
   and the rows they turned red are unchanged since `378de66`.
+- Diff review round 2 (2026-12-25): `Verdict: Ship.` Its three findings are
+  Nice to have and are not taken in code or tests; each is a stated limit in
+  C-2. Finding 3 is routed AMEND, on a command bash cannot run, and the review
+  itself would leave AC-5 as it is.
+- Self-test at GATES → REVIEW, round 2 (2026-12-25), on the fixed tree:
+  `selftest: --changed — every suite: .claude/hooks/lib.sh is read by every
+  suite`, so it is the full run. `fresh`, `exit: 0`, `duration: 1454s`,
+  `last: 38 harness suite(s) passed.`, 11487 assertions
+  (`20261225T020555Z.59868.log`). `floors`, `phase-guard` and `spawns` were not
+  run again on their own first: GREEN's attested run of them, on this same
+  tree, was `fresh` with exit 0.
