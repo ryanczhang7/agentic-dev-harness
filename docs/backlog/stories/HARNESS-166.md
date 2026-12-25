@@ -5,7 +5,7 @@ slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -642,6 +642,32 @@ mutate. **Owner: GATES.**
 changed it; `mutate.sh` exits 3 if it matches nothing). Paste the
 failing assertions and the restore line here.
 
+*Result, GATES, 2026-12-25: passed.* Both named assertions failed, and the control's other half (the record changed to 5.2.37) is not among the failures. Eight more failed because they rest on the same comparison.
+
+```
+=== mutate: scripts/doctor.sh (1 line(s) changed by s/^gb_same() { \[ "\$1" = "\$2" \]; }$/gb_same() { return 0; }/) ===
+    FAIL HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 exits 1
+    FAIL HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 prints the STALE row naming both, and the hint
+    FAIL HARNESS-166 AC-3: another git: its STALE row, exit 1
+    FAIL HARNESS-166 AC-3: another msys: its STALE row, exit 1
+    FAIL HARNESS-166 AC-3: three tools that print nothing: found none, three rows in order, one hint, exit 1
+    FAIL HARNESS-166 AC-4: two names differ: two STALE rows and the hint, counted once, exit 1
+    FAIL HARNESS-166 AC-4: the same shell and record, but not MSYS: no row, nothing counted, exit 0
+    FAIL HARNESS-166 AC-4: the same shell and record, but BOOTSTRAPPED=yes: no row, nothing counted, exit 0
+    FAIL HARNESS-166 AC-4: the same shell and record, but no record: no row, nothing counted, exit 0
+    FAIL HARNESS-166 AC-4: another file: the MISMATCH row naming both digests, exit 1
+doctor: 293 passed, 10 failed
+FAIL doctor  did 293 units of work, below the floor of 303 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_doctor.sh.20261225T234801Z.666.bak) ===
+
+One of them in full:
+
+    FAIL HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 prints the STALE row naming both, and the hint
+         expected:   STALE    git-bash     recorded bash 5.3.15, found 5.2.37
+                        the Windows CI job installs the recorded one: update .claude/harness/git-bash.conf to this machine, or run the self-test locally before a PR
+         actual:     ok       git-bash     git 9.9.9.windows.9, bash 5.3.15, msys 8.8.8, as recorded
+```
+
 **DV-3. The job and the local run agree, and what the job costs.** This
 story still makes the local run (`SELFTEST_JOBS=4 bash
 scripts/selftest.sh --changed`), as the procedure says today. On the
@@ -670,6 +696,25 @@ mutated run starts no step. RED cannot run this: the file does not
 exist. **Owner: GATES.**
 `bash scripts/mutate.sh .github/workflows/selftest-windows.yml '1d' -- bash scripts/selftest.sh ci-local`.
 Paste the failing assertions and the restore line here.
+
+*Result, GATES, 2026-12-25: passed.* Both named assertions failed, and the workflow-shape one with them, since it reads line 1.
+
+```
+=== mutate: .github/workflows/selftest-windows.yml (1 line(s) changed by 1d) ===
+    FAIL HARNESS-166 AC-1: selftest-windows.yml deviates from C-1 nowhere
+    FAIL HARNESS-166 AC-5: the workflows whose first line is the marker are exactly selftest-windows.yml
+    FAIL HARNESS-166 AC-5: ci-local.sh --dry-run prints exactly the steps of gates.yml then boundaries.yml, and the note for the marked one
+ci-local: 75 passed, 3 failed
+FAIL ci-local  did 75 units of work, below the floor of 78 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.github_workflows_selftest-windows.yml.20261225T234922Z.6275.bak) ===
+
+One of them in full:
+
+    FAIL HARNESS-166 AC-5: the workflows whose first line is the marker are exactly selftest-windows.yml
+         expected: selftest-windows.yml
+         actual:   
+    FAIL HARNESS-166 AC-5: ci-local.sh --dry-run prints exactly the steps of gates.yml then boundaries.yml, and the note for the marked one
+```
 
 **Who runs the two REVIEW entries, and when.** `/complete-story` ends
 its work at the open pull request. DV-1 and DV-3 start there: the
@@ -759,6 +804,7 @@ name, below the table.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Re-planned against `38f5a34`. The user's answers matched what it had written, so the orchestrator (Opus 5.6, `claude-opus-5-6`) closed the open-question wording itself, with no second dispatch; no criterion's demand and no contract block changed.
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 
 ## Out of scope
 
@@ -1102,6 +1148,47 @@ read the real `README.md` and `VERSION`.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+What this change does: It adds a Windows CI job (`.github/workflows/selftest-windows.yml`) that downloads a recorded PortableGit, checks its SHA-256, puts it first on the path, and runs the self-test suites a pull request can break. `scripts/doctor.sh` gains `--git-bash` (compare this shell with the record in `.claude/harness/git-bash.conf`), `--verify-sha256 FILE`, and a `git-bash` row in the plain report on Git Bash before bootstrap. `scripts/ci-local.sh` leaves out any workflow whose first line is the "not replayed" marker.
+
+**Should fix:**
+
+1. **The Windows workflow now satisfies doctor's "CI runs the self-test" check on its own** (`scripts/doctor.sh:372-384`, with `.github/workflows/selftest-windows.yml`)
+   - **What this is:** The `Continuous integration` block of plain `doctor.sh`. It joins every `*.yml` under `.github/workflows` and reports `MISSING ci` when none names `scripts/selftest.sh`.
+   - **Problem:** The new workflow names `scripts/selftest.sh`, so the check passes even when `gates.yml` no longer runs the self-test. Reproduced in a scratch clone: with every `scripts/selftest.sh` line deleted from `gates.yml`, `doctor.sh` at HEAD prints `ok ci runs the self-test, the gates and the boundaries check`; with the Windows workflow removed and the base's `doctor.sh`, the same tree prints `MISSING ci no workflow runs scripts/selftest.sh`. The Windows job runs only changed suites, only on a public repository, and is not required, so on a private clone that kept the file nothing runs the self-test and doctor says it does.
+   - **Fix:** In `scripts/doctor.sh`, leave a workflow whose first line is the `# ci-local: not replayed (...)` marker out of `wf_all` and out of the file list of the `ci_sched` awk. Add one fixture case to `.claude/tests/doctor.test.sh`: a `gates.yml` with no self-test step beside a marked workflow that names it must give the `MISSING` row.
+   - **If we skip it:** The case this check was written for (a project whose CI never ran the harness's own tests) goes unreported in any project cloned from this release that has not yet deleted the Windows workflow.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **`--help` prints a hard-coded line range that this change had to move, and no test reads it** (`scripts/ci-local.sh:46`)
+   - **What this is:** `ci-local.sh --help` prints lines 2 to 34 of its own header.
+   - **Problem:** The header grew by one line here and the number was moved by hand from 33 to 34. It is right today (checked: the output ends with "story if the PR's own checks never ran."). The next header line added without moving the number cuts the last line off, and no assertion in `.claude/tests/ci-local.test.sh` runs `--help`.
+   - **Fix:** One assertion in `.claude/tests/ci-local.test.sh` that the last line of `--help` is the header's last comment line.
+   - **If we skip it:** A truncated help text, noticed by whoever reads it.
+   - **Route:** RED
+
+Checked and found sound, by reading and by short runs in a scratch clone (since deleted):
+- The third step's `run:` value is a legal YAML plain scalar: no colon followed by a space, no space followed by `#`, first character `i`.
+- Run as Actions runs it (`bash --noprofile --norc -e -o pipefail -c`), the second step's two lines exit 0 on this machine and print `/usr/bin/bash`, `/mingw64/bin/git`, `MINGW64_NT-10.0-26300`, the `core.autocrlf` origin and the `ok` row.
+- `$GITHUB_PATH` order (`cmd`, then `bin`) puts `bin` first, so later steps get `portable-git\bin\bash.exe`, the launcher that prepends its own `mingw64\bin` and `usr\bin`; `cmd` holds no `bash`.
+- Nothing runs the download before the verify line, and `-e` stops the step on its exit 1 or 2. Everything the install writes is under `$RUNNER_TEMP`.
+- `.gitattributes` pins `eol=lf` for `*.sh`, `*.conf`, `*.yml`, `*.md`, which outranks `core.autocrlf`.
+- `permissions: contents: read`, no secret, no `${{ }}` in a `run:` line; a fork's pull request gets a read-only token.
+- `doctor.sh` is `set -uo pipefail` without `-e`, so `gb_rows; rc=$?` holds. `gb_want`, `gb_got`, `gb_lacks`, `GB_CONF`, `cannot` and `rc` collide with nothing later in the script. `BOOTSTRAPPED` is read once, earlier, and its later uses are unchanged.
+- `--git-bash`: exit 0 on this machine; exit 2 with one stderr line for an empty value; the plain report then prints the single `has no bash line` row.
+- `--verify-sha256` on a `C:\...\t/README.md` path gives a clean `MISMATCH` with exit 1; on a directory, exit 2.
+- No script or command parses `doctor.sh`'s output or passes it an argument. The only suite that copies the whole `.claude/harness` directory into a fixture (`selftest-needed.test.sh`) does not run `doctor.sh` there.
+- `ci-local.sh --dry-run origin/main` prints the base's six steps and the one note. An empty workflow file and a marker with no trailing newline are both handled, exit 0.
+- `selftest-needed.sh --suites origin/main` selects 16 of 38 suites for this diff; both new files are named by a suite, so neither forces `all`.
+- A refresh ships neither `git-bash.conf` nor the workflow: plain `doctor.sh` prints no row there, and the real-file assertions go through `left_pin`, so they are not judged in a consumer.
+
+Not checked: the real runner (that the archive unpacks unattended with `-y`, that the image's Git checkout is readable by the recorded Git, the launcher's path order there), which is DV-1 and DV-3 at REVIEW; the two suites on Ubuntu or macOS, since every run so far was on this Windows machine and the Ubuntu job first runs on the pull request; the workflow through a YAML parser, as none is installed here.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1239,3 +1326,7 @@ choice the criteria do not make. For the user to overrule.**
   would ship an option nothing calls.
 - RED (2026-12-25), checked by the orchestrator: the whole test diff read; all three attested runs `fresh`, none re-run. From the log: `ci-local` 66 passed, 12 failed, `doctor` 275 passed, 28 failed, `floors` 9 passed; each failure is for a missing file, option or rule. `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured. `mutate.sh --check` clean. DV-4 will also turn the workflow-shape assertion red, since that reads line 1 (the dispatch's report; not in its handoff).
 - GREEN (2026-12-25), checked by the orchestrator: every changed file read against the contract; both attested runs `fresh`, exit 0, none re-run (`ci-local` 78, `doctor` 303, `floors` 9, `gates` 1242, `grep-count` 38, `lib` 356, `settings` 111, `sigpipe` 91, 0 failed; `gates.sh` 0 ran, 7 unconfigured). One contract line was corrected in place: C-1 unpacked to `$RUNNER_TEMP/recorded-git`, and beside `recorded-git.exe` `cygpath -w` answers that name with `.exe` on it. Reproduced by the orchestrator on a fresh directory; `portable-git` does not have the problem. No criterion, threshold or test names the directory, so nothing else moved.
+- GATES (2026-12-25): GREEN's full gate run stands, tree 7167061f1b66dd06122dddfeeb10e12bbb39327d; not run again. DV-2 and DV-4 caught. `mutate.sh --check` clean.
+- AC-2, GATES (2026-12-25): `git diff --exit-code main -- .github/workflows/gates.yml .github/workflows/boundaries.yml` at 85bb618, main at 38f5a34: no output, exit 0.
+- Self-test at GATES (2026-12-25), attested `fresh`, exit 0, 380 s: `selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree`; `16 harness suite(s) passed.`, 5379 assertions. The three floor suites were not run apart first: GREEN's attested run of them was `fresh` on the same tree.
+- Diff review round 1 (2026-12-25): `Verdict: Ship.`, two findings, both routed RED. The orchestrator chose to fix finding 1 before the PR, because this story causes it; finding 2 is declined (a nice-to-have). State when the session stopped on a usage limit: phase GATES, nothing of the fix started, nothing pushed, no PR. Finding 1's return to RED still has to be made: its `R-1` entry, the failing fixture case in `doctor.test.sh` with its floor in both places, then GREEN in `scripts/doctor.sh`, then the gates, the self-test and a review of the fix again.
