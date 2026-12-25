@@ -462,6 +462,32 @@ entry cannot run: write that it is given up and why, in the word
 `check-boundaries.sh` looks for, and name HARNESS-165's first run from
 the middle as the observation that replaces it.
 
+**DV-2, run 2026-12-25 at REVIEW: all three hold.** The user typed
+`/complete-story HARNESS-164` with the story at GREEN. (a) The text the session
+received held the line beginning `**Start where the story is.**`. (b) One
+`GREEN` line stands before `DIFF-REVIEW`, and it is the dispatch made under
+`/advance-story`, before this command was typed. (c) The report's five lines,
+written here first and sent with the same words, between the PR link
+(https://github.com/ryanczhang7/agentic-dev-harness/pull/259) and
+`plan.sh after`'s output:
+
+    - **Tests:** 64 new ones: 42 in `procedure.test.sh` and 22 in `reporting.test.sh`. AC-1 (picks up mid-story) has 17, AC-2 (stop list) 17, AC-3 (end report) 22 and AC-4 (names `/advance-story`) 4; the other 4 are shared samples. AC-5 (nothing else broke) is the nine suites that mention the command, all passing.
+    - **Deferred verifications:** DV-1 (GATES) passed: with a stop reason deleted, exactly one test failed. DV-2 (REVIEW) passed: this run got the new text, repeated no finished work and sent this report. DV-3 (GATES) passed: `/advance-story`, the shared procedure and `plan.sh` are unchanged.
+    - **Changes of course:** none.
+    - **Review:** Ship, with three optional findings, all routed RED and left for a follow-up story. 1: the end-report test misses an extra line that isn't bold. 2: a closed story should be pointed at `plan.sh after`. 3: a resumed story isn't told where its current phase's own steps are.
+    - **Gates:** passed, but none of the 7 is set up here (0 ran), so the self-test is the evidence: 14 of 14 selected suites passed. No gate failed on the way. Left out: the full 38-suite run, which CI does on the PR.
+
+The `Resolved:` lines, each cut after the model:
+
+    - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`)
+    - PLANNED, the re-plan (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`)
+    - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`)
+    - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`)
+    - DIFF-REVIEW, round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`)
+
+One observation, not a proof. The session that ran it had also driven the
+earlier phases, so it knew the story; a fresh session has not been observed.
+
 **DV-3. The story's diff leaves the other files alone.** AC-4 says the
 one-phase command is not changed, which is a claim about this story's
 diff and not about the tree, so no suite can hold it. Both commands
