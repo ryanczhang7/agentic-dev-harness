@@ -25,6 +25,20 @@ frontmatter and the sections each phase needs, per the table
 `bash scripts/procedure.sh $ARGUMENTS[0] --parts <PHASE>` (on a return to RED, the
 test-developer brief is in `PLANNED`).
 
+**Start where the story is.** The block printed above is the one that
+leaves the story's current phase, so a story at RED, GREEN or GATES is
+continued from there and not started again. First read what the story
+already records for the phase it is in, and do only what is missing.
+A dispatch whose result is in the story, and whose runs
+`bash scripts/attest.sh check` calls `fresh` with the `exit:` its block
+asks for, is not made again.
+A phase with no such record has not finished, whatever the frontmatter
+says: finish it before you leave it.
+A story at REVIEW or DONE is not driven: report its phase and its PR,
+relay `bash scripts/plan.sh <id>` as printed, and stop.
+
+To move one phase and stop, the user runs `/advance-story <id>` instead.
+
 Two steps in that procedure are ordered for a reason, and running without
 approval between phases is exactly when they get quietly reordered:
 
@@ -145,7 +159,11 @@ Stop and ask the user only when:
   has to close the gap;
 - the tests turn out to be wrong, so the story must return to RED;
 - the story is bigger than one cycle and needs splitting;
-- something outside the story is broken and fixing it would exceed this scope.
+- something outside the story is broken and fixing it would exceed this scope;
+- a diff-review finding is routed `AMEND`: the criterion is the user's to
+  change, under `## Amendments`;
+- an ADJUDICATE dispatch upholds a claim against an acceptance criterion:
+  the amendment is the user's to approve.
 
 Never resolve one of those by guessing in order to keep the loop running.
 
@@ -153,8 +171,20 @@ Between phases, state in one line which phase you are entering and why the
 previous one is genuinely complete — with the command output that proves it, not
 an assertion that it passed.
 
-At the end, report: the PR link, every acceptance criterion with the test that
-covers it, the full gate summary, anything you deliberately left out, and what
-to run next: the output of `bash scripts/plan.sh after $ARGUMENTS[0]`, relayed as printed.
+At the end, report the PR link first, then these five lines, each as short
+as what it reports allows:
+
+- **Tests:** the test files RED wrote or changed, the number of tests
+  in each, and for every acceptance criterion the test that covers it.
+- **Deferred verifications:** each entry's id, its owner phase and
+  `passed` or `WAIVED` with the reason, as the story records it.
+- **Changes of course:** every return to RED, adjudication, amendment
+  and contract block RED amended, each in half a line, or `none`.
+- **Review:** the diff review's verdict, and each finding with its
+  route and what was done.
+- **Gates:** the full gate summary, each gate that failed on the way
+  and what fixed it, and anything deliberately left out.
+
+Last, what to run next: the output of `bash scripts/plan.sh after $ARGUMENTS[0]`, relayed as printed.
 The story is at REVIEW by then, so it appears under `In flight:`. Report as
 `rules.md`, "Reporting to the user" says.

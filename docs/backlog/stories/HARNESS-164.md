@@ -5,7 +5,7 @@ slug: complete-story-starts-from-the-story-s-c
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-164-complete-story-starts-from-the-story-s-c
 depends_on: []      # none. HARNESS-165 depends on this one. HARNESS-147 and 150 wrote complete-story.md and are DONE; HARNESS-167 (PLANNED, blocked on 166) will write it later. It shares procedure.test.sh, reporting.test.sh, the floors files and VERSION with others: collisions, which touches: declares
 touches: [.claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -531,6 +531,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED, the re-plan (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator checked C-2's two baselines (`cksum` 2735853091 over the file, 3868551236 over the block).
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override. Its result is under `## Notes`, "GREEN, 2026-12-25".
 
 ## Out of scope
 
@@ -733,10 +734,21 @@ around the five report lines. The contract fixes all three.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-25T04:38:57Z
+    commit: 177dae3 (working tree had uncommitted changes)
+    tree:   c00819ce3dbbb715e02d48c928bda5a512b2488a
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -852,3 +864,33 @@ around the five report lines. The contract fixes all three.
   Auto mode refused one command of the dispatch, which wrote test code
   holding an `rm -f` of a fixture path; nothing of it ran, and the fixtures
   were redesigned to need no removal.
+- **GREEN, 2026-12-25 (the dispatch's result, checked by the
+  orchestrator).** `complete-story.md` holds C-1 (lines 28-38), C-4 (40),
+  C-2 (153-168) and C-3 (174-190): 190 lines, 12,404 bytes, stop list
+  `cksum` 3868551236, 854 bytes. `VERSION` is 185; `origin/main` is at 184.
+  No test file changed. Three records, all `fresh` with `exit: 0` on tree
+  `f4e6f446`; check each with its exact words:
+  - `bash scripts/attest.sh check -- bash scripts/selftest.sh procedure reporting floors`:
+    786, 53 and 9 passed, 0 failed.
+  - `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh attest dispatch phase plan policy run-queue story`:
+    265, 355, 158, 318, 44, 1048 and 103 passed, 0 failed, each at its
+    floor (AC-5).
+  - `bash scripts/attest.sh check -- bash scripts/gates.sh`: `All required
+    gates passed`, with 0 ran and 7 unconfigured, so the suites are the
+    evidence.
+  Every control in the handoff's table gave its expected value.
+- **What the GREEN dispatch noticed reading the whole command, for the diff
+  review.** Nothing was changed for these; the contract pins the text.
+  1. C-1 says a phase with no `fresh` record is not finished, and not that
+     the missing step is then to run the command again rather than repeat
+     the dispatch. `attest.log` is machine-local, so in another worktree
+     every check answers `none`. The printed block does say it.
+  2. Item 4 of the stop list (a return to RED stops) and the command's own
+     lines on handling such a return, which name no stop, both predate this
+     story.
+  3. "Only when" is not every stop: C-1 stops at REVIEW and DONE, and the
+     PLANNED bullet puts questions to the user.
+  4. At DONE `procedure.sh` has no block and prints all of them, so C-1's
+     last sentence arrives after much text that says otherwise.
+  5. `plan.sh` is not in this command's `allowed-tools`; no command file
+     lists it.
