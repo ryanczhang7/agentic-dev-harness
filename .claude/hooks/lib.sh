@@ -1144,7 +1144,7 @@ _SEG_AWK='
       if (w == "") return
       if (redir) { redir = 0; return }
       if (first) {
-        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*[+]?=/ || index(PREFIX, " " w " ") > 0) return
+        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?[+]?=/ || index(PREFIX, " " w " ") > 0) return
         if (w == "function") { redir = 1; return }   # its name is no command
         first = 0; has = 0; arg = ""
         chdir = (w == "cd")   # HARNESS-174: a cd in command position
@@ -1185,7 +1185,9 @@ _SEG_AWK='
       d--
     }
     BEGIN {
-      PREFIX = " builtin command time ! if then else elif while until do { "
+      # `-p` and `--` for `command -p cd`, `time -p cd`, `builtin -- cd`. No other
+      # option: `command -v cd` and `-V` look the name up and move nothing.
+      PREFIX = " builtin command eval time -p -- ! if then else elif while until do { "
       # The heredoc opener, as mask_shell_quotes has it.
       HD = "^<<-?[ \t]*(\"[^\"]+\"|\047[^\047]+\047|[A-Za-z_][A-Za-z0-9_.-]*)"
       first = 1; n = 0; cur = 0; d = 0; at = 0; base = 0; delim = ""
@@ -1197,15 +1199,16 @@ _SEG_AWK='
     }
     {
       pending = ""; p = 0; prev = ""
+      s = $0      # gawk 5.4 reads substr($0, p, 1) in time proportional to the line
       nw = split($0, W, /[ \t|&;()<>]/)     # one character each, so p counts
       for (k = 1; k <= nw; k++) {
-        w = W[k]; p += length(w) + 1; c = substr($0, p, 1)
+        w = W[k]; p += length(w) + 1; c = substr(s, p, 1)
         if (w != "") prev = ""
         if ((c == "<" || c == ">") && w ~ /^[0-9]+$/) w = ""   # 2>
         if (glued) glued = 0; else word(w)
         if (c == "<" || c == ">") {
-          if (c == "<" && prev != "<" && substr($0, p, 3) != "<<<" && match(substr($0, p), HD)) {
-            pending = substr($0, p, RLENGTH)
+          if (c == "<" && prev != "<" && substr(s, p, 3) != "<<<" && match(substr(s, p), HD)) {
+            pending = substr(s, p, RLENGTH)
             sub(/^<<-?[ \t]*/, "", pending); gsub(/["\047]/, "", pending)
           }
           redir = 1
@@ -1218,7 +1221,7 @@ _SEG_AWK='
         else if (c == ";") endcmd(base + p - 1)
         else if (c == "|") { if (prev != ">") endcmd(base + p - 1) }          # >|
         else if (c == "&") {                                                  # >& &>
-          if (prev != ">" && prev != "<" && substr($0, p + 1, 1) != ">") endcmd(base + p - 1)
+          if (prev != ">" && prev != "<" && substr(s, p + 1, 1) != ">") endcmd(base + p - 1)
         }
         prev = c
       }
@@ -1287,8 +1290,9 @@ command_segments() {
 }
 
 # _seg_cd <i> <directory>   Moves piece i there, from where it is. A relative
-# path from an unknown directory stays unknown. No process, and no subshell
-# unless an absolute path spells the root another way than HARNESS_ROOT does.
+# path from an unknown directory stays unknown. No process and no subshell while
+# the path is under HARNESS_ROOT as spelled; any other goes to to_rel in one, as
+# it may be the root spelled another way.
 _seg_cd() {
   local root rel to="$2"
   abs_norm "$HARNESS_ROOT"; root=$__lib_abs

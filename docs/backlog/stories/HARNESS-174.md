@@ -5,7 +5,7 @@ slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -829,6 +829,7 @@ name, below the table.
 - GREEN (2026-12-24): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. `Verdict: Ship.`, six findings. The orchestrator reproduced findings 1 and 2 on commands of its own.
 - RED, the return (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- GREEN, the return (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 ## Out of scope
 
 The Feature Developer stops at the directory a relative target is resolved
@@ -1567,9 +1568,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-24T23:15:21Z
-    commit: 14c6eff (working tree had uncommitted changes)
-    tree:   c45412cc1d02cb5a3ce95e740ab9f5cb4342a4b5
+    run:    2026-12-25T02:04:41Z
+    commit: b0978ff (working tree had uncommitted changes)
+    tree:   91da964e318522a550dec829387fa502ecfc1cd4
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1751,3 +1752,17 @@ No hook timeout and no auto-mode denial.
   1368 s, `38 harness suite(s) passed.` (11475 assertions). The three floor
   suites passed first on their own: `floors` 9, `phase-guard` 532, `spawns`
   211. The fix changes the tree, so all of it runs again.
+- **GREEN, the return (2026-12-25).** One file, `.claude/hooks/lib.sh`: AM-1's
+  words in `word()` and `PREFIX`, and the scan reads a copy of the line
+  (finding 2). Read back `fresh`, exit 0: `phase-guard` 544, `spawns` 211,
+  `lib` 356, `floors` 9 (`20261225T015143Z.1608.log`); `guard-equiv` 453,
+  `sigpipe` 91 (`20261225T015632Z.24353.log`); `gates.sh`
+  (`20261225T020440Z.59032.log`). Whole guard, before and after, back to back:
+  one line of 414 KB 9.1 s and 1.5 s, of 1.03 MB 43.0 s and 3.0 s; `cd docs &&
+  touch a.md` 0.4 s both. The installed guard, on the real tree in GREEN,
+  denies `cd docs; eval cd ../tests; touch h174.test.sh`, the same with
+  `command -p cd`, and `command -v cd docs; touch tests/h174.test.sh`, each on
+  `tests/h174.test.sh`, and allows `cd docs; eval cd ..; touch docs/h174.md`.
+- GATES, the return (2026-12-25): GREEN's full gate run stands, tree
+  91da964e3185; not run again. DV-1 and DV-3 are not run again: their two lines
+  and the rows they turned red are unchanged since `378de66`.
