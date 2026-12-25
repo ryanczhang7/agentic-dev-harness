@@ -4,8 +4,8 @@ title: The phase guard judges each write in the directory the shell is in at tha
 slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1864,3 +1864,10 @@ No hook timeout and no auto-mode denial.
   (`20261225T020555Z.59868.log`). `floors`, `phase-guard` and `spawns` were not
   run again on their own first: GREEN's attested run of them, on this same
   tree, was `fresh` with exit 0.
+- DONE (2026-12-25): PR #258 merged by the user as `d08f4f2`, no review
+  comments. CI on `46d2530`: `boundaries` 7 s, `gates` 3m28s, of which the
+  self-test 3m22s, `38 harness suite(s) passed.`, 11552 assertions executed
+  against 11487 declared
+  (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51709826416).
+  HARNESS-163's `gates` job took 2m33s; one run each, so the difference is not
+  explained. No job limit is set in `gates.yml`, so no pass was near one.
