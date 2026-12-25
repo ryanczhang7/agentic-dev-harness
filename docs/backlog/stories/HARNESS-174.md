@@ -5,7 +5,7 @@ slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -171,9 +171,9 @@ call; nothing a row names is written.
 
 - **AC-5 (the word `cd` changes the directory only where the shell would
   run it)** — `cd` is a command when it is the first word of a simple
-  command, after any `NAME=value` words and any of the words `builtin`,
-  `command`, `time`, `!`, `if`, `then`, `else`, `elif`, `while`, `until`,
-  `do` and `{`. Anywhere else it is an argument. Given F, when the guard is
+  command, after any `NAME=value` or `NAME[...]=value` words, any of the words `builtin`,
+  `command`, `eval`, `time`, `!`, `if`, `then`, `else`, `elif`, `while`, `until`,
+  `do` and `{`, and the option words `-p` and `--`. Anywhere else it is an argument. Given F, when the guard is
   asked about each command below, then it answers as shown.
 
   | command | answer | today |
@@ -185,8 +185,15 @@ call; nothing a row names is written.
   | `X=1 cd src && rm main.ts` | denied on `src/main.ts` | the same |
   | `command cd src && rm main.ts` | denied on `src/main.ts` | the same |
   | `{ cd src; rm main.ts; }` | denied on `src/main.ts` | the same |
+  | `cd docs; eval cd ../src; touch new.ts` | denied on `src/new.ts` | the same |
+  | `cd docs; command -p cd ../src; touch new.ts` | denied on `src/new.ts` | the same |
+  | `cd docs; time -p cd ../src; touch new.ts` | denied on `src/new.ts` | the same |
+  | `cd docs; builtin -- cd ../src; touch new.ts` | denied on `src/new.ts` | the same |
+  | `cd docs; a[0]=1 cd ../src; touch new.ts` | denied on `src/new.ts` | the same |
+  | `eval cd OUT; rm src/main.ts` | allowed | allowed |
+  | `command -v cd docs; rm src/main.ts` | denied on `src/main.ts` | allowed |
 
-  The last five rows are the control: a guard that stopped recognising `cd`
+  Rows three to seven are the control: a guard that stopped recognising `cd`
   altogether fails each of them.
 
 - **AC-6 (the session id is read from the first 4096 characters of the
@@ -323,6 +330,13 @@ guard at `1c78049`. The first two are pinned by a row each under AC-5:*
   parenthesis early: `( case x in x) cd OUT;; esac ); touch src/main.ts`
   stays allowed, as today. A stated limit, not tested. The rule for a `)`
   with no `(` open is tested.
+  *Corrected 2026-12-25 (diff review round 1, finding 5): "as today" is wrong in
+  the other direction. `cd docs; ( cd ../src; case a in a) touch x.ts;; esac )`
+  was denied on `src/x.ts` at `1c78049` and is now allowed. The limit stands.*
+- *Added 2026-12-25 (AM-1).* A subscript with a raw space in it, `a[i + 1]=1 cd
+  src`, is not read as an assignment, so that `cd` is missed. A stated limit,
+  not tested: the scan splits words at spaces, as bash does nearly everywhere.
+  `a[0]`, `a[b[0]]`, `a["x y"]` and `a[$i]+=` are read.
 
 "Unchanged" rows keep today's verdicts, wrong ones included; `## Notes`
 has what was measured for each, and `## Out of scope` says they stay.
@@ -744,6 +758,40 @@ AC-7 and AC-8's first half are existing assertions, not new tests.
      the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
      requested by the user, <date>`. -->
 
+
+- **AM-1 (AC-5).** From the diff review, round 1, finding 1: the list of
+  what may stand before `cd` is too short. **It said:** `cd` is a command
+  "after any `NAME=value` words and any of the words `builtin`, `command`,
+  `time`, `!`, `if`, `then`, `else`, `elif`, `while`, `until`, `do` and
+  `{`". **It says now:** the assignment may also be `NAME[...]=value`, the
+  words include `eval`, and the option words `-p` and `--` are passed over
+  too; and seven rows are added to the table. The seven rows that were there
+  are unchanged. **Why:** bash runs each of these forms in the current
+  shell, so the directory does change. Release 183 saw them, because it
+  counted every word `cd`; the guard built to the frozen list does not, so
+  `cd docs; eval cd ../src; touch new.ts` was refused before this story and
+  is allowed by it. **Narrower than the review's fix**, which passes over
+  every option of `command`, `builtin` and `time`: `command -v cd` and
+  `command -V cd` only look a name up, and reading them as a `cd` would hide
+  the writes after them. The last new row holds that. `exec cd`,
+  `coproc cd`, `env cd` and `eval "cd X"` stay as they are: the first three
+  do not move the shell, the last is quoted text, which C-2 leaves as data.
+  Approved by the user, 2026-12-25 ("Fix it here").
+- **Adjudicated AM-1:** `fable` (resolved claude-fable-5-2), 2026-12-25, diff review round 1, finding 1
+
+  The orchestrator's own run before the change, on a fixture in RED, `old`
+  the guard at `1c78049` and `new` the one at `c8fdbea`:
+
+    cd docs; eval cd ../src; touch new.ts        old: DENY src/new.ts    new: allow
+    cd docs; command -p cd ../src; touch new.ts  old: DENY src/new.ts    new: allow
+    cd docs; time -p cd ../src; touch new.ts     old: DENY src/new.ts    new: allow
+    cd docs; builtin -- cd ../src; touch new.ts  old: DENY src/new.ts    new: allow
+    cd docs; a[0]=1 cd ../src; touch new.ts      old: DENY src/new.ts    new: allow
+    eval cd /tmp/out; rm src/main.ts             old: allow              new: DENY src/main.ts
+    command -v cd; rm src/main.ts                old: DENY src/main.ts   new: DENY src/main.ts
+    command -v cd docs; rm src/main.ts           old: allow              new: DENY src/main.ts
+    command -V cd && rm src/main.ts              old: DENY src/main.ts   new: DENY src/main.ts
+
 ## Suppressions
 
 <!-- One line per suppression this story's GREEN or GATES deliberately added:
@@ -779,6 +827,8 @@ name, below the table.
 - PLANNED (2026-12-24): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator read the plan against `command_cwd` and the candidate loop, and reproduced six of its rows on a scratch clone in RED.
 - RED (2026-12-24): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 - GREEN (2026-12-24): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
+- DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. `Verdict: Ship.`, six findings. The orchestrator reproduced findings 1 and 2 on commands of its own.
+- RED, the return (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 ## Out of scope
 
 The Feature Developer stops at the directory a relative target is resolved
@@ -847,6 +897,10 @@ unknown directory known again; a relative one does not; a heredoc body line
 that is the word `cd` alone; a `cd` after a backslash-newline; and AC-5's whole word list in one command.
 There is no new test in `lib.test.sh`: the criteria are all at the hook, and
 the new function's name and output stay GREEN's.
+
+Added 2026-12-25, on the return to RED, 12 assertions in
+`phase-guard.test.sh`, floor 532 to 544: AC-5's seven new rows (AM-1), the
+block `HARNESS-174 R-1` (3) and the block `HARNESS-174 R-2` (2).
 
 ## Handoff: RED -> GREEN
 
@@ -1147,6 +1201,86 @@ today, and a backslash-newline hides a `cd` (C-2). Traps:
 expressions were tried on RED's candidate and did what the block says; that
 is not the shipped code, and DV-2 was not run at all.
 
+### Return to RED, 2026-12-25
+
+Written by the RED dispatch, resolved to `claude-opus-5-6`. It adds
+assertions only; no existing one is edited or removed, and no hook is
+touched.
+
+**The command**, as before:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh phase-guard spawns lib floors
+
+The runs this describes, both on tree `ec102b2f7bad`:
+
+    bash scripts/selftest.sh phase-guard spawns lib floors
+    exit:     1, duration 291s
+    last:     1 of 4 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261225T013636Z.1352.log
+    floors: 9 passed, 0 failed
+    lib: 356 passed, 0 failed
+    phase-guard: 538 passed, 6 failed
+    spawns: 211 passed, 0 failed
+
+    bash scripts/gates.sh --fast
+    exit:     0
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261225T014127Z.24219.log
+
+The second shows nothing: no gate is configured here.
+
+**What is red, and why.** Six assertions, all titled `HARNESS-174 AC-5
+(AM-1)`, all in `phase-guard`; the output is under `## Regressions`, R-3.
+In the first five the guard does not see the second `cd`, so it judges
+`new.ts` in `docs`, where it is allowed. In the sixth it does not see the only
+`cd`, so it judges `src/main.ts` in the root and refuses it. The suite also
+reports itself below its floor until these pass.
+
+**What was added**: 12 assertions, floor 532 to 544. AC-5's seven rows; R-1's
+premise and two rows; R-2's two rows. `guard-equiv` runs them again without
+the fast path; the slice below holds that way too, on both hosts.
+
+**Expected values of the new controls.** Each was measured on the shipped
+guard and on the candidate, with the same answer. GREEN confirms them on the
+changed one.
+
+| Control | Expected | Under its mutation |
+|---|---|---|
+| R-1 premise | `found` (`C.UTF-8` on Git Bash and on Ubuntu) | `none of: ...` where no listed locale works |
+| R-1 row 1 | allowed | denied on `a.ts` |
+| R-1 row 2 | denied on `src/b.ts` | denied on `a.ts` |
+| R-2, `echo trm` | allowed, log empty | one false no-candidate line |
+| R-2, `rm -rf` | allowed, exactly one no-candidate line | log empty |
+| AC-5 row 14, `command -v cd docs` | denied on `src/main.ts` | allowed |
+
+**What the candidate taught.** These two lines of `_SEG_AWK` turn all seven
+rows green, with nothing else in the slice moving. They are one way, not the
+required one:
+
+    if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?[+]?=/ || index(PREFIX, " " w " ") > 0) return
+    PREFIX = " builtin command eval -p -- time ! if then else elif while until do { "
+
+- **Portability.** The slice passes on that candidate with gawk on Git Bash,
+  and on Ubuntu 24.04 (bash 5.2) with gawk and with mawk 1.3.4. The escaped
+  brackets are safe in both. macOS and bash 3.2 were not run.
+- **`.*` and not `[^]]*` between the brackets**, so that `a[b[0]]=1 cd` is
+  read too. `a["x y"]=1` and `a[$i]+=1` are read as well: a quoted space is
+  masked.
+- **A raw space in the subscript is not read**: `a[i + 1]=1 cd src` reaches
+  `word()` as three words, and the `cd` is missed. AM-1's `NAME[...]=value`
+  can be read as covering it. No row pins it; the two lines above do not do
+  it. Whether to is a question for the orchestrator, not settled here.
+- **The option words are passed over anywhere in front of a command**, not
+  only after `command`, `builtin` and `time`, which is how AC-5 words it.
+  `command -p -v cd` and `command -pv cd` stay lookups.
+- **`cd -- src`** is unchanged: the directory is unknown after it.
+- **Finding 2 (the slow line)** is GREEN's and was not tried here. It is in
+  the same awk program.
+
+**Files touched**: `.claude/tests/phase-guard.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, and this story
+(`## Test plan`, this sub-section, `## Regressions`).
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1184,6 +1318,250 @@ is not the shipped code, and DV-2 was not run at all.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+
+Return to RED from GATES, 2026-12-25, routed by the diff review's round 1.
+No existing assertion is wrong or changes; assertions are missing.
+
+### R-1 (non-ASCII text in front of a `cd`)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-25, diff review round 1, finding 3
+
+Nothing fails when `command_segments` loses its `LC_ALL=C` switch: under a
+UTF-8 locale every cut after a non-ASCII character is then misplaced, and
+the suite stays at 532 passed. It is to assert finding 3's two rows, with
+the guard run under a UTF-8 locale. Earned by finding 3's mutation, in a
+copy outside the tree.
+
+Written 2026-12-25 (RED), three assertions in the block `HARNESS-174 R-1`:
+the two rows, and a premise in front of them. The guard runs through a
+wrapper that sets `LC_ALL`, so the suite's own shell keeps its locale. The
+locale is the first of `C.UTF-8`, `C.utf8`, `en_US.UTF-8`, `en_US.utf8` in
+which bash counts e-acute as one character and prints no warning. A host with
+none fails the premise; nothing is skipped. All three pass on arrival.
+
+What earns the rows, in a clone outside the tree, against the slice of the
+suite that runs the `HARNESS-174` blocks AC-1 to AC-5, R-1 and R-2 (59
+assertions: 53 passed, 6 failed before any mutation, the six of R-3). The
+address keeps the expression to the one line inside `command_segments`.
+
+    === mutate: .claude/hooks/lib.sh (1 line(s) changed by /^command_segments()/,/^}/s/^  LC_ALL=C$/  :/) ===
+      1279 -   LC_ALL=C
+      1279 +   :
+        FAIL HARNESS-174 R-1: echo "ééééééééééééé"; cd docs; touch a.ts
+             expected: allowed
+             actual:   denied on a.ts
+        FAIL HARNESS-174 R-1: echo "ééééééééééééé"; cd docs; touch a.ts; cd ../src; touch b.ts
+             expected: denied on src/b.ts
+             actual:   denied on a.ts
+    phase-guard slice: 51 passed, 8 failed
+    === mutate: command exited 1; restored (verified byte-for-byte)
+
+The same two rows, and no others, go red for that mutation on Linux (bash
+5.2, `C.UTF-8`), on R-3's candidate: `57 passed, 2 failed`. The premise, in a
+copy of the slice whose list holds only `xx_YY.UTF-8` and `C`:
+
+        FAIL HARNESS-174 R-1 premise: this host has a UTF-8 locale in which bash counts characters
+             expected: found
+             actual:   none of: xx_YY.UTF-8 C
+    phase-guard slice: 58 passed, 1 failed
+
+### R-2 (the second verdict question)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-25, diff review round 1, finding 4
+
+Nothing fails when the guard stops asking for the verdict again without the
+marks: `cd docs; echo trm; cd ..` then leaves a false `no-candidate` line.
+It is to assert finding 4's two rows. The first is earned by finding 4's
+mutation, in a copy outside the tree.
+
+Written 2026-12-25 (RED), two assertions in the block `HARNESS-174 R-2`. Both
+pass on arrival. Each has its own mutation, same clone and same slice, and
+each mutation turns red that row and nothing else besides R-3's six. The
+second is the call to `no_candidate` replaced by `:`, the cheapest that
+reaches it.
+
+    === mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/^        VERDICT="\$(write_candidates "\$MASKED")".*$/        :/) ===
+      335 -         VERDICT="$(write_candidates "$MASKED")"; VERDICT=${VERDICT%%$'\n'*}
+      335 +         :
+        FAIL HARNESS-174 R-2: cd docs; echo trm; cd ..
+             expected: allowed
+             actual:   exit 0
+             stdout []
+             stderr [], log [declined T-1 in RED: no-candidate write command: cd docs; echo trm; cd ..
+             ]
+    phase-guard slice: 52 passed, 7 failed
+    === mutate: command exited 1; restored (verified byte-for-byte)
+
+    === mutate: .claude/hooks/phase-guard.sh (1 line(s) changed by s/^      \[ "\$VERDICT" = "W" \] && no_candidate "\$CMD"$/      :/) ===
+      337 -       [ "$VERDICT" = "W" ] && no_candidate "$CMD"
+      337 +       :
+        FAIL HARNESS-174 R-2: cd docs; rm -rf; cd ..: allowed, and the log is the one no-candidate line
+             expected: exit 0
+             stdout []
+             stderr [], log [declined T-1 in RED: no-candidate write command: cd docs; rm -rf; cd ..
+             ]
+             actual:   exit 0
+             stdout []
+             stderr [], log []
+    phase-guard slice: 52 passed, 7 failed
+    === mutate: command exited 1; restored (verified byte-for-byte)
+
+### R-3 (AM-1's rows)
+
+- **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2026-12-25, diff review round 1, finding 1
+
+AC-5's seven new rows. The first six fail on the guard at `c8fdbea`, an
+ordinary red. The seventh passes on arrival: it is earned by the guard that
+passes over every option word, in a copy outside the tree.
+
+Written 2026-12-25 (RED), seven rows at the end of the block `HARNESS-174
+AC-5`. The ordinary red of the first six, on the shipped guard:
+
+        FAIL HARNESS-174 AC-5 (AM-1): cd docs; eval cd ../src; touch new.ts
+             expected: denied on src/new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5 (AM-1): cd docs; command -p cd ../src; touch new.ts
+             expected: denied on src/new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5 (AM-1): cd docs; time -p cd ../src; touch new.ts
+             expected: denied on src/new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5 (AM-1): cd docs; builtin -- cd ../src; touch new.ts
+             expected: denied on src/new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5 (AM-1): cd docs; a[0]=1 cd ../src; touch new.ts
+             expected: denied on src/new.ts
+             actual:   allowed
+        FAIL HARNESS-174 AC-5 (AM-1): eval cd OUT; rm src/main.ts
+             expected: allowed
+             actual:   denied on src/main.ts
+    phase-guard: 538 passed, 6 failed
+
+What earns the seventh. A candidate of AM-1 in a second clone, two lines of
+`_SEG_AWK`, turns the slice green (`59 passed, 0 failed`). Widened to pass
+over any word that begins with `-`, it fails the seventh row and no other:
+
+    === mutate: .claude/hooks/lib.sh (1 line(s) changed by s/^      if (first) {$/      if (first) { if (w ~ \/^-\/) return/) ===
+      1146 -       if (first) {
+      1146 +       if (first) { if (w ~ /^-/) return
+        FAIL HARNESS-174 AC-5 (AM-1) control: command -v cd docs; rm src/main.ts
+             expected: denied on src/main.ts
+             actual:   allowed
+    phase-guard slice: 58 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte)
+
+Not taken from the review: finding 5 (Nice to have), a limit C-2 states, now
+corrected there; finding 6 (Nice to have), two labels of existing
+assertions, which AC-7 says are not edited in this story.
+
+Carried to GREEN: round 1, findings 2
+
+## Diff review
+
+### Round 1 (2026-12-25)
+
+Reviewer: `lead-po` on the DIFF-REVIEW row, resolved to `claude-fable-5-2` (Fable 5.2). No override was visible to me.
+
+What this change does: The phase guard used to judge every relative write in one directory, the one the command's last `cd` leaves. It now cuts the command where the directory changes (`command_segments`, an awk scan of the masked text), marks each piece, parses once, and judges each target in its own piece's directory. It also reads the session id from the first 4096 characters only.
+
+Nothing has to be fixed before this ships. I found four things worth fixing and two small ones. Finding 1 is the only family where the old guard refused correctly and the new one allows, outside a limit the contract already states (finding 5).
+
+How I checked: old hooks (`1c78049`) and new hooks (`c8fdbea`) extracted with `git archive` into the scratchpad, about 190 command shapes run through both on a `make_fixture` tree in RED outside the repository. In the pasted results, "old" and "new" are the two guards unless a header says otherwise.
+
+**Should fix:**
+
+1. **A `cd` run through `eval`, `command -p`, `time -p` or after `NAME[i]=v` is no longer seen** (`.claude/hooks/lib.sh:1147`, `:1188`, `_SEG_AWK`)
+   - **What this is:** The list of words that may stand before `cd` and still leave it a command. It is AC-5's list, word for word.
+   - **Problem:** Bash runs all four forms in the current shell, so the directory really changes, and the guard keeps judging in the old one. Measured, fixture in RED, cwd the root:
+
+         cd docs; eval cd ..; touch main.ts                    old: DENY(main.ts)      new: allow
+         cd docs; command -p cd ..; touch main.ts              old: DENY(main.ts)      new: allow
+         cd docs; time -p cd ..; touch main.ts                 old: DENY(main.ts)      new: allow
+         cd docs; a[0]=1 cd ..; touch main.ts                  old: DENY(main.ts)      new: allow
+         cd docs && touch a.md && eval cd .. && rm src/main.ts old: DENY(src/main.ts)  new: allow
+         eval cd OUT; touch src/main.ts                        old: allow              new: DENY(src/main.ts)
+
+     The story's notes record only the last direction ("errs towards a refusal"). The first five go the other way.
+   - **Fix:** Put AC-5 to the user: add `eval` to the word list, skip option words after `command`, `builtin` and `time`, and accept `NAME[...]=`. That is two lines in `.claude/hooks/lib.sh` and rows in `.claude/tests/phase-guard.test.sh`. AC-5 says "anywhere else it is an argument", so nobody can make this change without an amendment.
+   - **If we skip it:** A write to frozen source after one of these four forms passes the lock where release 183 refused it. The shapes are rare, which is why this is not a must-fix.
+   - **Route:** AMEND
+
+2. **The new scan slows sharply on one very long line** (`.claude/hooks/lib.sh:1202`, also `:1207`, `:1208`, `:1221`)
+   - **What this is:** The awk loop that walks each line of the masked command word by word, reading the separator with `substr($0, p, 1)`.
+   - **Problem:** On gawk 5.4.1 that read costs time in proportion to the line's length, once per word. Measured on `echo line N of some text ...;` repeated on one line, then ` cd src; touch a.ts`:
+
+         111 KB, one line     segment scan 225 ms
+         447 KB, one line     segment scan 12715 ms
+         1.13 MB, one line    segment scan 69576 ms   whole guard: old 4440 ms, new 73475 ms
+         1.13 MB, 20000 lines segment scan 523 ms
+
+     Isolated on the 447 KB line: `split` plus `substr($0,p,1)` 10125 ms; the same with `s = $0` once and `substr(s,p,1)` 101 ms. The hook's limit is 15 s and it blocks. Times are upper bounds on a loaded host; the old-to-new ratio was taken back to back.
+   - **Fix:** In `.claude/hooks/lib.sh`, copy `$0` to a variable at the top of the main rule and use it in the four `substr` calls. No behaviour changes.
+   - **If we skip it:** A command with about 450 KB of unquoted words on one logical line that also holds `cd` times out and is refused. A backslash-continued line counts as one line. Ordinary commands and large heredocs are unaffected (300 KB heredoc then a `cd`: old 1.8 s, new 1.8 s).
+   - **Route:** GATES
+
+3. **No test has a non-ASCII byte in front of a `cd`** (`.claude/hooks/lib.sh:1276-1285`)
+   - **What this is:** The guard switches to `LC_ALL=C` while it slices the command, because awk reports byte offsets and bash would otherwise count characters.
+   - **Problem:** Nothing fails if that switch is removed. With line 1279 replaced by `:` in a scratch copy and the guard run under `LC_ALL=C.UTF-8`:
+
+         echo "ééééééééééééé"; cd docs; touch a.ts                       new: allow              mutant: DENY(a.ts)
+         echo "ééééééééééééé"; cd docs; touch a.ts; cd ../src; touch b.ts  new: DENY(src/b.ts)   mutant: DENY(a.ts)
+
+     With no locale set, as on this host, bash counts bytes anyway and the mutant is invisible. The `phase-guard` suite on a clone carrying this mutation and finding 4's: `532 passed, 0 failed`.
+   - **Fix:** Add the two rows above to `.claude/tests/phase-guard.test.sh`, with the guard run under a UTF-8 locale. Earn them with `s/^  LC_ALL=C$/  :/` on line 1279 of a clone's `lib.sh`.
+   - **If we skip it:** A later edit that loses the switch misplaces every cut after a non-ASCII character, on any machine with a UTF-8 locale, and the suite stays green.
+   - **Route:** RED
+
+4. **Nothing pins the second verdict question for a command with more than one piece** (`.claude/hooks/phase-guard.sh:333-336`)
+   - **What this is:** The mark lines are `touch` commands, so with marks every command looks like a write. When no target is found, the guard asks again without the marks before logging "no-candidate write command".
+   - **Problem:** With line 335 replaced by `:` in a scratch copy:
+
+         cd docs; echo trm; cd ..                       new: allow, log empty   mutant: allow, LOG{no-candidate write command: cd docs; echo trm; cd ..}
+         cd docs && git commit -m "confirm it" && cd .. new: allow, log empty   mutant: allow, LOG{no-candidate write command: ...}
+         cd docs; rm -rf; cd ..                         both: allow, one no-candidate line
+
+     The suite stayed at `532 passed, 0 failed` (same run as finding 3). Every "allowed" row of this story has a real target, so none reaches this branch.
+   - **Fix:** Two rows in `.claude/tests/phase-guard.test.sh`: `cd docs; echo trm; cd ..` allowed with the log empty, and `cd docs; rm -rf; cd ..` allowed with exactly the one no-candidate line. Earn the first with the mutation above.
+   - **If we skip it:** A later edit can make every multi-`cd` command that holds `rm`, `cp`, `mv`, `tee` or `touch` as a substring write a false line to the decline log, which is the record people read to find a bypass.
+   - **Route:** RED
+
+**Nice to have:**
+
+5. **A `case` pattern inside a subshell that has changed directory** (`.claude/hooks/lib.sh`, `close_paren` in `_SEG_AWK`)
+   - **What this is:** The `)` of a case pattern closes the open `(` early. Contract C-2 states this as a limit and says its example "stays allowed, as today".
+   - **Problem:** In the other direction it is not as today:
+
+         cd docs; ( cd ../src; case a in a) touch x.ts;; esac )     old: DENY(src/x.ts)  new: allow
+         cd docs; x=$(cd ../src; case a in a) touch x.ts;; esac)    old: DENY(src/x.ts)  new: allow
+
+   - **Fix:** A row for it in `.claude/tests/phase-guard.test.sh`, then count `case` to `esac` in `_SEG_AWK` (`.claude/hooks/lib.sh`) so a pattern's `)` closes nothing. Or leave it and correct C-2's "as today".
+   - **If we skip it:** A rare shape passes the lock where it was refused. The contract already accepts the limit.
+   - **Route:** RED
+
+6. **Two test labels still name the removed function** (`.claude/tests/spawns.test.sh:392`, `:394`)
+   - **What this is:** Assertion labels reading `command_cwd strips a ... cd target`.
+   - **Problem:** `command_cwd` no longer exists; a failure would print a name nobody can grep for in the hooks.
+   - **Fix:** Rename the two labels in `.claude/tests/spawns.test.sh` to `command_segments`.
+   - **If we skip it:** A confusing label, nothing else.
+   - **Route:** RED
+
+**The eight questions**
+
+1. **Marks in the text: sound.** Every cut is at `;`, `|`, `&`, `)` or a newline, right after a `cd` command or at a subshell's close. All of those already end an operand list in `write_candidates` and cannot sit between `>` and its target. Checked through heredocs (seven opener spellings, opener on the `cd` line, body holding `cd`), comments holding `(`, `)` and `cd`, `case` patterns, array assignments, `[[ ]]`, `(( ))`, `$(( ))`, process substitution, `>&`, `&>`, `>|`, `|&`: no wrong answer from the marks. Byte offsets held with é, CJK, CR LF line ends and invalid UTF-8, with `LC_ALL` unset, `C`, `C.UTF-8` and `en_US.UTF-8`. The restore handles set, set-empty and unset by reading. Exported-then-restored was not run.
+2. **Raw byte 035: sound.** Reproduced: `cd docs; touch <035>7 src/main.ts` as a raw byte gives status 1 and `__lib_seg_known[SEG]: unbound variable`. Sent as `\u001d` it is status 0 and silent, because `json_get_string` turns any `\u` escape into a space. The hook's stdin is the only way in, and a JSON writer must escape that byte.
+3. **`eval cd` and `command -p cd`: a finding.** It goes both ways, not only towards refusal. Finding 1.
+4. **`cd ROOT/../sibling`: right by HARNESS-035.** With the sibling worktree in RED, `cd ROOT/../sib && touch src/a.ts` is old allow, new DENY(src/a.ts). `cd ../sib` and `cd ROOT-sib` were already denied by both. Sibling idle, or a plain directory: allowed by both.
+5. **Old refused correctly, new allows:** finding 1 and finding 5, nothing else. The other old-deny, new-allow rows are the old guard being wrong: `echo a >&2 cd ..`, a `cd` inside `<( )` or `$( )`, `exec cd`, `coproc cd`, and `cd /; touch x; cd ROOT`.
+6. **Exit status, stderr, time:** no status other than 0 across all shapes, apart from the raw byte in 2, and no new stderr. Invalid UTF-8 under a UTF-8 locale prints the same two gawk warnings from both guards, status 0. The one slowdown is finding 2. The new guard was faster on 200 × `cd OUT; touch b; cd ROOT` (old 39 to 44 s, new 4.2 to 4.6 s) and slower on 4000 `cd`s with no write (old 0.5 s, new 2.2 s).
+7. **The log line and the judge-once shortcut: sound.** The shortcut applies only in a known directory, keyed on directory plus the whole candidate, so it cannot hide a denial. An unknown directory always logs: 200 skipped targets gave 200 lines. An absolute target after an unfollowable `cd` is still judged.
+8. **Tests and comments:** each AC-1 to AC-5 row asserts the whole answer and the `path:` line exactly, and the "allowed" rows require an empty log. The gaps are findings 3 and 4, the stale labels finding 6. One comment is slightly off: `lib.sh:1290` says `_seg_cd` uses no subshell unless the root is spelled another way, but any `cd` to a directory outside the root goes through `$(to_rel ...)`.
+
+Not checked: Linux, macOS and bash 3.2; `guard-equiv` and `spawns` under the two mutations (only `phase-guard` was run); AC-6's CPU ratio, which I did not re-measure on a loaded host; whether the client can ever send a raw control byte.
+
+Left behind, all outside the worktree: my scripts and the two mutated hook copies in `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h174rev` (`cmp.sh` plus `b1.sh` to `b9.sh` rerun the comparisons, `suite-mut.log` is the mutated suite run). The `/tmp` fixtures and the scratch clone are removed. The worktree is clean at `c8fdbea`; no auto-mode denial occurred.
+
+Verdict: Ship.
 
 ## Gate results
 
@@ -1368,3 +1746,8 @@ No hook timeout and no auto-mode denial.
   outside the repository, not only its own. Nothing in the tree was affected.
 - GATES (2026-12-24): GREEN's full gate run stands, tree c45412cc1d02; not run again.
   No dispatch: the orchestrator ran DV-1, DV-2 and DV-3 itself, all as required.
+- Self-test at GATES → REVIEW, round 1 (2026-12-25), on the reviewed tree,
+  before the return to RED: `selftest: --changed — every suite`, exit 0,
+  1368 s, `38 harness suite(s) passed.` (11475 assertions). The three floor
+  suites passed first on their own: `floors` 9, `phase-guard` 532, `spawns`
+  211. The fix changes the tree, so all of it runs again.

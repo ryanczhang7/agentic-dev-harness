@@ -2146,6 +2146,50 @@ h174_row 'AC-5 control' \
   'if cd a; then cd b; elif cd c; then ls; else cd d; fi; while cd e; do cd f; done; until cd g; do ls; done; ! cd h; time cd i; rm main.ts' \
   'denied on a/b/c/d/e/f/g/h/i/main.ts'
 
+# AM-1: the words the criterion's list was missing. Each of the first five moves
+# the directory from docs to src; the sixth is the same in the other direction.
+h174_row 'AC-5 (AM-1)' 'cd docs; eval cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; command -p cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; time -p cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; builtin -- cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'cd docs; a[0]=1 cd ../src; touch new.ts' 'denied on src/new.ts'
+h174_row 'AC-5 (AM-1)' 'eval cd OUT; rm src/main.ts' allowed
+# The control: -v only looks the name up, so not every option word is passed over.
+h174_row 'AC-5 (AM-1) control' 'command -v cd docs; rm src/main.ts' 'denied on src/main.ts'
+
+describe "HARNESS-174 R-1: text that is not ASCII in front of a cd moves no cut"
+
+# awk gives the cuts in bytes; under a UTF-8 locale bash slices in characters
+# unless told otherwise. So the guard runs under one here, through a wrapper,
+# and this shell's own locale stays as it is. H174_LC is the first locale in
+# which bash counts e-acute, two bytes, as one character and warns of nothing.
+# With none, the rows below would pass whatever the guard does, so the premise
+# fails instead of the rows being skipped.
+H174_LC=""; _tried=""
+for _l in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+  _n="$(LC_ALL="$_l" bash -c 'v=$'\''\303\251'\''; printf %s "${#v}"' 2>&1)"
+  [ "$_n" = 1 ] && { H174_LC="$_l"; break; }
+  _tried="$_tried $_l"
+done
+assert_eq "HARNESS-174 R-1 premise: this host has a UTF-8 locale in which bash counts characters" \
+  "found" "$([ -n "$H174_LC" ] && printf found || printf 'none of:%s' "$_tried")"
+printf 'LC_ALL=%q exec bash %q\n' "$H174_LC" "$H162_LIVE" > "$H174_D/utf8.sh"
+H174_E=$'\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251\303\251'
+H162_LIVE="$H174_D/utf8.sh" h174_row R-1 "echo \"$H174_E\"; cd docs; touch a.ts" allowed
+H162_LIVE="$H174_D/utf8.sh" h174_row R-1 "echo \"$H174_E\"; cd docs; touch a.ts; cd ../src; touch b.ts" 'denied on src/b.ts'
+
+describe "HARNESS-174 R-2: a command in several pieces is logged as a write with no target only when it is a write"
+
+# The guard marks each piece with a write of its own. Here no target is left to
+# judge, so the marks must not be what makes the command a write.
+h174_row R-2 'cd docs; echo trm; cd ..' allowed
+h174_ask 'cd docs; rm -rf; cd ..'
+assert_eq "HARNESS-174 R-2: cd docs; rm -rf; cd ..: allowed, and the log is the one no-candidate line" \
+  "exit 0
+stdout []
+stderr [], log [declined T-1 in RED: no-candidate write command: cd docs; rm -rf; cd ..
+]" "$(h162_said), log [$h_log]"
+
 describe "HARNESS-174 AC-6: the session id is read from the first 4096 characters of the input"
 
 set_phase "$H174_A" ""
