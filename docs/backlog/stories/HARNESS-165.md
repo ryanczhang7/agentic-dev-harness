@@ -4,8 +4,8 @@ title: plan.sh recommends complete-story for a story in flight and for one with 
 slug: plan-sh-recommends-complete-story-for-a
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-165-plan-sh-recommends-complete-story-for-a
 depends_on: [HARNESS-164]      # true ordering: the command has to say how it continues a story before plan.sh recommends it for one. HARNESS-164 is DONE (release 185). VERSION and the two floors files collide with HARNESS-166, 168 and 175, which touches: declares
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -386,13 +386,18 @@ now. Compare field 1 whole (`cut -f1`) and the whole line with
 Assertions RED writes for C-0's lines (AC-2's "byte for byte" cases and
 AC-3's empty and comment-only cases) pass on arrival, because that code
 exists. RED puts them in one assertion over the whole output of the
-five calls, and earns it in RED with one mutation of one of those lines
+eight calls, and earns it in RED with one mutation of one of those lines
 through `bash scripts/mutate.sh scripts/plan.sh '<expression>' -- bash
-scripts/selftest.sh plan`, pasted in the handoff. One, not five: the
+scripts/selftest.sh plan`, pasted in the handoff. One, not eight: the
 budget in `rules.md`, "Mutation work per story". The REVIEW row of the
 board and the `U (REVIEW)` line keep `/advance-story` and are held
 inside whole-value comparisons that are red in RED for their other
 rows.
+
+Amended in RED, 2026-12-25: "five calls" is eight. The five are one per
+line of C-0; the other three are the comment-only section AC-3 names, a
+story in flight with an unmet dependency (C-order 1), and one whose
+`phase:` is empty (C-order 7). Still one assertion and one mutation.
 
 **C-10. Floors and VERSION.** `.claude/tests/floors.conf` and the copy
 of the table in `.claude/tests/floors.test.sh` say `plan` 318 and
@@ -504,6 +509,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Re-checked the plan against `19afabb`, rewrote the Contract, returned D-1 to D-3.
 - PLANNED, second dispatch (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Applied the user's answers to D-1 to D-3 and planned HARNESS-175.
+- RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -533,28 +539,346 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All in the two existing suites, at the level where the contract lives: the
+real `scripts/plan.sh` and `scripts/phase.sh`, copied into a fixture
+repository and run as commands. Every new comparison is a whole line (or a
+whole report) with `assert_eq`; `next` lines carry the exit status too.
+
+| Where | Assertions | Covers |
+|---|---|---|
+| `plan`, "which command to drive the story with" | T-11 at GREEN (2) and T-13, a deferred verification with no DV id (2), rewritten | AC-1, AC-3 |
+| `plan`, new describe "HARNESS-165: a story in flight runs on to REVIEW, ..." | feature at RED (with a deferred verification), fix at GREEN, chore at GATES (3) | AC-1 |
+| same | bootstrap at SCAFFOLD and at GATES with 6 criteria; 6 criteria at RED, GREEN and SCAFFOLD, 7 at GATES; a chore at SCAFFOLD; a phase no file defines (8) | AC-2, C-2 |
+| same | 5 criteria against 6, both a `fix` at GREEN (1) | AC-2 control |
+| same | REVIEW: feature, bootstrap, 6 criteria (3) | AC-2, C-3 |
+| same | 1 entry (`**DV-`), 2 entries (`- **DV-` and one indented in a fence, a third in a comment not counted), and 6 criteria beside one (3) | AC-3, C-4 |
+| same | the eight lines that must not change, as one value (1), green on arrival | AC-2, AC-3, C-0 |
+| `plan`, the `after` describe | nine assertions rewritten; one new, a whole report with stories in flight at GREEN, REVIEW and GREEN with 6 criteria, and a 6-criteria story alongside | AC-5 |
+| `phase`, new last describe | the board's ID, PHASE and NEXT columns, header included, for GREEN, PLANNED and REVIEW (1) | AC-5 |
+| `boundaries`, untouched | the three C-5 names | AC-4 |
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**State.** Only tests, floors and this story changed; `scripts/plan.sh` is as
+it was. 21 assertions are new (20 in `plan`, 1 in `phase`), 13 are rewritten,
+none deleted. 33 fail, each because `plan.sh` still gives the old answer.
+
+**Commands.** The gates in `project.conf` are unconfigured here, so the suites
+are the test command. `plan` alone takes three to four minutes on this host.
+
+    bash scripts/selftest.sh plan phase floors
+    bash scripts/selftest.sh boundaries sigpipe grep-count
+
+**What GREEN must do.** Nothing below is a suggestion where a test compares a
+line: the lines are C-0 to C-4, tab included.
+
+1. `scripts/plan.sh`, `cmd_next`: the tests in C-order, with C-1 to C-4's
+   lines. `strip_comments`, `has_content`, `section` and `next_phase` are
+   there to use. `next_phase` prints nothing for SCAFFOLD, so `GATES` has to
+   be said in `cmd_next`.
+2. `scripts/plan.sh`, `cmd_after`, the `In flight:` block (line 864 today):
+   field 1 of `cmd_next` in place of the literal `/advance-story`.
+3. `scripts/plan.sh`, two comments that state the old rule: above the
+   in-flight branch (278 to 279) and above the PLANNED tests (287 to 288).
+4. `.claude/harness/VERSION`: 185 to 186, or the next free number if
+   HARNESS-166, 168 or 175 has taken it.
+5. If C-1's format is written as one literal, DV-1's expression in
+   `## Deferred verifications` fits it: tried here on a stream of a scratch
+   copy, it changed that one line and no other.
+
+Not constrained: how `cmd_next` is laid out, where `<k>` is counted, whether
+`<NEXT>` is a helper. `scripts/phase.sh`, `check-boundaries.sh` and the test
+files are not to be written. `plan.sh` declares no exports; the surface the
+tests pin is `next <id>` (one line, exit 0), `after [<id>]` and
+`phase.sh board`.
+
+**Why this is the right failure.** Every red assertion shows today's
+`advance-story` line, or a report holding it, beside the wanted one; none is
+an error or a timeout. Checked further than RED has to: on a scratch clone
+with a reference `cmd_next` written from C-0 to C-4, the same test files gave
+
+    floors: 9 passed, 0 failed
+    phase: 159 passed, 0 failed
+    plan: 338 passed, 0 failed
+
+so the expected values are consistent with one another and reachable. That
+clone is deleted and is evidence about the tests only; GREEN's own run is
+what counts.
+
+**The failures, pasted** (from the attested run's log; long lines whole, the
+three `after A` reports cut to the lines that differ).
+
+    floors: 9 passed, 0 failed
+        FAIL HARNESS-165 AC-5: the board's NEXT column is complete-story at GREEN and PLANNED, advance-story at REVIEW
+             expected: ID PHASE NEXT
+             B-GREEN GREEN complete-story
+             B-PLANNED PLANNED complete-story
+             B-REVIEW REVIEW advance-story
+             actual:   ID PHASE NEXT
+             B-GREEN GREEN advance-story
+             B-PLANNED PLANNED complete-story
+             B-REVIEW REVIEW advance-story
+
+    phase: 158 passed, 1 failed
+    FAIL phase  did 158 units of work, below the floor of 159 in .claude/tests/floors.conf
+        FAIL a story already in flight is run on to REVIEW
+             expected: complete-story
+             actual:   advance-story
+        FAIL and the reason names the phase it is in
+             expected: complete-story	T-11 is in GREEN; run it on to REVIEW from there. /advance-story T-11 moves it one phase and stops.
+             actual:   advance-story	T-11 is already in GREEN; advance it to GATES. complete-story drives a cycle from the start.
+        FAIL one carrying a deferred verification still runs end to end
+             expected: complete-story
+             actual:   advance-story
+        FAIL and the reason names it, with no number when the entry has no DV id
+             expected: complete-story	T-13 is an ordinary cycle: a contract to work from, 2 criteria, deferred verifications, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section), no dependency waiting. Run it end to end.
+             actual:   advance-story	T-13 carries a Deferred verification, which names a control and the phase that must run it. Something has to stop in that phase and look.
+
+        FAIL HARNESS-165 AC-1: a feature at RED is recommended complete-story, a deferred verification or not
+             expected: complete-story	Q-red is in RED; run it on to REVIEW from there. /advance-story Q-red moves it one phase and stops.|0
+             actual:   advance-story	Q-red is already in RED; advance it to GREEN. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-1: a fix at GREEN is recommended complete-story
+             expected: complete-story	Q-green is in GREEN; run it on to REVIEW from there. /advance-story Q-green moves it one phase and stops.|0
+             actual:   advance-story	Q-green is already in GREEN; advance it to GATES. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-1: a chore at GATES is recommended complete-story
+             expected: complete-story	Q-gates is in GATES; run it on to REVIEW from there. /advance-story Q-gates moves it one phase and stops.|0
+             actual:   advance-story	Q-gates is already in GATES; advance it to REVIEW. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a bootstrap story at SCAFFOLD is advanced one phase, to GATES
+             expected: advance-story	Q-boot1 is a bootstrap story in SCAFFOLD; advance it to GATES. SCAFFOLD has no failing test in front of it, so it is driven a phase at a time.|0
+             actual:   advance-story	Q-boot1 is already in SCAFFOLD; advance it to the next phase. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a bootstrap story at GATES is advanced one phase, as a bootstrap story even with 6 criteria
+             expected: advance-story	Q-boot2 is a bootstrap story in GATES; advance it to REVIEW. SCAFFOLD has no failing test in front of it, so it is driven a phase at a time.|0
+             actual:   advance-story	Q-boot2 is already in GATES; advance it to REVIEW. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a story with 6 criteria at RED is advanced one phase
+             expected: advance-story	Q-six1 is in RED and has 6 acceptance criteria (6 or more); advance it to GREEN. A cycle this wide is worth seeing between phases.|0
+             actual:   advance-story	Q-six1 is already in RED; advance it to GREEN. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a story with 6 criteria at GREEN is advanced one phase
+             expected: advance-story	Q-six2 is in GREEN and has 6 acceptance criteria (6 or more); advance it to GATES. A cycle this wide is worth seeing between phases.|0
+             actual:   advance-story	Q-six2 is already in GREEN; advance it to GATES. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a story with 7 criteria at GATES is advanced one phase
+             expected: advance-story	Q-six3 is in GATES and has 7 acceptance criteria (6 or more); advance it to REVIEW. A cycle this wide is worth seeing between phases.|0
+             actual:   advance-story	Q-six3 is already in GATES; advance it to REVIEW. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a chore with 6 criteria at SCAFFOLD is answered by its count
+             expected: advance-story	Q-six4 is in SCAFFOLD and has 6 acceptance criteria (6 or more); advance it to GATES. A cycle this wide is worth seeing between phases.|0
+             actual:   advance-story	Q-six4 is already in SCAFFOLD; advance it to the next phase. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a chore with 5 criteria at SCAFFOLD is advanced one phase, to GATES
+             expected: advance-story	Q-chore is in SCAFFOLD; advance it to GATES. /complete-story continues a story from RED, GREEN or GATES only.|0
+             actual:   advance-story	Q-chore is already in SCAFFOLD; advance it to the next phase. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a phase no file defines is advanced to the next phase, in those words
+             expected: advance-story	Q-odd is in PARKED; advance it to the next phase. /complete-story continues a story from RED, GREEN or GATES only.|0
+             actual:   advance-story	Q-odd is already in PARKED; advance it to the next phase. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2 control: at GREEN, 5 criteria and 6 get different commands
+             expected: complete-story|advance-story
+             actual:   advance-story|advance-story
+        FAIL HARNESS-165 AC-2: a story at REVIEW is advanced to DONE once its PR is merged
+             expected: advance-story	Q-rev1 is at REVIEW: its PR is open. Once it is merged, advance it to DONE.|0
+             actual:   advance-story	Q-rev1 is already in REVIEW; advance it to DONE. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a bootstrap story at REVIEW gets the same answer
+             expected: advance-story	Q-rev2 is at REVIEW: its PR is open. Once it is merged, advance it to DONE.|0
+             actual:   advance-story	Q-rev2 is already in REVIEW; advance it to DONE. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-2: a story with 6 criteria at REVIEW gets the same answer
+             expected: advance-story	Q-rev3 is at REVIEW: its PR is open. Once it is merged, advance it to DONE.|0
+             actual:   advance-story	Q-rev3 is already in REVIEW; advance it to DONE. complete-story drives a cycle from the start.|0
+        FAIL HARNESS-165 AC-3: one entry reads as 1 deferred verification, and the story runs end to end
+             expected: complete-story	Q-dv1 is an ordinary cycle: a contract to work from, 5 criteria, 1 deferred verification, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section), no dependency waiting. Run it end to end.|0
+             actual:   advance-story	Q-dv1 carries a Deferred verification, which names a control and the phase that must run it. Something has to stop in that phase and look.|0
+        FAIL HARNESS-165 AC-3: two entries are counted under either heading, one inside a comment is not
+             expected: complete-story	Q-dv2 is an ordinary cycle: a contract to work from, 2 criteria, 2 deferred verifications, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section), no dependency waiting. Run it end to end.|0
+             actual:   advance-story	Q-dv2 carries a Deferred verification, which names a control and the phase that must run it. Something has to stop in that phase and look.|0
+        FAIL HARNESS-165 AC-3: with 6 criteria too, the count is the reason, not the deferred verification
+             expected: advance-story	Q-dv6 has 6 acceptance criteria (6 or more). Size is the crudest signal here, but a cycle this wide is worth seeing between phases.|0
+             actual:   advance-story	Q-dv6 carries a Deferred verification, which names a control and the phase that must run it. Something has to stop in that phase and look.|0
+
+        FAIL AC-1..AC-4: after A prints exactly the Contract's report for this backlog
+             (report cut: expected /complete-story E and D (RED)  /complete-story D, actual /advance-story for both)
+        FAIL AC-2: a disjoint startable story is listed under Alongside with its command (complete-story, its Deferred verification notwithstanding)
+             expected: 1
+             actual:   0
+        FAIL AC-2: a story whose only overlap is with a DONE story is listed (DONE is not a member)
+             expected: 1|0
+             actual:   0|0
+        FAIL AC-4: an in-flight story is named with its phase and /complete-story
+             expected: 1
+             actual:   0
+        FAIL AC-4: the in-flight story is offered neither as Next nor Alongside
+             expected: 0|0|1
+             actual:   0|0|0
+        FAIL after with no id prints the same report without the header, exit 0
+             (the same report, the same two lines)
+        FAIL after with an id that names no story prints the report without a header, exit 0
+             (the same report, the same two lines)
+        FAIL AC-4: several in-flight stories are one line each, continuation lines indented 11
+             expected: 1|1
+             actual:   0|1
+        FAIL AC-5 control: with another story in E1 not DONE (W, GREEN), no audit is recommended
+             expected: 0|0|1
+             actual:   0|0|0
+        FAIL HARNESS-165 AC-5: after gives each story in flight, and each one alongside, the command plan.sh next gives it
+             expected: Next:      /complete-story K1
+                        K1 is an ordinary cycle: a contract to work from, 1 criteria, nothing deferred, no dependency waiting. Run it end to end.
+
+             Alongside: can start now, in parallel with K1 - no two of these, and no story in flight, declare a shared path:
+                          /advance-story K2
+                        To run them together, give each its own worktree (one worktree, one story):
+                          git worktree add ../tmp.xEdZzaZw2P-K2 -b story/K2-fixture
+                        then run its command from inside that worktree.
+
+             In flight: W (GREEN)  /complete-story W
+                        Y (REVIEW)  /advance-story Y
+                        Z (GREEN)  /advance-story Z
+             actual:   Next:      /complete-story K1
+                        K1 is an ordinary cycle: a contract to work from, 1 criteria, nothing deferred, no dependency waiting. Run it end to end.
+
+             Alongside: can start now, in parallel with K1 - no two of these, and no story in flight, declare a shared path:
+                          /advance-story K2
+                        To run them together, give each its own worktree (one worktree, one story):
+                          git worktree add ../tmp.xEdZzaZw2P-K2 -b story/K2-fixture
+                        then run its command from inside that worktree.
+
+             In flight: W (GREEN)  /advance-story W
+                        Y (REVIEW)  /advance-story Y
+                        Z (GREEN)  /advance-story Z
+
+    plan: 306 passed, 32 failed
+    FAIL plan  did 306 units of work, below the floor of 338 in .claude/tests/floors.conf
+    assertion floors: 1 of 3 suite(s) met their declared floor.
+    2 of 3 harness suite(s) FAILED.
+
+**Which criterion each new red assertion pins** is in its name (`HARNESS-165
+AC-n`), and in `## Test plan`.
+
+**Rewritten assertions: 13, none deleted.** All in
+`.claude/tests/plan.test.sh`; "was" and "now" are the expected values. All 13
+are red now.
+
+| Assertion (new name) | Was | Now | AC |
+|---|---|---|---|
+| `a story already in flight is run on to REVIEW` (was `... advances one phase`), T-11 | contains `advance-story` | field 1 is `complete-story` | AC-1 |
+| `and the reason names the phase it is in` (was `and names the phase it would move to`) | contains `GATES` | C-1's whole line for T-11 at GREEN | AC-1 |
+| `one carrying a deferred verification still runs end to end` (was `so is one carrying ...`), T-13 | contains `advance-story` | field 1 is `complete-story` | AC-3 |
+| `and the reason names it, with no number when the entry has no DV id` (was `and the reason names it`) | contains `Deferred` | C-4's whole numberless line | AC-3 |
+| `AC-1..AC-4: after A prints exactly the Contract's report for this backlog` | `/advance-story E`, `In flight: D (RED)  /advance-story D` in the report | `/complete-story E`, `/complete-story D` | AC-3, AC-5 |
+| `after with no id prints the same report without the header, exit 0` | same report value | same change | AC-3, AC-5 |
+| `after with an id that names no story prints the report without a header, exit 0` | same report value | same change | AC-3, AC-5 |
+| `AC-2: a disjoint startable story is listed under Alongside with its command (complete-story, ...)` (renamed) | one line `/advance-story E` | one line `/complete-story E` | AC-3 |
+| `AC-2: a story whose only overlap is with a DONE story is listed (DONE is not a member)` | `/advance-story E` | `/complete-story E` | AC-3 |
+| `AC-4: an in-flight story is named with its phase and /complete-story` (renamed) | `In flight: D (RED)  /advance-story D` | `... /complete-story D` | AC-5 |
+| `AC-4: the in-flight story is offered neither as Next nor Alongside` | no `/advance-story D` as Next or Alongside, and the old In flight line | the same with `/complete-story D`, all three needles, or the two absences would check a command nobody prints | AC-5 |
+| `AC-4: several in-flight stories are one line each, continuation lines indented 11` | `R (RED)  /advance-story R` | `R (RED)  /complete-story R`; `U (REVIEW)` keeps `/advance-story` | AC-5 |
+| `AC-5 control: with another story in E1 not DONE (W, GREEN), no audit is recommended` | `W (GREEN)  /advance-story W` | `/complete-story W` | AC-5 |
+
+The comments beside them were rewritten too. E was the only story whose
+`Alongside:` command differed from `/complete-story`; with this change it no
+longer does, so the new AC-5 report lists K2 (6 criteria) there as
+`/advance-story K2`, to keep "its own command" pinned.
+
+**Passed on arrival: one new assertion**, `HARNESS-165 AC-2, AC-3: blocked,
+DONE, bootstrap, many-criteria and ordinary stories get the lines they always
+had`, eight `next` calls compared as one value. Earned with one mutation:
+
+    bash scripts/mutate.sh scripts/plan.sh 's/Size is the crudest signal here/Size is a crude signal here/' -- bash scripts/selftest.sh plan
+
+It turned that assertion red and no other (the list of failing names differs
+from the unmutated run's by that one):
+
+        FAIL HARNESS-165 AC-2, AC-3: blocked, DONE, bootstrap, many-criteria and ordinary stories get the lines they always had
+             expected (the one line that differs): advance-story	Q-six has 6 acceptance criteria (6 or more). Size is the crudest signal here, but a cycle this wide is worth seeing between phases.|0
+             actual:                                advance-story	Q-six has 6 acceptance criteria (6 or more). Size is a crude signal here, but a cycle this wide is worth seeing between phases.|0
+
+    plan: 305 passed, 33 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_plan.sh.20261225T194124Z.1237.bak) ===
+      300:     printf 'advance-story\t%s has %s acceptance criteria (%s or more). Size is the crudest signal here, but a cycle this wide is worth seeing between phases.\n' \
+
+`bash scripts/mutate.sh --check` afterwards: `mutate: no stranded mutation;
+nothing of a previous run is in the tree.` Two parts of whole-value
+assertions are also true today and are held inside values red for their other
+rows, as C-9 says: the REVIEW rows, and `/advance-story K2` and `Z`.
+
+**Controls**, measured in RED (nothing fails at import here, every assertion
+runs):
+
+| Control | Wanted | Measured in RED |
+|---|---|---|
+| 5 criteria against 6, a `fix` at GREEN (AC-2) | `complete-story\|advance-story` | `advance-story\|advance-story` (red) |
+| a comment-only section holding a `**DV-1` (AC-3) | the ordinary line | the ordinary line (green, earned above) |
+| a commented `**DV-2` beside two real entries (AC-3) | `2 deferred verifications` | today's deferred line (red) |
+| AC-1 and AC-5 on `19afabb` | `advance-story`, `/advance-story` for both | as pasted (red) |
+
+GREEN confirms the red ones reach the wanted value.
+
+**AC-5's unchanged commands.** The suite's assertions on `models`, `write`,
+`conflicts`, `waves` and the bare form's model plan were not edited; all of
+them pass here and passed with the reference `cmd_next`.
+
+**AC-4.** `check-boundaries.sh` and `boundaries.test.sh` are untouched.
+`VERBOSE=1 bash scripts/selftest.sh boundaries`, the C-5 names as printed:
+
+        ok   an explicit Owner: satisfies it
+        ok   named, owned, and never run
+        ok   AC-2: the 3h refusal is exactly the line the contract gives, naming what counts
+    boundaries: 751 passed, 0 failed
+
+**C-7 checked against the tree.** Searched `scripts`, `.claude/hooks`,
+`.github`, `.claude/tests`, the commands, skills, agents, harness files,
+`README.md` and `CLAUDE.md` for `cmd_next`, `plan.sh next`, `plan.sh after`,
+both command names and each old reason string. The list holds: `cmd_next` is
+called at 313, 552, 795, 843 and 910 of `plan.sh` and nowhere else;
+`phase.sh` calls `plan.sh next` at 172 and 185; the old reasons occur only at
+282 and 294 of `plan.sh`; and the assertions that went red among the existing
+ones are exactly C-7's. `phase.sh` need not change: the board's row for a
+PLANNED story already reads `complete-story` through `recommended()`, and the
+board assertion passed on the scratch clone with only `plan.sh` changed.
+
+**Contract amended:** C-9, "five calls" to eight, with the reason there. No
+criterion was questioned.
+
+**Declined.** DV-1 and DV-2 were not run. Both are owned by GATES: DV-1's line
+does not exist until GREEN writes it, and DV-2 is to run on the tree the PR
+merges.
+
+**Floors.** `plan` 318 to 338 and `phase` 158 to 159, in both files. The floor
+counts passes, so until GREEN lands `selftest.sh` also prints `below the
+floor` for both; that is not a further failure.
+
+**Files touched:** `.claude/tests/plan.test.sh`, `.claude/tests/phase.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, this story.
+
+**Attested runs**, on this tree (the hash leaves `docs/` out, so this
+section could be written after them; `attest.sh check` with the same words
+says `fresh`):
+
+    run:      2026-12-25T20:02:53Z
+    command:  bash scripts/selftest.sh plan phase floors
+    tree:     3d49e8dc7ef4d8bea49c08c29cce6e851dfec4a5
+    after:    3d49e8dc7ef4d8bea49c08c29cce6e851dfec4a5
+    status:   ok
+    exit:     1
+    duration: 484s
+    last:     2 of 3 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261225T200253Z.333.log
+
+    run:      2026-12-25T20:10:58Z
+    command:  bash scripts/selftest.sh boundaries sigpipe grep-count
+    tree:     3d49e8dc7ef4d8bea49c08c29cce6e851dfec4a5
+    after:    3d49e8dc7ef4d8bea49c08c29cce6e851dfec4a5
+    status:   ok
+    exit:     0
+    duration: 957s
+    last:     3 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261225T201058Z.39421.log
+
+    run:      2026-12-25T20:26:56Z
+    command:  bash scripts/gates.sh --fast
+    tree:     3d49e8dc7ef4d8bea49c08c29cce6e851dfec4a5
+    after:    3d49e8dc7ef4d8bea49c08c29cce6e851dfec4a5
+    status:   ok
+    exit:     0
+    duration: 1s
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261225T202656Z.101244.log
+
+Every gate is unconfigured in this repository, so the third says nothing
+about the tests; the first two do. Every timing here is local, Windows host.
 
 ## Regressions
 
@@ -720,3 +1044,4 @@ criterion written before the freeze and needs no `## Amendments` entry.
   and its words, and `mutate.sh` exits 3 if it changes nothing), and
   C-5's line numbers (the three assertion names stay; HARNESS-175
   keeps them, AC-4 there).
+- RED (2026-12-25), checked by the orchestrator: the whole test diff read; all three attested runs `fresh`, none re-run. From the log: `plan` 306 passed, 32 failed, `phase` 158 passed, 1 failed, `floors` 9 passed; every failure shows the old `advance-story` answer beside the wanted one. `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured. `mutate.sh --check` clean.
