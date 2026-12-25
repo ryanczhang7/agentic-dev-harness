@@ -5,7 +5,7 @@ slug: plan-sh-recommends-complete-story-for-a
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-165-plan-sh-recommends-complete-story-for-a
 depends_on: [HARNESS-164]      # true ordering: the command has to say how it continues a story before plan.sh recommends it for one. HARNESS-164 is DONE (release 185). VERSION and the two floors files collide with HARNESS-166, 168 and 175, which touches: declares
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -510,6 +510,7 @@ name, below the table.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Re-checked the plan against `19afabb`, rewrote the Contract, returned D-1 to D-3.
 - PLANNED, second dispatch (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Applied the user's answers to D-1 to D-3 and planned HARNESS-175.
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -880,6 +881,32 @@ says `fresh`):
 Every gate is unconfigured in this repository, so the third says nothing
 about the tests; the first two do. Every timing here is local, Windows host.
 
+### GREEN: controls confirmed, and notes for GATES
+
+Measured on a scratch fixture holding a copy of the shipped `scripts/plan.sh`
+(`cmp` equal) and hand-written stories, not the suite's. The number after `C-`
+is the criteria count for the first two; `C-cmt` holds only a comment with a
+`**DV-1`, `C-dv` two entries and a commented `**DV-2`. Every control reaches the
+wanted value of the table above; no divergence.
+
+    complete-story	C-5 is in GREEN; run it on to REVIEW from there. /advance-story C-5 moves it one phase and stops.
+    advance-story	C-6 is in GREEN and has 6 acceptance criteria (6 or more); advance it to GATES. A cycle this wide is worth seeing between phases.
+    complete-story	C-cmt is an ordinary cycle: a contract to work from, 2 criteria, nothing deferred, no dependency waiting. Run it end to end.
+    complete-story	C-dv is an ordinary cycle: a contract to work from, 2 criteria, 2 deferred verifications, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section), no dependency waiting. Run it end to end.
+    complete-story	C-dv1 is an ordinary cycle: a contract to work from, 2 criteria, 1 deferred verification, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section), no dependency waiting. Run it end to end.
+    complete-story	C-dv0 is an ordinary cycle: a contract to work from, 2 criteria, deferred verifications, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section), no dependency waiting. Run it end to end.
+    advance-story	C-rev is at REVIEW: its PR is open. Once it is merged, advance it to DONE.
+
+The last block of `plan.sh after` on the same fixture:
+
+    In flight: C-5 (GREEN)  /complete-story C-5
+               C-6 (GREEN)  /advance-story C-6
+               C-rev (REVIEW)  /advance-story C-rev
+
+C-1's format is one literal: DV-1's expression, tried on a stream and not on
+the file, changes that one line of `scripts/plan.sh` and no other. DV-1 and DV-2
+were not run. `check-boundaries.sh` and every test file are as RED left them.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -920,10 +947,21 @@ about the tests; the first two do. Every timing here is local, Windows host.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-25T21:16:28Z
+    commit: 81517b6 (working tree had uncommitted changes)
+    tree:   e6539734d0ee033cb3d0d3db4721b8e3eac290fa
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1045,3 +1083,4 @@ criterion written before the freeze and needs no `## Amendments` entry.
   C-5's line numbers (the three assertion names stay; HARNESS-175
   keeps them, AC-4 there).
 - RED (2026-12-25), checked by the orchestrator: the whole test diff read; all three attested runs `fresh`, none re-run. From the log: `plan` 306 passed, 32 failed, `phase` 158 passed, 1 failed, `floors` 9 passed; every failure shows the old `advance-story` answer beside the wanted one. `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured. `mutate.sh --check` clean.
+- GREEN (2026-12-25), checked by the orchestrator: the whole diff read against C-0 to C-6; both attested runs `fresh`, exit 0, none re-run. Seven suites, 1266 assertions, 0 failed (`plan` 338, `phase` 159). `gates.sh` passed with 0 gates run, 7 unconfigured, so the suites are the evidence. An earlier closing run failed one `grep-count` assertion: the first DV count added a `grep -c ... || true` line, and that suite pins how many the tree has; the count is awk now. On the real tree `plan.sh next` answers `complete-story` for this story at GREEN.

@@ -233,7 +233,7 @@ next_phase() {
   ' "$PHASES"
 }
 
-AC_MANY=6   # the crudest signal, and the last one consulted
+AC_MANY=6   # the crudest signal, and the last reason to stop consulted
 
 # unmet_deps <file>   Each `depends_on` entry that is not DONE, in the order
 # listed: `dep<TAB>PHASE`, or `dep<TAB>missing` when it has no story file.
@@ -275,35 +275,72 @@ cmd_next() {
     return 0
   fi
 
-  # Already in flight. The question is not how to run the cycle, it is what the
-  # next phase is - and complete-story is never the answer to that.
-  if [ "$phase" != "PLANNED" ]; then
-    local nxt; nxt="$(next_phase "$phase")"
-    printf 'advance-story\t%s is already in %s; advance it to %s. complete-story drives a cycle from the start.\n' \
-      "$id" "$phase" "${nxt:-the next phase}"
+  # The PR is open, and the one move left is the user's merge.
+  if [ "$phase" = "REVIEW" ]; then
+    printf 'advance-story\t%s is at REVIEW: its PR is open. Once it is merged, advance it to DONE.\n' "$id"
     return 0
   fi
 
-  # From PLANNED, the question is whether anything in this story wants a human
-  # between the phases. Each of these is a reason to stop and look.
+  # next_phase leaves SCAFFOLD out of the order, so its answer is said here.
+  local nxt; nxt="$(next_phase "$phase")"
+  [ "$phase" = "SCAFFOLD" ] && nxt=GATES
+  [ -n "$nxt" ] || nxt="the next phase"
+
+  # Whether this story wants a human between the phases. Two things do, from
+  # PLANNED and in flight alike: a bootstrap story, and a wide one.
   if [ "$type" = "bootstrap" ]; then
-    printf 'advance-story\t%s is a bootstrap story: SCAFFOLD writes source, tests and config with no failing test in front of any of it. Drive it a phase at a time.\n' "$id"
-    return 0
-  fi
-  if section "$file" "Deferred verifications" | has_content; then
-    printf 'advance-story\t%s carries a Deferred verification, which names a control and the phase that must run it. Something has to stop in that phase and look.\n' "$id"
+    if [ "$phase" = "PLANNED" ]; then
+      printf 'advance-story\t%s is a bootstrap story: SCAFFOLD writes source, tests and config with no failing test in front of any of it. Drive it a phase at a time.\n' "$id"
+    else
+      printf 'advance-story\t%s is a bootstrap story in %s; advance it to %s. SCAFFOLD has no failing test in front of it, so it is driven a phase at a time.\n' \
+        "$id" "$phase" "$nxt"
+    fi
     return 0
   fi
   acs="$(grep -cE '^[[:space:]]*-[[:space:]]*\*\*AC-' "$file" 2>/dev/null || true)"
   [ -n "$acs" ] || acs=0
   if [ "$acs" -ge "$AC_MANY" ]; then
-    printf 'advance-story\t%s has %s acceptance criteria (%s or more). Size is the crudest signal here, but a cycle this wide is worth seeing between phases.\n' \
-      "$id" "$acs" "$AC_MANY"
+    if [ "$phase" = "PLANNED" ]; then
+      printf 'advance-story\t%s has %s acceptance criteria (%s or more). Size is the crudest signal here, but a cycle this wide is worth seeing between phases.\n' \
+        "$id" "$acs" "$AC_MANY"
+    else
+      printf 'advance-story\t%s is in %s and has %s acceptance criteria (%s or more); advance it to %s. A cycle this wide is worth seeing between phases.\n' \
+        "$id" "$phase" "$acs" "$AC_MANY" "$nxt"
+    fi
     return 0
   fi
 
-  printf 'complete-story\t%s is an ordinary cycle: a contract to work from, %s criteria, nothing deferred, no dependency waiting. Run it end to end.\n' \
-    "$id" "$acs"
+  # Already in flight. complete-story starts from the phase the story is in, so
+  # it is the answer here too; it does not continue one from any other phase.
+  case "$phase" in
+    PLANNED) ;;
+    RED|GREEN|GATES)
+      printf 'complete-story\t%s is in %s; run it on to REVIEW from there. /advance-story %s moves it one phase and stops.\n' \
+        "$id" "$phase" "$id"
+      return 0 ;;
+    *)
+      printf 'advance-story\t%s is in %s; advance it to %s. /complete-story continues a story from RED, GREEN or GATES only.\n' \
+        "$id" "$phase" "$nxt"
+      return 0 ;;
+  esac
+
+  # From PLANNED. A deferred verification is named and counted, and is not a
+  # reason to stop: check-boundaries.sh refuses a PR whose section holds neither
+  # a result nor a waiver. An entry with no DV id is named without a number.
+  deferred="nothing deferred"
+  if section "$file" "Deferred verifications" | has_content; then
+    local k
+    k="$(section "$file" "Deferred verifications" | strip_comments \
+      | awk '/^[[:space:]]*(-[[:space:]]*)?\*\*DV-[0-9]/ { n++ } END { print n + 0 }')"
+    case "$k" in
+      0) deferred="deferred verifications" ;;
+      1) deferred="1 deferred verification" ;;
+      *) deferred="$k deferred verifications" ;;
+    esac
+    deferred="$deferred, run by the owning phase and checked by check-boundaries.sh (a result or a waiver in the section)"
+  fi
+  printf 'complete-story\t%s is an ordinary cycle: a contract to work from, %s criteria, %s, no dependency waiting. Run it end to end.\n' \
+    "$id" "$acs" "$deferred"
 }
 
 # --- both, for a human ------------------------------------------------------
@@ -861,7 +898,8 @@ cmd_after() {
     b=""; k=0
     while [ "$k" -lt "${#fly_ids[@]}" ]; do
       if [ "$k" = 0 ]; then b="$(printf '%-11s' 'In flight:')"; else b="$b"$'\n'"$IND"; fi
-      b="$b${fly_ids[$k]} (${fly_phases[$k]})  /advance-story ${fly_ids[$k]}"
+      cmd="$(cmd_next "${fly_ids[$k]}" | cut -f1)"
+      b="$b${fly_ids[$k]} (${fly_phases[$k]})  /$cmd ${fly_ids[$k]}"
       k=$((k + 1))
     done
     blocks+=("$b")
