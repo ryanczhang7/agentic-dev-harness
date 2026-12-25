@@ -665,4 +665,145 @@ assert_eq "a procedure.md with no line beginning \`$REVIEW_START\` is reported" 
   "$PROC_MD: has no line beginning \`$REVIEW_START\`" \
   "$(reporting_problems "$d")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-164 AC-3: complete-story runs every phase without a pause, so its
+# end report shows what each pause would have shown. The text is Contract
+# C-3's, copied and never reworded here; the region runs from the first line
+# beginning `At the end, report` to the end of the file. That the closing
+# three lines are the file's last paragraph, with the reference in it, is
+# AC-4's complete-story row above, unchanged.
+
+H164_FROM='At the end, report'
+H164_CAP=5
+H164_REPORT=(); mapfile -t H164_REPORT <<'TEXT'
+At the end, report the PR link first, then these five lines, each as short
+as what it reports allows:
+- **Tests:** the test files RED wrote or changed, the number of tests
+  in each, and for every acceptance criterion the test that covers it.
+- **Deferred verifications:** each entry's id, its owner phase and
+  `passed` or `WAIVED` with the reason, as the story records it.
+- **Changes of course:** every return to RED, adjudication, amendment
+  and contract block RED amended, each in half a line, or `none`.
+- **Review:** the diff review's verdict, and each finding with its
+  route and what was done.
+- **Gates:** the full gate summary, each gate that failed on the way
+  and what fixed it, and anything deliberately left out.
+Last, what to run next: the output of `bash scripts/plan.sh after $ARGUMENTS[0]`, relayed as printed.
+The story is at REVIEW by then, so it appears under `In flight:`. Report as
+`rules.md`, "Reporting to the user" says.
+TEXT
+H164_FILE="$CMD_DIR/complete-story.md"
+
+h164_lacks() { printf '%s: its end report does not carry exactly once, as a whole line: %s\n' "$H164_FILE" "$1"; }
+h164_count() { printf '%s: its end report has %s lines beginning `- **`, wants exactly %s\n' "$H164_FILE" "$1" "$H164_CAP"; }
+H164_UNORDERED="$H164_FILE: its end report's lines are not in order"
+H164_NO_REGION="$H164_FILE: has no line beginning \`$H164_FROM\`"
+
+# h164_report_problems <root>   One line per line of C-3 the region does not
+# hold exactly once as a whole line; one when the count of lines beginning
+# `- **` is not 5; one when every line is there and they are not in C-3's
+# order. A file with no such region is one line, not one per line of C-3.
+h164_report_problems() {
+  local f="$1/$H164_FILE" l i j n on=0 bad=0 at=-1
+  local -a reg=() pos=()
+  if [ ! -f "$f" ]; then printf '%s: file is missing\n' "$H164_FILE"; return 0; fi
+  load "$f"
+  for l in "${LN[@]}"; do
+    [ "${l:0:${#H164_FROM}}" = "$H164_FROM" ] && on=1
+    [ "$on" = 1 ] && reg+=("$l")
+  done
+  if [ "$on" = 0 ]; then printf '%s\n' "$H164_NO_REGION"; return 0; fi
+  for i in "${!H164_REPORT[@]}"; do
+    n=0
+    for j in "${!reg[@]}"; do [ "${reg[$j]}" = "${H164_REPORT[$i]}" ] && { n=$((n + 1)); pos[$i]=$j; }; done
+    [ "$n" = 1 ] || { bad=1; h164_lacks "${H164_REPORT[$i]}"; }
+  done
+  n=0
+  for l in "${reg[@]}"; do [ "${l:0:4}" = '- **' ] && n=$((n + 1)); done
+  [ "$n" = "$H164_CAP" ] || h164_count "$n"
+  [ "$bad" = 0 ] || return 0
+  for i in "${pos[@]}"; do [ "$i" -gt "$at" ] || bad=1; at="$i"; done
+  [ "$bad" = 0 ] || printf '%s\n' "$H164_UNORDERED"
+  return 0
+}
+
+# h164_case <name>   d := a root holding a complete-story.md whose end report
+# is FX, compliant until a case changes it, with C-3's blank lines around the
+# five. FX_BEFORE is a paragraph above the region. Both are put back after.
+# Every name is used once, so no case finds another's file. The bullet above
+# the region is what a count over the whole file would add.
+h164_reset() { FX=("${H164_REPORT[@]}"); FX_BEFORE='Between phases, say which one you enter.'; }
+h164_case() {
+  local i
+  d="$WORK/h164-$1"; mkdir -p "$d/$CMD_DIR"
+  { printf -- '---\ndescription: x\n---\n\n- **A rule of the loop.** Not a line of the report.\n\n%s\n\n' "$FX_BEFORE"
+    for i in "${!FX[@]}"; do
+      case "$i" in 2|12) printf '\n' ;; esac
+      printf '%s\n' "${FX[$i]}"
+    done; } > "$d/$H164_FILE"
+  h164_reset
+}
+h164_reset
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 AC-3 the real tree: complete-story's end report shows what a pause would have shown"
+
+assert_eq "HARNESS-164 AC-3: h164_report_problems over the real tree prints nothing: the end report holds C-3's text in order, with exactly five report lines: tests, deferred verifications, changes of course, review, gates" \
+  "" "$(h164_report_problems "$REPO_ROOT")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 AC-3 controls: the end report with one thing changed"
+
+h164_case good
+assert_eq "HARNESS-164 AC-3 fixture: C-3's text as written is silent, whatever bullets stand above the region" \
+  "" "$(h164_report_problems "$d")"
+
+d="$WORK/h164-no-file"; mkdir -p "$d"
+assert_eq "HARNESS-164 AC-3: with no complete-story.md the guard says so, once" \
+  "$H164_FILE: file is missing" "$(h164_report_problems "$d")"
+
+# Each of the five, whole: its two lines, and the count.
+for i in 2 4 6 8 10; do
+  label="${H164_REPORT[$i]#- }"; label="${label%%:*}:**"
+  unset "FX[$i]" "FX[$((i + 1))]"
+  h164_case "without-item-$i"
+  assert_eq "HARNESS-164 AC-3 control: without the \`$label\` line, its two lines and the count of 4 are reported" \
+    "$(h164_lacks "${H164_REPORT[$i]}"; h164_lacks "${H164_REPORT[$((i + 1))]}"; h164_count 4)" \
+    "$(h164_report_problems "$d")"
+done
+
+# Every line that is not the first of the region or of one of the five.
+for i in 1 3 5 7 9 11 12 13 14; do
+  unset "FX[$i]"
+  h164_case "without-line-$i"
+  assert_eq "HARNESS-164 AC-3 control: without \`${H164_REPORT[$i]}\`, exactly the one line naming it" \
+    "$(h164_lacks "${H164_REPORT[$i]}")" "$(h164_report_problems "$d")"
+done
+
+FX[11]="${H164_REPORT[11]}"$'\n''- **Time:** how long each phase took.'
+h164_case sixth
+assert_eq "HARNESS-164 AC-3 control: a sixth report line fails the count, and only the count" \
+  "$(h164_count 6)" "$(h164_report_problems "$d")"
+
+FX[2]="${H164_REPORT[8]}"; FX[3]="${H164_REPORT[9]}"; FX[8]="${H164_REPORT[2]}"; FX[9]="${H164_REPORT[3]}"
+h164_case swapped
+assert_eq "HARNESS-164 AC-3 control: the Tests and Review lines swapped, every line still there once, is reported as out of order" \
+  "$H164_UNORDERED" "$(h164_report_problems "$d")"
+
+unset 'FX[2]' 'FX[3]'
+FX_BEFORE="${H164_REPORT[2]}"$'\n'"${H164_REPORT[3]}"
+h164_case above
+assert_eq "HARNESS-164 AC-3 control: the Tests line above the region does not count as in it" \
+  "$(h164_lacks "${H164_REPORT[2]}"; h164_lacks "${H164_REPORT[3]}"; h164_count 4)" "$(h164_report_problems "$d")"
+
+FX[7]="${H164_REPORT[7]} Skip it when short."
+h164_case longer
+assert_eq "HARNESS-164 AC-3 control: a line with more after it is not the whole line" \
+  "$(h164_lacks "${H164_REPORT[7]}")" "$(h164_report_problems "$d")"
+
+FX[0]='When done, report the PR link first, then these five lines, each as short'
+h164_case no-region
+assert_eq "HARNESS-164 AC-3 control: no line beginning \`$H164_FROM\` is one line, not one per line of the text" \
+  "$H164_NO_REGION" "$(h164_report_problems "$d")"
+
 summary "reporting"

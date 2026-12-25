@@ -4,8 +4,8 @@ title: complete-story starts from the story's current phase and reports what a p
 slug: complete-story-starts-from-the-story-s-c
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-164-complete-story-starts-from-the-story-s-c
 depends_on: []      # none. HARNESS-165 depends on this one. HARNESS-147 and 150 wrote complete-story.md and are DONE; HARNESS-167 (PLANNED, blocked on 166) will write it later. It shares procedure.test.sh, reporting.test.sh, the floors files and VERSION with others: collisions, which touches: declares
 touches: [.claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -530,6 +530,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED, the re-plan (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator checked C-2's two baselines (`cksum` 2735853091 over the file, 3868551236 over the block).
+- RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports; no override.
 
 ## Out of scope
 
@@ -555,28 +556,142 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Static assertions over prompt text (Contract C-6: every oracle mechanical).
+Each guard is one function, run over the real tree and over fixtures built
+from the contract's text with one thing changed.
+
+| AC | Suite | Guard | Real tree | Controls |
+|---|---|---|---|---|
+| AC-1 | `procedure` | `h164_start_problems`: each of C-1's 11 lines once as a whole line, then all together, in order, as one paragraph | 1 | clean; each line removed (11); two sentences swapped; a line inserted; a line appended; a longer line; a line twice |
+| AC-2 | `procedure` | `h164_stop_problems`: the extract against C-2's 16 lines, whole; reports the first line that differs | 1 | clean; today's list; each of the 8 items removed; half the `BLOCKED` item; an "unless"; a reordering; a ninth item; no opening line; no closing line; a second list |
+| AC-4 | `procedure` | `h164_one_phase_problems`: C-4's line once as a whole line | 1 | clean; missing; twice; longer |
+| AC-3 | `reporting` | `h164_report_problems`: the region holds C-3's 15 non-blank lines once each, in order, and exactly 5 lines beginning `- **` | 1 | clean; each of the five removed; each other line but the first removed (9); a sixth; two swapped; a line above the region; a longer line; no region |
+| AC-4, AC-5 | the nine suites | existing assertions, none edited; floors 744 to 786 and 31 to 53 | | |
+
+One more assertion per suite covers a missing file. AC-3's "last paragraph"
+clauses are the `reporting` suite's existing complete-story row.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+Written by the RED `test-developer` dispatch, 2026-12-25, on `9f5b53b` plus
+this phase's edits.
+
+**Command:**
+
+    bash scripts/selftest.sh procedure reporting floors
+
+**The recorded runs** (`scripts/attest.sh`, Windows host, local; tree
+`4850675b817cb2d14a6ee6b5c9ee186d9de5c698`):
+
+    bash scripts/selftest.sh procedure reporting floors
+      last: 2 of 3 harness suite(s) FAILED.
+      log:  .claude/state/attest-logs/20261225T034925Z.378.log (69s, exit 1)
+      procedure: 783 passed, 3 failed
+      reporting: 52 passed, 1 failed
+      floors: 9 passed, 0 failed
+    bash scripts/gates.sh --fast
+      last: All required gates passed (0 ran, 5 unconfigured, 0 known).
+      log:  .claude/state/attest-logs/20261225T035035Z.425.log (0s, exit 0)
+
+`gates.sh --fast` judges nothing here: no gate is configured.
+
+**What fails, and why it is the right failure.** Four assertions, the four
+new real-tree ones, each because the text is not in the command yet. None
+passed on arrival (C-7). Titles shortened after the colon:
+
+    HARNESS-164 AC-1: h164_start_problems over the real tree prints nothing: ...
+      actual: .claude/commands/complete-story.md: does not carry exactly once, as a whole line: **Start where the story is.** The block printed above is the one that
+              (and one such line for each of the other ten lines of C-1)
+    HARNESS-164 AC-2: h164_stop_problems over the real tree prints nothing: ...
+      actual: .claude/commands/complete-story.md: its stop list differs at line 10: has [- something outside the story is broken and fixing it would exceed this scope.], wants [- something outside the story is broken and fixing it would exceed this scope;]
+    HARNESS-164 AC-4: h164_one_phase_problems over the real tree prints nothing: ...
+      actual: .claude/commands/complete-story.md: does not carry exactly once, as a whole line: To move one phase and stop, the user runs `/advance-story <id>` instead.
+    HARNESS-164 AC-3: h164_report_problems over the real tree prints nothing: ...
+      actual: .claude/commands/complete-story.md: its end report does not carry exactly once, as a whole line: At the end, report the PR link first, then these five lines, each as short
+              (and one for each other line of C-3 but the last two, which are there today)
+              .claude/commands/complete-story.md: its end report has 0 lines beginning `- **`, wants exactly 5
+
+Both suites also sit below their new floors, because `selftest.sh` counts
+passes. That ends with GREEN.
+
+**Files touched:** `.claude/tests/procedure.test.sh` and
+`.claude/tests/reporting.test.sh` (one block each, before `summary`),
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, this file. No
+existing assertion edited or removed. No contract block amended.
+
+**The target is reachable.** In a scratch clone, C-1 to C-4 were cut out of
+this file by script and put into the command, nothing retyped. The result is
+190 lines and 12,404 bytes, C-5's figures, with DV-3's three hunks (`-27,0`,
+`-148`, `-156,3`). Over it:
+
+    procedure: 786 passed, 0 failed
+    reporting: 53 passed, 0 failed
+    floors: 9 passed, 0 failed
+
+**Literals checked.** The suite's new stop list has `cksum` 3868551236 (854
+bytes) and its old one 2735853091 (631), C-2's two numbers. Its C-1 lines
+equal the contract block by `cmp`, and its C-3 lines equal the block's
+non-blank lines.
+
+**The controls, and what earned them.** 38 of the 42 new `procedure`
+assertions and 20 of the 22 new `reporting` ones are controls that pass now;
+the rest are the four red ones and each suite's missing-file case. Unlike a
+suite that fails at import, they have run. Each guard was broken three ways
+in copies in the scratch clone, over the compliant command file:
+
+| Break | `procedure` | `reporting` | What went red |
+|---|---|---|---|
+| none | 786 / 0 | 53 / 0 | nothing |
+| guards always silent | 750 / 36 | 33 / 20 | every control that expects a report line, and nothing else |
+| guards always print a line | 744 / 42 | 31 / 22 | every new assertion, so the clean fixtures too |
+| part of a line matches; order and count unchecked | 781 / 5 | 44 / 9 | `procedure`: swapped, inserted, appended, longer (AC-1), longer (AC-4). `reporting`: the five items, sixth, swapped, above the region, longer |
+
+Expected values for GREEN to confirm against the shipped text:
+
+| Control | Expected |
+|---|---|
+| today's six-item list | differs at line 10, full stop against semicolon |
+| an item removed | differs at that item's first line: 3, 4, 6, 8, 9, 10, 11, 13 |
+| the `BLOCKED` item's second line removed | differs at line 5 |
+| "unless", reordering | line 8 |
+| a ninth item | line 15 |
+| a line of C-1 or C-4's line removed | exactly 1 report line |
+| one of the five report lines removed | 3 lines: its two, and a count of 4 |
+| a sixth report line | 1 line, a count of 6 |
+| `$ARGUMENTS[0]` in the file (existing) | 8 |
+
+**C-5's callers, checked again:** `grep -l complete-story .claude/tests/*.sh`
+gives the same nine suites. Only `procedure`, `reporting` and `floors` were
+run here; the other seven are C-5's measurement, not repeated.
+
+**Declined.** DV-1 and DV-3 are GATES' and DV-2 is REVIEW's. None was run on
+this tree. DV-1's expression was rehearsed in the scratch clone only: one
+failure, the AC-2 real-tree assertion (`procedure: 785 passed, 1 failed`),
+file restored. That is a prediction for GATES, not its result.
+
+**Not run:** no `mawk` on this host. The new code calls no awk; it is bash
+only (`mapfile`, `case`, `[ = ]`). `check-sigpipe.sh` and
+`check-grep-count.sh` report 0 findings.
+
+**Traps for GREEN.**
+
+- Copy C-1 to C-4 out of this file by script, less four spaces. A rewrapped
+  line fails: every needle is a whole line.
+- C-1 stands alone: a blank line before and after it, nothing inside it.
+  C-4 is a paragraph of its own after it.
+- The sixth stop item's full stop becomes a semicolon.
+- C-3's last three lines stay one paragraph and the last of the file.
+- C-3 holds the one `$ARGUMENTS[0]` that replaces today's; the added text
+  says `<id>`. The count stays 8, and `$1` is refused.
+- A second line exactly `Stop and ask the user only when:`, or an earlier
+  line beginning `At the end, report`, moves an extract.
+- Nothing above line 27 changes, nor `advance-story.md`, `procedure.md` or
+  `plan.sh` (DV-3).
+- `.claude/harness/VERSION` is GREEN's to raise from 184.
+
+**Not constrained by a test:** that C-4's line comes directly after C-1's
+paragraph, where in the file C-1's paragraph stands, and the blank lines
+around the five report lines. The contract fixes all three.
 
 ## Regressions
 
@@ -726,3 +841,14 @@ name, below the table.
   criteria freeze there.
   **Answered by the user, 2026-12-25: "Only when needed".** The plan
   stands as written; C-2 and AC-2 do not change.
+- **RED, 2026-12-25 (orchestrator's check).** Both records `fresh`:
+  `selftest.sh procedure reporting floors` exit 1, `procedure` 783 passed
+  and 3 failed, `reporting` 52 and 1, `floors` 9
+  (`20261225T034925Z.378.log`); `gates.sh --fast` exit 0 with no gate
+  configured. The four red assertions are the four over the real tree, one
+  per guard, each for the absence of C-1's, C-2's, C-3's or C-4's text. No
+  existing assertion is edited or removed: the only lines the test diff takes
+  away are the two floors, in two files.
+  Auto mode refused one command of the dispatch, which wrote test code
+  holding an `rm -f` of a fixture path; nothing of it ran, and the fixtures
+  were redesigned to need no removal.

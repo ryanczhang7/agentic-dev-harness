@@ -160,11 +160,11 @@ phase 158
 phase-guard 544
 plan 318
 policy 44
-procedure 744
+procedure 786
 profiles 132
 proven-tree 202
 refresh 226
-reporting 31
+reporting 53
 rules-trim 259
 run-lock 230
 run-queue 1048
