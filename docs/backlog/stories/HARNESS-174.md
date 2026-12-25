@@ -5,7 +5,7 @@ slug: the-phase-guard-judges-each-write-in-the
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-174-the-phase-guard-judges-each-write-in-the
 depends_on: []      # none. It shares VERSION and the floors files with HARNESS-164, 166 and 168: collisions, which touches: declares
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, .claude/tests/phase-guard.test.sh, .claude/tests/spawns.test.sh, .claude/tests/lib.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -593,6 +593,33 @@ so. Paste the red AC-1 assertions, the suite's count line and `mutate.sh`'s
 restore line here. If an AC-1 row stays green, that row does not pin the
 claim: it goes back to RED.
 
+*Ran 2026-12-24 in GATES, by the orchestrator, on a clone of `378de66`.*
+Caught: all nine AC-1 rows are red, and 17 assertions in all (AC-1 9, AC-2 5,
+`cd OUT > src/out.ts`, AC-4's first row and its control). `lib.sh` in the
+clone was restored byte for byte.
+
+    FAIL HARNESS-174 AC-1: echo a > src/main.ts; cd OUT
+         expected: denied on src/main.ts
+         actual:   allowed
+    FAIL HARNESS-174 AC-1: rm src/main.ts && cd docs && ls
+    FAIL HARNESS-174 AC-1: cd src; rm main.ts; cd OUT
+    FAIL HARNESS-174 AC-1: cd src && touch new.ts && cd ../docs && touch new.md
+    FAIL HARNESS-174 AC-1: rm src/main.ts (newline) cd OUT
+    FAIL HARNESS-174 AC-1: rm src/main.ts; cd "$HOME"
+    FAIL HARNESS-174 AC-1: rm src/main.ts; cd -
+    FAIL HARNESS-174 AC-1: rm src/main.ts; cd
+    FAIL HARNESS-174 AC-1: rm src/main.ts; cd ~/x
+    FAIL HARNESS-174 AC-2: cd OUT && touch fns.sh; cd ROOT && git status
+    FAIL HARNESS-174 AC-2: cd OUT && rm -rf src; cd ROOT/src
+    FAIL HARNESS-174 AC-2: cd ROOT/docs; touch x.conf; cd ROOT; git status
+    FAIL HARNESS-174 AC-2: cd docs && touch x.conf && cd .. && git status
+    FAIL HARNESS-174 AC-2: rm main.ts; cd .. (cwd ROOT/src)
+    FAIL HARNESS-174 AC-3 (C-2): cd OUT > src/out.ts
+    FAIL HARNESS-174 AC-4: rm src/main.ts; cd -; rm src/lib/layer-imports.ts
+    FAIL HARNESS-174 AC-4 control: touch docs/new.md; cd -
+    phase-guard: 515 passed, 17 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /tmp/h174-dv/.claude/state/mutations/.claude_hooks_lib.sh.20261225T005516Z.1372.bak) ===
+
 **DV-2. The real tree agrees with the fixtures.** Every criterion is
 judged on a fixture this story's author described. This asks the installed
 guard, with this repository's own `paths.conf` and the story's own phase,
@@ -628,6 +655,23 @@ Paste the four outputs. A row that answers otherwise is a finding about
 the real tree that the fixtures did not show: stop and return it to the
 orchestrator.
 
+*Ran 2026-12-24 in GATES, by the orchestrator, against the installed guard at
+`378de66`.* All four answer as required. The first is the bug, gone, on the
+real tree; `git status --short` showed only this story file after them, and
+`/tmp/h174-dv2q` was not created.
+The two denials are shortened here to their fields.
+
+    1. echo a > tests/h174-dv2.test.sh; cd /tmp
+       permissionDecision: deny   phase: GATES   path: tests/h174-dv2.test.sh   category: test
+       rc=0
+    2. echo a > tests/h174-dv2.test.sh
+       permissionDecision: deny   phase: GATES   path: tests/h174-dv2.test.sh   category: test
+       rc=0
+    3. cd .claude; touch tests/h174-dv2.conf; cd ..; git status
+       rc=0
+    4. cd /d/agentic-dev-harness/.claude/tests; sed -i s/a/b/ floors.conf; cd /d/agentic-dev-harness; git status
+       rc=0
+
 **DV-3. The rows that pass on arrival.** AC-5's last five rows, AC-3's
 controls and AC-1's second control are written against a guard that
 already gives the answer, so an ordinary RED does not earn them. With C-3's
@@ -641,6 +685,26 @@ Paste the red assertions, by name, at least one from each of the three
 groups, the count line and the restore line. Assertions older than this
 story will be red too (every pinned `cd src && ...`); say how many. Then
 `rm -rf /tmp/h174-dv /tmp/h174-dv2q`.
+
+*Ran 2026-12-24 in GATES, by the orchestrator, in a second clone of `378de66`
+rather than DV-1's, so that both could run at once.* Caught: 46 assertions
+red, 24 of this story's and 22 older ones. Every row this entry names is red:
+AC-5's five controls, AC-3's four controls, AC-1's second control. Restored
+byte for byte. The controls of the three groups, then the counts:
+
+    FAIL HARNESS-174 AC-1 control: cd src && rm main.ts
+    FAIL HARNESS-174 AC-3 control: (cd src && echo x > a.ts)
+    FAIL HARNESS-174 AC-3 control: cd src && (echo x > a.ts)
+    FAIL HARNESS-174 AC-3 control: ( cd OUT && touch x )
+    FAIL HARNESS-174 AC-3 control: ( cd docs && touch x.conf ); cd src && ls
+    FAIL HARNESS-174 AC-5 control: builtin cd OUT; rm src/main.ts
+    FAIL HARNESS-174 AC-5 control: if cd OUT; then rm src/main.ts; fi
+    FAIL HARNESS-174 AC-5 control: X=1 cd src && rm main.ts
+    FAIL HARNESS-174 AC-5 control: command cd src && rm main.ts
+    FAIL HARNESS-174 AC-5 control: { cd src; rm main.ts; }
+    FAIL HARNESS-174 AC-5 control: if cd a; then cd b; elif cd c; then ls; else cd d; fi; while cd e; do cd f; done; until cd g; do ls; done; ! cd h; time cd i; rm main.ts
+    FAIL phase-guard  did 486 units of work, below the floor of 532 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /tmp/h174-dv3/.claude/state/mutations/.claude_hooks_lib.sh.20261225T005516Z.1379.bak) ===
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect put
 back", against the one suite that holds its assertion. DV-3 is what the law
@@ -1302,3 +1366,5 @@ No hook timeout and no auto-mode denial.
 - **A cleanup that went too far.** The feature-developer deleted every loose
   `*.sh`, `*.awk`, `*.log`, `*.out` and `*.txt` in the session's scratchpad,
   outside the repository, not only its own. Nothing in the tree was affected.
+- GATES (2026-12-24): GREEN's full gate run stands, tree c45412cc1d02; not run again.
+  No dispatch: the orchestrator ran DV-1, DV-2 and DV-3 itself, all as required.
