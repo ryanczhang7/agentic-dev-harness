@@ -4,8 +4,8 @@ title: complete-story starts from the story's current phase and reports what a p
 slug: complete-story-starts-from-the-story-s-c
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-164-complete-story-starts-from-the-story-s-c
 depends_on: []      # none. HARNESS-165 depends on this one. HARNESS-147 and 150 wrote complete-story.md and are DONE; HARNESS-167 (PLANNED, blocked on 166) will write it later. It shares procedure.test.sh, reporting.test.sh, the floors files and VERSION with others: collisions, which touches: declares
 touches: [.claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1041,3 +1041,7 @@ Verdict: Ship.
   resume (finding 3). And from its judgement of the GREEN dispatch's point 2:
   whether a review finding routed `RED`, or a mechanical return, is a stop is
   not clear from item 4, and settling it changes AC-2's text.
+- **DONE, 2026-12-25.** PR #259 merged as b35fc74. CI on 2774e75:
+  `boundaries` 4 s, `gates` 2m49s, all 38 suites passed (11,616 assertions),
+  no suite failed and nothing timed out. No comments or reviews on the PR.
+  https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51731656256
