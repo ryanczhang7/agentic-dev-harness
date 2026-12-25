@@ -3888,4 +3888,289 @@ $RD_R5
 $(for w in "${RD_KEEP[@]}"; do rl_say "$ADVANCE" 'GATES → REVIEW step 1' "$w"; printf '\n'; done)
 $RD_R6" "$(round_problems "$d")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-164: complete-story continues a story from the phase it is in, names
+# the one-phase command, and holds every reason to stop and ask, pinned whole.
+#
+# All three oracles are mechanical (Contract C-6): the text below is copied
+# from Contract C-1, C-2 and C-4 and never reworded here. Three guards, each
+# run over REPO_ROOT, where it must print nothing, and over fixtures built
+# from the same text with one thing changed, where it must print exactly the
+# lines it owes:
+# - h164_start_problems (AC-1): C-1's paragraph, by whole lines and as a whole.
+# - h164_stop_problems (AC-2): the stop list, from its opening line to its
+#   closing one, compared whole. One comparison covers a dropped item, an
+#   added "unless", a reordering and a ninth item, so there is no assertion
+#   per item.
+# - h164_one_phase_problems (AC-4): C-4's line. AC-4's other clauses are
+#   HARNESS-136's and HARNESS-150's assertions, above, unchanged.
+#
+# None of this pins that an orchestrator follows the text (story, C-6).
+
+H164_START=(); mapfile -t H164_START <<'TEXT'
+**Start where the story is.** The block printed above is the one that
+leaves the story's current phase, so a story at RED, GREEN or GATES is
+continued from there and not started again. First read what the story
+already records for the phase it is in, and do only what is missing.
+A dispatch whose result is in the story, and whose runs
+`bash scripts/attest.sh check` calls `fresh` with the `exit:` its block
+asks for, is not made again.
+A phase with no such record has not finished, whatever the frontmatter
+says: finish it before you leave it.
+A story at REVIEW or DONE is not driven: report its phase and its PR,
+relay `bash scripts/plan.sh <id>` as printed, and stop.
+TEXT
+
+H164_ONE='To move one phase and stop, the user runs `/advance-story <id>` instead.'
+
+H164_STOP_FROM='Stop and ask the user only when:'
+H164_STOP_TO='Never resolve one of those by guessing in order to keep the loop running.'
+# The list as C-2 writes it: 16 lines, 854 bytes, cksum 3868551236.
+H164_STOP=(); mapfile -t H164_STOP <<'TEXT'
+Stop and ask the user only when:
+
+- an acceptance criterion is ambiguous and the readings lead to different code;
+- a required gate fails in a way that needs a product decision, or reports
+  `BLOCKED` for anything other than a tool you can install;
+- the epic's done-when needs something no story so far delivers, so this story
+  has to close the gap;
+- the tests turn out to be wrong, so the story must return to RED;
+- the story is bigger than one cycle and needs splitting;
+- something outside the story is broken and fixing it would exceed this scope;
+- a diff-review finding is routed `AMEND`: the criterion is the user's to
+  change, under `## Amendments`;
+- an ADJUDICATE dispatch upholds a claim against an acceptance criterion:
+  the amendment is the user's to approve.
+
+Never resolve one of those by guessing in order to keep the loop running.
+TEXT
+# The list before this story, C-2's baseline: 12 lines, 631 bytes, cksum
+# 2735853091. A literal, for the control: no commit is read.
+H164_STOP_OLD=(); mapfile -t H164_STOP_OLD <<'TEXT'
+Stop and ask the user only when:
+
+- an acceptance criterion is ambiguous and the readings lead to different code;
+- a required gate fails in a way that needs a product decision, or reports
+  `BLOCKED` for anything other than a tool you can install;
+- the epic's done-when needs something no story so far delivers, so this story
+  has to close the gap;
+- the tests turn out to be wrong, so the story must return to RED;
+- the story is bigger than one cycle and needs splitting;
+- something outside the story is broken and fixing it would exceed this scope.
+
+Never resolve one of those by guessing in order to keep the loop running.
+TEXT
+
+h164_lacks() { printf '%s: does not carry exactly once, as a whole line: %s' "$COMPLETE" "$1"; }
+H164_UNORDERED="$COMPLETE: \`Start where the story is.\` is not one paragraph of its ${#H164_START[@]} lines, in order"
+# h164_differs <n> <has> <wants>   The stop list's one report line.
+h164_differs() { printf '%s: its stop list differs at line %s: has [%s], wants [%s]' "$COMPLETE" "$1" "$2" "$3"; }
+H164_END='(end of the list)'
+
+# h164_start_problems <root>   AC-1. One line per line of C-1 that the file
+# does not carry exactly once as a whole line. With all of them there once, one
+# line unless they stand together in C-1's order as a paragraph of their own:
+# nothing between them, a blank line (or an end of the file) on either side.
+h164_start_problems() {
+  local f="$1/$COMPLETE" i j n bad=0 first
+  local -a pos=()
+  if [ ! -f "$f" ]; then printf '%s: file is missing\n' "$COMPLETE"; return 0; fi
+  load "$f"
+  for i in "${!H164_START[@]}"; do
+    n=0
+    for j in "${!LN[@]}"; do [ "${LN[$j]}" = "${H164_START[$i]}" ] && { n=$((n + 1)); pos[$i]=$j; }; done
+    [ "$n" = 1 ] || { bad=1; h164_lacks "${H164_START[$i]}"; printf '\n'; }
+  done
+  [ "$bad" = 0 ] || return 0
+  first="${pos[0]}"
+  for i in "${!pos[@]}"; do [ "${pos[$i]}" = "$((first + i))" ] || bad=1; done
+  [ "$first" = 0 ] || blank "${LN[$((first - 1))]}" || bad=1
+  n=$((first + ${#H164_START[@]}))
+  [ "$n" -ge "${#LN[@]}" ] || blank "${LN[$n]}" || bad=1
+  [ "$bad" = 0 ] || printf '%s\n' "$H164_UNORDERED"
+  return 0
+}
+
+# h164_stop_problems <root>   AC-2. The lines from the one exactly
+# H164_STOP_FROM to the one exactly H164_STOP_TO, both included, against
+# H164_STOP, whole: silent when equal, else one line naming the first line
+# that differs. With no closing line the extract runs to the end of the file;
+# a second opening line opens it again. Both then differ.
+h164_stop_problems() {
+  local f="$1/$COMPLETE" l i n on=0 has wants
+  local -a got=()
+  if [ ! -f "$f" ]; then printf '%s: file is missing\n' "$COMPLETE"; return 0; fi
+  load "$f"
+  for l in "${LN[@]}"; do
+    [ "$l" = "$H164_STOP_FROM" ] && on=1
+    [ "$on" = 1 ] && got+=("$l")
+    [ "$l" = "$H164_STOP_TO" ] && on=0
+  done
+  n=${#got[@]}; [ "$n" -ge "${#H164_STOP[@]}" ] || n=${#H164_STOP[@]}
+  for ((i = 0; i < n; i++)); do
+    has="${got[$i]-$H164_END}"; wants="${H164_STOP[$i]-$H164_END}"
+    [ "$has" = "$wants" ] || { h164_differs "$((i + 1))" "$has" "$wants"; printf '\n'; return 0; }
+  done
+  return 0
+}
+
+# h164_one_phase_problems <root>   AC-4. C-4's line, exactly once.
+h164_one_phase_problems() {
+  local f="$1/$COMPLETE" l n=0
+  if [ ! -f "$f" ]; then printf '%s: file is missing\n' "$COMPLETE"; return 0; fi
+  load "$f"
+  for l in "${LN[@]}"; do [ "$l" = "$H164_ONE" ] && n=$((n + 1)); done
+  [ "$n" = 1 ] || { h164_lacks "$H164_ONE"; printf '\n'; }
+  return 0
+}
+
+# h164_case <name>   d := a root holding complete-story.md, compliant by
+# construction from FX_START, FX_ONE and FX_STOP, which a case changes first
+# and h164_reset puts back. Every name is used once, so no case finds
+# another's file. The prose around them mentions each site in other words, so
+# a guard matching a part of a line would be satisfied by it.
+h164_reset() { FX_START=("${H164_START[@]}"); FX_STOP=("${H164_STOP[@]}"); FX_ONE=("$H164_ONE"); }
+h164_case() {
+  d="$WORK/h164-$1"; mkdir -p "$d/.claude/commands"
+  { printf -- '---\ndescription: x\n---\n\nRun it as `/advance-story` does.\n\n'
+    [ "${#FX_START[@]}" = 0 ] || printf '%s\n' "${FX_START[@]}"
+    printf '\n'
+    [ "${#FX_ONE[@]}" = 0 ] || printf '%s\n' "${FX_ONE[@]}"
+    printf '\n- `BLOCKED` is one of the reasons to stop and ask.\n\n'
+    [ "${#FX_STOP[@]}" = 0 ] || printf '%s\n' "${FX_STOP[@]}"
+    printf '\nBetween phases, say which one you enter.\n'; } > "$d/$COMPLETE"
+  h164_reset
+}
+h164_reset
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 the real tree: complete-story starts from the story's phase, names the one-phase command, and holds the whole stop list"
+
+assert_eq "HARNESS-164 AC-1: h164_start_problems over the real tree prints nothing: complete-story holds C-1's paragraph, each line once, in order: a story at RED, GREEN or GATES is continued, one at REVIEW or DONE is not driven" \
+  "" "$(h164_start_problems "$REPO_ROOT")"
+assert_eq "HARNESS-164 AC-2: h164_stop_problems over the real tree prints nothing: the stop list is C-2's text exactly, eight items and nothing else" \
+  "" "$(h164_stop_problems "$REPO_ROOT")"
+assert_eq "HARNESS-164 AC-4: h164_one_phase_problems over the real tree prints nothing: complete-story names \`/advance-story <id>\` as the way to move one phase and stop, once" \
+  "" "$(h164_one_phase_problems "$REPO_ROOT")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 the fixture: compliant by construction"
+
+h164_case good
+assert_eq "HARNESS-164 fixture: C-1's paragraph as written is silent" "" "$(h164_start_problems "$d")"
+assert_eq "HARNESS-164 fixture: C-2's list as written is silent" "" "$(h164_stop_problems "$d")"
+assert_eq "HARNESS-164 fixture: C-4's line as written is silent" "" "$(h164_one_phase_problems "$d")"
+
+d="$WORK/h164-no-file"; mkdir -p "$d"
+assert_eq "HARNESS-164: with no complete-story.md each of the three guards says so, once" \
+  "$COMPLETE: file is missing
+$COMPLETE: file is missing
+$COMPLETE: file is missing" "$(h164_start_problems "$d"; h164_stop_problems "$d"; h164_one_phase_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 AC-1 controls: the paragraph with one thing changed"
+
+for i in "${!H164_START[@]}"; do
+  unset "FX_START[$i]"
+  h164_case "start-without-$i"
+  assert_eq "HARNESS-164 AC-1 control: without line $((i + 1)) of the paragraph, exactly the one line naming it" \
+    "$(h164_lacks "${H164_START[$i]}")" "$(h164_start_problems "$d")"
+done
+
+FX_START[7]="${H164_START[9]}"; FX_START[8]="${H164_START[10]}"; FX_START[9]="${H164_START[7]}"; FX_START[10]="${H164_START[8]}"
+h164_case start-swapped
+assert_eq "HARNESS-164 AC-1 control: its last two sentences swapped, every line still there once, is reported as out of order" \
+  "$H164_UNORDERED" "$(h164_start_problems "$d")"
+
+FX_START[4]="${H164_START[4]}"$'\n'"unless the user is waiting, and whose runs"
+h164_case start-extra-line
+assert_eq "HARNESS-164 AC-1 control: a line put inside the paragraph is reported" \
+  "$H164_UNORDERED" "$(h164_start_problems "$d")"
+
+FX_START[10]="${H164_START[10]}"$'\n'"Unless the user says otherwise."
+h164_case start-tail
+assert_eq "HARNESS-164 AC-1 control: a line added at the paragraph's end is reported" \
+  "$H164_UNORDERED" "$(h164_start_problems "$d")"
+
+FX_START[10]="${H164_START[10]} Or go on."
+h164_case start-longer
+assert_eq "HARNESS-164 AC-1 control: a line with more after it is not the whole line" \
+  "$(h164_lacks "${H164_START[10]}")" "$(h164_start_problems "$d")"
+
+FX_ONE=("$H164_ONE" "" "${H164_START[6]}")
+h164_case start-twice
+assert_eq "HARNESS-164 AC-1 control: a line of the paragraph a second time elsewhere is reported" \
+  "$(h164_lacks "${H164_START[6]}")" "$(h164_start_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 AC-2 controls: the stop list with one thing changed"
+
+FX_STOP=("${H164_STOP_OLD[@]}")
+h164_case stop-old
+assert_eq "HARNESS-164 AC-2 control: the six items as before this story fail, at the sixth, whose full stop is now a semicolon" \
+  "$(h164_differs 10 "${H164_STOP_OLD[9]}" "${H164_STOP[9]}")" "$(h164_stop_problems "$d")"
+
+# Each item removed whole: <index of its first line>:<its lines>.
+for w in 2:1 3:2 5:2 7:1 8:1 9:1 10:2 12:2; do
+  i="${w%:*}"; n="${w#*:}"
+  for ((j = i; j < i + n; j++)); do unset "FX_STOP[$j]"; done
+  h164_case "stop-without-$i"
+  assert_eq "HARNESS-164 AC-2 control: without the item \`${H164_STOP[$i]}\`, the list differs where it stood" \
+    "$(h164_differs "$((i + 1))" "${H164_STOP[$((i + n))]}" "${H164_STOP[$i]}")" "$(h164_stop_problems "$d")"
+done
+
+unset 'FX_STOP[4]'
+h164_case stop-half-item
+assert_eq "HARNESS-164 AC-2 control: the \`BLOCKED\` item without its second line (DV-1's mutation) differs at that line" \
+  "$(h164_differs 5 "${H164_STOP[5]}" "${H164_STOP[4]}")" "$(h164_stop_problems "$d")"
+
+w='- the tests turn out to be wrong, so the story must return to RED, unless the fix is small;'
+FX_STOP[7]="$w"
+h164_case stop-unless
+assert_eq "HARNESS-164 AC-2 control: an added \"unless\" differs at its item" \
+  "$(h164_differs 8 "$w" "${H164_STOP[7]}")" "$(h164_stop_problems "$d")"
+
+FX_STOP[7]="${H164_STOP[8]}"; FX_STOP[8]="${H164_STOP[7]}"
+h164_case stop-reordered
+assert_eq "HARNESS-164 AC-2 control: two items in the other order differ at the first of them" \
+  "$(h164_differs 8 "${H164_STOP[8]}" "${H164_STOP[7]}")" "$(h164_stop_problems "$d")"
+
+FX_STOP[13]="${H164_STOP[13]}"$'\n''- the run has taken long.'
+h164_case stop-ninth
+assert_eq "HARNESS-164 AC-2 control: a ninth item differs where the list should end" \
+  "$(h164_differs 15 '- the run has taken long.' '')" "$(h164_stop_problems "$d")"
+
+unset 'FX_STOP[0]'
+h164_case stop-no-opening
+assert_eq "HARNESS-164 AC-2 control: without its opening line there is no list" \
+  "$(h164_differs 1 "$H164_END" "$H164_STOP_FROM")" "$(h164_stop_problems "$d")"
+
+unset 'FX_STOP[15]'
+h164_case stop-no-closing
+assert_eq "HARNESS-164 AC-2 control: without its closing line the extract runs on and differs there" \
+  "$(h164_differs 16 '' "$H164_STOP_TO")" "$(h164_stop_problems "$d")"
+
+FX_STOP=("${H164_STOP[@]}" "" "${H164_STOP[@]}")
+h164_case stop-twice
+assert_eq "HARNESS-164 AC-2 control: a second list after the first is part of the extract" \
+  "$(h164_differs 17 "$H164_STOP_FROM" "$H164_END")" "$(h164_stop_problems "$d")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-164 AC-4 controls: the one-phase command's line"
+
+FX_ONE=()
+h164_case one-missing
+assert_eq "HARNESS-164 AC-4 control: without the line, exactly one report line" \
+  "$(h164_lacks "$H164_ONE")" "$(h164_one_phase_problems "$d")"
+
+FX_ONE=("$H164_ONE" "" "$H164_ONE")
+h164_case one-twice
+assert_eq "HARNESS-164 AC-4 control: the line twice is reported, once" \
+  "$(h164_lacks "$H164_ONE")" "$(h164_one_phase_problems "$d")"
+
+FX_ONE=("$H164_ONE Never do.")
+h164_case one-longer
+assert_eq "HARNESS-164 AC-4 control: the line with more after it is not the whole line" \
+  "$(h164_lacks "$H164_ONE")" "$(h164_one_phase_problems "$d")"
+
 summary "procedure"
