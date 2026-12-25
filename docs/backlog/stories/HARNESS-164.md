@@ -7,7 +7,7 @@ type: feature
 status: todo
 phase: PLANNED
 branch: story/HARNESS-164-complete-story-starts-from-the-story-s-c
-depends_on: []      # none. HARNESS-165 depends on this one. It shares complete-story.md with HARNESS-147, 150 and 167, and procedure.test.sh, reporting.test.sh, the floors files and VERSION with others: collisions, which touches: declares
+depends_on: []      # none. HARNESS-165 depends on this one. HARNESS-147 and 150 wrote complete-story.md and are DONE; HARNESS-167 (PLANNED, blocked on 166) will write it later. It shares procedure.test.sh, reporting.test.sh, the floors files and VERSION with others: collisions, which touches: declares
 touches: [.claude/commands/complete-story.md, .claude/tests/procedure.test.sh, .claude/tests/reporting.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
 required_gates: []  # every gate is unconfigured here; the artifact is judged by the procedure and reporting suites, which CI runs in full on the PR
 ---
@@ -66,55 +66,90 @@ keeps all six, byte for byte, and adds the two that were only in the
 procedure.
 
 **The gate that fails if this story breaks:** every gate in this
-repository's `project.conf` has an empty command. The artifact is judged
-by `bash scripts/selftest.sh procedure reporting`, and CI runs every
-suite on the PR.
+repository's `project.conf` has an empty command (`bash scripts/gates.sh
+--list` prints `<unconfigured>` for all eight, checked 2026-12-25), so no
+gate can. The artifact is judged by two suites, each run on its own:
+`bash scripts/selftest.sh procedure` and `bash scripts/selftest.sh reporting`.
+CI runs every suite on the PR: `.github/workflows/gates.yml` runs
+`bash scripts/selftest.sh --ci` on `pull_request`, and this story's diff
+holds `harness` paths, so `--ci` does not skip.
+
+**What changed between planning and RED (`4986995`, release 165, to
+`c21dc93`, release 184; checked 2026-12-25).** Two stories wrote this
+command and are DONE. HARNESS-150 renamed its argument: every `$1` is
+now `$ARGUMENTS[0]`, the `procedure` suite refuses a `$` followed by a
+digit anywhere in the file, and it requires `$ARGUMENTS[0]` exactly 8
+times. HARNESS-147 added one clause to the "subagent runs them" bullet.
+Neither touched the stop list, the end-report paragraph's wording other
+than the placeholder, the frontmatter or the first `!` line: the stop
+list's extract is the same bytes on both commits (`cksum` 2735853091,
+631 bytes). `advance-story.md` changed in its two placeholder lines
+only. The paragraphs above describe `4986995` and are left as written;
+the criteria and the contract below are against `c21dc93`.
 
 ## Acceptance criteria
 
 - **AC-1 (it continues from where the story is)** — Given
   `.claude/commands/complete-story.md`, when the `procedure` suite reads
-  it, then it holds Contract C-1's paragraph as whole lines: a story at
-  RED, GREEN or GATES is continued from that phase, starting with what
-  the story's record already shows for it and never by repeating a
-  dispatch whose result is recorded and fresh; a story at REVIEW or DONE
-  is not driven, and the command reports that and stops. *Control:* with
-  any one line of the paragraph removed, the assertion for that line
-  fails; the needles are whole lines.
+  it, then it holds Contract C-1's paragraph as whole lines, each exactly
+  once and in C-1's order: a story at RED, GREEN or GATES is continued
+  from that phase, starting with what the story's record already shows
+  for it and never by repeating a dispatch whose result is recorded and
+  fresh; a story at REVIEW or DONE is not driven, and the command reports
+  that and stops. *Control:* a fixture holding the paragraph with any one
+  line removed gives exactly the one report line naming that line; the
+  needles are whole lines.
 - **AC-2 (every stop condition, pinned whole)** — Given the same file,
-  when the suite extracts the lines from `Stop and ask the user only
-  when:` to `Never resolve one of those by guessing in order to keep the
-  loop running.`, then the result equals C-2's text exactly: the six
-  items of `4986995` byte for byte and in order, then C-2's two added
-  items, and nothing else. The comparison is of the whole extract, so a
-  removed item, an added "unless", a reordering or a ninth item fails it.
-  *Control:* DV-1 removes one item and the assertion fails; and the six
-  original items are also asserted, each as a whole line, against
-  `git show 4986995:.claude/commands/complete-story.md`.
+  when the suite extracts the lines from the line that is exactly `Stop
+  and ask the user only when:` to the line that is exactly `Never resolve
+  one of those by guessing in order to keep the loop running.`, both
+  included, then the extract equals C-2's text exactly: the six items the
+  command has today, in order and unchanged except that the full stop
+  closing the sixth becomes a semicolon, then C-2's two added items, and
+  nothing else. The comparison is of the whole extract, so a removed
+  item, an added "unless", a reordering or a ninth item fails it. The
+  expected text is held in the suite, word for word, and never read from
+  git history. *Control:* a fixture holding today's list (C-2's baseline,
+  six items) fails the comparison, and so does one with any single item
+  removed; DV-1 removes one of the six original items from the real file
+  and the assertion fails.
 - **AC-3 (the end report shows what a pause would have shown)** — Given
-  the same file, when the `reporting` suite reads the paragraph that
-  begins `At the end, report:`, then it holds C-3's five report lines as
-  whole lines, in order, and still ends with the output of
-  `bash scripts/plan.sh after $1` relayed as printed. The five lines
-  cover: the tests RED wrote, by file and count; each deferred
-  verification with its result or waiver; every return to RED,
-  adjudication, amendment and contract block RED amended, or `none`; the
-  diff review's verdict and each finding's route; and the gate summary.
-  *Control:* the visible list stays at five items, as `rules.md`,
-  "Reporting to the user" requires; a sixth fails the count.
-- **AC-4 (the one-phase command is untouched, and named)** — Given
-  `.claude/commands/advance-story.md`, then it is byte for byte the file
-  on the story's base. Given `complete-story.md`, then it holds C-4's
-  line naming `/advance-story <id>` as the way to move one phase and
-  stop, and its frontmatter and its two `!` lines are byte for byte the
-  base's. *Control:* `git diff --exit-code <base> -- .claude/commands/advance-story.md`
-  exits 0.
-- **AC-5 (nothing it relied on moved)** — Given the suites that read
-  `complete-story.md` (`attest`, `dispatch`, `phase`, `plan`, `policy`,
-  `procedure`, `reporting`, `run-queue`, `story`), when each runs, then
-  each passes at or above its floor with no floor lowered and no existing
-  assertion edited except those C-5 lists. *Control:* the floors in
-  `.claude/tests/floors.conf`.
+  the same file, when the `reporting` suite reads from the line that
+  begins `At the end, report` to the end of the file, then that region
+  holds C-3's text as whole lines, in order: the opening sentence, the
+  five report lines, and the closing paragraph, whose last paragraph
+  still names `bash scripts/plan.sh after $ARGUMENTS[0]`, relayed as
+  printed, and carries the reference to `rules.md`, "Reporting to the
+  user". The five lines cover: the tests RED wrote, by file and count,
+  with the test for each criterion; each deferred verification with its
+  result or waiver; every return to RED, adjudication, amendment and
+  contract block RED amended, or `none`; the diff review's verdict and
+  each finding's route; and the gate summary, with each gate that failed
+  on the way. *Control:* the region holds exactly five lines beginning
+  `- **`, the cap `rules.md`, "Reporting to the user" sets for a visible
+  list; a fixture with a sixth fails the count, and one with any of the
+  five removed fails that line.
+- **AC-4 (the one-phase command is named, and not changed)** — Given
+  `complete-story.md`, then it holds C-4's line, naming `/advance-story
+  <id>` as the way to move one phase and stop, exactly once as a whole
+  line. Given `.claude/commands/advance-story.md`, then the assertions
+  that already pin it (HARNESS-136 AC-4: its frontmatter, its two `!`
+  lines, no marker line, a body of at most 1,200 bytes; HARNESS-150 AC-1:
+  its `Story:` line) pass with their needles unchanged. Given
+  `complete-story.md`, then it still holds `$ARGUMENTS[0]` exactly 8
+  times and no `$` followed by a digit (HARNESS-150 AC-2, AC-3, needles
+  unchanged): the text this story adds names no placeholder. *Control:*
+  a fixture without C-4's line gives exactly one report line; DV-3 shows
+  the story's diff holds neither `advance-story.md` nor any line of
+  `complete-story.md` above its first paragraph.
+- **AC-5 (nothing it relied on moved)** — Given the nine suites that
+  name `complete-story.md` (`attest`, `dispatch`, `phase`, `plan`,
+  `policy`, `procedure`, `reporting`, `run-queue`, `story`), when each
+  runs, then each passes at or above its floor with no floor lowered and
+  no existing assertion edited or removed: C-5 lists what was measured,
+  and it found none that needs a change. *Control:* the floors in
+  `.claude/tests/floors.conf`, which rise for `procedure` and `reporting`
+  by the assertions this story adds.
 
 ## Contract
 
@@ -124,47 +159,117 @@ RED may amend any block below, in place, with a reason, and GREEN builds
 what the amended block says. The acceptance criteria are frozen; this
 section is not.
 
-**C-1. Continuing a story.** A new paragraph after the one that begins
-`Act as the **lead-po** orchestrator`:
+Every block was re-pinned on 2026-12-25 against `c21dc93` (release 184).
+Each indented block is the text as it goes into the file, less the four
+spaces; a needle is one whole line of it. No block names a placeholder:
+the added text says `<id>`, as the adjudication bullet of this command
+already does, because the `procedure` suite requires `$ARGUMENTS[0]`
+exactly 8 times in this file and refuses `$1` (HARNESS-150 AC-2, AC-3).
+The one `$ARGUMENTS[0]` in C-3 is a span the file holds today.
 
-    **Start where the story is.** A story at PLANNED starts with the
-    PLANNED → RED dispatch below. A story at RED, GREEN or GATES is
-    continued from that phase: read that phase's block, then read what
-    the story already records for it, and do only what is missing.
-    A dispatch whose result is in the story and whose runs
-    `bash scripts/attest.sh check` calls `fresh` is not made again.
-    A phase whose closing run is `stale`, `void` or `none` has not
-    closed, whatever the story says.
-    A story at REVIEW or DONE is not driven: report its phase and its
-    PR, relay `bash scripts/plan.sh $1`, and stop.
+**C-1. Continuing a story.** A new paragraph, after the paragraph that
+ends `test-developer brief is in `PLANNED`).` (line 26 today) and a
+blank line:
 
-**C-2. The stop list.** The six items of `4986995`, unchanged, then:
+    **Start where the story is.** The block printed above is the one that
+    leaves the story's current phase, so a story at RED, GREEN or GATES is
+    continued from there and not started again. First read what the story
+    already records for the phase it is in, and do only what is missing.
+    A dispatch whose result is in the story, and whose runs
+    `bash scripts/attest.sh check` calls `fresh` with the `exit:` its block
+    asks for, is not made again.
+    A phase with no such record has not finished, whatever the frontmatter
+    says: finish it before you leave it.
+    A story at REVIEW or DONE is not driven: report its phase and its PR,
+    relay `bash scripts/plan.sh <id>` as printed, and stop.
 
-    - a diff-review finding or a PR-feedback item is routed `AMEND`: the
-      criterion is the user's to change, under `## Amendments`;
-    - an ADJUDICATE dispatch upholds a claim against an acceptance
-      criterion: the amendment is the user's to approve.
+What stands behind each sentence, checked on 2026-12-25:
 
-The item that today ends the list ends with a full stop; it takes a
-semicolon so the list still reads as one sentence. That one character is
-the only change to an existing item, and AC-2's control compares the six
-with that character normalised. The line `Never resolve one of those by
-guessing in order to keep the loop running.` follows, unchanged.
+- **"The block printed above is the one that leaves the current phase."**
+  `bash scripts/procedure.sh <id> --parts phase` prints the part named
+  for the story's `phase:`, and each part opens with a transition: `RED`
+  is `**RED → GREEN.**`, `GREEN` is `**GREEN → GATES.**`. So a story at
+  GREEN is already handed the steps that check GREEN's closing run, and
+  the earlier draft's "PLANNED → RED dispatch below" is dropped: the
+  PLANNED case needs no sentence, and "below" pointed at a bullet while
+  the block is above.
+- **`fresh` and `exit:`.** `bash scripts/attest.sh check -- <words>`
+  answers `fresh`, `stale`, `void` or `none` and prints `exit:`.
+  `fresh` says the run was made on this tree, not that it passed, and
+  RED's test run is meant to exit non-zero, so the sentence asks for the
+  `exit:` the phase's block asks for and names no number.
+- **"Finish it before you leave it."** What finishing means is the
+  block's own text and is not restated: at RED an empty handoff means
+  the test-developer dispatch (its brief is in the `PLANNED` part, which
+  the paragraph above C-1 already says); at GREEN a record that is not
+  `fresh` is GREEN → GATES step 5.
+- **REVIEW and DONE.** The command's first paragraph ends it at REVIEW.
+  `procedure.md`'s REVIEW part (PR feedback, closing after the merge) is
+  `/advance-story`'s work and stays there; C-1 does not contradict it,
+  it declines it. `bash scripts/plan.sh <id>` prints, for a story at
+  REVIEW, `Recommended: /advance-story <id>` with
+  `<id> is already in REVIEW; advance it to DONE.` and, for a DONE
+  story, `<id> is DONE. Nothing to drive; start the next story.`
+  (measured on HARNESS-174). HARNESS-165 rewords the REVIEW line; C-1
+  says "as printed", so it does not move with it.
 
-The audit's four stops map as follows, and RED asserts each mapped line:
+**C-2. The stop list.** The extract AC-2 compares, whole, 16 lines:
+
+    Stop and ask the user only when:
+
+    - an acceptance criterion is ambiguous and the readings lead to different code;
+    - a required gate fails in a way that needs a product decision, or reports
+      `BLOCKED` for anything other than a tool you can install;
+    - the epic's done-when needs something no story so far delivers, so this story
+      has to close the gap;
+    - the tests turn out to be wrong, so the story must return to RED;
+    - the story is bigger than one cycle and needs splitting;
+    - something outside the story is broken and fixing it would exceed this scope;
+    - a diff-review finding is routed `AMEND`: the criterion is the user's to
+      change, under `## Amendments`;
+    - an ADJUDICATE dispatch upholds a claim against an acceptance criterion:
+      the amendment is the user's to approve.
+
+    Never resolve one of those by guessing in order to keep the loop running.
+
+Baseline: today's extract is 12 lines, 631 bytes, `cksum` 2735853091, on
+`c21dc93` and on `4986995` alike (`cmp` of the two, 2026-12-25). The
+block above is 16 lines, 854 bytes, `cksum` 3868551236. The command to
+take either: `awk '$0 == "Stop and ask the user only when:" { on = 1 } on { print } $0 == "Never resolve one of those by guessing in order to keep the loop running." { on = 0 }' <file> | cksum`.
+The file has LF line endings (`.gitattributes`: `*.md text eol=lf`).
+Each of the two bounding lines occurs exactly once in the file today.
+
+The suite holds the expected extract as a literal, copied from the block
+above, and holds today's 12 lines as a second literal for AC-2's
+control. It does not call `git show`: CI's checkout has the history
+(`gates.yml` sets `fetch-depth: 0`), but a consuming project's vendored
+copy has neither commit, and no suite in `.claude/tests/` reads a real
+commit by its hash. RED checks each literal against the `cksum` above
+before it trusts it.
+
+The only change to an existing item is the last character of the sixth,
+a full stop to a semicolon, so the list still reads as one sentence. The
+earlier draft's first added item also named "a PR-feedback item"; it is
+dropped, because PR feedback arrives at REVIEW, where C-1 says this
+command does not act.
+
+The audit's four stops map as follows; the whole-extract comparison
+covers every row, so RED writes no assertion per row:
 
 | Audit | Line of the list |
 |---|---|
-| a red gate | `a required gate fails in a way that needs a product decision, or reports` ... (item 2) |
-| a BLOCKED gate | the same item: `BLOCKED` for anything other than a tool you can install |
-| a RED route | `the tests turn out to be wrong, so the story must return to RED;` (item 4) |
+| a red gate | item 2, `a required gate fails in a way that needs a product decision, or reports` (see `## Notes`, question 1) |
+| a BLOCKED gate | item 2, its second line |
+| a RED route | item 4, `the tests turn out to be wrong, so the story must return to RED;` |
 | an AMEND route | the first added item |
 | an adjudication | the second added item; a rejected claim is a line in `## Notes` and the run goes on, as today |
 
-**C-3. The end report.** The paragraph `At the end, report:` becomes:
+**C-3. The end report.** The last paragraph of the file, which begins
+`At the end, report:`, is replaced, from that line to the end of the
+file, by:
 
-    At the end, report the PR link, then these five lines, then what to
-    run next:
+    At the end, report the PR link first, then these five lines, each as short
+    as what it reports allows:
 
     - **Tests:** the test files RED wrote or changed, the number of tests
       in each, and for every acceptance criterion the test that covers it.
@@ -174,51 +279,195 @@ The audit's four stops map as follows, and RED asserts each mapped line:
       and contract block RED amended, each in half a line, or `none`.
     - **Review:** the diff review's verdict, and each finding with its
       route and what was done.
-    - **Gates:** the full gate summary, and anything deliberately left out.
+    - **Gates:** the full gate summary, each gate that failed on the way
+      and what fixed it, and anything deliberately left out.
 
-The rest of that paragraph (`bash scripts/plan.sh after $1`, relayed as
-printed; `In flight:`; `rules.md`, "Reporting to the user") is unchanged.
-Each line is read from the story file, which already holds all of it:
-`## Test plan`, `## Deferred verifications`, `## Regressions`,
-`## Amendments`, `## Contract`, the diff-review report and
-`## Gate results`.
+    Last, what to run next: the output of `bash scripts/plan.sh after $ARGUMENTS[0]`, relayed as printed.
+    The story is at REVIEW by then, so it appears under `In flight:`. Report as
+    `rules.md`, "Reporting to the user" says.
 
-**C-4. The other command, named.** One line, after C-1's paragraph:
+- **The last three lines must stay one paragraph, and last.** The
+  `reporting` suite reads the file's last paragraph (the lines after the
+  last blank line) and requires in it both
+  `bash scripts/plan.sh after $ARGUMENTS[0]` and the reference
+  `` `rules.md`, "Reporting to the user" ``; the `procedure` suite
+  requires the span `` `bash scripts/plan.sh after $ARGUMENTS[0]` ``
+  exactly once in the file. Two of the three lines are today's, word for
+  word; the first is today's with `Last, what` in front.
+- **Against `rules.md`, "Reporting to the user".** The PR link first is
+  "lead with the outcome". Five lines is the cap that rule sets for a
+  visible list, and AC-3 counts them. The next action stays last and
+  stays `plan.sh after`'s output. What each line holds is what a pause
+  would have shown, which is what the user "must act on or know in order
+  to trust it"; the closing sentence still sends the wording to the rule,
+  so plain words and "five items, then offer the rest" apply inside each
+  line. A story that reaches this command has fewer than 6 criteria
+  (`AC_MANY` in `plan.sh`), so the Tests line stays inside the cap.
+- **Nothing the old paragraph asked for is lost.** "Every acceptance
+  criterion with the test that covers it" is in the Tests line, "the
+  full gate summary" and "anything you deliberately left out" in the
+  Gates line. The Gates line also names each gate that failed on the way
+  and what fixed it: a failing gate a developer can fix does not stop
+  the run (C-2, item 2), so this is where the user sees it.
+- **Where each line is read from**, all in the story file:
+  `## Test plan`, `## Deferred verifications`, `## Regressions`,
+  `## Amendments`, `## Contract`, `## Diff review`, `## Gate results`
+  and `## Notes`.
 
-    To move one phase and stop, the user runs `/advance-story $1` instead.
+**C-4. The other command, named.** One line, a paragraph of its own
+directly after C-1's:
 
-**C-5. Existing assertions that hold this file's text.** RED greps the
-nine suites of AC-5 for needles into the stop list and the end-report
-paragraph, lists each in the handoff, and edits only those whose needle
-is a line C-2 or C-3 rewrote. `reporting.test.sh` reads the end-report
-paragraph of both commands. HARNESS-147 and HARNESS-150 also write this
-file (GREEN's closing run; the `$1` placeholder): collisions, not
-dependencies. Whichever runs later rebases its needles.
+    To move one phase and stop, the user runs `/advance-story <id>` instead.
+
+**C-5. Who reads this file, measured.** The file with C-1 to C-4 applied
+(190 lines, 12,404 bytes, against 160 and 10,849 today) was put in a
+scratch clone of `c21dc93` on 2026-12-25 and the nine suites that name
+`complete-story.md` were run there, unedited:
+
+| Suite | Result over the new text | Floor |
+|---|---|---|
+| `attest` | 265 passed, 0 failed | 265 |
+| `dispatch` | 355 passed, 0 failed | 355 |
+| `phase` | 158 passed, 0 failed | 158 |
+| `plan` | 318 passed, 0 failed | 318 |
+| `policy` | 44 passed, 0 failed | 44 |
+| `procedure` | 744 passed, 0 failed | 744 |
+| `reporting` | 31 passed, 0 failed | 31 |
+| `run-queue` | 1048 passed, 0 failed | 1048 |
+| `story` | 103 passed, 0 failed | 103 |
+
+Each was run as `bash .claude/tests/<suite>.test.sh` in the clone
+(`attest` also as `bash scripts/selftest.sh attest`, which met its
+floor). The seven that read the body were run again after the Gates line
+took its final wording. The nine are every suite whose source names the
+file (`grep -c complete-story .claude/tests/*.sh`); no other suite reads
+it, and those that touch `.claude/commands/` write fixtures of their own.
+
+So no existing assertion needs a change, and AC-5 says so. What each
+suite reads of this file, by `grep` on `c21dc93`:
+
+- `procedure`: the allowed-tools entries; the `- **GATES → REVIEW`
+  bullet; HARNESS-136 AC-6 (`H136_CS_LINE` once, `H136_CS_SPAN` after
+  `bash scripts/phase.sh set`); HARNESS-150 AC-2 and AC-3
+  (`H150_COUNT=8`, the six `H150_SPANS`, no `$<digit>`, no bare
+  `$ARGUMENTS`). The new assertions go in this suite.
+- `reporting`: the last paragraph, as C-3 says. AC-3's go in this suite.
+- `attest`: the allowed-tools entries, and the body's first bullets
+  (GREEN's closing run, the record check, nothing in front of it).
+- `dispatch`: the GATES → REVIEW bullet (S-4), the `- **PLANNED → RED`
+  bullets, the `- **A claim that the contract` bullet. The added stop
+  item names `ADJUDICATE` in a different bullet, which that guard does
+  not read.
+- `story`: `bash scripts/story.sh section` and its allowed-tools entry.
+- `policy`: no mutation count and no `mutation-tester` in the file.
+- `phase`: the whole file names `bash scripts/plan.sh after`.
+- `plan`: `model: opus` in the frontmatter.
+- `run-queue`: one allowed-tools entry.
+
+No suite pins a line number of this file in an assertion. The two
+mentions (`dispatch.test.sh` line 624, "complete-story.md 45-69";
+`policy.test.sh` line 327, "complete-story.md:75") are comments that
+say where a text was copied from at an older release. No suite compares
+the whole file, caps its size or word count, or holds a golden of it;
+`.claude/tests/rules-corpus.txt` holds `CLAUDE.md` and `rules.md` text
+only. `floors.conf` and `floors.test.sh` each hold `procedure 744` and
+`reporting 31`; both rise by the assertions RED adds, in both files.
+`.claude/harness/VERSION` goes from 184 to the next free number, or
+`check-boundaries.sh` refuses the harness change.
+
+Other text that describes this command and is NOT changed here:
+`scripts/plan.sh` line 282 still prints "complete-story drives a cycle
+from the start" for a story in flight, which this story makes untrue
+until HARNESS-165 lands (it depends on this one, and that line is its
+AC-1). `README.md` line 119 ("stops only for gate failures and genuine
+ambiguity") stays true.
+
+HARNESS-167 (PLANNED, blocked on HARNESS-166) will write the GATES →
+REVIEW bullet of this file: a collision that `touches:` declares, in a
+part this story does not edit. Whichever lands later rebases.
 
 **C-6. Oracle partition.** Every criterion is **mechanical**: this is
-prompt text, pinned as whole lines. Nothing here can test that a model
-obeys it; DV-2 is the one observation of that.
+prompt text, pinned as whole lines and whole extracts. Read the text out
+of C-1 to C-4; do not reword it in the suite. Nothing is **settled** by
+a number except the two it reads out: `H150_COUNT` stays 8, and AC-3's
+count is 5. Nothing is **oracle-free**: no suite can test that a model
+obeys the text, and DV-2 is the one observation of that.
+
+**C-7. Assertions that pass on arrival.** Written as C-1 to C-4 say,
+each new real-tree assertion fails in RED, because the text is not there
+yet: C-1's and C-4's lines are absent, the extract has 12 lines and not
+16, and the end-report region has no line beginning `- **`. RED confirms
+that in the handoff, assertion by assertion. One that passes on arrival
+(for example a separate check that an original stop item is still
+present) is owed its own mutation by `rules.md`, so RED does not add
+one: the whole-extract comparison already covers it, and DV-1 shows it.
 
 ## Deferred verifications
 
-**DV-1. The defect put back.** With the `BLOCKED` item deleted from the
-stop list, AC-2's whole-extract assertion **must** fail. RED can run the
-suite but not this mutation to its end: in RED the two added items are
-not there, so the extract already differs. **Owner: GATES.**
-`bash scripts/mutate.sh .claude/commands/complete-story.md '<expression>' -- bash scripts/selftest.sh procedure`.
-Paste the failing assertion and the restore line here.
+**DV-1. The defect put back.** With the second line of the `BLOCKED`
+item deleted from the real `complete-story.md`, AC-2's whole-extract
+assertion over the real tree **must** fail, and the suite must be green
+again once the file is back. This is the story's one "defect put back",
+and its probe against a real line of the tree. RED cannot run it to its
+end: in RED the two added items are absent, so the extract differs
+before anything is mutated. **Owner: GATES.**
+`bash scripts/mutate.sh .claude/commands/complete-story.md '/^  .BLOCKED. for anything other than a tool you can install;$/d' -- bash scripts/selftest.sh procedure`
+The expression matches exactly one line of the file on `c21dc93`
+(`grep -c`, 2026-12-25); the dots stand for the two backticks. Paste
+here, as a block: the failing assertion's name, the suite's count line,
+and the line `mutate.sh` prints when it has restored the file.
 
 **DV-2. One run from the middle, observed.** No suite can show that an
-orchestrator follows C-1 and C-3. This story is itself moved to RED with
-`/advance-story HARNESS-164` and then driven with
-`/complete-story HARNESS-164`, which starts mid-cycle. Its end report
-**must** carry C-3's five lines, and it **must not** have repeated the
-RED dispatch. One run is one observation, not a proof. **Owner: REVIEW.**
-Paste the five lines of the report as sent, and the story's `Resolved:`
-lines showing one RED dispatch.
+orchestrator follows C-1 and C-3, and the run that plans this story
+cannot show it either: a command's text is expanded when it is typed,
+so a `/complete-story` typed before GREEN has written the new text runs
+the old one. So the order is fixed. This story goes PLANNED → RED and
+RED → GREEN with `/advance-story HARNESS-164`, twice. When the second
+has ended, the story is at GREEN, the GREEN dispatch's closing run is
+recorded, and the new text is on disk in this checkout. The user then
+types `/complete-story HARNESS-164`. Three things **must** hold:
+(a) the command text that session received holds the line that begins
+`**Start where the story is.**`; if it does not, the client loaded the
+command before GREEN wrote it, nothing was observed, and the session
+says so and stops for the user to type it again in a new session;
+(b) no second GREEN dispatch is made: under `**Resolved:**` in
+`## Model guidance` there is exactly one `GREEN` line before the first
+`GATES` or `DIFF-REVIEW` line, unless a diff-review finding routed one;
+(c) the end report carries C-3's five labelled lines, in C-3's order,
+between the PR link and the next action.
+Either of (b) and (c) can fail, and a failure is a finding against the
+text, recorded here as it happened. One run is one observation, not a
+proof. **Owner: REVIEW.** The session that ran the command pastes here,
+as a block, the five lines of the report as sent and the `Resolved:`
+lines, in a commit to the open PR that changes this file only.
+`check-boundaries.sh` runs before that report exists and cannot wait
+for this entry: it reads this section as a whole and is satisfied by
+DV-1's and DV-3's blocks. So this entry is the orchestrator's to keep,
+and REVIEW → DONE does not close the story while it is empty.
+If the user drives the rest of the story a phase at a time instead, this
+entry cannot run: write that it is given up and why, in the word
+`check-boundaries.sh` looks for, and name HARNESS-165's first run from
+the middle as the observation that replaces it.
 
-Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
-put back". DV-2 costs nothing the story would not run anyway.
+**DV-3. The story's diff leaves the other files alone.** AC-4 says the
+one-phase command is not changed, which is a claim about this story's
+diff and not about the tree, so no suite can hold it. Both commands
+**must** hold, on the tree GATES judges:
+`git diff --exit-code "$(git merge-base origin/main HEAD)" -- .claude/commands/advance-story.md .claude/harness/procedure.md scripts/plan.sh`
+exits 0 and prints nothing, and
+`git diff -U0 "$(git merge-base origin/main HEAD)" -- .claude/commands/complete-story.md | grep '^@@'`
+prints three hunk headers whose old-file line numbers are 27 or later
+(the frontmatter, the `Story:` line and the two `!` lines are lines 1 to
+12). Measured on the scratch copy that C-5 describes: `-27,0`, `-148`
+and `-156,3`. RED cannot run it: its diff holds no change to the command
+yet. **Owner: GATES.** Paste both outputs here, as a block. No mutation.
+
+Budget (`rules.md`, "Mutation work per story"): one mutation, DV-1. It
+is the "defect put back" for the central claim, that no stop condition
+can be dropped unseen, and it mutates a real line of the tree, which is
+what a rule over the tree owes. No test of this story is written against
+text that already exists (C-7), so nothing more is owed. DV-2 and DV-3
+mutate nothing.
 
 ## Amendments
 
@@ -279,18 +528,23 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED, the re-plan (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports; no override. The orchestrator checked C-2's two baselines (`cksum` 2735853091 over the file, 3868551236 over the block).
 
 ## Out of scope
 
-- **`scripts/plan.sh`.** What it recommends is HARNESS-165.
+- **`scripts/plan.sh`.** What it recommends is HARNESS-165. Until that
+  lands, its in-flight line still says "complete-story drives a cycle
+  from the start" (Contract C-5).
 - **A pause inside `/complete-story`**, by flag or by default. Context
   says why. If the user wants one, it is a new story and a new decision.
 - **Making every red gate a stop.** Not what the command does today and
-  not what the audit decided.
+  not what this story plans; `## Notes`, question 1, puts it to the user.
 - **`procedure.md` and `advance-story.md`.** The per-phase procedure is
-  the same for both commands and does not change.
+  the same for both commands and does not change (DV-3).
+- **What happens at REVIEW.** PR feedback and closing after the merge
+  stay with `/advance-story`; this command reports and stops there.
+- **A placeholder in the added text.** `H150_COUNT` stays 8.
 - **Bootstrap and many-criteria stories.** `plan.sh` keeps them on
   `/advance-story` (HARNESS-165, AC-2).
 
@@ -408,3 +662,67 @@ name, below the table.
   audit's words are "a red gate". This story keeps today's rule, where
   only a gate failure that needs a product decision stops the run. If the
   user wants every red gate to stop it, C-2 changes before RED.
+- **Re-planned 2026-12-25** against `c21dc93` (release 184) by a
+  `lead-po` dispatch on the PLANNED row, before RED. The story was cut on
+  `4986995` (release 165). What changed, and why:
+  - **Placeholders.** HARNESS-150 (DONE) made the file's argument
+    `$ARGUMENTS[0]` and has the `procedure` suite refuse `$1` and require
+    exactly 8 `$ARGUMENTS[0]`. C-1 and C-4 named `$1`. They now say
+    `<id>`, AC-3 names `bash scripts/plan.sh after $ARGUMENTS[0]`, and no
+    HARNESS-150 assertion is edited. An argument typed with words after
+    it is therefore no concern of the added lines.
+  - **AC-2's control read git history.** `git show 4986995:...` works in
+    CI (`fetch-depth: 0`) and not in a consuming project's vendored copy,
+    and no suite reads a real commit. The six items are a literal in the
+    suite, checked against a `cksum` taken here (C-2). AC-2 also said the
+    six are "byte for byte" while C-2 changed one character; it now says
+    which character.
+  - **AC-4 compared with "the story's base".** No suite knows a base, and
+    after the merge `main` is the base, so the control would pass on
+    anything. The tree part is now the pins that already hold
+    `advance-story.md` (HARNESS-136 AC-4, HARNESS-150 AC-1); the diff
+    part is DV-3, run once at GATES. The frontmatter pin on
+    `complete-story.md` is dropped as a new assertion: it would pass on
+    arrival and owe a mutation, and other suites already hold its
+    entries.
+  - **AC-3 named a paragraph "that begins `At the end, report:`"**,
+    which C-3 rewrites. It names the region from `At the end, report` to
+    the end of the file, and requires the closing lines to stay the last
+    paragraph, which is what the `reporting` suite already reads.
+  - **C-1** lost "PLANNED → RED dispatch below" and gained the reason a
+    mid-cycle start is safe (the printed block is the one that leaves the
+    phase), the `exit:` clause, and "as printed" for `plan.sh`.
+  - **C-2** lost "or a PR-feedback item": that arrives at REVIEW, where
+    this command does not act.
+  - **C-3** is written out whole, and its Gates line names each gate
+    that failed on the way and what fixed it.
+  - **C-5** is a measurement and no longer a job for RED: the nine
+    suites pass, unedited, over the file with the new text.
+  - **DV-2** could not observe what it said: `/complete-story` typed
+    right after RED expands the old text. It now runs after GREEN, with a
+    check that the session received the new text. DV-3 is new.
+  - **AC-5** says no existing assertion is edited, where it said "except
+    those C-5 lists".
+- **For the orchestrator, about DV-2.** After RED → GREEN,
+  `bash scripts/plan.sh HARNESS-164` will still recommend
+  `/advance-story` (that is HARNESS-165's to change). For this story the
+  next action to give the user at that point is `/complete-story
+  HARNESS-164`, and the reason to say with it is DV-2. Do not type it or
+  simulate it yourself: the observation is of a command the user typed.
+- **The DV section avoids one word on purpose.** `check-boundaries.sh`
+  accepts the section as soon as it holds the word it looks for in a
+  waiver, anywhere, or one fenced or four-space block. Until an entry has
+  its result, neither may appear in that section.
+- **Question 1 for the user, open (asked at planning, 2026-12-08, and
+  not yet answered).** The audit's words for the first stop are "a red
+  gate". Today, and in this plan, a failing gate does not stop the run:
+  it goes to a developer, who fixes it, and the run goes on; it stops
+  only when the fix needs a product decision or the gate could not start
+  (`BLOCKED`). This plan keeps that and adds the failed gate to the end
+  report (C-3, the Gates line). The other answer is that every failing
+  gate stops the run and asks. That brings back a pause on each such
+  failure, which is the cost this story removes, and changes C-2's item
+  2 and AC-2's expected text. It must be settled before RED, because the
+  criteria freeze there.
+  **Answered by the user, 2026-12-25: "Only when needed".** The plan
+  stands as written; C-2 and AC-2 do not change.
