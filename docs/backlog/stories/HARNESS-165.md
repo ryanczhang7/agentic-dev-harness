@@ -4,8 +4,8 @@ title: plan.sh recommends complete-story for a story in flight and for one with 
 slug: plan-sh-recommends-complete-story-for-a
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-165-plan-sh-recommends-complete-story-for-a
 depends_on: [HARNESS-164]      # true ordering: the command has to say how it continues a story before plan.sh recommends it for one. HARNESS-164 is DONE (release 185). VERSION and the two floors files collide with HARNESS-166, 168 and 175, which touches: declares
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -426,6 +426,19 @@ otherwise GATES writes one that changes only C-1's command.
 so a wrong guess shows. Paste the failing assertion and the restore line
 here.
 
+
+**DV-1 result (GATES, 2026-12-25): passed.** The planned expression changed
+line 318 of `scripts/plan.sh` and no other; AC-1's three assertions went red,
+with every assertion that relays the same answer:
+
+    FAIL HARNESS-165 AC-1: a feature at RED is recommended complete-story, a deferred verification or not
+    FAIL HARNESS-165 AC-1: a fix at GREEN is recommended complete-story
+         expected: complete-story	Q-green is in GREEN; run it on to REVIEW from there. /advance-story Q-green moves it one phase and stops.|0
+         actual:   advance-story	Q-green is in GREEN; run it on to REVIEW from there. /advance-story Q-green moves it one phase and stops.|0
+    FAIL HARNESS-165 AC-1: a chore at GATES is recommended complete-story
+    plan: 324 passed, 14 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_plan.sh.20261225T211948Z.530.bak) ===
+
 **DV-2. The refusal this story leans on, probed on the real script.**
 With the "no result and no waiver" refusal removed from
 `scripts/check-boundaries.sh` (the real line, 635 at `19afabb`, the only
@@ -439,6 +452,34 @@ the PR merges. **Owner: GATES.**
 Checked at PLANNED on a stream, not on the file: the expression changes
 line 635 and no other. Paste the failing assertions and the restore line
 here.
+
+
+**DV-2 result (GATES, 2026-12-25): passed, on a second expression.** The
+planned one does not remove the refusal: it turns `problem` into `ok` and
+keeps the words. Line 1020's assertion went red and line 961's stayed green:
+
+    FAIL AC-2: the 3h refusal is exactly the line the contract gives, naming what counts
+    FAIL AC-3 (d): and the refusal is AC-2's whole line
+    FAIL HARNESS-062 AC-3: and the refusal is the whole 3h line
+    boundaries: 748 passed, 3 failed
+
+Line 961 stays green because the suite's `refused` helper looks for the
+words anywhere in the output and for a non-zero exit, and its fixture exits
+non-zero for another reason (no `## Gate results`). The condition above is
+the refusal removed, so it was run again with the line replaced by `:`,
+`s/^    problem "story \$sid: ## Deferred verifications has no result and no waiver.*$/    :/`,
+which changes line 635 and no other. Both assertions C-5 names went red:
+
+    FAIL named, owned, and never run
+         expected a refusal saying: no result and no waiver
+    FAIL AC-2: a result reported in prose with inline backticks is refused
+    FAIL AC-2: the 3h refusal is exactly the line the contract gives, naming what counts
+    FAIL AC-3 (d): output quoted in inline backticks within prose is refused
+    FAIL AC-3 (d): and the refusal is AC-2's whole line
+    FAIL HARNESS-062 AC-3: 'unwaived' is not a waiver, so the entry has no result and no waiver
+    FAIL HARNESS-062 AC-3: and the refusal is the whole 3h line
+    boundaries: 744 passed, 7 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_check-boundaries.sh.20261225T213944Z.1471.bak) ===
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
 put back". DV-2 is one more than the default, and the reason is that this
@@ -511,6 +552,7 @@ name, below the table.
 - PLANNED, second dispatch (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Applied the user's answers to D-1 to D-3 and planned HARNESS-175.
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW, round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 
 ## Out of scope
 
@@ -945,6 +987,47 @@ were not run. `check-boundaries.sh` and every test file are as RED left them.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Diff review, round 1 (2026-12-25)
+
+Reviewer: fresh `lead-po` dispatch on the DIFF-REVIEW row, running as Fable 5.2 (`claude-fable-5-2`). No file changed, nothing committed, no phase set.
+
+What this change does: `scripts/plan.sh next` now recommends `/complete-story` for a story at RED, GREEN or GATES, and for a PLANNED story that carries deferred verifications, counting the `**DV-n` entries in its reason. Bootstrap stories, stories with 6 or more criteria, stories at REVIEW and stories in any other phase stay on `/advance-story`, each with its own reason line. The `In flight:` block of `plan.sh after` prints the command `next` gives each story, where it used to print `/advance-story` for all of them.
+
+What I checked: the whole diff `19afabb...HEAD` and the uncommitted story change, read against Contract C-0 to C-10. No finding.
+
+- **Order of tests in `cmd_next`.** It matches C-order steps 1 to 8, and every printed line matches its contract block.
+- **Callers.** I read each one: `cmd_both`, `story_walk`, the three call sites in `cmd_after`, and `cmd_show` and `recommended` in `scripts/phase.sh`.
+  - Each takes field 1, or field 1 and the rest; the one-line `<command><TAB><reason>` shape is unchanged.
+  - `story_walk` drops DONE and blocked stories before the `In flight:` block, so that block only ever prints one of the two commands.
+  - The new `cmd_next` call there runs in a command substitution, so its `local k` cannot disturb the loop counter.
+- **Prose.** Nothing in `README.md`, `CLAUDE.md`, `rules.md`, `procedure.md`, the commands, skills or agents states the old rule. The new REVIEW and "RED, GREEN or GATES only" lines agree with `.claude/commands/complete-story.md`, "Start where the story is".
+- **Tests.** I looked for a branch that could break unnoticed and found none. Each of these has an assertion that compares the whole line:
+  - REVIEW asked before type; type asked before the criteria count; the count asked before the phase;
+  - SCAFFOLD advancing to GATES, and the "the next phase" fallback;
+  - the three forms of the count (none, 1, 2 or more);
+  - the count's anchor, optional dash and leading space, comment stripping, and its limit to the one section;
+  - the command per story in the `In flight:` block (W, Y and Z get different commands).
+- **Floors.** Counting the diff gives plan +20 (19 in the new describe, 1 for the `after` report) and phase +1, which is what `floors.conf` and `floors.test.sh` say.
+- **Inputs of my own, in a scratch copy (since deleted).** All answered as the contract says:
+  - a section with tab-dashed, dashed, indented and two-digit `**DV-` entries, plus a `* **DV-` and a `### DV-` line, counted 4;
+  - a comment-only section read "nothing deferred"; an entry after an inline comment counted 1;
+  - a `spike` at GREEN got `complete-story`; a bootstrap at RED got `advance-story` to GREEN;
+  - `phase: IDLE` and `phase: green` got C-2's third line;
+  - a story file with CRLF line endings at GREEN answered correctly;
+  - `plan.sh after` and `phase.sh board` on that backlog gave each row the command `next` gave it.
+- **The real tree, read-only.**
+  - `plan.sh next HARNESS-165` prints `complete-story ... is in GATES`.
+  - HARNESS-166 reads "3 deferred verifications" and HARNESS-175 reads 2, each matching the entry heads in its section.
+  - `plan.sh after HARNESS-164` prints `In flight: HARNESS-165 (GATES)  /complete-story HARNESS-165`.
+- **HARNESS-175's plan.** It does not contradict this story. It leaves `scripts/plan.sh` alone, says C-4's "(a result or a waiver in the section)" stays accurate, and declares the collision on `VERSION` and the two floors files in `touches:`. It says VERSION is 185 "today", which this story makes 186; its C-8 already says "the next free release".
+- **DV-2's follow-up in `## Notes`.** The `refused` helper in `boundaries.test.sh` passes when the words appear on an `ok` line. That is in a suite this story does not write, and it is correctly left to HARNESS-175.
+
+Not checked: I ran no suite, because a self-test was running in this worktree; the 338 and 159 counts and the DV-1 and DV-2 mutation outputs are taken from the story's records and the attested runs, not reproduced.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1084,3 +1167,7 @@ criterion written before the freeze and needs no `## Amendments` entry.
   keeps them, AC-4 there).
 - RED (2026-12-25), checked by the orchestrator: the whole test diff read; all three attested runs `fresh`, none re-run. From the log: `plan` 306 passed, 32 failed, `phase` 158 passed, 1 failed, `floors` 9 passed; every failure shows the old `advance-story` answer beside the wanted one. `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured. `mutate.sh --check` clean.
 - GREEN (2026-12-25), checked by the orchestrator: the whole diff read against C-0 to C-6; both attested runs `fresh`, exit 0, none re-run. Seven suites, 1266 assertions, 0 failed (`plan` 338, `phase` 159). `gates.sh` passed with 0 gates run, 7 unconfigured, so the suites are the evidence. An earlier closing run failed one `grep-count` assertion: the first DV count added a `grep -c ... || true` line, and that suite pins how many the tree has; the count is awk now. On the real tree `plan.sh next` answers `complete-story` for this story at GREEN.
+- GATES (2026-12-25): GREEN's full gate run stands, tree e6539734d0ee033cb3d0d3db4721b8e3eac290fa; not run again. `mutate.sh --check` clean after three mutations (DV-1, DV-2 twice; the second DV-2 because the planned expression kept the refusal's words).
+- Follow-up seen in DV-2, not this story's (`boundaries.test.sh` is out of scope): `refused` in that suite passes when the words are printed on an `ok` line, because its fixtures exit non-zero for a missing gate record. HARNESS-175 writes that suite and is the place for it.
+- `selftest-needed.sh --floors` names `floors`, `phase` and `plan`. Not run one by one again: GREEN's attested seven-suite run holds all three, passing and at their floors, and `attest.sh check` calls it `fresh` on this tree.
+- Self-test at GATES → REVIEW (2026-12-25), attested `fresh`, exit 0, duration 451s: `selftest: --changed — 17 of 38 suite(s) selected: dispatch doctor floors grep-count host-load lib phase phase-guard plan procedure refresh reporting rules-trim security-audit shipped-docs sigpipe worktree`; `17 harness suite(s) passed.` 3713 assertions, every floor met. Local, Windows host.
