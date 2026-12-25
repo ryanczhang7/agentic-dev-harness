@@ -1,0 +1,73 @@
+# ci-local: not replayed (a subset of the gates.yml self-test, on another OS)
+name: selftest-windows
+
+# THE CHANGED SUITES, ON WINDOWS. gates.yml runs the harness's self-test on
+# Ubuntu; this job runs the suites a pull request can break under the Git for
+# Windows that .claude/harness/git-bash.conf records, which is the run
+# `bash scripts/selftest.sh --changed` makes on a Windows machine.
+#
+# THIS REPOSITORY'S OWN. Windows minutes are free on a public repository only,
+# so the job does not run on a private one. A project built on this harness
+# deletes this file and .claude/harness/git-bash.conf in its bootstrap story.
+#
+# No path or branch filter: a filtered-out check never reports, and nobody can
+# wait for a check that never reports. Line 1 is what scripts/ci-local.sh reads
+# to leave this file out of the local replay, and it counts on line 1 only. The
+# suite `ci-local` pins this file's shape.
+on:
+  pull_request:
+  workflow_dispatch:
+
+# `pull_request` runs for forks too. The job reads the repository, nothing else.
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  selftest-windows:
+    if: github.event.repository.private == false
+    runs-on: windows-latest
+    # A job that gets here is a finding, not a number to raise.
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # fetch-depth: 0 because the last step asks for the merge base with
+      # origin/<base>, which a shallow checkout does not have.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # The URL and git-bash.conf change together. Nothing runs the download
+      # before the line after `curl` has passed, and everything goes under
+      # $RUNNER_TEMP: an untracked file in the checkout is a changed path to
+      # selftest-needed.sh. `bin` is written last because the runner searches
+      # $GITHUB_PATH newest first for the `bash` of the later steps, and
+      # bin\bash.exe is the launcher that sets MSYSTEM.
+      # The directory is not named recorded-git: beside recorded-git.exe, cygpath
+      # answers that name with the .exe on it.
+      - name: Install the recorded Git for Windows
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/recorded-git.exe" https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/PortableGit-2.55.0.5-64-bit.7z.exe
+          bash scripts/doctor.sh --verify-sha256 "$RUNNER_TEMP/recorded-git.exe"
+          "$RUNNER_TEMP/recorded-git.exe" -o"$(cygpath -w "$RUNNER_TEMP/portable-git")" -y
+          cygpath -w "$RUNNER_TEMP/portable-git/cmd" >> "$GITHUB_PATH"
+          cygpath -w "$RUNNER_TEMP/portable-git/bin" >> "$GITHUB_PATH"
+
+      # What proves the step above worked, before any suite runs.
+      - name: The shell is the recorded one
+        run: |
+          command -v bash git; uname -s; git config --show-origin --get core.autocrlf || true
+          bash scripts/doctor.sh --git-bash
+
+      # selftest-needed.sh first: `--changed` exits 1 when it selects nothing,
+      # and a pull request with no harness path must pass here. Only its exit 1
+      # (skip) passes without a run; a usage error or a kill fails the step.
+      - name: Harness self-test, the suites this change can break
+        env:
+          SELFTEST_JOBS: 4
+        run: if [ -z "${GITHUB_BASE_REF:-}" ]; then bash scripts/selftest.sh; elif bash scripts/selftest-needed.sh "origin/$GITHUB_BASE_REF"; then bash scripts/selftest.sh --changed "origin/$GITHUB_BASE_REF"; else [ "$?" = 1 ]; fi

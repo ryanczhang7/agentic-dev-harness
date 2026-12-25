@@ -5,7 +5,7 @@ slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -211,9 +211,9 @@ where Windows minutes bill at twice the rate.
             run: |
               curl -fsSL --retry 3 -o "$RUNNER_TEMP/recorded-git.exe" https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/PortableGit-2.55.0.5-64-bit.7z.exe
               bash scripts/doctor.sh --verify-sha256 "$RUNNER_TEMP/recorded-git.exe"
-              "$RUNNER_TEMP/recorded-git.exe" -o"$(cygpath -w "$RUNNER_TEMP/recorded-git")" -y
-              cygpath -w "$RUNNER_TEMP/recorded-git/cmd" >> "$GITHUB_PATH"
-              cygpath -w "$RUNNER_TEMP/recorded-git/bin" >> "$GITHUB_PATH"
+              "$RUNNER_TEMP/recorded-git.exe" -o"$(cygpath -w "$RUNNER_TEMP/portable-git")" -y
+              cygpath -w "$RUNNER_TEMP/portable-git/cmd" >> "$GITHUB_PATH"
+              cygpath -w "$RUNNER_TEMP/portable-git/bin" >> "$GITHUB_PATH"
           - name: The shell is the recorded one
             run: |
               command -v bash git; uname -s; git config --show-origin --get core.autocrlf || true
@@ -758,6 +758,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports. Re-planned against `38f5a34`. The user's answers matched what it had written, so the orchestrator (Opus 5.6, `claude-opus-5-6`) closed the open-question wording itself, with no second dispatch; no criterion's demand and no contract block changed.
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -980,6 +981,89 @@ have refused the right download), C-10 (RED raised the floors).
 `.claude/tests/doctor.test.sh`, `.claude/tests/floors.conf`,
 `.claude/tests/floors.test.sh`, and this file.
 
+### GREEN
+
+Run on the model Opus 5.6 (`claude-opus-5-6`), 2026-12-25. Both suites
+execute what the floors say: `ci-local: 78 passed, 0 failed`, `doctor: 303
+passed, 0 failed`. The closing runs are recorded by `attest.sh`; the dispatch
+reported their words and results.
+
+**One contract mechanism did not hold, and the workflow departs from C-1's
+text there.** C-1 unpacks to `$RUNNER_TEMP/recorded-git`, beside the download
+`$RUNNER_TEMP/recorded-git.exe`. MSYS `cygpath` answers a name with the `.exe`
+on it when only that file exists, so the archive would have been told to
+unpack into its own path. Measured here, the same call twice, `rt` standing in
+for `$RUNNER_TEMP`:
+
+```
+with recorded-git.exe there:  ...\rt\recorded-git.exe
+without it:                   ...\rt\recorded-git
+```
+
+The directory is now `portable-git`, in the three lines that name it. The
+shape check reads the download's name and not the directory's, so no test
+moves; C-1's block still shows the old name. The install step's own lines were
+then run as Actions runs them (`bash --noprofile --norc -e -o pipefail`), with
+a stand-in for `curl` that writes a small script, in a scratch copy of the
+tree. Recorded bytes: verified, run with `-o...\rt\portable-git -y`, exit 0.
+Wrong bytes: the `MISMATCH` row, exit 1, and the download never ran. The
+archive itself has not been seen to unpack; that is still the first run's.
+
+**Controls, against the shipped scripts.** This machine, this tree:
+
+```
+$ bash scripts/doctor.sh --git-bash            (exit 0)
+  ok       git-bash     git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10, as recorded
+$ bash scripts/doctor.sh                       (exit 0; the rows in question)
+  ok       bash ver     5.3.15
+  ok       git-bash     git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10, as recorded
+  ok       harness ver  187 (2026-12-25)
+  ok       ci           runs the self-test, the gates and the boundaries check
+```
+
+Plain `doctor.sh` in a scratch copy of the tree with one gate command
+configured, one condition changed at a time:
+
+```
+MSYS, BOOTSTRAPPED=no, record says bash 5.2.37: exit 1, `1 thing(s) missing.`
+  STALE    git-bash     recorded bash 5.2.37, found 5.3.15
+               the Windows CI job installs the recorded one: update .claude/harness/git-bash.conf to this machine, or run the self-test locally before a PR
+same, uname -s Linux: exit 0, 0 line(s) naming git-bash
+same, BOOTSTRAPPED=yes: exit 0, 0 line(s) naming git-bash
+same, no record: exit 0, 0 line(s) naming git-bash
+```
+
+The 14 workflow-shape controls, from `VERBOSE=1 bash
+.claude/tests/ci-local.test.sh`:
+
+```
+ok   HARNESS-166 AC-1 control: C-1's own text deviates nowhere
+ok   HARNESS-166 AC-1 control: --ci in place of --changed is named
+ok   HARNESS-166 AC-1 control: a paths: filter is named
+ok   HARNESS-166 AC-1 control: any status of selftest-needed.sh let through is named
+ok   HARNESS-166 AC-1 control: a missing marker is named
+ok   HARNESS-166 AC-1 control: another trigger is named
+ok   HARNESS-166 AC-1 control: a wider token is named
+ok   HARNESS-166 AC-1 control: another concurrency group is named
+ok   HARNESS-166 AC-1 control: a job that also runs on a private repository is named
+ok   HARNESS-166 AC-1 control: a shallow checkout is named
+ok   HARNESS-166 AC-1 control: a verify line whose failure is swallowed is named
+ok   HARNESS-166 AC-1 control: a download run before it is verified is named
+ok   HARNESS-166 AC-1 control: a job that never checks its shell is named
+ok   HARNESS-166 AC-1 control: a self-test step whose failure does not count is named
+```
+
+RED's table of dropped conditions was not repeated: it needs a mutated tree,
+and the cases it names pass on the shipped scripts.
+
+**For GATES.** DV-2 will turn one more assertion red than the handoff lists:
+`AC-4: another file: the MISMATCH row`. `--verify-sha256` compares through
+`gb_same` too, because C-3 makes it the only place a recorded value meets a
+found one. `BOOTSTRAPPED` is read once, earlier, not copied; the
+`sigpipe.test.sh` addresses are now `ci-local.sh:219`, `doctor.sh:159` and
+`doctor.sh:139`. `settings` and `lib` were added to the closing suites: they
+read the real `README.md` and `VERSION`.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -1020,10 +1104,21 @@ have refused the right download), C-10 (RED raised the floors).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-25T23:47:09Z
+    commit: 2fdf2d2 (working tree had uncommitted changes)
+    tree:   7167061f1b66dd06122dddfeeb10e12bbb39327d
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1143,3 +1238,4 @@ choice the criteria do not make. For the user to overrule.**
   calls them. Cutting `doctor.sh --git-bash` into a story of its own
   would ship an option nothing calls.
 - RED (2026-12-25), checked by the orchestrator: the whole test diff read; all three attested runs `fresh`, none re-run. From the log: `ci-local` 66 passed, 12 failed, `doctor` 275 passed, 28 failed, `floors` 9 passed; each failure is for a missing file, option or rule. `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured. `mutate.sh --check` clean. DV-4 will also turn the workflow-shape assertion red, since that reads line 1 (the dispatch's report; not in its handoff).
+- GREEN (2026-12-25), checked by the orchestrator: every changed file read against the contract; both attested runs `fresh`, exit 0, none re-run (`ci-local` 78, `doctor` 303, `floors` 9, `gates` 1242, `grep-count` 38, `lib` 356, `settings` 111, `sigpipe` 91, 0 failed; `gates.sh` 0 ran, 7 unconfigured). One contract line was corrected in place: C-1 unpacked to `$RUNNER_TEMP/recorded-git`, and beside `recorded-git.exe` `cygpath -w` answers that name with `.exe` on it. Reproduced by the orchestrator on a fresh directory; `portable-git` does not have the problem. No criterion, threshold or test names the directory, so nothing else moved.
