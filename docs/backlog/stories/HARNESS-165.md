@@ -4,8 +4,8 @@ title: plan.sh recommends complete-story for a story in flight and for one with 
 slug: plan-sh-recommends-complete-story-for-a
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-165-plan-sh-recommends-complete-story-for-a
 depends_on: [HARNESS-164]      # true ordering: the command has to say how it continues a story before plan.sh recommends it for one. HARNESS-164 is DONE (release 185). VERSION and the two floors files collide with HARNESS-166, 168 and 175, which touches: declares
 touches: [scripts/plan.sh, .claude/tests/plan.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1171,3 +1171,4 @@ criterion written before the freeze and needs no `## Amendments` entry.
 - Follow-up seen in DV-2, not this story's (`boundaries.test.sh` is out of scope): `refused` in that suite passes when the words are printed on an `ok` line, because its fixtures exit non-zero for a missing gate record. HARNESS-175 writes that suite and is the place for it.
 - `selftest-needed.sh --floors` names `floors`, `phase` and `plan`. Not run one by one again: GREEN's attested seven-suite run holds all three, passing and at their floors, and `attest.sh check` calls it `fresh` on this tree.
 - Self-test at GATES → REVIEW (2026-12-25), attested `fresh`, exit 0, duration 451s: `selftest: --changed — 17 of 38 suite(s) selected: dispatch doctor floors grep-count host-load lib phase phase-guard plan procedure refresh reporting rules-trim security-audit shipped-docs sigpipe worktree`; `17 harness suite(s) passed.` 3713 assertions, every floor met. Local, Windows host.
+- DONE (2026-12-25): PR https://github.com/ryanczhang7/agentic-dev-harness/pull/260 merged as 9b33aa9. CI on ad56989: `boundaries` 4 s, `gates` 3m25s, all 38 suites, 11,637 assertions; the workflow sets no `timeout-minutes`, so no pass was near a limit. No PR comment or review.
