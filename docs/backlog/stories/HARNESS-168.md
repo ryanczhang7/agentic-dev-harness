@@ -4,8 +4,8 @@ title: doctor reports a project that declares repeated-by and schedules no separ
 slug: doctor-reports-a-project-that-declares-r
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-168-doctor-reports-a-project-that-declares-r
 depends_on: []      # none. HARNESS-162, 163 and 166, which wrote doctor.sh and doctor.test.sh before it, are DONE; it shares the floors files and VERSION with every open harness story: collisions, which touches: declares
 touches: [scripts/doctor.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -559,6 +559,7 @@ name, below the table.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 - RED, return R-1 (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - GREEN after R-1 (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW round 2 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 
 ## Out of scope
 
@@ -923,6 +924,7 @@ marker lines: 0
 
 - Carried to GREEN: round 1, findings 2
 - GREEN after R-1 (finding 2): `scripts/doctor.sh` sets `ci_sched=""` beside
+- DIFF-REVIEW round 2 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
   `ci_weekly=""`, so a here-string that cannot be set up leaves both answers
   empty, which reads as `MISSING`, instead of stopping the script under
   `set -u`. One line, nothing else; `VERSION` stays 188. The suite after it:
@@ -967,6 +969,29 @@ What this change does: Plain `scripts/doctor.sh` now reads `project.conf` for a 
 Not checked: macOS's own awk and bash 3.2 were not run (none on this host); the new regexes use only constructs the existing reader already uses (`(^|[^...])`, `["\047]`, `[[:space:]]`), read, not executed there.
 
 Verdict: fix 1 first.
+
+### Round 2
+
+What this change does: Two fixes to round 1's findings. In `.claude/tests/doctor.test.sh` the AC-3 assertion now reads `left_reading` once into `H168_R`, and copies the real `project.conf` and workflows into the fixture and runs doctor on them only when that reading is `template`; `left_pin` is still called once on every reading. In `scripts/doctor.sh` one line, `ci_sched=""`, sits beside `ci_weekly=""`, so a reader whose here-string cannot be set up leaves both answers empty instead of stopping the script.
+
+Checked, each by running it on scratch copies of `99d9db2` (`git archive`, outside the worktree), not by reading alone:
+
+- **One assertion on every reading, same count.** `bash .claude/tests/doctor.test.sh` ended `doctor: 316 passed, 0 failed`, exit 0, in all three copies: `template` (as committed), `bootstrapped` (`BOOTSTRAPPED=yes`), `adopted` (`BOOTSTRAPPED=no`, the story file removed).
+- **No project command runs unless `template`.** With `discovery | probe | . | pwd >> <marker>` appended to `project.conf`, the `bootstrapped` and `adopted` copies left no marker file. The same line in the `template` copy left a marker of 2 lines, so the marker does fire where the block runs.
+- **Really judged here.** In the `template` copy with `rb_declared=1` changed to `rb_declared=0` in `scripts/doctor.sh`: `doctor: 306 passed, 10 failed`, and `FAIL HARNESS-168 AC-3: this repository's project.conf and workflows...` is among them. In the `bootstrapped` copy under the same change: `307 passed, 9 failed`, no AC-3 failure, no marker. So the assertion compares in this repository and stands down, as one pass, elsewhere.
+- **Any other reading.** Read, not run: `left_reading` can only print three words; `left_pin`'s `*)` arm is one `_bad`, and the `if` runs nothing for it.
+- **The fixture left behind.** On a non-template reading the fixture keeps the previous assertion's `.github` (one marked workflow) and its `h168_conf` file. The two lines after `left_pin`, `rm -rf "$FIX/.github"` and `write_conf "$FIX"`, replace both on every reading, so the code after it starts from the same state as before. The three 316/0 runs agree.
+- **`ci_sched=""` with a working reader.** Old (`8512fd6`) and new `doctor.sh` on the same tree, with a declaring line, once with a scheduled `--separately` workflow and once without: outputs identical except the `phase-guard.sh last ran Ns ago` line (a clock reading), same exit status.
+- **`ci_sched=""` with a failed reader.** The `read` given a redirect from a path that does not exist, in both versions. New: the block prints the self-test schedule `MISSING` row and the `repeated-by` `MISSING` row with their hints, doctor goes on to its last line, `2 thing(s) missing.`, exit 1, 47 lines. Old: `line 494: ci_sched: unbound variable`, output stops at line 29.
+- **Line numbers and pins.** The added line is 381. `sigpipe.test.sh` pins `scripts/doctor.sh:159` and `:139`, both above it; `rb_declared=1` is still line 348 and still appears once.
+- **No other real project file is run in the new describe.** Every other HARNESS-168 case writes `project.conf` with `h168_conf` and workflows with `h168_ci`/`h168_wf` into `$FIX`. The only uses of `$REPO_ROOT` between lines 907 and 1183 are the two `cp` lines now inside the `template` branch.
+- **Regressions R-1** carries the adjudication record line, a pasted probe and a pasted before/after; its numbers (316 both ways, marker 2 then 0) match what I measured.
+
+No findings.
+
+Not checked: bash 3.2 and macOS awk were not run (none on this host); the failed here-string was simulated on bash 5.3 with a failing redirect on the same `read`, which is the same "read never runs" path, not the real no-temp-directory case.
+
+Verdict: Ship.
 
 ## Gate results
 
@@ -1062,3 +1087,4 @@ Verdict: fix 1 first.
 - Diff review round 1 (2026-12-25): `Verdict: fix 1 first.` Finding 1 goes back to RED (R-1). Finding 2, routed GATES, is a nice-to-have this story caused and one line long, so it is fixed too, by the GREEN after that return.
 - Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff and pasted evidence read; the three attested runs `fresh`, none re-run (`doctor` 316, `floors` 9, 0 failed).
 - GREEN and GATES after R-1 (2026-12-25), checked by the orchestrator: the one-line diff read; both attested runs `fresh`, exit 0 (`doctor` 316, `floors` 9, `sigpipe` 91, 0 failed). GREEN's full gate run stands, tree de0560909fd6b8739d0fc29457978819dc10a99a; not run again. DV-3's comparison repeated on this script: `cmp` silent over 34 lines. DV-1's mutation was repeated in R-1 on the corrected suite; DV-2 is not repeated, the rule it probes did not change. `mutate.sh --check` clean.
+- Self-test at GATES after R-1 (2026-12-25), attested `fresh`, exit 0, 382s: `selftest: --changed — 13 of 38 suite(s) selected: ci-local doctor floors grep-count lib phase phase-guard selftest-needed settings shipped-docs sigpipe story worktree`; 13 suites, 3486 assertions, 0 failed. Diff review round 2: `Verdict: Ship.`, no findings.
