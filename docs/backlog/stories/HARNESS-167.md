@@ -4,8 +4,8 @@ title: The local self-test before a PR is optional once the Windows job has pass
 slug: the-local-self-test-before-a-pr-is-optio
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-167-the-local-self-test-before-a-pr-is-optio
 depends_on: [HARNESS-166]      # true ordering: the local run may become optional only once the Windows job exists and HARNESS-166's DV-1 and DV-3 have shown it catches what the local run catches (both passed, 2026-12-26). It shares procedure.md, complete-story.md, rules-trim.test.sh and selftest-needed.sh with other stories: collisions, which touches: declares
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/commands/complete-story.md, README.md, .claude/tests/selftest-needed.test.sh, .claude/tests/procedure.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -553,6 +553,21 @@ the expression chosen against the shipped code so that it changes one
 line (`mutate.sh` exits 3 if it matches nothing). Paste the failing
 assertions and the restore line here.
 
+**Result, DV-1 (GATES, 2026-12-26):** as predicted, on the line and on the
+exit status, from both directories; 92 assertions red, the count the
+handoff measured on its clone. Restored byte for byte.
+
+    bash scripts/mutate.sh scripts/selftest-needed.sh 's/^  \[ -z "\$why" \] ||/  true ||/' -- bash scripts/selftest.sh selftest-needed
+    FAIL AC-1 single fault: no workflow file [from root]: exits 0
+         expected: 0
+         actual:   1
+    FAIL AC-1 single fault: no workflow file [from root]: the first line is exactly the pinned line
+         expected: selftest-where: local — this tree has no .github/workflows/selftest-windows.yml
+         actual:   selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+    selftest-needed: 1835 passed, 92 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
+      322:   [ -z "$why" ] || { printf 'selftest-where: local %s %s\n' "$D" "$why"; exit 0; }
+
 **DV-2. The new step, run on this story.** At its own GATES → REVIEW,
 this story's diff touches neither the workflow nor `git-bash.conf`, so
 `bash scripts/selftest-needed.sh --where` on the real tree **must**
@@ -582,6 +597,16 @@ GREEN. **Owner: GATES.**
 if RED amended the wrapping). Paste the failing
 assertion and the restore line here.
 
+**Result, DV-3 (GATES, 2026-12-26):** as predicted, that one assertion and
+no other. Restored byte for byte.
+
+    bash scripts/mutate.sh .claude/harness/procedure.md '/selftest-needed\.sh --where/d' -- bash scripts/selftest.sh procedure
+    FAIL HARNESS-167 AC-3: step 2, as procedure.sh prints it for a story at GATES, holds C-2's eleven lines, each once, together, in order
+         actual:   step 2: does not hold exactly once, as a whole line:    `bash scripts/selftest-needed.sh --where`. On `ci` (exit 1, a line
+    procedure: 829 passed, 1 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
+      405:    `bash scripts/selftest-needed.sh --where`. On `ci` (exit 1, a line
+
 **DV-4. The raised ceilings, against the real file.** With one line of
 100 bytes added inside step 2 of the real `procedure.md`, which takes
 the GATES part past 15400 and the GATES print past 29700, AC-6's two
@@ -590,6 +615,18 @@ green. RED cannot run this: both rows pass on arrival there, the text
 that fills them not yet written. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/harness/procedure.md '<an expression appending the line after C-2's last line>' -- bash scripts/selftest.sh rules-trim`.
 Paste the two failing assertions and the restore line here.
+
+**Result, DV-4 (GATES, 2026-12-26):** as predicted, the two GATES
+assertions and no other; the REVIEW ones stayed green. The line went after
+the one beginning "Cases (b) and (c)". Restored byte for byte.
+
+    bash scripts/mutate.sh .claude/harness/procedure.md '/^   Cases (b) and (c) below stay local whatever/s/$/\n   <96 x>/' -- bash scripts/selftest.sh rules-trim
+    FAIL AC-6: procedure part GATES grew by at most 2125 bytes over its 13275 at 6751f37 (ceiling 15400)
+         actual:   15427 bytes, over 15400
+    FAIL AC-5: what procedure.sh prints for a story at GATES grew by at most 3350 bytes over its 26350 when RED started (at most 29700)
+         actual:   29735 bytes, over 29700
+    rules-trim: 259 passed, 2 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
 put back". DV-3 is the one probe against a real line of the tree, owed
@@ -665,6 +702,7 @@ name, below the table.
 - PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `75746cc` after HARNESS-166 and HARNESS-168 landed, dispatched from `/complete-story HARNESS-167` with no story active; it wrote this file only. No override was stated in its brief.
 - RED (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 - GREEN (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
+- DIFF-REVIEW (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. Round 1, `Verdict: Ship.`, two Nice-to-haves.
 
 ## Out of scope
 
@@ -1024,6 +1062,50 @@ REVIEW, GATES, GATES.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+What this change does: `bash scripts/selftest-needed.sh --where` now answers `ci` (exit 1) or `local` (exit 0), saying whether the Windows CI job can stand in for the local self-test. The procedure's step 2 asks it on `run`; on `ci` no local self-test starts, and a new step 7 plus a REVIEW paragraph hold the PR as not ready until the `selftest-windows` check is `success` on the head commit with `N harness suite(s) passed.` in its log. `complete-story.md` and `README.md` say the same, and the two GATES size bounds are raised as the user approved.
+
+What I checked: the whole diff from `75746cc`, and the neighbours: `selftest-windows.yml`, `gates.yml`, `selftest.sh` (`--ci`, `--changed`), `doctor.sh --git-bash`, `procedure.sh`, `refresh-harness.sh`, and the story's criteria, Contract, Out of scope, Notes and DV results. Load assumed: one orchestrator, one worktree, one call per story.
+
+I ran `--where` in a scratch clone at `88484c1` (now deleted). Its `origin/main` resolved to merge base `75746cc`, the same as the worktree.
+
+- **Answered `ci`, exit 1, stderr 0 bytes:** from the root and from `docs/`; with stdin closed, fd 3 closed, fd 3 in use, and stdin a pipe; under `bash -x`; with untracked near-miss names (`x/.github/workflows/selftest-windows.yml`, `git-bash.conf.bak`).
+- **Answered `local`, exit 0:** `git-bash.conf` edited and uncommitted; the workflow staged; the workflow renamed by case; base `nosuch`; a bad `GIT_DIR`; a `PATH` with no `bash` on it.
+- **Usage, exit 2, four lines:** `--where -x` and `--where a b`.
+
+**Answers to the brief's questions**
+
+- **`ci` where the job would not run the same selection:** I found no case inside the story's scope. The private-repository case (job `skipped`) is declared in Out of scope and is read as a failure by the REVIEW paragraph. A consumer gets no workflow from `refresh-harness.sh` (it never touches `.github/workflows`), so it answers `local`.
+- **Other modes:** unchanged apart from the fourth usage line. Every other edit to the script is guarded by `MODE = where` and exits inside the block. This is from reading the diff, not from running the two versions side by side.
+- **Procedure texts:** step 2's unedited "only with both" sentence reads against the new "on step 1's `Verdict: Ship.` alone". The `ci` branch leaves the step before that sentence, and AC-3 holds the base lines still, so this is not a finding. Steps 1, 2, 3, 7, the three full-run cases, the REVIEW paragraph, the `complete-story.md` bullet and `CLAUDE.md` otherwise agree.
+- **Tests passing for a wrong reason:** I found none.
+  - Every `--where` assertion compares a whole line, the exit status, the line count and an empty stderr.
+  - The fake `git` and `awk` cases expect messages only the fault can produce, and `expect` and `assert_eq` use no awk themselves.
+  - `PATH=... expect` reaches the child `bash` because bash exports a pre-function assignment to the function's children.
+  - The procedure and dispatch guards report "lacks" on an empty print, so a failing `procedure.sh` cannot read as silence.
+- **README line:** see finding 1.
+
+**Nice to have:**
+
+1. **The README no longer says whether GitHub requires the Windows job** (`README.md:396-419`)
+   - **What this is:** The CI section opens "Two required jobs" and then lists four bullets: `gates.yml`, `boundaries.yml`, `selftest-windows.yml` and the deploy template.
+   - **Problem:** The removed words "not a required job" were the only thing telling a reader the third bullet is not one of the two. The new line says the procedure waits for it, and the user's answer to Q-1 was "no rule", so GitHub does not require it.
+   - **Fix:** Add a clause later in the same bullet of `README.md`, such as "GitHub requires it only if the repository has a rule that does", without the phrase `not a required job`. The opening line and its test stay as they are. `README.md` classifies as `docs`.
+   - **If we skip it:** A reader counts three jobs under a heading that says two. Nothing breaks.
+   - **Route:** GATES
+
+2. **The REVIEW paragraph does not separate "not reported yet" from "never reports"** (`.claude/harness/procedure.md:590-602`)
+   - **What this is:** The paragraph a story at REVIEW is shown, which says to wait with one command and treats a check that never reports as a CI failure.
+   - **Problem:** The Contract (C-3) itself records that `gh pr checks <n> --watch`, asked in the first seconds after the PR opens, finds no check and returns at once. The printed text carries no word of that, so an orchestrator reading only the block can take an empty first answer as "never reports" and dispatch a REVIEW-row `lead-po` for nothing.
+   - **Fix:** One short clause in the paragraph in `.claude/harness/procedure.md`, with the pinned copy in `.claude/tests/procedure.test.sh` (`H167_READ`). The REVIEW print has 12 bytes to spare under its unraised bound, so other words must be cut to fit. Decide after DV-2, which is the designed observation of exactly this step.
+   - **If we skip it:** At worst one wasted dispatch on a story's first read of the check; it fails safe, never to "ready".
+   - **Route:** RED
+
+Not checked: I ran no suite and no gate (read-only brief), so the test files are judged by reading plus the story's DV-1, DV-3 and DV-4 output; nothing was run on Ubuntu; and how `gh` actually behaves against the live check is DV-2's, at REVIEW.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1253,3 +1335,6 @@ text, not about `--where`, which does not exist yet.
   of the backlog: collisions, which `touches:` declares.
 - **RED verified (2026-12-26):** `attest.sh check` answered `fresh` for all three of the handoff's runs, so none was repeated. The first log ends `3 of 5 harness suite(s) FAILED.`: `selftest-needed` 316, `procedure` 5 and `dispatch` 2 failing, each for the missing option or text, and three floor lines that follow from them; no shell error in it. The test diff was read whole apart from `dispatch`'s controls.
 - **GREEN verified (2026-12-26):** the diff was read whole; `attest.sh check` answered `fresh`, `exit: 0` for all three closing runs, so none was repeated. The logs: `selftest-needed` 1927, `procedure` 830, `dispatch` 370, `rules-trim` 261, `floors` 9, `sigpipe` 91, `grep-count` 38, `shipped-docs` 27, `lib` 356, all 0 failed. Every control value of the handoff that GREEN owned was measured as recorded, the four sizes included (15327, 29635, 4357, 18665).
+- GATES (2026-12-26): GREEN's full gate run stands, tree e658eac8340d9c1fa201e73d227baa99e35c06df; not run again. `mutate.sh --check` clean after DV-1, DV-3 and DV-4. DV-3's lone assertion is also the one mutation of the handoff's table the procedure asks for. No GATES dispatch was needed.
+- Self-test left to CI at GATES → REVIEW (2026-12-26): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- **Diff review round 1 (2026-12-26):** ship, two Nice-to-haves, neither fixed here. Finding 1: the README's CI section says "Two required jobs" and its Windows bullet no longer says GitHub does not require that job; one clause later in the bullet would say so. Finding 2: the REVIEW paragraph does not tell "not reported yet" from "never reports"; decide it from what DV-2 shows. Both are reported to the user.
