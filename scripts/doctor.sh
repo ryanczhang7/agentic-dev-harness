@@ -378,6 +378,7 @@ WFDIR="$ROOT/.github/workflows"
 # still does. Asked only of a project that declares one, one with no workflow at
 # all included. ci_weekly is the workflow reader's answer below; anything but
 # `ok`, no answer included, is missing.
+ci_sched=""
 ci_weekly=""
 weekly_row() {
   if [ "$ci_weekly" = ok ]; then

@@ -5,7 +5,7 @@ slug: doctor-reports-a-project-that-declares-r
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-168-doctor-reports-a-project-that-declares-r
 depends_on: []      # none. HARNESS-162, 163 and 166, which wrote doctor.sh and doctor.test.sh before it, are DONE; it shares the floors files and VERSION with every open harness story: collisions, which touches: declares
 touches: [scripts/doctor.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -558,6 +558,7 @@ name, below the table.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 - RED, return R-1 (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- GREEN after R-1 (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -921,6 +922,25 @@ marker lines: 0
 ```
 
 - Carried to GREEN: round 1, findings 2
+- GREEN after R-1 (finding 2): `scripts/doctor.sh` sets `ci_sched=""` beside
+  `ci_weekly=""`, so a here-string that cannot be set up leaves both answers
+  empty, which reads as `MISSING`, instead of stopping the script under
+  `set -u`. One line, nothing else; `VERSION` stays 188. The suite after it:
+  `doctor: 316 passed, 0 failed`. No assertion pins this line. The mechanism,
+  reproduced with a redirect from a path that does not exist (bash 5.3, not a
+  bash 3.2 with no writable temp directory), first unset, then initialised:
+
+```
+$ bash -uc 'read -r a < /no/such/dir/f; echo "a=[$a]"; echo reached'; echo "exit $?"
+$ bash -uc 'a=""; read -r a < /no/such/dir/f; echo "a=[$a]"; echo reached'; echo "exit $?"
+bash: line 1: /no/such/dir/f: No such file or directory
+bash: line 1: a: unbound variable
+exit 127
+bash: line 1: /no/such/dir/f: No such file or directory
+a=[]
+reached
+exit 0
+```
 
 ## Diff review
 
@@ -952,9 +972,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-26T04:28:53Z
-    commit: c631f9e (working tree had uncommitted changes)
-    tree:   40f9a122f670411669451a6dabb122c235eae9de
+    run:    2026-12-26T04:51:10Z
+    commit: 7b37699 (working tree had uncommitted changes)
+    tree:   de0560909fd6b8739d0fc29457978819dc10a99a
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1041,3 +1061,4 @@ Verdict: fix 1 first.
 - Self-test at GATES, round 1 (2026-12-25), attested `fresh`, exit 0, 350s: `selftest: --changed — 13 of 38 suite(s) selected: ci-local doctor floors grep-count lib phase phase-guard selftest-needed settings shipped-docs sigpipe story worktree`; 13 suites, 3486 assertions, 0 failed.
 - Diff review round 1 (2026-12-25): `Verdict: fix 1 first.` Finding 1 goes back to RED (R-1). Finding 2, routed GATES, is a nice-to-have this story caused and one line long, so it is fixed too, by the GREEN after that return.
 - Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff and pasted evidence read; the three attested runs `fresh`, none re-run (`doctor` 316, `floors` 9, 0 failed).
+- GREEN and GATES after R-1 (2026-12-25), checked by the orchestrator: the one-line diff read; both attested runs `fresh`, exit 0 (`doctor` 316, `floors` 9, `sigpipe` 91, 0 failed). GREEN's full gate run stands, tree de0560909fd6b8739d0fc29457978819dc10a99a; not run again. DV-3's comparison repeated on this script: `cmp` silent over 34 lines. DV-1's mutation was repeated in R-1 on the corrected suite; DV-2 is not repeated, the rule it probes did not change. `mutate.sh --check` clean.
