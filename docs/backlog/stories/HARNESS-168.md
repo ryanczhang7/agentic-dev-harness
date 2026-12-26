@@ -5,7 +5,7 @@ slug: doctor-reports-a-project-that-declares-r
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-168-doctor-reports-a-project-that-declares-r
 depends_on: []      # none. HARNESS-162, 163 and 166, which wrote doctor.sh and doctor.test.sh before it, are DONE; it shares the floors files and VERSION with every open harness story: collisions, which touches: declares
 touches: [scripts/doctor.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -513,6 +513,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. Dispatched by `/complete-story HARNESS-168` to plan the story again against release 187: the Contract and the deferred verifications rewritten, two criteria reworded (`## Notes`).
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -729,6 +730,38 @@ quotes the new row or needs a change: `scripts/selftest.sh` line 114 and
 5. `bash scripts/selftest.sh doctor floors gates sigpipe grep-count`, then the
    closing full run.
 
+### GREEN
+
+**Written:** `scripts/doctor.sh` (first added line 341) and
+`.claude/harness/VERSION` (188). The contract held as written, and no test
+file was touched.
+
+- The toolchain loop sets `rb_declared`, as step 1 says.
+- `weekly_row`, defined beside `WFDIR`, prints C-1's row and counts a missing
+  one. Its two callers are the end of the block and the new branch for a
+  declaring tree with no block.
+- The reader prints two words on one line, read into `ci_sched` and
+  `ci_weekly`. The rules that answered `ci_sched` are unchanged.
+
+**Control confirmed.** The ten failed first on the unchanged script (306
+passed, 10 failed). With the script written, the first row of RED's table
+holds:
+
+    bash scripts/selftest.sh doctor
+    doctor: 316 passed, 0 failed
+
+**The reader in other awks.** Beside the suite, 22 one-file workflows (C-3's
+table, plus `&`, `|` and `)` right after the flag, which RED left untried), the
+schedule and the step in two files, and `/dev/null` gave the same answers in
+gawk 5.4.1, that gawk with `--traditional` and with `--posix`, and mawk 1.3.4
+and gawk on Ubuntu 24.04 under WSL. macOS's own awk was not available and is
+untested. On those 22 files and this repository's workflows, each read alone,
+the `ci_sched` answer equals the base reader's.
+
+**A limit of C-3 as written:** a job whose id is `run` is itself a line `run:`,
+so everything under it is held, and the command named only in a `name:` there
+would read `ok`.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -769,10 +802,21 @@ quotes the new row or needs a change: `scripts/selftest.sh` line 114 and
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-26T04:28:53Z
+    commit: c631f9e (working tree had uncommitted changes)
+    tree:   40f9a122f670411669451a6dabb122c235eae9de
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -843,3 +887,4 @@ quotes the new row or needs a change: `scripts/selftest.sh` line 114 and
   is silently absent.
 - Answers from the user, 2026-12-25, before the commit at PLANNED: (1) a `*.yaml` workflow, or one marked as not replayed, does not satisfy the row ("No, only plain .yml"); (2) a project that declares the line and has no CI at all gets the `MISSING` row and exit 1 ("Yes, report it"). Both are what the Contract already pins.
 - RED (2026-12-25), checked by the orchestrator: whole test diff and handoff read; the three attested runs `fresh`, none re-run; `doctor` 306 passed, 10 failed, only the new assertions, each for the absent row; `floors` 9 passed; `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured.
+- GREEN (2026-12-25), checked by the orchestrator: whole diff read against C-1 to C-3; both attested runs `fresh`, exit 0, none re-run (`doctor` 316, `floors` 9, `gates` 1242, `grep-count` 38, `lib` 356, `sigpipe` 91, 0 failed; `gates.sh` 0 ran, 7 unconfigured). A limit of C-3 as written, left alone: a job whose id is `run` reads as a `run:` key.
