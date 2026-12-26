@@ -4,8 +4,8 @@ title: The changed-suites self-test runs on windows-latest in CI, on the Git for
 slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -1566,3 +1566,4 @@ choice the criteria do not make. For the user to overrule.**
 - Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff read; the three attested runs `fresh`, none re-run; `doctor` 303 passed, 3 failed, only the C-11 assertions, `floors` 9 passed.
 - GREEN and GATES after R-1 (2026-12-25), checked by the orchestrator: diff read (`scripts/doctor.sh`, the CI block only); both attested runs `fresh`, exit 0 (`doctor` 306, `floors` 9, `grep-count` 38, `sigpipe` 91, 0 failed). GREEN's full gate run stands, tree cc23ad2120f59cb23e72f5bcd781776d4827462c; not run again. DV-2 and DV-4 are not repeated: neither mutated line nor the suite assertions they turn red changed. `mutate.sh --check` clean.
 - Self-test at GATES after R-1 (2026-12-25), attested `fresh`, exit 0, 396s: selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree; `16 harness suite(s) passed.`, 5382 assertions. Diff review round 2: `Verdict: Ship.`, no findings. DV-3 compares the Windows job with this run.
+- DONE (2026-12-26): PR https://github.com/ryanczhang7/agentic-dev-harness/pull/261 merged as 6e8601a. CI on ce77058: `boundaries` 6 s, `gates` 3m34s, all 38 suites, 11,694 assertions; `selftest-windows` 10m37s of its 150-minute limit, 16 suites, 5,382 assertions. No PR comment or review.
