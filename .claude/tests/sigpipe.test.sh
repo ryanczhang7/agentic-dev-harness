@@ -577,9 +577,9 @@ describe "C-5: the twelve status-discarded lines in this tree are excluded by th
 DISCARDED='scripts/check-boundaries.sh:486:res=$(printf
 scripts/check-boundaries.sh:525:rec=$(printf
 scripts/check-boundaries.sh:717:ph_at="$(git show
-scripts/ci-local.sh:208:dirty="$(git status
-scripts/doctor.sh:68:v="$(grep
-scripts/doctor.sh:248:BOOTSTRAPPED="$(grep
+scripts/ci-local.sh:219:dirty="$(git status
+scripts/doctor.sh:159:v="$(grep
+scripts/doctor.sh:139:BOOTSTRAPPED="$(grep
 scripts/gates.sh:103:BOOTSTRAPPED="$(grep
 scripts/gates.sh:949:why="could not launch: $(
 scripts/refresh-harness.sh:134:ph="$(sed

@@ -2,6 +2,8 @@
 # Check that this machine can actually run the harness and this project.
 #
 #   bash scripts/doctor.sh
+#   bash scripts/doctor.sh --git-bash             is this shell the recorded Git Bash?
+#   bash scripts/doctor.sh --verify-sha256 FILE   is FILE the recorded download?
 #
 # Two layers:
 #   1. The harness itself - needs only git and bash.
@@ -43,6 +45,81 @@ from_field() {
 rest()  { local _v; from_field "$1" "$2" _v; trim "$_v" "$3"; }
 field() { local _v; from_field "$1" "$2" _v; trim "${_v%%|*}" "$3"; }
 
+# The Git Bash the Windows CI job installs, recorded in git-bash.conf, against
+# the shell this runs in (HARNESS-166 C-3). A recorded value meets a found one
+# in gb_same and nowhere else.
+GB_CONF="$ROOT/.claude/harness/git-bash.conf"
+gb_same() { [ "$1" = "$2" ]; }
+gb_recorded() { # <name> - sets gb_want to its value in the record, '' for none
+  local line kind
+  gb_want=""
+  [ -f "$GB_CONF" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *'|'*) ;; *) continue ;; esac
+    field 1 "$line" kind
+    [ "$kind" = "$1" ] || continue
+    field 2 "$line" gb_want
+    return 0
+  done < "$GB_CONF"
+}
+gb_found() { # <name> - sets gb_got to what this shell reports, `none` for nothing
+  gb_got=""
+  case "$1" in
+    git)  read -r _ _ gb_got _ <<< "$(git --version 2>/dev/null)" ;;
+    bash) read -r _ _ _ gb_got _ <<< "$(bash --version 2>/dev/null)"; gb_got="${gb_got%%(*}" ;;
+    msys) gb_got="$(uname -r 2>/dev/null)"; gb_got="${gb_got%%-*}" ;;
+  esac
+  gb_got="${gb_got:-none}"
+}
+# Prints the `ok` row and returns 0, or the STALE rows and returns 1. Returns 2
+# and prints nothing when the record lacks a name, left in gb_lacks.
+gb_rows() {
+  local name row same="" stale=""
+  gb_lacks=""
+  for name in git bash msys; do
+    gb_recorded "$name"
+    [ -n "$gb_want" ] || { gb_lacks="$name"; return 2; }
+    gb_found "$name"
+    same="$same$name $gb_want, "
+    gb_same "$gb_want" "$gb_got" && continue
+    printf -v row '  STALE    %-12s recorded %s %s, found %s\n' git-bash "$name" "$gb_want" "$gb_got"
+    stale="$stale$row"
+  done
+  if [ -z "$stale" ]; then
+    printf '  ok       %-12s %sas recorded\n' git-bash "$same"
+    return 0
+  fi
+  printf '%s' "$stale"
+  printf '               the Windows CI job installs the recorded one: update .claude/harness/git-bash.conf to this machine, or run the self-test locally before a PR\n'
+  return 1
+}
+cannot() { printf 'doctor.sh: %s\n' "$1" >&2; exit 2; }
+case "${1:-}" in
+  --git-bash)
+    gb_rows; rc=$?
+    [ "$rc" != 2 ] || cannot "cannot compare this shell: .claude/harness/git-bash.conf is missing or has no $gb_lacks line"
+    exit "$rc" ;;
+  --verify-sha256)
+    { [ -f "${2:-}" ] && [ -r "$2" ]; } || cannot "--verify-sha256 needs a file it can read, got: ${2:-none}"
+    gb_recorded sha256
+    [ -n "$gb_want" ] || cannot "cannot verify $2: .claude/harness/git-bash.conf is missing or has no sha256 line"
+    # From standard input: given a name with a backslash in it, as RUNNER_TEMP
+    # has on Windows, GNU sha256sum puts a backslash before the digest.
+    if command -v sha256sum >/dev/null 2>&1; then
+      gb_got="$(sha256sum < "$2" 2>/dev/null)"
+    else
+      gb_got="$(shasum -a 256 < "$2" 2>/dev/null)"
+    fi
+    gb_got="${gb_got%% *}"
+    [ -n "$gb_got" ] || cannot "cannot verify $2: neither sha256sum nor shasum gave a digest"
+    if gb_same "$(tr 'A-F' 'a-f' <<< "$gb_want")" "$gb_got"; then
+      printf '  ok       %-12s %s is the recorded download\n' sha256 "$2"
+      exit 0
+    fi
+    printf '  MISMATCH %-12s recorded %s, found %s: %s is not the recorded download\n' sha256 "$gb_want" "$gb_got" "$2"
+    exit 1 ;;
+esac
+
 check() { # <executable> <what it is for>
   if command -v "$1" >/dev/null 2>&1; then
     printf '  ok       %-12s %s\n' "$1" "$(command -v "$1")"
@@ -56,6 +133,20 @@ printf 'Harness prerequisites\n'
 check git  "everything"
 check bash "the hooks and these scripts"
 printf '  ok       %-12s %s\n' "bash ver" "${BASH_VERSION%%(*}"
+# Whether this Git Bash is the one the Windows CI job runs under. Only until the
+# project is bootstrapped: the record is about the harness's own CI, and a
+# project built on it may still hold the file.
+BOOTSTRAPPED="$(grep -E '^BOOTSTRAPPED=' "$CONF" 2>/dev/null | head -1)"
+BOOTSTRAPPED="${BOOTSTRAPPED#*=}"; BOOTSTRAPPED="${BOOTSTRAPPED//[[:space:]]/}"
+if [ -f "$GB_CONF" ] && [ "$BOOTSTRAPPED" != yes ]; then
+  case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*)
+      gb_rows || {
+        [ -z "$gb_lacks" ] || printf '  STALE    %-12s .claude/harness/git-bash.conf has no %s line\n' git-bash "$gb_lacks"
+        missing=$((missing+1))
+      } ;;
+  esac
+fi
 
 # Which harness this is. Printed here rather than anywhere else because this is
 # the output a project quotes into environment.md and a field report quotes back
@@ -245,8 +336,6 @@ for f in paths.conf phases.conf models.conf procedure.md project.conf; do
 done
 
 printf '\nProject toolchain (from project.conf)\n'
-BOOTSTRAPPED="$(grep -E '^BOOTSTRAPPED=' "$CONF" 2>/dev/null | head -1)"
-BOOTSTRAPPED="${BOOTSTRAPPED#*=}"; BOOTSTRAPPED="${BOOTSTRAPPED//[[:space:]]/}"
 seen=""
 found_any=0
 while IFS= read -r line; do
@@ -283,7 +372,20 @@ done < "$CONF"
 WFDIR="$ROOT/.github/workflows"
 if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
   printf 'Continuous integration\n'
-  wf_all="$(cat "$WFDIR"/*.yml 2>/dev/null)"
+  # HARNESS-166 C-11. A workflow marked on line 1 as not replayed (the rule of
+  # workflow_files in scripts/ci-local.sh) runs only part of the self-test, so
+  # it must not stand in for the workflow that runs all of it. /dev/null when
+  # every file is marked: with no file, cat and awk would read standard input.
+  wf_files=()
+  for wf in "$WFDIR"/*.yml; do
+    wf_first=""; IFS= read -r wf_first 2>/dev/null < "$wf"
+    case "${wf_first%$'\r'}" in
+      '# ci-local: not replayed ('?*')') ;;
+      *) wf_files+=("$wf") ;;
+    esac
+  done
+  [ "${#wf_files[@]}" -gt 0 ] || wf_files=(/dev/null)
+  wf_all="$(cat "${wf_files[@]}" 2>/dev/null)"
   ci_missing=0
   for want in selftest.sh gates.sh check-boundaries.sh; do
     case "$wf_all" in
@@ -347,7 +449,7 @@ if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
       inon = 1; ind = -1
     }
     END { ok = 0; for (f in sch) if (f in st) ok = 1; print (ci && !ok) ? "missing" : "ok" }
-  ' "$WFDIR"/*.yml 2>/dev/null)"
+  ' "${wf_files[@]}" 2>/dev/null)"
   if [ "$ci_sched" != ok ]; then
     printf '  MISSING  %-12s scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger\n' "ci"
     printf '  %-10s   --ci skips the upstream suites on a pull request with no harness path;\n' ""

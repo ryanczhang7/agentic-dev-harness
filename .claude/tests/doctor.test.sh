@@ -824,6 +824,87 @@ rm -rf "$FIX/.h126-awk"
 rm -rf "$FIX/.github"
 
 # ---------------------------------------------------------------------------
+# HARNESS-166 C-11 (R-1). A workflow whose first line is ci-local's marker is
+# a second, partial run of a check, so it is not what the CI block may rest its
+# answer on: neither the script names in it nor its `schedule:` nor its `--ci`
+# count. Each assertion compares several doctor runs at once, because the runs
+# where the marker has no effect pass with or without the rule and pin nothing
+# on their own; beside the marked ones they stop "leave out every file that
+# mentions the marker" from passing.
+#
+# Every run is given, on standard input, a line naming all three scripts and
+# using --ci. A reader left with no file reads standard input: it then finds
+# the names and prints other rows, instead of hanging the suite.
+describe "HARNESS-166 C-11: a marked workflow does not count as CI's self-test"
+
+H166_MARK='# ci-local: not replayed (a subset, on another OS)'
+H166_NO_SELF='  MISSING  ci           no workflow runs scripts/selftest.sh'
+mkdir -p "$FIX/.github/workflows"
+printf 'name: boundaries\non: [pull_request]\njobs:\n  b:\n    steps:\n      - run: bash scripts/check-boundaries.sh origin/main\n' \
+  > "$FIX/.github/workflows/boundaries.yml"
+
+# h166_win <head> <self-test command>   selftest-windows.yml: <head> (printf
+# escapes read) as its first lines, a schedule, and the command on a step.
+h166_win() {
+  { printf '%b\n' "$1"
+    printf "on:\n  pull_request:\n  schedule:\n    - cron: '0 6 * * 1'\njobs:\n  w:\n    steps:\n"
+    printf '      - run: %s\n' "$2"
+  } > "$FIX/.github/workflows/selftest-windows.yml"
+}
+# h166_ci <case>   one line `<case>: exit <n>`, then doctor's ci rows, whole.
+h166_ci() {
+  out="$( cd "$FIX" && printf 'bash scripts/selftest.sh --ci; scripts/gates.sh; scripts/check-boundaries.sh\n' \
+    | bash scripts/doctor.sh 2>&1 )"; rc=$?
+  printf '%s: exit %s\n' "$1" "$rc"
+  printf '%s\n' "$out" | awk 'index($0, "  MISSING  ci ") == 1 || index($0, "  ok       ci ") == 1'
+}
+
+printf 'name: gates\non: [pull_request]\njobs:\n  g:\n    steps:\n      - run: bash scripts/gates.sh\n' \
+  > "$FIX/.github/workflows/gates.yml"
+h166_got="$(
+  h166_win "$H166_MARK\nname: w" 'bash scripts/selftest.sh';     h166_ci "marker on line 1"
+  h166_win "$H166_MARK\r\nname: w" 'bash scripts/selftest.sh'; h166_ci "marker on line 1, CRLF"
+  h166_win "name: w\n$H166_MARK" 'bash scripts/selftest.sh';     h166_ci "marker on line 2"
+  h166_win '# ci-local: not replayed ()\nname: w' 'bash scripts/selftest.sh'; h166_ci "marker with no reason"
+)"
+assert_eq "HARNESS-166 C-11: gates.yml has no self-test step: a marked workflow naming scripts/selftest.sh leaves it MISSING, one whose line 1 is not the marker does not" \
+  "marker on line 1: exit 1
+$H166_NO_SELF
+marker on line 1, CRLF: exit 1
+$H166_NO_SELF
+marker on line 2: exit 0
+$ci_ok_line
+marker with no reason: exit 0
+$ci_ok_line" "$h166_got"
+
+h166_got="$(
+  printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+  h166_win "$H166_MARK\nname: w" 'bash scripts/selftest.sh'; h166_ci "schedule in a marked workflow"
+  h166_win "name: w\n$H166_MARK" 'bash scripts/selftest.sh'; h166_ci "schedule, marker on line 2"
+  printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh'
+  printf '%s\non: [pull_request]\n      - run: bash scripts/selftest.sh --ci\n' "$H166_MARK" \
+    > "$FIX/.github/workflows/selftest-windows.yml"
+  h166_ci "--ci only in a marked workflow"
+)"
+assert_eq "HARNESS-166 C-11: the --ci schedule check reads neither the schedule nor the --ci of a marked workflow" \
+  "schedule in a marked workflow: exit 1
+$H126_MISS
+schedule, marker on line 2: exit 0
+$ci_ok_line
+--ci only in a marked workflow: exit 0
+$ci_ok_line" "$h166_got"
+
+rm -f "$FIX/.github/workflows/selftest-windows.yml" "$FIX/.github/workflows/boundaries.yml"
+printf '%s\non: [pull_request]\n      - run: bash scripts/selftest.sh\n      - run: bash scripts/gates.sh\n      - run: bash scripts/check-boundaries.sh origin/main\n' \
+  "$H166_MARK" > "$FIX/.github/workflows/gates.yml"
+assert_eq "HARNESS-166 C-11: every workflow marked: the three MISSING rows, and standard input is not read in their place" \
+  "all marked: exit 1
+$H166_NO_SELF
+  MISSING  ci           no workflow runs scripts/gates.sh
+  MISSING  ci           no workflow runs scripts/check-boundaries.sh" "$(h166_ci "all marked")"
+rm -rf "$FIX/.github"
+
+# ---------------------------------------------------------------------------
 # HARNESS-138 AC-5 (Contract C-10). /advance-story gets its text from the
 # harness's procedure file through scripts/procedure.sh, which exits 1 when
 # the file is absent; doctor's "Harness integrity" loop names four harness
@@ -1250,6 +1331,225 @@ assert_eq "HARNESS-163 AC-6: with nothing configured the row is printed and doct
 exit 0" "$_got"
 assert_eq "HARNESS-163 AC-6: with nothing configured every other line is as it is without the file" "$out" \
   "$(L="$H163_ONL" awk 'BEGIN { n = split(ENVIRON["L"], a, "\n"); for (i = 1; i <= n; i++) drop[a[i]] = 1 } !($0 in drop)' <<< "$_with")"
+
+# ---------------------------------------------------------------------------
+# HARNESS-166 AC-3 and AC-4 (Contract C-2, C-3). The Git Bash the Windows CI
+# job installs is recorded in .claude/harness/git-bash.conf, and doctor.sh
+# compares the shell it runs in with that record.
+#
+# "A shell reporting a version" is a directory of stand-ins first on PATH: git,
+# uname and bash answer the version questions from V_* and hand every other call
+# to the real program. `uname -s` is always the stand-in's, so a case means the
+# same on Ubuntu and on Windows, and doctor.sh is started by the real shell's
+# path, since the `bash` on PATH is one of them. The fixture is HARNESS-163's,
+# healthy, from a terminal. Its record holds invented versions: the real file's
+# values are nobody's assertion, because the user changes them with their Git.
+
+describe "HARNESS-166 AC-3: doctor.sh --git-bash compares this shell with the record"
+
+LEFT_SINCE_GIT_BASH_CONF="HARNESS-166"
+H166_REC="$H163/.claude/harness/git-bash.conf"
+H166_ABC=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad # sha256 of the three bytes abc
+H166_NIL=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 # and of no bytes
+H166_BASH="$BASH"; H166_GIT="$(command -v git)"; H166_UNAME="$(command -v uname)"
+export H166_BASH H166_GIT H166_UNAME
+mkdir -p "$H163_W/v"
+cat > "$H163_W/v/git" <<'EOF'
+#!/bin/sh
+[ "$1" = --version ] || exec "$H166_GIT" "$@"
+[ -z "$V_GIT" ] || echo "git version $V_GIT"
+EOF
+cat > "$H163_W/v/bash" <<'EOF'
+#!/bin/sh
+[ "$1" = --version ] || exec "$H166_BASH" "$@"
+[ -z "$V_BASH" ] || printf 'GNU bash, version %s(2)-release (x86_64-pc-msys)\nCopyright (C) 2025\n' "$V_BASH"
+EOF
+cat > "$H163_W/v/uname" <<'EOF'
+#!/bin/sh
+case "$1" in
+  -s) echo "$V_SYS" ;;
+  -r) [ -z "$V_MSYS" ] || echo "$V_MSYS-710e5275.x86_64" ;;
+  *) exec "$H166_UNAME" "$@" ;;
+esac
+EOF
+chmod +x "$H163_W/v/git" "$H163_W/v/bash" "$H163_W/v/uname"
+
+# h166_rec [sed expression]   The fixture's record, in project.conf's grammar.
+h166_rec() {
+  sed -E "${1:-}" > "$H166_REC" <<EOF
+# a comment | with a bar
+
+git    | 9.9.9.windows.9
+  bash | 5.3.15
+msys   |   8.8.8
+sha256 | $H166_ABC
+EOF
+}
+# h166_doctor <arguments, unquoted> [NAME=value]...   One run in a shell that
+# reports what h166_rec records, on MSYS, changed by the assignments. Sets
+# $out, $err and $rc.
+h166_doctor() {
+  local a="$1"; shift
+  out="$( cd "$H163" && env V_GIT=9.9.9.windows.9 V_BASH=5.3.15 V_MSYS=8.8.8 V_SYS=MINGW64_NT-10.0-26300 \
+    PATH="$H163_W/v:$PATH" "$@" "$BASH" scripts/doctor.sh $a 2>"$H163_W/err" )"; rc=$?
+  err="$(cat "$H163_W/err")"
+}
+# h166_whole <what> <exit> <stdout>   The whole of the last run, stderr empty.
+h166_whole() { assert_eq "HARNESS-166 $1" "exit $2
+$3
+stderr:" "exit $rc
+$out
+stderr:$err"; }
+# h166_cannot <what>   The last run could not compare: exit 2, nothing on
+# stdout, one line on stderr.
+h166_cannot() {
+  assert_eq "HARNESS-166 $1: exit 2, nothing on stdout, one line on stderr" "exit 2, stdout [], 1 line(s) on stderr" \
+    "exit $rc, stdout [${out:0:60}], $(awk 'NF { n++ } END { print n + 0 }' <<<"$err") line(s) on stderr"
+}
+h166_ok()    { printf '  ok       git-bash     git %s, bash %s, msys %s, as recorded' "$1" "$2" "$3"; }
+h166_stale() { printf '  STALE    git-bash     recorded %s %s, found %s' "$1" "$2" "$3"; }
+H166_HINT='               the Windows CI job installs the recorded one: update .claude/harness/git-bash.conf to this machine, or run the self-test locally before a PR'
+
+# The control, both ways. The exit and the row are two assertions: DV-2 puts
+# the defect back and needs both red, and the third green.
+h166_rec
+h166_doctor --git-bash V_BASH=5.2.37
+assert_eq "HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 exits 1" 1 "$rc"
+assert_eq "HARNESS-166 AC-3: bash 5.2.37 against a record of 5.3.15 prints the STALE row naming both, and the hint" \
+  "$(h166_stale bash 5.3.15 5.2.37)
+$H166_HINT" "$out"
+h166_rec 's/5\.3\.15/5.2.37/'
+h166_doctor --git-bash V_BASH=5.2.37
+h166_whole "AC-3: the same shell with the record changed to 5.2.37: the ok row, exit 0" 0 "$(h166_ok 9.9.9.windows.9 5.2.37 8.8.8)"
+
+# Not only on MSYS, and the record as a CRLF file without its sha256 line.
+h166_rec $'/sha256/d; s/$/\r/'
+h166_doctor --git-bash V_SYS=Linux
+h166_whole "AC-3: a match off MSYS, the record CRLF and with no sha256 line: the ok row, exit 0" 0 "$(h166_ok 9.9.9.windows.9 5.3.15 8.8.8)"
+h166_rec
+h166_doctor --git-bash V_GIT=9.9.9.windows.8
+h166_whole "AC-3: another git: its STALE row, exit 1" 1 "$(h166_stale git 9.9.9.windows.9 9.9.9.windows.8)
+$H166_HINT"
+h166_doctor --git-bash V_MSYS=8.8.80
+h166_whole "AC-3: another msys: its STALE row, exit 1" 1 "$(h166_stale msys 8.8.8 8.8.80)
+$H166_HINT"
+h166_doctor --git-bash V_GIT= V_BASH= V_MSYS=
+h166_whole "AC-3: three tools that print nothing: found none, three rows in order, one hint, exit 1" 1 \
+  "$(h166_stale git 9.9.9.windows.9 none)
+$(h166_stale bash 5.3.15 none)
+$(h166_stale msys 8.8.8 none)
+$H166_HINT"
+for _n in git bash msys; do
+  h166_rec "/^ *$_n /d"; h166_doctor --git-bash; h166_cannot "AC-3: a record with no $_n line"
+done
+rm -f "$H166_REC"; h166_doctor --git-bash; h166_cannot "AC-3: no record"
+
+describe "HARNESS-166 AC-4: plain doctor.sh gives this machine's row on MSYS, until the project is bootstrapped"
+
+# h166_rows   What the last run printed between its `bash ver` row and its
+# `harness ver` row, whole, and what doctor made of it.
+h166_rows() {
+  awk 'index($0, "  ok       harness ver  ") == 1 { on = 0 } on { print }
+       index($0, "  ok       bash ver     ") == 1 { on = 1 }' <<<"$out"
+  printf 'counted %s, exit %s' "$(exact_lines '1 thing(s) missing.' "$out")" "$rc"
+}
+sed 's/^BOOTSTRAPPED=.*/BOOTSTRAPPED=no/' "$H163_W/conf" > "$H163/.claude/harness/project.conf"
+h166_rec
+h166_doctor --an-argument-nobody-reads
+assert_eq "HARNESS-166 AC-4: a match: the ok row under bash ver, nothing counted, exit 0" \
+  "$(h166_ok 9.9.9.windows.9 5.3.15 8.8.8)
+counted 0, exit 0" "$(h166_rows)"
+h166_rec '/^ *bash /d'
+h166_doctor ""
+assert_eq "HARNESS-166 AC-4: a record with no bash line: one STALE row saying so, counted, exit 1" \
+  "  STALE    git-bash     .claude/harness/git-bash.conf has no bash line
+counted 1, exit 1" "$(h166_rows)"
+h166_rec
+h166_doctor "" V_SYS=MSYS_NT-10.0-26300 V_BASH=5.2.37 V_MSYS=7.7.7
+H166_ROWS="$(h166_stale bash 5.3.15 5.2.37)
+$(h166_stale msys 8.8.8 7.7.7)
+$H166_HINT
+counted 1, exit 1"
+H166_ON="$(h166_rows)"
+assert_eq "HARNESS-166 AC-4: two names differ: two STALE rows and the hint, counted once, exit 1" "$H166_ROWS" "$H166_ON"
+# The same shell with one condition gone: no row, nothing counted. Each is
+# compared together with the run above, so it says nothing unless the rows are
+# there when the condition holds.
+# h166_none <what>
+h166_none() {
+  assert_eq "HARNESS-166 AC-4: the same shell and record, $1: no row, nothing counted, exit 0" "$H166_ROWS
+then
+counted 0, exit 0" "$H166_ON
+then
+$(h166_rows)"
+}
+h166_doctor "" V_SYS=Linux V_BASH=5.2.37 V_MSYS=7.7.7
+h166_none "but not MSYS"
+# As a CRLF file has it.
+sed $'s/^BOOTSTRAPPED=.*/BOOTSTRAPPED=yes\r/' "$H163_W/conf" > "$H163/.claude/harness/project.conf"
+h166_doctor "" V_BASH=5.2.37 V_MSYS=7.7.7
+h166_none "but BOOTSTRAPPED=yes"
+sed 's/^BOOTSTRAPPED=.*/BOOTSTRAPPED=no/' "$H163_W/conf" > "$H163/.claude/harness/project.conf"
+rm -f "$H166_REC"
+h166_doctor "" V_BASH=5.2.37 V_MSYS=7.7.7
+h166_none "but no record"
+
+describe "HARNESS-166 AC-4: doctor.sh --verify-sha256 checks a download against the record"
+
+h166_rec
+mkdir -p "$H163/dl"
+printf abc > "$H163/dl/good.exe"; : > "$H163/dl/bad.exe"
+H166_GOOD="  ok       sha256       dl/good.exe is the recorded download"
+h166_doctor "--verify-sha256 dl/good.exe"
+h166_whole "AC-4: the recorded download: the ok row, exit 0" 0 "$H166_GOOD"
+h166_doctor "--verify-sha256 dl/bad.exe"
+h166_whole "AC-4: another file: the MISMATCH row naming both digests, exit 1" 1 \
+  "  MISMATCH sha256       recorded $H166_ABC, found $H166_NIL: dl/bad.exe is not the recorded download"
+h166_rec "s/$H166_ABC/$(tr 'a-f' 'A-F' <<<"$H166_ABC")/"
+h166_doctor "--verify-sha256 dl/good.exe"
+h166_whole "AC-4: the digest recorded in capitals: the ok row, exit 0" 0 "$H166_GOOD"
+h166_rec
+# RUNNER_TEMP is D:\a\_temp on a Windows runner, and `sha256sum FILE` puts a
+# backslash before the digest of a file whose name holds one. The same bytes
+# under a name that holds one: a file in dl/ on Windows, beside it elsewhere.
+printf abc > "$H163/dl\\win.exe"
+h166_doctor '--verify-sha256 dl\win.exe'
+h166_whole "AC-4: a path with a backslash in it: the ok row, exit 0" 0 '  ok       sha256       dl\win.exe is the recorded download'
+h166_doctor --verify-sha256;                h166_cannot "AC-4: --verify-sha256 with no file"
+h166_doctor "--verify-sha256 dl/none.exe";  h166_cannot "AC-4: --verify-sha256 of a file that is not there"
+h166_rec '/^sha256/d'
+h166_doctor "--verify-sha256 dl/good.exe";  h166_cannot "AC-4: a record with no sha256 line"
+rm -f "$H166_REC"
+h166_doctor "--verify-sha256 dl/good.exe";  h166_cannot "AC-4: --verify-sha256 and no record"
+# A PATH with the ordinary tools and nothing that hashes; then the same with a
+# shasum that answers `-a 256` and nothing else.
+h166_rec
+mkdir -p "$H163_W/few"
+for _n in dirname cat awk sed grep tr head cut; do
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$_n")" > "$H163_W/few/$_n"
+done
+chmod +x "$H163_W/few"/*
+h166_doctor "--verify-sha256 dl/good.exe" PATH="$H163_W/few"; h166_cannot "AC-4: nothing to hash with"
+cat > "$H163_W/few/shasum" <<EOF
+#!/bin/sh
+[ "\$1 \$2" = '-a 256' ] || exit 1
+echo '$H166_ABC  -'
+EOF
+chmod +x "$H163_W/few/shasum"
+h166_doctor "--verify-sha256 dl/good.exe" PATH="$H163_W/few"
+h166_whole "AC-4: no sha256sum but a shasum: the ok row, exit 0" 0 "$H166_GOOD"
+
+# The real record: its shape and never its values (C-7).
+H166_REAL="$REPO_ROOT/.claude/harness/git-bash.conf"
+left_pin "$(left_reading "$REPO_ROOT" "$LEFT_SINCE_GIT_BASH_CONF")" \
+  "HARNESS-166 AC-3: the real git-bash.conf has git, bash, msys and sha256 once each, a value for each, 64 hex digits for the last" \
+  "git, bash, msys, sha256 of 64 hex digits" \
+  "$([ ! -f "$H166_REAL" ] || awk -F'|' '
+    /^[ \t\r]*(#|$)/ { next }
+    { k = $1; v = $2; gsub(/[ \t\r]/, "", k); gsub(/^[ \t]+|[ \t\r]+$/, "", v)
+      s = s (s == "" ? "" : ", ") k (v == "" || NF != 2 ? " with no one value" : "")
+      if (k == "sha256") s = s " of " length(v) (v ~ /^[0-9A-Fa-f]*$/ ? " hex digits" : " characters") }
+    END { print s }' "$H166_REAL")"
 rm -rf "${H163:?}" "${H163_W:?}"
 
 summary "doctor"

@@ -413,6 +413,10 @@ Two required jobs, and between them they run more than `gates.sh` does.
   the `## Gate results` block was written by `gates.sh` against the *same tree*
   being merged — including a PASS for any gate the story escalated with
   `required_gates`.
+- **`selftest-windows.yml`** is this repository's own and not a required job: the
+  self-test suites a pull request can break, on Windows, under the Git Bash
+  recorded in `.claude/harness/git-bash.conf`. It runs on a public repository
+  only, where Windows minutes are free. Delete both files in your bootstrap story.
 - **`deploy.yml.template`** is deliberately inert. Agents can write deploy
   configuration; they should not run it. You pull that trigger.
 
@@ -444,7 +448,8 @@ CLAUDE.md                     standing rules, in context every turn
     rules.md                  path ownership, imported by CLAUDE.md
     mcp-notes.md              which MCP servers are worth wiring, and when
   state/                      runtime state, gitignored
-.github/workflows/            gates and boundaries, the two CI jobs
+.github/workflows/            gates and boundaries, the two CI jobs, and
+                              selftest-windows, this repository's own
 .mcp.json.example             MCP servers to opt into per project
 docs/
   wiki/                       brief, stack, architecture, design, audits
