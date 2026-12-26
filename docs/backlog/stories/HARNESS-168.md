@@ -4,8 +4,8 @@ title: doctor reports a project that declares repeated-by and schedules no separ
 slug: doctor-reports-a-project-that-declares-r
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-168-doctor-reports-a-project-that-declares-r
 depends_on: []      # none. HARNESS-162, 163 and 166, which wrote doctor.sh and doctor.test.sh before it, are DONE; it shares the floors files and VERSION with every open harness story: collisions, which touches: declares
 touches: [scripts/doctor.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1088,3 +1088,4 @@ Verdict: Ship.
 - Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff and pasted evidence read; the three attested runs `fresh`, none re-run (`doctor` 316, `floors` 9, 0 failed).
 - GREEN and GATES after R-1 (2026-12-25), checked by the orchestrator: the one-line diff read; both attested runs `fresh`, exit 0 (`doctor` 316, `floors` 9, `sigpipe` 91, 0 failed). GREEN's full gate run stands, tree de0560909fd6b8739d0fc29457978819dc10a99a; not run again. DV-3's comparison repeated on this script: `cmp` silent over 34 lines. DV-1's mutation was repeated in R-1 on the corrected suite; DV-2 is not repeated, the rule it probes did not change. `mutate.sh --check` clean.
 - Self-test at GATES after R-1 (2026-12-25), attested `fresh`, exit 0, 382s: `selftest: --changed — 13 of 38 suite(s) selected: ci-local doctor floors grep-count lib phase phase-guard selftest-needed settings shipped-docs sigpipe story worktree`; 13 suites, 3486 assertions, 0 failed. Diff review round 2: `Verdict: Ship.`, no findings.
+- PR #263 merged as 5979227 (2026-12-26). Its CI on aef8836: boundaries 6s, gates 2m21s, selftest-windows 7m20s, all passed. Closed on main.
