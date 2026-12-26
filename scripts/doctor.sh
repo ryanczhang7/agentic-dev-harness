@@ -372,7 +372,20 @@ done < "$CONF"
 WFDIR="$ROOT/.github/workflows"
 if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
   printf 'Continuous integration\n'
-  wf_all="$(cat "$WFDIR"/*.yml 2>/dev/null)"
+  # HARNESS-166 C-11. A workflow marked on line 1 as not replayed (the rule of
+  # workflow_files in scripts/ci-local.sh) runs only part of the self-test, so
+  # it must not stand in for the workflow that runs all of it. /dev/null when
+  # every file is marked: with no file, cat and awk would read standard input.
+  wf_files=()
+  for wf in "$WFDIR"/*.yml; do
+    wf_first=""; IFS= read -r wf_first 2>/dev/null < "$wf"
+    case "${wf_first%$'\r'}" in
+      '# ci-local: not replayed ('?*')') ;;
+      *) wf_files+=("$wf") ;;
+    esac
+  done
+  [ "${#wf_files[@]}" -gt 0 ] || wf_files=(/dev/null)
+  wf_all="$(cat "${wf_files[@]}" 2>/dev/null)"
   ci_missing=0
   for want in selftest.sh gates.sh check-boundaries.sh; do
     case "$wf_all" in
@@ -436,7 +449,7 @@ if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
       inon = 1; ind = -1
     }
     END { ok = 0; for (f in sch) if (f in st) ok = 1; print (ci && !ok) ? "missing" : "ok" }
-  ' "$WFDIR"/*.yml 2>/dev/null)"
+  ' "${wf_files[@]}" 2>/dev/null)"
   if [ "$ci_sched" != ok ]; then
     printf '  MISSING  %-12s scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger\n' "ci"
     printf '  %-10s   --ci skips the upstream suites on a pull request with no harness path;\n' ""

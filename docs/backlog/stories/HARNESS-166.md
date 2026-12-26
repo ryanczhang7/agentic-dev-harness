@@ -5,7 +5,7 @@ slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -817,6 +817,7 @@ name, below the table.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 - RED, return R-1 (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- GREEN after R-1 (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -1259,6 +1260,21 @@ floors: 9 passed, 0 failed
   give that list to both the `cat` behind `wf_all` and the `ci_sched` awk.
   Keep the files as awk arguments: HARNESS-126's failing-awk case needs it.
 - GREEN is not a no-op: `scripts/doctor.sh` must change.
+- GREEN after R-1, `opus` (resolved Opus 5.6, `claude-opus-5-6`),
+  2026-12-25: `scripts/doctor.sh`, `Continuous integration` block only. It
+  builds `wf_files`, every `*.yml` whose first line (trailing carriage return
+  aside) is not the marker, or `/dev/null` when none is left, and hands that
+  list to both the `cat` behind `wf_all` and the `ci_sched` awk. No line
+  above the block moved. `bash scripts/attest.sh -- bash scripts/selftest.sh
+  doctor floors sigpipe grep-count` exit 0, log
+  `.claude/state/attest-logs/20261226T015547Z.1886.log`; then plain `bash
+  scripts/doctor.sh` on this repository, exit 0. The suite's line, then the
+  real `ci` row:
+
+```
+doctor: 306 passed, 0 failed
+  ok       ci           runs the self-test, the gates and the boundaries check
+```
 
 
 ## Diff review
@@ -1306,9 +1322,9 @@ Verdict: Ship.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-25T23:47:09Z
-    commit: 2fdf2d2 (working tree had uncommitted changes)
-    tree:   7167061f1b66dd06122dddfeeb10e12bbb39327d
+    run:    2026-12-26T02:00:09Z
+    commit: 540cee5 (working tree had uncommitted changes)
+    tree:   cc23ad2120f59cb23e72f5bcd781776d4827462c
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1444,3 +1460,4 @@ choice the criteria do not make. For the user to overrule.**
 - Self-test at GATES (2026-12-25), attested `fresh`, exit 0, 380 s: `selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree`; `16 harness suite(s) passed.`, 5379 assertions. The three floor suites were not run apart first: GREEN's attested run of them was `fresh` on the same tree.
 - Diff review round 1 (2026-12-25): `Verdict: Ship.`, two findings, both routed RED. The orchestrator chose to fix finding 1 before the PR, because this story causes it; finding 2 is declined (a nice-to-have). State when the session stopped on a usage limit: phase GATES, nothing of the fix started, nothing pushed, no PR. Finding 1's return to RED still has to be made: its `R-1` entry, the failing fixture case in `doctor.test.sh` with its floor in both places, then GREEN in `scripts/doctor.sh`, then the gates, the self-test and a review of the fix again.
 - Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff read; the three attested runs `fresh`, none re-run; `doctor` 303 passed, 3 failed, only the C-11 assertions, `floors` 9 passed.
+- GREEN and GATES after R-1 (2026-12-25), checked by the orchestrator: diff read (`scripts/doctor.sh`, the CI block only); both attested runs `fresh`, exit 0 (`doctor` 306, `floors` 9, `grep-count` 38, `sigpipe` 91, 0 failed). GREEN's full gate run stands, tree cc23ad2120f59cb23e72f5bcd781776d4827462c; not run again. DV-2 and DV-4 are not repeated: neither mutated line nor the suite assertions they turn red changed. `mutate.sh --check` clean.
