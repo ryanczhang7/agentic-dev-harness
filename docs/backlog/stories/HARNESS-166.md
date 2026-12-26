@@ -4,8 +4,8 @@ title: The changed-suites self-test runs on windows-latest in CI, on the Git for
 slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -818,6 +818,7 @@ name, below the table.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 - RED, return R-1 (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - GREEN after R-1 (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW round 2 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
 
 ## Out of scope
 
@@ -1261,6 +1262,7 @@ floors: 9 passed, 0 failed
   Keep the files as awk arguments: HARNESS-126's failing-awk case needs it.
 - GREEN is not a no-op: `scripts/doctor.sh` must change.
 - GREEN after R-1, `opus` (resolved Opus 5.6, `claude-opus-5-6`),
+- DIFF-REVIEW round 2 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
   2026-12-25: `scripts/doctor.sh`, `Continuous integration` block only. It
   builds `wf_files`, every `*.yml` whose first line (trailing carriage return
   aside) is not the marker, or `/dev/null` when none is left, and hands that
@@ -1315,6 +1317,32 @@ Checked and found sound, by reading and by short runs in a scratch clone (since 
 - A refresh ships neither `git-bash.conf` nor the workflow: plain `doctor.sh` prints no row there, and the real-file assertions go through `left_pin`, so they are not judged in a consumer.
 
 Not checked: the real runner (that the archive unpacks unattended with `-y`, that the image's Git checkout is readable by the recorded Git, the launcher's path order there), which is DV-1 and DV-3 at REVIEW; the two suites on Ubuntu or macOS, since every run so far was on this Windows machine and the Ubuntu job first runs on the pull request; the workflow through a YAML parser, as none is installed here.
+
+Verdict: Ship.
+
+### Round 2
+
+What this change does: The fix (`85bb618..f696a4b`) makes plain `scripts/doctor.sh` ignore a workflow whose first line is the `# ci-local: not replayed (<reason>)` marker when it decides whether CI runs the self-test, the gates and the boundaries check. Such a workflow is left out of the text searched for the three script names and out of the files the `--ci` schedule check reads. Three new assertions in `.claude/tests/doctor.test.sh` pin that, and the `doctor` floor moves from 303 to 306.
+
+No findings. Checked by reading the diff, C-5, C-11, `## Regressions` R-1 and round 1, and by short runs in a scratch copy of `f696a4b` (a `git archive` extract, since deleted):
+
+- **Finding 1's reproduction now gives MISSING.** With both `scripts/selftest.sh` lines deleted from `gates.yml` and the real `selftest-windows.yml` beside it, `doctor.sh` prints `  MISSING  ci           no workflow runs scripts/selftest.sh`. On the untouched tree it prints the `ok ... ci` row.
+- **Odd workflow files.** Next to that `gates.yml`: a file holding only the marker with no trailing newline is treated as marked; an empty file and a directory named `a.yml` are treated as unmarked and add nothing. All three give the one `MISSING` row, nothing on stderr, no hang. A file that cannot be opened leaves `wf_first` empty, so it is kept in the list and `cat` and `awk` skip it silently, as before the fix.
+- **Every workflow marked, standard input open.** With a line naming all three scripts and `--ci` piped in, the output is exactly the three `MISSING` rows; the `/dev/null` stand-in works for both `cat` and `awk`.
+- **bash 3.2, by reading (no 3.2 here; this host is bash 5.3.15).** `wf_files=()`, `+=(...)` and `"${x%$'\r'}"` are all already used on `main` (`scripts/check-boundaries.sh:152-153`, `scripts/gates.sh:182`, `.claude/hooks/lib.sh:901`). Under `set -u`, the only expansion of a possibly empty array is `${#wf_files[@]}`, which 3.2 accepts; `"${wf_files[@]}"` is expanded only after the `/dev/null` guard has made it non-empty.
+- **Names.** `wf`, `wf_first` and `wf_files` appear nowhere else in `doctor.sh`. `wf_all` existed already and is used as before.
+- **Same marker rule in both scripts.** `doctor.sh:381-384` and `ci-local.sh:100-102` use the same read (`IFS= read -r`, first line), the same carriage-return strip and the same `case` pattern. A file starting with a byte-order mark before the marker is unmarked in both: doctor counts it, and `ci-local.sh --dry-run` goes on to its pull-request test for it.
+- **Could each new assertion pass for the wrong reason?** Four changes to the scratch copy of `doctor.sh`, one at a time, each run against the whole doctor suite (306 passed, 0 failed unmutated):
+  - no carriage-return strip: assertion 1 fails (305 passed, 1 failed);
+  - empty reason counts as a marker (`?*` to `*`): assertion 1 fails (305, 1);
+  - the schedule `awk` reads every file again: assertion 2 fails (305, 1);
+  - `cat` reads every file again: assertions 1 and 3 fail (304, 2).
+  R-1 already records the fifth (no guard for an empty list: assertion 3 fails). Each assertion compares exit status and whole `ci` rows, and the runs where the marker has no effect sit in the same comparison as runs that do.
+- **Floors.** `floors.conf` and `floors.test.sh` both say 306, matching the measured count.
+
+Seen and not a finding: on this repository, whose `project.conf` has no commands, `doctor.sh` prints the `MISSING ci` row and still exits 0 through the "nothing configured yet" path. That path is unchanged by this story and is the same on `main`; the fixtures, which have commands, exit 1 as asserted.
+
+Not checked: bash 3.2 by execution, and the doctor suite on Ubuntu or macOS; both first run on the pull request. Round 1's finding 2 (the `--help` line range) stays declined as recorded and was not re-read.
 
 Verdict: Ship.
 
@@ -1461,3 +1489,4 @@ choice the criteria do not make. For the user to overrule.**
 - Diff review round 1 (2026-12-25): `Verdict: Ship.`, two findings, both routed RED. The orchestrator chose to fix finding 1 before the PR, because this story causes it; finding 2 is declined (a nice-to-have). State when the session stopped on a usage limit: phase GATES, nothing of the fix started, nothing pushed, no PR. Finding 1's return to RED still has to be made: its `R-1` entry, the failing fixture case in `doctor.test.sh` with its floor in both places, then GREEN in `scripts/doctor.sh`, then the gates, the self-test and a review of the fix again.
 - Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff read; the three attested runs `fresh`, none re-run; `doctor` 303 passed, 3 failed, only the C-11 assertions, `floors` 9 passed.
 - GREEN and GATES after R-1 (2026-12-25), checked by the orchestrator: diff read (`scripts/doctor.sh`, the CI block only); both attested runs `fresh`, exit 0 (`doctor` 306, `floors` 9, `grep-count` 38, `sigpipe` 91, 0 failed). GREEN's full gate run stands, tree cc23ad2120f59cb23e72f5bcd781776d4827462c; not run again. DV-2 and DV-4 are not repeated: neither mutated line nor the suite assertions they turn red changed. `mutate.sh --check` clean.
+- Self-test at GATES after R-1 (2026-12-25), attested `fresh`, exit 0, 396s: selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree; `16 harness suite(s) passed.`, 5382 assertions. Diff review round 2: `Verdict: Ship.`, no findings. DV-3 compares the Windows job with this run.
