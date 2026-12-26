@@ -413,7 +413,7 @@ Two required jobs, and between them they run more than `gates.sh` does.
   the `## Gate results` block was written by `gates.sh` against the *same tree*
   being merged — including a PASS for any gate the story escalated with
   `required_gates`.
-- **`selftest-windows.yml`** is this repository's own and not a required job: the
+- **`selftest-windows.yml`** is this repository's own, and the story procedure waits for it before a pull request is ready: the
   self-test suites a pull request can break, on Windows, under the Git Bash
   recorded in `.claude/harness/git-bash.conf`. It runs on a public repository
   only, where Windows minutes are free. Delete both files in your bootstrap story.

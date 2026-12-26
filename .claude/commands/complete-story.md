@@ -75,7 +75,14 @@ approval between phases is exactly when they get quietly reordered:
   diff can break, runs at all - only when the diff touches a `harness`
   path; on `skip` its line goes into `## Notes` and the full self-test
   still runs in CI, on the PR or, where the step is `selftest.sh --ci`, on
-  its schedule. When it runs, it is started before the review is dispatched
+  its schedule.
+  On `run`, `bash scripts/selftest-needed.sh --where` says where: on `ci`
+  nothing is started here, its line goes into `## Notes`, the
+  `selftest-windows` job runs the suites on the pull request, and the pull
+  request is not ready until that check has succeeded on its head commit
+  and its log shows the suites ran, as REVIEW → DONE says; on `local` the
+  run is made here.
+  When it runs, it is started before the review is dispatched
   and runs detached beside the review, while the story is still at GATES;
   a fix the review routes leaves it running and is dispatched at once, and
   the runs that check it, `bash scripts/gates.sh` and then a new self-test,

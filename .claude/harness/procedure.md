@@ -400,7 +400,17 @@ Then, **in this order**:
    and go on to step 3. A skipped run is deferred to CI, not lost: the full
    self-test still runs there, on the PR, or on the workflow's schedule
    where the step is `selftest.sh --ci`, which skips the upstream suites
-   on the same answer. On `run`, first ask
+   on the same answer.
+   On `run`, ask where it runs before anything else:
+   `bash scripts/selftest-needed.sh --where`. On `ci` (exit 1, a line
+   beginning `selftest-where: ci`) start no self-test here, the `--floors`
+   suites included: the `selftest-windows` job runs the selection on the
+   pull request. Paste its line into `## Notes` as
+   `- Self-test left to CI at GATES → REVIEW (<date>): selftest-where: ci — ...`
+   and go on to step 3 on step 1's `Verdict: Ship.` alone; step 7 reads
+   the job. Anything else is `local`: the rest of this step, as written.
+   Cases (b) and (c) below stay local whatever it answers.
+   On `run`, first ask
    `bash scripts/selftest-needed.sh --floors`: it names the suites whose
    floor line this story's diff changed, and `floors`, the suite that
    checks the copied table, when the change is in `floors.conf`. Run each
@@ -508,6 +518,9 @@ Then, **in this order**:
    `gates.sh` cannot stand in for. Fix anything it reports before pushing.
 6. Push the branch and open a PR whose body links the story file and lists the
    acceptance criteria with the test that covers each.
+7. Where the last self-test line in `## Notes` says it was left to CI, the
+   pull request is not ready until REVIEW → DONE's `selftest-windows`
+   paragraph is done: `bash scripts/procedure.sh $1 --parts REVIEW` prints it.
 
 The phase is set **before** the commit, and the order is not cosmetic:
 `check-boundaries.sh` reads the phase out of the *committed* story frontmatter,
@@ -573,6 +586,20 @@ for anything driving a GPU the cost lands in teardown, where the local machine
 reports nothing at all. A gate that reached REVIEW marked *pending CI* is checked
 here too, and its CI run quoted into `## Notes` on a line carrying the gate id
 and the run URL, or `check-boundaries.sh` refuses to call the story DONE.
+
+Where the last self-test line in `## Notes` says it was left to CI, the pull
+request is not ready until the `selftest-windows` check has concluded
+`success` on its head commit and that run's log holds
+`N harness suite(s) passed.`. Wait with one command that returns when the
+check concludes, not a poll. `skipped`, `cancelled`, a check that never
+reports, and a `success` whose log lacks that line (the job ran no suite)
+are not success: each is a CI failure on the open pull request, as below.
+Write
+`- selftest-windows (<date>): success on <head commit>, <run URL>, <duration>, <that line>`
+in `## Notes`, uncommitted until the story's next commit, a fix or the
+REVIEW → DONE commit: a commit of its own would start the job again. After
+a fix, read the check again on the new head. This procedure requires the
+check; GitHub requires it only if the repository has a rule that does.
 
 While the story is at REVIEW, feedback on the open PR that asks for a change -
 a reviewer's comment, a CI failure - is not yours to judge inline. Dispatch a

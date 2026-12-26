@@ -5,7 +5,7 @@ slug: the-local-self-test-before-a-pr-is-optio
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-167-the-local-self-test-before-a-pr-is-optio
 depends_on: [HARNESS-166]      # true ordering: the local run may become optional only once the Windows job exists and HARNESS-166's DV-1 and DV-3 have shown it catches what the local run catches (both passed, 2026-12-26). It shares procedure.md, complete-story.md, rules-trim.test.sh and selftest-needed.sh with other stories: collisions, which touches: declares
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/commands/complete-story.md, README.md, .claude/tests/selftest-needed.test.sh, .claude/tests/procedure.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -664,6 +664,7 @@ name, below the table.
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `75746cc` after HARNESS-166 and HARNESS-168 landed, dispatched from `/complete-story HARNESS-167` with no story active; it wrote this file only. No override was stated in its brief.
 - RED (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
+- GREEN (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 
 ## Out of scope
 
@@ -1025,10 +1026,21 @@ REVIEW, GATES, GATES.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-26T19:23:14Z
+    commit: 2d52db8 (working tree had uncommitted changes)
+    tree:   e658eac8340d9c1fa201e73d227baa99e35c06df
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1240,3 +1252,4 @@ text, not about `--where`, which does not exist yet.
   (DONE), and `procedure.md`, `VERSION` and the floors files with most
   of the backlog: collisions, which `touches:` declares.
 - **RED verified (2026-12-26):** `attest.sh check` answered `fresh` for all three of the handoff's runs, so none was repeated. The first log ends `3 of 5 harness suite(s) FAILED.`: `selftest-needed` 316, `procedure` 5 and `dispatch` 2 failing, each for the missing option or text, and three floor lines that follow from them; no shell error in it. The test diff was read whole apart from `dispatch`'s controls.
+- **GREEN verified (2026-12-26):** the diff was read whole; `attest.sh check` answered `fresh`, `exit: 0` for all three closing runs, so none was repeated. The logs: `selftest-needed` 1927, `procedure` 830, `dispatch` 370, `rules-trim` 261, `floors` 9, `sigpipe` 91, `grep-count` 38, `shipped-docs` 27, `lib` 356, all 0 failed. Every control value of the handoff that GREEN owned was measured as recorded, the four sizes included (15327, 29635, 4357, 18665).
