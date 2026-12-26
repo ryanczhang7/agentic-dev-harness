@@ -5,7 +5,7 @@ slug: the-changed-suites-self-test-runs-on-win
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-166-the-changed-suites-self-test-runs-on-win
 depends_on: []      # none. HARNESS-167 depends on this one. It shares doctor.sh and doctor.test.sh with HARNESS-168, VERSION and the two floors files with HARNESS-168 and 175, and sigpipe.test.sh with HARNESS-175: collisions, which touches: declares
 touches: [.github/workflows/selftest-windows.yml, .claude/harness/git-bash.conf, scripts/doctor.sh, scripts/ci-local.sh, .claude/tests/ci-local.test.sh, .claude/tests/doctor.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION, README.md]
@@ -598,6 +598,17 @@ files only.
   (this repository's own, public only, not a required job, delete it
   and `git-bash.conf` in your bootstrap story), and line 447.
 
+**C-11. A marked workflow is not CI's self-test** (added on the return to
+RED, R-1). In plain `doctor.sh`'s `Continuous integration` block, a workflow
+whose first line is C-5's marker (same rule, trailing carriage return aside)
+counts for nothing: it is left out of the text searched for the three script
+names, and out of the files the `--ci` schedule check reads. So a
+`gates.yml` without a self-test step beside a marked workflow naming
+`scripts/selftest.sh` gives `  MISSING  ci           no workflow runs
+scripts/selftest.sh` (one line). A marker that is not exactly line 1 has no
+effect. If every workflow is marked, all three rows are `MISSING`, and
+nothing waits on standard input. This repository's own row stays `ok`.
+
 ## Deferred verifications
 
 No result is written in this section before its phase runs it. Until
@@ -805,6 +816,7 @@ name, below the table.
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
+- RED, return R-1 (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -847,8 +859,9 @@ runner. Titles begin `HARNESS-166 AC-<n>`.
 | AC-4 | `doctor` | `--verify-sha256`: match, mismatch, capitals, a backslash in the path, `shasum` only, five exit-2 cases | 10 |
 | AC-5 | `ci-local` | the real tree: the marked set, and `--dry-run` being `gates.yml` then `boundaries.yml` plus the note (`left_pin`) | 2 |
 | AC-5 | `ci-local` | a fixture of eleven workflows, four marked and six near misses: whole stdout, whole stderr; then the marker on `gates.yml` | 3 |
+| C-11 (R-1) | `doctor` | a marked workflow is not CI's self-test: the missing step, the `--ci` schedule check, every workflow marked | 3 |
 
-Floors, in both files: `ci-local` 52 to 78, `doctor` 275 to 303.
+Floors, in both files: `ci-local` 52 to 78, `doctor` 275 to 303, then 306 (R-1).
 
 ## Handoff: RED -> GREEN
 
@@ -1148,6 +1161,106 @@ read the real `README.md` and `VERSION`.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+
+### R-1 (doctor's CI check has no case for a marked workflow)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-25, diff review round 1, finding 1
+- What was missing: no test asks what plain `doctor.sh` says when the only
+  workflow naming `scripts/selftest.sh` is one marked as not replayed. This
+  story adds such a workflow, so the `MISSING ci` row can no longer appear.
+- How it was found: the review deleted the self-test lines from `gates.yml`
+  in a scratch clone, and `doctor.sh` still printed the `ok ... ci` row.
+- What it must assert: C-11.
+- What it asserts now: three assertions in `.claude/tests/doctor.test.sh`,
+  block `HARNESS-166 C-11: a marked workflow does not count as CI's
+  self-test`, after the HARNESS-126 `--ci` cases. Each compares the exit
+  status and every whole `ci` row of several runs:
+  1. `HARNESS-166 C-11: gates.yml has no self-test step: a marked workflow
+     naming scripts/selftest.sh leaves it MISSING, one whose line 1 is not
+     the marker does not`: marker on line 1, the same with CRLF, marker on
+     line 2, marker with an empty reason.
+  2. `HARNESS-166 C-11: the --ci schedule check reads neither the schedule
+     nor the --ci of a marked workflow`: with the marker on line 2 the
+     schedule still counts.
+  3. `HARNESS-166 C-11: every workflow marked: the three MISSING rows, and
+     standard input is not read in their place`. Every run gets a line on
+     standard input that names the three scripts, so a reader left with no
+     file gives wrong rows instead of hanging.
+- What earns it: the defect is in the tree, so all three were watched to
+  fail. No mutation is owed. The runs that pass today (marker on line 2,
+  empty reason) are folded into comparisons that are red. Command: `bash
+  scripts/attest.sh -- bash scripts/selftest.sh doctor floors`, exit 1,
+  `last:     1 of 2 harness suite(s) FAILED.`, log
+  `.claude/state/attest-logs/20261226T015004Z.63.log`:
+
+```
+  HARNESS-166 C-11: a marked workflow does not count as CI's self-test
+    FAIL HARNESS-166 C-11: gates.yml has no self-test step: a marked workflow naming scripts/selftest.sh leaves it MISSING, one whose line 1 is not the marker does not
+         expected: marker on line 1: exit 1
+           MISSING  ci           no workflow runs scripts/selftest.sh
+         marker on line 1, CRLF: exit 1
+           MISSING  ci           no workflow runs scripts/selftest.sh
+         marker on line 2: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         marker with no reason: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         actual:   marker on line 1: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         marker on line 1, CRLF: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         marker on line 2: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         marker with no reason: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+    FAIL HARNESS-166 C-11: the --ci schedule check reads neither the schedule nor the --ci of a marked workflow
+         expected: schedule in a marked workflow: exit 1
+           MISSING  ci           scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger
+         schedule, marker on line 2: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         --ci only in a marked workflow: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         actual:   schedule in a marked workflow: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         schedule, marker on line 2: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+         --ci only in a marked workflow: exit 1
+           MISSING  ci           scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger
+    FAIL HARNESS-166 C-11: every workflow marked: the three MISSING rows, and standard input is not read in their place
+         expected: all marked: exit 1
+           MISSING  ci           no workflow runs scripts/selftest.sh
+           MISSING  ci           no workflow runs scripts/gates.sh
+           MISSING  ci           no workflow runs scripts/check-boundaries.sh
+         actual:   all marked: exit 0
+           ok       ci           runs the self-test, the gates and the boundaries check
+doctor: 303 passed, 3 failed
+FAIL doctor  did 303 units of work, below the floor of 306 in .claude/tests/floors.conf
+floors: 9 passed, 0 failed
+```
+
+- Tried in a scratch clone, since deleted: with C-11 built, `doctor: 306
+  passed, 0 failed`. With the same change but no guard for an empty file
+  list, `doctor: 305 passed, 1 failed`, the third assertion.
+- Other closing runs, same tree: `selftest.sh sigpipe grep-count
+  shipped-docs` exit 0, `last:     3 harness suite(s) passed.`, log
+  `.claude/state/attest-logs/20261226T015134Z.6270.log`; `gates.sh --fast`
+  exit 0, `last:     All required gates passed (0 ran, 5 unconfigured, 0
+  known).`, log `.claude/state/attest-logs/20261226T015433Z.19359.log`. No
+  gate is configured here, so that pass says nothing about these tests. A
+  first `--fast` attempt was refused (exit 2) by the worktree's run lock
+  while the self-test ran.
+- Floors: `doctor` 303 to 306, in `floors.conf` and `floors.test.sh`.
+- Unpinned: that this repository's own row stays `ok` (run `bash
+  scripts/doctor.sh` in GREEN); that `doctor.sh` and `ci-local.sh` read the
+  marker with the same rule beyond the four spellings above; a workflow file
+  that cannot be read.
+- For GREEN, in `scripts/doctor.sh`'s `Continuous integration` block: build
+  the list of `*.yml` whose first line is not the marker (`ci-local.sh`'s
+  `workflow_files` has the `case`), use `/dev/null` when it is empty, and
+  give that list to both the `cat` behind `wf_all` and the `ci_sched` awk.
+  Keep the files as awk arguments: HARNESS-126's failing-awk case needs it.
+- GREEN is not a no-op: `scripts/doctor.sh` must change.
+
+
 ## Diff review
 
 What this change does: It adds a Windows CI job (`.github/workflows/selftest-windows.yml`) that downloads a recorded PortableGit, checks its SHA-256, puts it first on the path, and runs the self-test suites a pull request can break. `scripts/doctor.sh` gains `--git-bash` (compare this shell with the record in `.claude/harness/git-bash.conf`), `--verify-sha256 FILE`, and a `git-bash` row in the plain report on Git Bash before bootstrap. `scripts/ci-local.sh` leaves out any workflow whose first line is the "not replayed" marker.
@@ -1330,3 +1443,4 @@ choice the criteria do not make. For the user to overrule.**
 - AC-2, GATES (2026-12-25): `git diff --exit-code main -- .github/workflows/gates.yml .github/workflows/boundaries.yml` at 85bb618, main at 38f5a34: no output, exit 0.
 - Self-test at GATES (2026-12-25), attested `fresh`, exit 0, 380 s: `selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree`; `16 harness suite(s) passed.`, 5379 assertions. The three floor suites were not run apart first: GREEN's attested run of them was `fresh` on the same tree.
 - Diff review round 1 (2026-12-25): `Verdict: Ship.`, two findings, both routed RED. The orchestrator chose to fix finding 1 before the PR, because this story causes it; finding 2 is declined (a nice-to-have). State when the session stopped on a usage limit: phase GATES, nothing of the fix started, nothing pushed, no PR. Finding 1's return to RED still has to be made: its `R-1` entry, the failing fixture case in `doctor.test.sh` with its floor in both places, then GREEN in `scripts/doctor.sh`, then the gates, the self-test and a review of the fix again.
+- Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff read; the three attested runs `fresh`, none re-run; `doctor` 303 passed, 3 failed, only the C-11 assertions, `floors` 9 passed.

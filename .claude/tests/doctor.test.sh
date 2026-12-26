@@ -824,6 +824,87 @@ rm -rf "$FIX/.h126-awk"
 rm -rf "$FIX/.github"
 
 # ---------------------------------------------------------------------------
+# HARNESS-166 C-11 (R-1). A workflow whose first line is ci-local's marker is
+# a second, partial run of a check, so it is not what the CI block may rest its
+# answer on: neither the script names in it nor its `schedule:` nor its `--ci`
+# count. Each assertion compares several doctor runs at once, because the runs
+# where the marker has no effect pass with or without the rule and pin nothing
+# on their own; beside the marked ones they stop "leave out every file that
+# mentions the marker" from passing.
+#
+# Every run is given, on standard input, a line naming all three scripts and
+# using --ci. A reader left with no file reads standard input: it then finds
+# the names and prints other rows, instead of hanging the suite.
+describe "HARNESS-166 C-11: a marked workflow does not count as CI's self-test"
+
+H166_MARK='# ci-local: not replayed (a subset, on another OS)'
+H166_NO_SELF='  MISSING  ci           no workflow runs scripts/selftest.sh'
+mkdir -p "$FIX/.github/workflows"
+printf 'name: boundaries\non: [pull_request]\njobs:\n  b:\n    steps:\n      - run: bash scripts/check-boundaries.sh origin/main\n' \
+  > "$FIX/.github/workflows/boundaries.yml"
+
+# h166_win <head> <self-test command>   selftest-windows.yml: <head> (printf
+# escapes read) as its first lines, a schedule, and the command on a step.
+h166_win() {
+  { printf '%b\n' "$1"
+    printf "on:\n  pull_request:\n  schedule:\n    - cron: '0 6 * * 1'\njobs:\n  w:\n    steps:\n"
+    printf '      - run: %s\n' "$2"
+  } > "$FIX/.github/workflows/selftest-windows.yml"
+}
+# h166_ci <case>   one line `<case>: exit <n>`, then doctor's ci rows, whole.
+h166_ci() {
+  out="$( cd "$FIX" && printf 'bash scripts/selftest.sh --ci; scripts/gates.sh; scripts/check-boundaries.sh\n' \
+    | bash scripts/doctor.sh 2>&1 )"; rc=$?
+  printf '%s: exit %s\n' "$1" "$rc"
+  printf '%s\n' "$out" | awk 'index($0, "  MISSING  ci ") == 1 || index($0, "  ok       ci ") == 1'
+}
+
+printf 'name: gates\non: [pull_request]\njobs:\n  g:\n    steps:\n      - run: bash scripts/gates.sh\n' \
+  > "$FIX/.github/workflows/gates.yml"
+h166_got="$(
+  h166_win "$H166_MARK\nname: w" 'bash scripts/selftest.sh';     h166_ci "marker on line 1"
+  h166_win "$H166_MARK\r\nname: w" 'bash scripts/selftest.sh'; h166_ci "marker on line 1, CRLF"
+  h166_win "name: w\n$H166_MARK" 'bash scripts/selftest.sh';     h166_ci "marker on line 2"
+  h166_win '# ci-local: not replayed ()\nname: w' 'bash scripts/selftest.sh'; h166_ci "marker with no reason"
+)"
+assert_eq "HARNESS-166 C-11: gates.yml has no self-test step: a marked workflow naming scripts/selftest.sh leaves it MISSING, one whose line 1 is not the marker does not" \
+  "marker on line 1: exit 1
+$H166_NO_SELF
+marker on line 1, CRLF: exit 1
+$H166_NO_SELF
+marker on line 2: exit 0
+$ci_ok_line
+marker with no reason: exit 0
+$ci_ok_line" "$h166_got"
+
+h166_got="$(
+  printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh --ci'
+  h166_win "$H166_MARK\nname: w" 'bash scripts/selftest.sh'; h166_ci "schedule in a marked workflow"
+  h166_win "name: w\n$H166_MARK" 'bash scripts/selftest.sh'; h166_ci "schedule, marker on line 2"
+  printf 'name: gates\non: [pull_request]\n' | h126_gates 'bash scripts/selftest.sh'
+  printf '%s\non: [pull_request]\n      - run: bash scripts/selftest.sh --ci\n' "$H166_MARK" \
+    > "$FIX/.github/workflows/selftest-windows.yml"
+  h166_ci "--ci only in a marked workflow"
+)"
+assert_eq "HARNESS-166 C-11: the --ci schedule check reads neither the schedule nor the --ci of a marked workflow" \
+  "schedule in a marked workflow: exit 1
+$H126_MISS
+schedule, marker on line 2: exit 0
+$ci_ok_line
+--ci only in a marked workflow: exit 0
+$ci_ok_line" "$h166_got"
+
+rm -f "$FIX/.github/workflows/selftest-windows.yml" "$FIX/.github/workflows/boundaries.yml"
+printf '%s\non: [pull_request]\n      - run: bash scripts/selftest.sh\n      - run: bash scripts/gates.sh\n      - run: bash scripts/check-boundaries.sh origin/main\n' \
+  "$H166_MARK" > "$FIX/.github/workflows/gates.yml"
+assert_eq "HARNESS-166 C-11: every workflow marked: the three MISSING rows, and standard input is not read in their place" \
+  "all marked: exit 1
+$H166_NO_SELF
+  MISSING  ci           no workflow runs scripts/gates.sh
+  MISSING  ci           no workflow runs scripts/check-boundaries.sh" "$(h166_ci "all marked")"
+rm -rf "$FIX/.github"
+
+# ---------------------------------------------------------------------------
 # HARNESS-138 AC-5 (Contract C-10). /advance-story gets its text from the
 # harness's procedure file through scripts/procedure.sh, which exits 1 when
 # the file is absent; doctor's "Harness integrity" loop names four harness
