@@ -338,11 +338,14 @@ done
 printf '\nProject toolchain (from project.conf)\n'
 seen=""
 found_any=0
+rb_declared=0 # is there a `repeated-by` line gates.sh would read? (HARNESS-168)
 while IFS= read -r line; do
   trim "$line" tline
   case "$tline" in ''|'#'*) continue ;; esac
   case "$line" in *'|'*) ;; *) continue ;; esac
   field 1 "$line" kind
+  [ "$kind" != repeated-by ] \
+    || { field 2 "$line" id; [ -z "$id" ] || rb_declared=1; }
   case "$kind" in gate|task) ;; *) continue ;; esac
   field 2 "$line" id
   rest  5 "$line" cmd
@@ -370,6 +373,25 @@ done < "$CONF"
 # It asks only for what the harness cannot do without, and is satisfied by any
 # workflow file, because splitting jobs across files is a legitimate layout.
 WFDIR="$ROOT/.github/workflows"
+# HARNESS-168. A `repeated-by` line stops a green gate run from running that
+# gate by itself, so a scheduled `gates.sh --separately` is the only thing that
+# still does. Asked only of a project that declares one, one with no workflow at
+# all included. ci_weekly is the workflow reader's answer below; anything but
+# `ok`, no answer included, is missing.
+ci_sched=""
+ci_weekly=""
+weekly_row() {
+  if [ "$ci_weekly" = ok ]; then
+    printf '  ok       %-12s project.conf declares repeated-by, and a scheduled workflow runs scripts/gates.sh --separately\n' "ci"
+    return 0
+  fi
+  printf '  MISSING  %-12s project.conf declares repeated-by, and no scheduled workflow runs scripts/gates.sh --separately\n' "ci"
+  printf '  %-10s   a green run no longer runs the repeated gate by itself; a weekly run that does is what\n' ""
+  printf '  %-10s   catches a test that passes only with instrumentation on. Add a .github/workflows/*.yml whose\n' ""
+  printf '  %-10s   on: is schedule alone (ci-local.sh replays the steps of one a pull request triggers), with a step:\n' ""
+  printf '  %-10s     - run: bash scripts/gates.sh --separately\n' ""
+  missing=$((missing+1))
+}
 if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
   printf 'Continuous integration\n'
   # HARNESS-166 C-11. A workflow marked on line 1 as not replayed (the rule of
@@ -412,10 +434,26 @@ if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
   # mapping on the `on:` line only a first-level key is a trigger, so
   # `{pull_request: {branches: [schedule]}}` names none. Any answer other than
   # `ok`, a reader that failed and printed nothing included, is missing.
-  ci_sched="$(awk '
-    FNR == 1 { inon = 0; done = 0; ind = -1 }
+  #
+  # The second answer (HARNESS-168 C-3) is whether one file has both `schedule`
+  # and a `run:` that holds `gates.sh ... --separately` on one line. A `run:`
+  # holds the rest of its line and every later line indented deeper than its
+  # `r`, which is column `run`. Comments are not held.
+  read -r ci_sched ci_weekly <<< "$(awk '
+    FNR == 1 { inon = 0; done = 0; ind = -1; run = -1 }
     $0 !~ /^[[:space:]]*#/ && $0 ~ /scripts\/selftest\.sh["\047]?[ \t]+--ci/ { ci = 1 }
     $0 !~ /^[[:space:]]*#/ && index($0, "scripts/selftest.sh") { st[FILENAME] = 1 }
+    $0 !~ /^[[:space:]]*(#|$)/ {
+      cmd = ""
+      match($0, /^ */)
+      if (run >= 0 && RLENGTH > run) cmd = $0
+      else {
+        run = -1
+        if ($0 ~ /^ *(- +)?run:([[:space:]]|$)/) { match($0, /^ *(- +)?/); run = RLENGTH; cmd = substr($0, run + 5) }
+      }
+      sub(/[ \t]#.*$/, "", cmd)
+      if (cmd ~ /(^|[^A-Za-z0-9_.-])gates\.sh["\047]?[ \t](.*[ \t])?--separately([ \t\r"\047;&|)]|$)/) sep[FILENAME] = 1
+    }
     done { next }
     inon {
       if ($0 ~ /^[[:space:]]*(#|$)/) next
@@ -448,7 +486,11 @@ if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
       }
       inon = 1; ind = -1
     }
-    END { ok = 0; for (f in sch) if (f in st) ok = 1; print (ci && !ok) ? "missing" : "ok" }
+    END {
+      ok = 0; for (f in sch) if (f in st) ok = 1
+      weekly = "missing"; for (f in sch) if (f in sep) weekly = "ok"
+      print ((ci && !ok) ? "missing" : "ok") " " weekly
+    }
   ' "${wf_files[@]}" 2>/dev/null)"
   if [ "$ci_sched" != ok ]; then
     printf '  MISSING  %-12s scripts/selftest.sh --ci is used, and no workflow that runs the self-test has a schedule: trigger\n' "ci"
@@ -461,6 +503,11 @@ if [ -d "$WFDIR" ] && ls "$WFDIR"/*.yml >/dev/null 2>&1; then
   else
     printf '  ok       %-12s runs the self-test, the gates and the boundaries check\n' "ci"
   fi
+  [ "$rb_declared" = 0 ] || weekly_row
+  printf '\n'
+elif [ "$rb_declared" != 0 ]; then
+  printf 'Continuous integration\n'
+  weekly_row
   printf '\n'
 fi
 
