@@ -7,41 +7,51 @@ type: feature
 status: todo
 phase: PLANNED
 branch: story/HARNESS-167-the-local-self-test-before-a-pr-is-optio
-depends_on: [HARNESS-166]      # true ordering: the local run may become optional only once the Windows job exists and HARNESS-166's DV-1 and DV-3 have shown it catches what the local run catches. It shares procedure.md, complete-story.md, lead-po.md and selftest-needed.sh with much of the group: collisions, which touches: declares
-touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/commands/complete-story.md, .claude/agents/lead-po.md, .claude/tests/selftest-needed.test.sh, .claude/tests/procedure.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
-required_gates: []  # every gate is unconfigured here; the artifact is judged by the selftest-needed, procedure and dispatch suites, which CI runs in full on the PR
+depends_on: [HARNESS-166]      # true ordering: the local run may become optional only once the Windows job exists and HARNESS-166's DV-1 and DV-3 have shown it catches what the local run catches (both passed, 2026-12-26). It shares procedure.md, complete-story.md, rules-trim.test.sh and selftest-needed.sh with other stories: collisions, which touches: declares
+touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/commands/complete-story.md, README.md, .claude/tests/selftest-needed.test.sh, .claude/tests/procedure.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
+required_gates: []  # every gate is unconfigured here (`gates.sh --list`, 2026-12-26); the artifact is judged by the selftest-needed, procedure, dispatch and rules-trim suites, which CI runs in full on the PR
 ---
 
 ## Context
 
 Audit `docs/wiki/audits/runtime-cut-2-2026-12-08.md`, decided item 8
-(evidence ST2-1), approved for planning on 2026-12-08. HARNESS-166 runs
-the changed-suites self-test on `windows-latest`, on the Git for Windows
-the user has, and proves once that it catches a known Windows-only
-failure. This story is the other half: at GATES → REVIEW the local run
-stops being a step and becomes a fallback, and the orchestrator waits for
-the job before it calls the PR ready.
+(evidence ST2-1), approved for planning on 2026-12-08. The decision is
+settled and this story implements it. HARNESS-166 (DONE, release 187)
+runs the changed-suites self-test on `windows-latest`, on the Git for
+Windows the user has, and proved once that it catches a known
+Windows-only failure. This story is the other half: at GATES → REVIEW
+the local run stops being a step and becomes a fallback, and the
+orchestrator waits for the job before it calls the PR ready.
 
-**Today (`.claude/harness/procedure.md`, GATES → REVIEW, step 2).**
-`bash scripts/selftest-needed.sh` answers `run` or `skip`. On `run`, the
-orchestrator starts `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`
-through `attest.sh` in the background, beside the diff review, and does
-not open the PR until it has passed. Measured: 249 to 11,601 seconds,
-and about 700 minutes of other projects' runs queued behind it since
-2026-11-15.
+**Re-planned 2026-12-26** against main at `75746cc` (release 188), after
+HARNESS-166 and HARNESS-168 landed. What the first plan (2026-12-08)
+assumed and the tree does not hold is listed in `## Notes`, "What the
+re-plan found".
+
+**Today (`.claude/harness/procedure.md`, GATES → REVIEW).** Step 1 asks
+`bash scripts/selftest-needed.sh` and, on `run`, starts step 2's run
+before the diff review is dispatched. Step 2 is that run: first the
+suites `--floors` names, one at a time, then
+`SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` through `attest.sh`,
+detached, and step 3 waits for both `Verdict: Ship.` and a `fresh`
+record with `exit: 0`. Steps 3 to 6 set the phase, commit, run
+`check-boundaries.sh`, push and open the PR. There is no step 7.
+Measured by the audit: the local run took 249 to 11,601 seconds, with
+about 700 minutes of other projects' runs queued behind it since
+2026-11-15. The Windows job took 7 m 20 s on PR #263.
 
 **After.** On `run`, the orchestrator asks one more question,
 `bash scripts/selftest-needed.sh --where`, which answers `ci` or `local`
-with its reason. On `ci` it writes a line in `## Notes`, opens the PR
-after the diff review, and then waits for the `selftest-windows` check on
-the PR's head before reporting the PR ready. On `local`, the step is
-today's.
+with its reason. On `ci` it starts nothing in the worktree, writes a
+line in `## Notes`, opens the PR once the diff review says ship, and
+then waits for the `selftest-windows` check on the PR's head commit
+before reporting the PR ready. On `local`, the step is today's.
 
 **The decision is a script's, not prose.** `--where` answers `local`
 unless all of these hold, and each has a test with a control:
 
-- the tree has `.github/workflows/selftest-windows.yml` (a consumer does
-  not, so nothing changes for a consumer);
+- the checkout has `.github/workflows/selftest-windows.yml` (a consumer
+  deletes it in its bootstrap story, so nothing changes for a consumer);
 - the story's diff does not touch that workflow or
   `.claude/harness/git-bash.conf` (a change to the job is not judged by
   the job alone);
@@ -49,168 +59,548 @@ unless all of these hold, and each has a test with a control:
   job runs the recorded Git Bash; if the user's has moved on, CI no
   longer stands for the machine every hook runs on).
 
-**What "required" means here, and what it does not.** Read at planning:
-`main` has no branch protection and one ruleset ("Do not delete"), so no
-check is required by GitHub to merge, `gates` and `boundaries` included.
-This story makes the job required **by the procedure**: the orchestrator
-does not report a PR ready until the check has concluded `success` on the
-PR's head, and records that. It does not stop a person merging a red PR.
-Only a ruleset with required status checks does that, it is a repository
+**A green check can mean nothing ran.** Read from the workflow on
+2026-12-26, the job concludes without a suite having run in three ways.
+(1) Its last step passes when `selftest-needed.sh origin/<base>` answers
+`skip`: conclusion `success`, no suite. The orchestrator asks `--where`
+only after its own `selftest-needed.sh` answered `run`, so the two
+should agree, but the job judges the merge of the PR into `main` as it
+is then, and a `selftest-needed.sh` this story's diff broke could
+answer `skip` there. (2) `if: github.event.repository.private == false`
+skips the whole job on a private repository: conclusion `skipped`,
+which GitHub and `gh pr checks` both treat as passing. (3) A newer push
+cancels the run in flight: `cancelled`. And a PR that conflicts with
+`main` gets no run at all, so the check never reports. So the
+orchestrator does not read the conclusion alone: C-3 has it read
+`success` **and** the line `N harness suite(s) passed.` in that run's
+log. There is no path filter and no draft filter: the job runs on every
+`pull_request` event, drafts included.
+
+**What "required" means here, and what it does not.** Read at the first
+planning: `main` had no branch protection and one ruleset ("Do not
+delete"), so no check was required by GitHub to merge, `gates` and
+`boundaries` included; the orchestrator re-reads the ruleset itself on
+2026-12-26. This story makes the job required **by the procedure**: the
+orchestrator does not report a PR ready until the check has concluded
+`success` on the PR's head and its log shows the suites ran, and
+records that. It does not stop a person merging a red PR. Only a
+ruleset with required status checks does that, it is a repository
 setting the user owns, and it would also refuse the direct push of the
 REVIEW → DONE commit to `main` unless the user is given a bypass. That
-question goes to the user in the planning report. AC-5 records the
-answer either way.
+question is Q-1 in `## Notes`. AC-5 records the answer either way.
 
-**Not to be started unless HARNESS-166's DV-1 showed the Windows job
-failing on the HARNESS-038 case, and its DV-3 showed the job and the
-local run agreeing.** `depends_on` enforces the order; the two results
-are in that story.
+**HARNESS-166's two results permit the start.** Its DV-1 (REVIEW,
+2026-12-26) shows `selftest-windows` failing and the Ubuntu `gates` job
+passing on the HARNESS-038 case, PR #262, closed unmerged. Its DV-3
+shows the job and the local run printing the same `selftest: --changed`
+header (16 of 38 suites) and the same 16 suite summaries on commit
+`2d02906`. Those are evidence read out, not re-derived; DV-2 here is
+this story's own observation of the same thing.
 
 **The gate that fails if this story breaks:** every gate in this
-repository's `project.conf` has an empty command. The artifact is judged
-by `bash scripts/selftest.sh selftest-needed procedure dispatch`, and CI
-runs every suite on the PR.
+repository's `project.conf` has an empty command (`bash scripts/gates.sh
+--list`, 2026-12-26), so none can, required or optional, and
+`required_gates` stays empty. The artifact is judged by
+`bash scripts/selftest.sh selftest-needed procedure dispatch rules-trim`,
+and CI runs every suite on the PR, on Ubuntu, and the selected ones on
+Windows.
+
+**No epic.** `epic:` is empty, so there is no epic done-when to check
+and no `/audit-mutations` recommendation when it closes.
 
 ## Acceptance criteria
 
 - **AC-1 (`--where` answers `ci` only when all three hold)** — Given a
-  fixture tree with the workflow file, a diff that touches neither it nor
-  `git-bash.conf`, and a `doctor.sh --git-bash` that exits 0, when
-  `bash scripts/selftest-needed.sh --where [base]` runs, then it prints
-  Contract C-1's `ci` line and exits 1. Given the same tree with any one
-  of the three made false, then it prints C-1's `local` line naming that
-  reason and exits 0. Given no `doctor.sh`, an unreadable file or any
-  error, then `local`. *Control:* the three single-fault fixtures, each
-  differing from the `ci` fixture in one thing.
+  fixture checkout with the workflow file, a diff that touches neither
+  it nor `git-bash.conf`, and a `scripts/doctor.sh` whose `--git-bash`
+  exits 0, when `bash scripts/selftest-needed.sh --where [base]` runs,
+  then it prints Contract C-1's `ci` line and exits 1. Given the same
+  checkout with any one of the three made false, then it prints C-1's
+  `local` line naming that reason and exits 0. Given no
+  `scripts/doctor.sh`, a `doctor.sh --git-bash` that exits 2 or any
+  other non-zero status, or a diff that cannot be computed, then C-1's
+  `local` line for that case and exit 0. In every case stdout is that
+  one line and stderr is empty. *Control:* the three single-fault
+  fixtures, each differing from the `ci` fixture in one thing; and the
+  diff fault made three ways (committed, uncommitted, untracked), since
+  the step runs before the commit.
 - **AC-2 (the other answers do not move)** — Given every fixture of the
-  `selftest-needed` suite, when `selftest-needed.sh` runs with no option
-  and with `--suites`, then stdout, stderr and exit status are byte for
-  byte what the story's base gives. `--where` never changes which suites
-  are selected or whether the answer is `run` or `skip`. *Control:* the
-  suite's existing assertions, none edited, and its floor not lowered.
+  `selftest-needed` suite, when `selftest-needed.sh` runs with no
+  option, with `--suites` and with `--floors`, then stdout, stderr and
+  exit status are byte for byte what the story's base gives, except the
+  usage text, which gains C-1's fourth line. `--where` never changes
+  which suites are selected or whether the answer is `run` or `skip`.
+  *Control:* the suite's existing assertions, none edited but the one
+  constant that pins the usage text whole (C-5), and its floor not
+  lowered.
 - **AC-3 (the procedure's step)** — Given `bash scripts/procedure.sh
   <id> --parts phase` for a story at GATES, when it prints step 2 of
-  GATES → REVIEW, then it holds C-2's paragraph as whole lines: on `run`
-  ask `--where`; on `local` do as today; on `ci` write C-2's `## Notes`
-  line, do not start the local run, and go on. The existing text of the
-  step for the `local` case, the three cases that call for the full
-  self-test, and the `skip` case are byte for byte the base's.
-  *Control:* with the `--where` line removed from `procedure.md`, the
-  assertion fails; and the `procedure` suite's existing needles into
-  step 2 pass unedited or are listed in C-5.
+  GATES → REVIEW, then it holds C-2's paragraph as whole lines, in
+  order: on `run` ask `--where`; on `ci` start no self-test in the
+  worktree, write C-2's `## Notes` line, and go on to step 3 on the
+  diff review's verdict alone; anything else is `local`, the step as
+  written. Every line step 2 has at the base is still there, unchanged
+  and in the same order, except the one line C-2 names, which is split
+  in two with nothing added or removed. *Control:* with the `--where`
+  line removed from `procedure.md`, the assertion fails; and the
+  existing needles into step 2 pass unedited (C-5).
 - **AC-4 (the PR is not called ready on a check nobody read)** — Given
-  the same block, then it holds C-3's paragraph as whole lines: after
-  the PR opens, where the `## Notes` line says the self-test was left to
-  CI, the orchestrator reads the `selftest-windows` check for the PR's
-  head commit, reports the PR ready only on `success`, writes C-3's
-  result line in `## Notes`, and treats any other conclusion as a CI
-  failure on the open PR, which has its route today. A check that has
-  not reported is not `success`. *Control:* the assertion fails with the
-  paragraph's `only on` line removed.
-- **AC-5 (the commands and the agent say the same, and the claim is no
-  larger than the mechanism)** — Given `.claude/commands/complete-story.md`
-  and `.claude/agents/lead-po.md`, then where each says the changed-suites
-  self-test runs before the PR, it says it runs locally when `--where`
-  answers `local`, in C-4's words. Given `procedure.md`, then it holds
-  C-4's sentence saying that the check is required by this procedure and
-  by GitHub only if the repository has a rule requiring it. The story's
-  `## Notes` records the user's answer on that rule. *Control:* the
-  `dispatch` and `procedure` suites' existing needles into those
-  sentences are listed in C-5 and none is deleted.
+  `bash scripts/procedure.sh <id> --parts REVIEW`, the block a story at
+  REVIEW is shown, then it holds C-3's paragraph as whole lines: where
+  the last self-test line in `## Notes` says the self-test was left to
+  CI, the pull request is ready only when the `selftest-windows` check
+  has concluded `success` on the PR's head commit **and** that run's
+  log holds `N harness suite(s) passed.`; the orchestrator writes C-3's
+  result line in `## Notes`; `skipped`, `cancelled`, a check that never
+  reports and a `success` with no such log line are each a CI failure
+  on the open PR, which has its route today. Given the GATES block,
+  then it holds C-3's step 7 as whole lines, pointing at that
+  paragraph. *Control:* the assertion fails with the paragraph's
+  `success` line removed, and again with its `(the job ran no suite)`
+  line removed.
+- **AC-5 (the other texts say the same, and the claim is no larger than
+  the mechanism)** — Given `.claude/commands/complete-story.md`, then
+  its GATES → REVIEW bullet holds C-4's lines, between the sentence
+  about `skip` and the sentence beginning `When it runs`. Given
+  `README.md`, then its `selftest-windows.yml` bullet opens with C-4's
+  line and no longer says `not a required job`. Given `procedure.md`,
+  then it holds C-4's sentence, once, saying the check is required by
+  this procedure and by GitHub only if the repository has a rule
+  requiring it. The story's `## Notes` records the user's answer to
+  Q-1. *Control:* the `dispatch` and `procedure` suites' existing
+  needles into the bullet pass unedited (C-5), and each assertion fails
+  with its line removed.
+- **AC-6 (the procedure stays inside its size bounds, and only the
+  bound this story needs moves)** — Given the tree after this story,
+  when the `rules-trim` suite measures what `procedure.sh` prints, then
+  the GATES part is within C-6's ceiling and the print for a story at
+  GATES within C-6's bound; the REVIEW part and print are within the
+  ceilings they have today, unraised; and no other row of either table
+  changes. *Control:* a GATES part one byte over the new ceiling is
+  reported `over`, by the suite's existing fixture for a ceiling; and
+  DV-4 on the real file.
 
 ## Contract
 
-**Writes:** `scripts/selftest-needed.sh`, `.claude/harness/procedure.md`, `.claude/commands/complete-story.md`, `.claude/agents/lead-po.md`, `.claude/tests/selftest-needed.test.sh`, `.claude/tests/procedure.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+**Writes:** `scripts/selftest-needed.sh`, `.claude/harness/procedure.md`, `.claude/commands/complete-story.md`, `README.md`, `.claude/tests/selftest-needed.test.sh`, `.claude/tests/procedure.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/rules-trim.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
 
 RED may amend any block below, in place, with a reason, and GREEN builds
-what the amended block says. The acceptance criteria are frozen; this
-section is not.
+what the amended block says. The acceptance criteria are frozen once the
+story leaves PLANNED; this section is not.
 
-**C-1. `--where`.** One line on stdout. Exit 0 means "run it locally",
-exit 1 means "CI runs it", matching the script's own `run` 0 / `skip` 1.
+Pinned at PLANNED on 2026-12-26 against main at `75746cc`. A line is
+shown without its trailing newline. `—` is the em dash the script
+already prints (`D` in `selftest-needed.sh`).
 
-    selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+**C-1. `--where`.** `bash scripts/selftest-needed.sh --where [base-ref]`.
+One line on stdout, nothing on stderr. Exit 0 means "run it locally",
+exit 1 means "CI runs it", matching the script's own `run` 0 / `skip` 1;
+exit 2 is usage. The lines, in the order the reasons are tested; the
+first that applies is printed:
+
+    selftest-where: local — cannot compute the diff: <reason>; defaulting to local
     selftest-where: local — this tree has no .github/workflows/selftest-windows.yml
     selftest-where: local — the diff changes <path>, which the Windows job itself depends on
-    selftest-where: local — <doctor's STALE line>
+    selftest-where: local — this tree has no scripts/doctor.sh
+    selftest-where: local — bash scripts/doctor.sh --git-bash exited <n>: <line>
+    selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 
-The reasons are tested in that order and the first that applies is
-printed. `[base]` is the base ref the script already takes. It does not
-ask whether a self-test is needed at all; the procedure asks that first.
+- `<reason>` is the text `fallback` is already given: every existing
+  fail-toward-`run` case (not a git checkout, `lib.sh` or `paths.conf`
+  not loading, no base, no merge base, `git diff` or `git ls-files`
+  failing) answers `local` in this mode, exit 0.
+- The workflow file is looked for on disk, in the checkout (`$TOP`),
+  after the existing merge-base line.
+- "The diff" is the script's existing enumeration, unchanged and not
+  classified: `git diff -z --no-renames --name-only <merge-base>`,
+  committed or not, plus `git ls-files -z --others --exclude-standard`,
+  so a rename counts under both names and an untracked file counts.
+  `[base-ref]` is the argument the other modes take, resolved the same
+  way. `<path>` is `.claude/harness/git-bash.conf` when that is among
+  the changed paths, else `.github/workflows/selftest-windows.yml`.
+  Only those two paths: a change to `selftest-needed.sh` or
+  `selftest.sh` is not a reason, because C-3's log line is what catches
+  a job that selected nothing (PO-3).
+- `doctor.sh` is the harness's own, `$SELF_ROOT/scripts/doctor.sh`, as
+  `lib.sh` and `paths.conf` are; it is run once, as
+  `bash <that path> --git-bash`, with both streams captured. `<n>` is
+  its exit status. `<line>` is the first non-blank line of its stdout,
+  or failing that of its stderr, with leading and trailing blanks and a
+  CR removed and the blanks inside it kept; `no output` when both are
+  empty.
+- It does not ask whether a self-test is needed at all; the procedure
+  asks that first. It reads; it writes nothing.
 
-**C-2. Step 2, the added paragraph and the `## Notes` line.**
+What `doctor.sh --git-bash` prints today, measured on this machine or
+read from `scripts/doctor.sh` lines 74 to 101 (the Linux row is read,
+not run; RED confirms it by stub or on the Ubuntu job):
 
-    On `run`, ask where: `bash scripts/selftest-needed.sh --where`. On
-    `local` (exit 0), the rest of this step is as written. On `ci`
-    (exit 1), do not start the local run. Write its line in `## Notes`:
-    `- Self-test left to CI at GATES → REVIEW (<date>): <the line it printed>`
-    and go on to the review. The suites run on the pull request, in the
-    `selftest-windows` job, and step <n> reads the result.
+| Case | stdout | stderr | exit |
+|---|---|---|---|
+| match (measured) | `  ok       git-bash     git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10, as recorded` | empty | 0 |
+| one to three names differ | one row per name, `  STALE    git-bash     recorded bash 5.3.15, found 5.2.37`, then the hint line beginning `               the Windows CI job installs the recorded one:` | empty | 1 |
+| no `git-bash.conf`, or one lacking a `git`, `bash` or `msys` line | empty | `doctor.sh: cannot compare this shell: .claude/harness/git-bash.conf is missing or has no <name> line` | 2 |
+| a `git-bash.conf` that cannot be read | empty | bash's own redirection error, then the exit-2 line above | 2 |
+| a host that is not Git Bash | STALE rows as above: this mode has no `uname` check (only plain `doctor.sh` has), so Linux's `git`, `bash` and kernel versions are compared and differ | empty | 1 |
 
-**C-3. After the PR opens.**
+So the two `local` lines a real `doctor.sh` gives are, for example:
 
-    Where `## Notes` says the self-test was left to CI: read the
-    `selftest-windows` check for the pull request's head commit.
-    Report the pull request ready only on `success`, and write
-    `- selftest-windows (<date>): success, <run URL>, <duration>` in
-    `## Notes`. Any other conclusion is a CI failure on the open pull
-    request. A check that has not reported yet is not a success: wait
-    for it, with one command that returns when it concludes, not a poll.
+    selftest-where: local — bash scripts/doctor.sh --git-bash exited 1: STALE    git-bash     recorded bash 5.3.15, found 5.2.37
+    selftest-where: local — bash scripts/doctor.sh --git-bash exited 2: doctor.sh: cannot compare this shell: .claude/harness/git-bash.conf is missing or has no git line
+
+The suite cannot use the real `doctor.sh` for the `ci` fixture: CI's
+`gates` job runs every suite on Ubuntu, where it exits 1. Each fixture
+writes its own `scripts/doctor.sh` stub that prints a given line on a
+given stream and exits a given status. An unreadable file cannot be
+made portably on Windows, where `chmod` does not take read away, so
+that row is covered by the stub exiting 2.
+
+The usage text gains one line and is otherwise unchanged:
+
+    usage: bash scripts/selftest-needed.sh [base-ref]
+           bash scripts/selftest-needed.sh --suites [base-ref]
+           bash scripts/selftest-needed.sh --floors [base-ref]
+           bash scripts/selftest-needed.sh --where [base-ref]
+
+`--where -x`, `--where main extra` and `main --where` are usage, exit 2,
+stdout empty. The script's header gains a `--where` block in the form of
+its `--floors` block; the header assertions that count phrases in it
+(C-5) pass unedited, so the new block does not hold the phrase
+`bash scripts/selftest-needed.sh [base-ref]`.
+
+**C-2. Step 2 of GATES → REVIEW.** One base line is split, line 403
+today, which reads (after its three spaces) "on the same answer. On
+`run`, first ask". It is split after "answer.", and the paragraph goes
+between the halves. The first and last lines below are the two halves;
+the nine between are new:
+
+       on the same answer.
+       On `run`, ask where it runs before anything else:
+       `bash scripts/selftest-needed.sh --where`. On `ci` (exit 1, a line
+       beginning `selftest-where: ci`) start no self-test here, the `--floors`
+       suites included: the `selftest-windows` job runs the selection on the
+       pull request. Paste its line into `## Notes` as
+       `- Self-test left to CI at GATES → REVIEW (<date>): selftest-where: ci — ...`
+       and go on to step 3 on step 1's `Verdict: Ship.` alone; step 7 reads
+       the job. Anything else is `local`: the rest of this step, as written.
+       Cases (b) and (c) below stay local whatever it answers.
+       On `run`, first ask
+
+(Each line begins with three spaces in the file; the block above adds
+four.) What the paragraph settles, a sentence each:
+
+- Step 1 already says "on `run` start the run as step 2 says", so it
+  needs no edit: on `ci` step 2 says to start nothing, and the diff
+  review runs alone.
+- Step 2's closing rule, "Go on to step 3 only with both `Verdict:
+  Ship.` from step 1 and a `fresh` record with `exit: 0` from this
+  run", is not edited. On `ci` there is no run and no record, and "on
+  step 1's `Verdict: Ship.` alone" is the sentence that says so.
+- `--where` is asked again every time "these steps start over", after
+  a review fix at GATES or a return from REVIEW, because the fix may
+  have touched one of the two paths. Each pass writes its own line, so
+  the **last** self-test line in `## Notes` is the one in force; that
+  is why C-3 says "the last self-test line".
+- The full run's three cases. (a) `every suite`: on `ci` the job's
+  `--changed` run is then the full one, and there is still nothing to
+  decide. (b) a script other scripts invoke, with no suite you can
+  name, and (c) CI's self-test failed in a suite the selection missed:
+  both stay local and full, whatever `--where` answers.
+- The paragraph must not hold the code span
+  `` `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` `` or the
+  span `` `bash scripts/selftest-needed.sh --floors` ``: the guard
+  `floors_step_problems` reads the order of their first occurrences in
+  step 2.
+
+**C-3. After the PR opens.** Step 7, new, directly after step 6's
+last line (`   acceptance criteria with the test that covers each.`):
+
+    7. Where the last self-test line in `## Notes` says it was left to CI, the
+       pull request is not ready until REVIEW → DONE's `selftest-windows`
+       paragraph is done: `bash scripts/procedure.sh $1 --parts REVIEW` prints it.
+
+And in the REVIEW → DONE block, a paragraph of its own directly after
+the one that ends `refuses to call the story DONE.` and before the one
+that begins `While the story is at REVIEW`:
+
+    Where the last self-test line in `## Notes` says it was left to CI, the pull
+    request is not ready until the `selftest-windows` check has concluded
+    `success` on its head commit and that run's log holds
+    `N harness suite(s) passed.`. Wait with one command that returns when the
+    check concludes, not a poll. `skipped`, `cancelled`, a check that never
+    reports, and a `success` whose log lacks that line (the job ran no suite)
+    are not success: each is a CI failure on the open pull request, as below.
+    Write
+    `- selftest-windows (<date>): success on <head commit>, <run URL>, <duration>, <that line>`
+    in `## Notes`, uncommitted until the story's next commit, a fix or the
+    REVIEW → DONE commit: a commit of its own would start the job again. After
+    a fix, read the check again on the new head. This procedure requires the
+    check; GitHub requires it only if the repository has a rule that does.
+
+Why it is in the REVIEW block and not only a step: `procedure.sh` shows
+a story at REVIEW the REVIEW → DONE block alone, and a session that
+resumes there, or the next `/advance-story`, would never see a step of
+the GATES block. Step 7 is the pointer for the session that has just
+opened the PR.
+
+The sequence this pins, so that the record does not chase its own tail:
+
+1. GATES. `--where` answers `ci`; the "left to CI" line is written; the
+   review says ship; step 3 sets the phase to REVIEW; step 4's commit
+   carries the line; step 5; step 6 pushes and opens the PR. The story
+   file says `phase: REVIEW` while the suites run for the first time.
+2. The job runs on the PR's head. The orchestrator waits, reads the
+   conclusion and the log, and writes the result line in the working
+   tree. `docs` is writable at REVIEW. It does **not** commit it: a
+   commit moves the head, `cancel-in-progress` and a new run follow,
+   and the line would describe a commit that is no longer the head.
+   The line names the head commit it was read for, so it stays true
+   after the head moves.
+3. The line reaches `main` in the next commit the story makes anyway:
+   a fix on the PR (then the job runs on the new head, is read again,
+   and a second line is written the same way), or the REVIEW → DONE
+   commit, which goes to `main` after the merge and starts no job.
+4. A check that is not `success` with its log line is "a CI failure on
+   the open PR": the existing REVIEW paragraph dispatches a `lead-po`
+   on the REVIEW row, which labels a `Route`, and the story leaves
+   REVIEW with `phase.sh set` as it does for any CI failure. Nothing
+   new is routed here.
 
 How the check is read is the tool the PR was opened with (`gh pr checks
-<n> --watch`, or the API). The procedure names the check and the
-conclusion, not a path to a binary.
+<n> --watch`, `gh run watch <id> --exit-status`, `gh run view <id>
+--log`, or the API). The procedure names the check, the conclusion and
+the log line, not a path to a binary. Two things a tool can get wrong,
+for whoever builds the dispatch: `gh pr checks` exits 0 on a `skipped`
+check, and asked in the first seconds after the PR opens it can find no
+check yet and return at once; neither is `success`. The check is the
+one the `pull_request` event made, named `selftest-windows` (workflow
+and job share the name; the job has no `name:` of its own).
 
-**C-4. The words.** In `complete-story.md` and `lead-po.md`, after the
-existing sentence naming `SELFTEST_JOBS=4 bash scripts/selftest.sh
---changed`:
+**C-4. The other texts.** In `.claude/commands/complete-story.md`, the
+GATES → REVIEW bullet: line 78 today,
+`  its schedule. When it runs, it is started before the review is dispatched`,
+is split after `schedule.`, and six lines go between the halves:
 
-    It runs on this machine only when `bash scripts/selftest-needed.sh --where` answers `local`; otherwise the `selftest-windows` job runs it on the pull request, and the pull request is not ready until that check has succeeded.
+      its schedule.
+      On `run`, `bash scripts/selftest-needed.sh --where` says where: on `ci`
+      nothing is started here, its line goes into `## Notes`, the
+      `selftest-windows` job runs the suites on the pull request, and the pull
+      request is not ready until that check has succeeded on its head commit
+      and its log shows the suites ran, as REVIEW → DONE says; on `local` the
+      run is made here.
+      When it runs, it is started before the review is dispatched
 
-In `procedure.md`, once:
+(Two spaces of indent in the file.) In `procedure.md`, once, the last
+sentence of C-3's paragraph:
 
     This procedure requires the check; GitHub requires it only if the repository has a rule that does.
 
-**C-5. Existing assertions that hold these texts.** RED greps
-`procedure.test.sh`, `dispatch.test.sh`, `attest.test.sh`,
-`reporting.test.sh`, `story.test.sh` and `run-queue.test.sh` for needles
-into step 2 and into the two restating sentences, lists each in the
-handoff with the criterion that touches it, and edits only a needle
-whose line this story rewrote. HARNESS-147, 148, 149, 150, 154, 155 and
-156 also write `procedure.md` or these two files: collisions, which
+It wraps across two lines there, so its test joins the paragraph's lines
+before it looks. In `README.md`, line 416 today,
+which begins "- **`selftest-windows.yml`** is this repository's own and not
+a required job: the", becomes, whatever Q-1's answer:
+
+    - **`selftest-windows.yml`** is this repository's own, and the story procedure waits for it before a pull request is ready: the
+
+`.claude/agents/lead-po.md` is **not** written: HARNESS-156 (release
+179, commit `58f441d`) moved its orchestrating rules into
+`procedure.md`, and it no longer names the self-test (`grep -c
+'selftest\|self-test'` gives 0). `.claude/commands/advance-story.md`
+holds only the `allowed-tools` line and the call to `procedure.sh`; its
+`Bash(bash scripts/selftest-needed.sh:*)` entry already permits
+`--where`, in both commands. `CLAUDE.md` line 123 calls `--changed`
+"the local self-test before a PR", which it still is when it runs
+locally; it is left as it is (PO-4).
+
+**C-5. Existing assertions that hold these texts: measured.** On
+2026-12-26 C-2, C-3 and C-4's procedure and command text was applied to
+a clone of `75746cc` outside the worktree, and
+`bash scripts/selftest.sh <suite>` run for each suite below. RED repeats
+the grep, lists each needle in the handoff with the criterion that
+touches it, and edits only a needle whose line this story rewrote.
+
+- **Fail, and are this story's to change:** `rules-trim`, two
+  assertions and nothing else, AC-6's (C-6).
+- **Pass unedited:** `procedure` (786), `dispatch` (355), `reporting`
+  (53), `story` (103), `policy` (44), `phase` (159), `shipped-docs`
+  (27). The guards that read step 2 or the bullet by phrase or by order
+  and were seen to hold: `floors_step_problems` and its `FSP_N1` to
+  `FSP_N5` (`selftest-needed.test.sh`, from line 2465);
+  `procedure_problems` with `STEP_NEEDED`, `STEP_SELFTEST`, `STEP_FULL`,
+  the `CH_*` lines and the step-order check that names "step 7"
+  (`procedure.test.sh`, lines 1380 to 1530), which is why step 7 must
+  not hold the `--changed` code span; `dispatch.test.sh`'s `S2_*`
+  fixtures and `SELFTEST_NEEDLES`, and its lines 745 to 746 and 815 to
+  820, which are fixtures of its own text, not readings of the tree.
+- **Also pass unedited, on the final wording:** `selftest-needed`
+  (1581), `attest` (265), `run-queue` (1048), `refresh` (226).
+  `boundaries` reads the procedure too and was not run, and no suite
+  was run against the `README.md` line or a changed
+  `selftest-needed.sh`: RED runs those.
+- **The one existing needle AC-2 edits:** `H149_USAGE`
+  (`selftest-needed.test.sh`, lines 2057 to 2059), the usage text
+  pinned whole and compared at line 2318; it gains C-1's fourth line.
+  The loose usage assertions at lines 245 to 255 and 847 to 852 ask
+  only for exit 2, empty stdout and a non-empty stderr, and stand.
+- **Header pins that must pass unedited:** `h126_occ
+  'bash scripts/selftest-needed.sh [base-ref]'` = 1 (line 1945) and the
+  header describes of HARNESS-096 AC-4, HARNESS-115 AC-8, HARNESS-117
+  AC-5 and HARNESS-126 AC-7.
+- **Real-tree selection counts that must pass unedited:** HARNESS-115
+  AC-1 (8 suites), HARNESS-131 AC-1 (eight) and HARNESS-136 AC-8
+  (twelve). The new fixtures write their own copies of
+  `scripts/doctor.sh`, the workflow and `git-bash.conf`; a suite that
+  spells a path whole is selected for it by rule R3. So RED either
+  builds the three names from halves, as `H115_F` and `H149_PF` are, or
+  declares them on a `# fixture-only:` line, and says which in the
+  handoff.
+
+`procedure.md`, `complete-story.md`, the two floors files and `VERSION`
+are also written by other stories in the backlog: collisions, which
 `touches:` declares.
 
-**C-6. Oracle partition.** AC-1 and AC-2 are **mechanical**, with
-fixtures. AC-3, AC-4 and AC-5 are **mechanical** text, pinned as whole
-lines; no suite can show an orchestrator obeys them, and DV-2 is the one
-observation of that.
+**C-6. The size bounds (`rules-trim.test.sh`).** Measured the way the
+suite measures (stub story `RULESMAP-1`, CRs removed), before and with
+C-2 and C-3 applied:
 
-**C-7. Baseline the story may read out, not re-derive** (audit ST2-1):
+| What | Today | With this story | Bound today | Bound after |
+|---|---|---|---|---|
+| GATES part (`H154_PART_CEILS`) | 14479 | 15327 | 14500 | **15400** |
+| print for a story at GATES (`H156_PHASE_BASE` + `H156_PHASE_GROW`) | 28787 | 29635 | 28850 | **29700** |
+| REVIEW part | 3471 | 4357 | 4602 | 4602, unchanged |
+| print for a story at REVIEW | 17779 | 18665 | 18677 | 18677, unchanged |
+
+Each new bound is the measured size rounded up to the next hundred,
+which is how HARNESS-156 set the two it raised, and
+`rules-trim.test.sh`'s own comment says a later story that adds past a
+ceiling raises its row and says why. The why: step 2 gains the `ci`
+branch and step 7, 848 bytes, and nothing in the GATES block can be cut to pay for
+it without rewriting lines AC-3 holds still. Raising them is Q-2 in
+`## Notes`: both bounds were the user's decisions (HARNESS-155 PO-2,
+HARNESS-156 PO-5), and the Contract is written for the recommended
+answer. The REVIEW print has 12 bytes to spare: if RED amends C-3's
+paragraph, it stays within 18677; that bound is not raised. How the
+GATES print bound is expressed is RED's (a per-phase allowance beside
+`H156_PHASE_GROW`, or a raised base with its reason); the other four
+phases' bounds and their assertion titles do not change, and the
+assertion at line 2950 that prints the five bounds is edited for GATES
+alone. Both raised rows pass on arrival in RED, before the text exists:
+DV-4 earns them.
+
+**C-7. Oracle partition.** AC-1 and AC-2 are **mechanical**, with
+fixtures: pin every line whole, with the exit status and both streams.
+AC-3, AC-4 and AC-5 are **mechanical** text, pinned as whole lines read
+through `procedure.sh`; no suite can show an orchestrator obeys them,
+and DV-2 is the one observation of that. AC-6 is **settled**: C-6's
+numbers are read out, and re-measured only if RED amends C-2 or C-3.
+Nothing here is oracle-free.
+
+**C-8. Baselines the story may read out, not re-derive.** Audit ST2-1:
 local `--changed` runs since 2026-11-15 took 249 to 11,601 seconds;
-about 700 minutes of consumer runs queued behind them. No criterion
-depends on either.
+about 700 minutes of consumer runs queued behind them. HARNESS-166
+DV-3: job and local run agreed suite for suite on `2d02906`. PR #263:
+`selftest-windows` 7 m 20 s, `gates` 2 m 21 s. Floors at `75746cc`:
+`selftest-needed` 1581, `procedure` 786, `dispatch` 355, `rules-trim`
+259. No criterion depends on a duration.
+
+**C-9. Callers of what changes.** `selftest-needed.sh` gains a mode; no
+existing mode's output or status changes except the usage text. From
+`grep -rn 'selftest-needed.sh' scripts .claude .github` on 2026-12-26:
+
+- `scripts/selftest.sh` line 386 (`--ci`: `selftest-needed.sh
+  "origin/$ci_base"`, reads exit 0, 1 or other) and line 425
+  (`--changed`: `selftest-needed.sh --suites "${@:2}"`). Neither reads
+  the usage text.
+- `.github/workflows/selftest-windows.yml` line 73 and
+  `.github/workflows/gates.yml` (through `selftest.sh --ci`): the
+  run/skip mode, by exit status.
+- `scripts/proven-tree.sh` line 128: a comment only.
+- Tests that run or stub it: `selftest-needed.test.sh` (the suite),
+  `selftest.test.sh` (a stub, lines 2338 to 2635), `ci-local.test.sh`
+  (a stub, lines 819 to 848), `run-queue.test.sh` lines 1106 and 1436
+  (the string `scripts/selftest-needed.sh --suites` in a table of
+  commands that do not queue). Tests that only name it in text:
+  `procedure.test.sh`, `dispatch.test.sh`, `doctor.test.sh`,
+  `boundaries.test.sh`, `rules-corpus.txt`.
+- The usage text is read whole by `H149_USAGE` alone (C-5).
+
+`doctor.sh --git-bash` gains a caller and does not change. RED's
+handoff states that this list was checked against the tree, and names
+any caller it found that is not on it.
+
+**C-10. Release and floors.** `.claude/harness/VERSION` becomes
+`189 (<the date GREEN lands>)`; 188 is HARNESS-168's. If another story
+takes 189 first, the next free number. RED raises the floors of the
+suites it adds to, in `.claude/tests/floors.conf`, to the count each
+executed, with a comment in the file's own form (the story, the phase
+and date, each suite's old and new floor, what the new assertions are,
+and the measured `<suite>: N passed, M failed` line), and copies the
+new numbers into the table in `.claude/tests/floors.test.sh`. No floor
+is lowered.
 
 ## Deferred verifications
 
+No result is written in this section before its phase runs it. Until
+then it holds no fenced block and no line indented by four spaces: block
+3h of `check-boundaries.sh` reads either as a result.
+
 **DV-1. The defect put back.** With `--where` made to answer `ci`
-whatever it finds, the "no workflow file" fixture of AC-1 **must** fail.
-RED cannot run this: there is no `--where` in RED. **Owner: GATES.**
-`bash scripts/mutate.sh scripts/selftest-needed.sh '<expression>' -- bash scripts/selftest.sh selftest-needed`.
-Paste the failing assertion and the restore line here.
+whatever it finds, AC-1's "no workflow file" fixture **must** fail, on
+its line and on its exit status. RED cannot run this: there is no
+`--where` in RED. **Owner: GATES.**
+`bash scripts/mutate.sh scripts/selftest-needed.sh '<expression>' -- bash scripts/selftest.sh selftest-needed`,
+the expression chosen against the shipped code so that it changes one
+line (`mutate.sh` exits 3 if it matches nothing). Paste the failing
+assertions and the restore line here.
 
 **DV-2. The new step, run on this story.** At its own GATES → REVIEW,
 this story's diff touches neither the workflow nor `git-bash.conf`, so
-`--where` on the real tree **must** answer `ci`; the orchestrator
-follows C-2 and C-3 from the files in the tree, does not start the local
-run, and after the PR opens `selftest-windows` **must** conclude
-`success` before the PR is reported ready. If `--where` answers `local`
-here, that is a finding about the real tree: run the local step and say
-which reason it gave. **Owner: REVIEW.** Paste `--where`'s line, the two
-`## Notes` lines, and the check's conclusion with its duration.
+`bash scripts/selftest-needed.sh --where` on the real tree **must**
+answer `ci` (measured at planning: `doctor.sh --git-bash` exits 0 on
+this machine); the orchestrator follows C-2 and C-3 from the files in
+the tree, starts no local run, and after the PR opens `selftest-windows`
+**must** conclude `success` on the PR's head with
+`N harness suite(s) passed.` in its log before the PR is reported
+ready. If `--where` answers `local` here, that is a finding about the
+real tree: run the local step and say which reason it gave. No earlier
+phase can run this: it needs the PR. **Owner: REVIEW.** Paste
+`--where`'s line, the two `## Notes` lines, the job's
+`selftest: --changed` header and last line, and its duration beside
+C-8's range. The result is written in the working tree with C-3's
+result line and committed with it, in the story's next commit; today
+block 3h is satisfied at the REVIEW commit by DV-1's block, so nothing
+forces a commit on the open PR. If `check-boundaries.sh` by then judges
+each entry (HARNESS-175), see `## Notes`, "HARNESS-175".
+
+**DV-3. The text guard, against the real file.** With the line holding
+`bash scripts/selftest-needed.sh --where` deleted from the real
+`.claude/harness/procedure.md`, AC-3's assertion over the real tree
+**must** fail. RED cannot run this: the line is not in the file until
+GREEN. **Owner: GATES.**
+`bash scripts/mutate.sh .claude/harness/procedure.md '/selftest-needed\.sh --where/d' -- bash scripts/selftest.sh procedure`
+(the address matches one line of C-2 as written, counted on the clone of C-5; amend it
+if RED amended the wrapping). Paste the failing
+assertion and the restore line here.
+
+**DV-4. The raised ceilings, against the real file.** With one line of
+100 bytes added inside step 2 of the real `procedure.md`, which takes
+the GATES part past 15400 and the GATES print past 29700, AC-6's two
+GATES assertions **must** fail and its REVIEW assertions **must** stay
+green. RED cannot run this: both rows pass on arrival there, the text
+that fills them not yet written. **Owner: GATES.**
+`bash scripts/mutate.sh .claude/harness/procedure.md '<an expression appending the line after C-2's last line>' -- bash scripts/selftest.sh rules-trim`.
+Paste the two failing assertions and the restore line here.
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
-put back". DV-2 is the first real use, observed, and is also the
-measurement of what the change saves: its duration against C-7's range.
+put back". DV-3 is the one probe against a real line of the tree, owed
+because the story adds a rule over `procedure.md`. DV-4 is one more,
+and the reason is the law's other clause: the two raised rows are tests
+changed against a file that already satisfies them, and nothing else
+would ever see them fail. DV-2 is not a mutation: it is the first real
+use, observed, and the measurement of what the change saves. Each
+mutation runs against the one suite that holds its assertion. Nothing
+else is owed per story; the new assertions fail in RED for want of the
+option and the text.
 
 ## Amendments
 
@@ -271,22 +661,39 @@ name, below the table.
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
-
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
+- PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `75746cc` after HARNESS-166 and HARNESS-168 landed, dispatched from `/complete-story HARNESS-167` with no story active; it wrote this file only. No override was stated in its brief.
 
 ## Out of scope
 
-- **The job itself.** HARNESS-166.
+- **The job itself.** HARNESS-166. The workflow file and
+  `git-bash.conf` are not written here; `doctor.sh` is called, not
+  changed.
 - **Creating a ruleset or branch protection.** The user's setting and
-  the user's decision.
+  the user's decision (Q-1). The story makes no call to GitHub.
 - **Removing the local run.** It stays as the `local` branch and as
   anyone's option.
 - **Consumers.** No workflow file, so `--where` answers `local` and
   their step is unchanged.
 - **The full `gates.sh` run and `check-boundaries.sh` at GATES →
   REVIEW.** Unchanged, and still local.
-- **The full self-test in the three cases the procedure names.** Still
-  local, and still the full run.
+- **The full self-test in cases (b) and (c) of step 2.** Still local,
+  and still the full run, whatever `--where` answers. Case (a), `every
+  suite`, is not a decision: on `ci` the job's run is then the full
+  one.
+- **The `gates` and `boundaries` checks.** Step 7 and C-3 read
+  `selftest-windows` only. What the orchestrator reads of the other
+  two before calling a PR green is the REVIEW block's existing text.
+- **How the check is fetched.** No `gh` path, no `allowed-tools` entry
+  for it: the procedure names the check, the conclusion and the log
+  line.
+- **`.claude/agents/lead-po.md`, `.claude/commands/advance-story.md`,
+  `CLAUDE.md`.** None holds a statement this story makes false (C-4).
+- **Whether the repository is public.** `--where` cannot know without
+  the network. On a private repository the job is `skipped`, which C-3
+  reads as not a success.
+- **Trimming the GATES block to pay for the new text.** A different
+  story, if Q-2 is answered that way.
 
 ## Design notes
 
@@ -391,16 +798,184 @@ name, below the table.
 
 ## Notes
 
-
 - Planned 2026-12-08 from the runtime audit, round 2, group B (ST2-1,
   decided item 8). Per-run cost added: one `selftest-needed.sh --where`
   call per harness story at GATES → REVIEW, which runs `doctor.sh
   --git-bash` once (three version commands). Removed on `ci`: the local
   run, 249 to 11,601 seconds measured.
-- A question for the user, carried in the planning report: whether
-  `main` gets a rule that requires `selftest-windows` (and `gates`,
-  `boundaries`), and if so whether the user bypasses it for the REVIEW →
-  DONE push. Record the answer here before this story leaves PLANNED.
-- It shares `selftest-needed.sh` and its suite with HARNESS-149 and
-  HARNESS-158, and `procedure.md` with most of the group: collisions,
-  which `touches:` declares.
+- Re-planned 2026-12-26 by a `lead-po` dispatch on the PLANNED row,
+  against main at `75746cc`, with no story active. The story was still
+  at PLANNED, so the criteria changed without an `## Amendments` entry;
+  each change is listed below.
+
+**What the re-plan found (2026-12-26).** Each is a statement of the
+first plan checked against the tree.
+
+1. *`lead-po.md` restates the self-test sentence.* It does not: release
+   179 (HARNESS-156) moved it into `procedure.md`. AC-5 and `touches:`
+   drop the file.
+2. *The `ci` paragraph and the read of the check are both in the GATES
+   block.* `procedure.sh` shows a story at REVIEW only the REVIEW → DONE
+   block, and the check is read at REVIEW. C-3's paragraph is in that
+   block, with step 7 as a pointer (AC-4).
+3. *`success` means the suites ran.* It does not: the job passes on
+   `skip`, is `skipped` on a private repository, and never reports on a
+   PR that conflicts with `main` (Context). C-3 reads the log line too.
+4. *Step 2 can take a paragraph.* The GATES part was 21 bytes under its
+   ceiling and the GATES print 63 under its bound, both in
+   `rules-trim.test.sh`, which the first plan did not name. AC-6, C-6
+   and Q-2 are new, and the suite joins `touches:`.
+5. *`--where` leaves every other output byte for byte.* The usage text
+   is pinned whole by one constant, and a fourth mode adds a line to it
+   (AC-2, C-5).
+6. *"`<doctor's STALE line>`".* `doctor.sh --git-bash` prints up to
+   three STALE rows and a hint on exit 1, and on exit 2 nothing on
+   stdout and one line on stderr. C-1 pins which line is quoted and the
+   exit status beside it.
+7. *"An unreadable file" as an AC-1 fixture.* Not portable on Windows.
+   AC-1 names `doctor.sh` exiting 2, which is what an unreadable record
+   gives.
+8. *The `## Notes` result line is written when the check concludes.* On
+   an open PR a commit of that line moves the head and starts the job
+   again. C-3 keeps it uncommitted until the story's next commit and
+   names the head commit it was read for.
+9. *Step 3's "only with both" rule.* It would have refused every `ci`
+   story. C-2's paragraph says step 3 goes on the verdict alone, and
+   the old sentence is not edited.
+10. *`README.md` says the job is "not a required job".* After this
+   story the procedure waits for it. One line changes (AC-5, C-4).
+11. *Nothing else demands the local run.* Checked: no hook, no
+   `check-boundaries.sh` block and no `plan.sh` or `phase.sh` path
+   reads a self-test record (`grep -n selftest` over `.claude/hooks`,
+   `scripts/check-boundaries.sh`, `scripts/plan.sh`, `scripts/phase.sh`
+   finds none). The only demand is step 2's own closing sentence, which
+   item 9 covers, and `complete-story.md`'s bullet, which C-4 covers.
+
+**Criteria changed at this re-plan (before / after).**
+
+- AC-1. Before: "Given no `doctor.sh`, an unreadable file or any error,
+  then `local`." After: no `scripts/doctor.sh`, a `doctor.sh --git-bash`
+  that exits 2 or any other non-zero status, or a diff that cannot be
+  computed; plus "stdout is that one line and stderr is empty", and the
+  diff fault made committed, uncommitted and untracked.
+- AC-2. Before: no option and `--suites`, byte for byte, no assertion
+  edited. After: `--floors` too; the usage text gains one line and the
+  one constant that pins it is edited.
+- AC-3. Before: the step's existing text "byte for byte the base's",
+  and "on `local` do as today; on `ci` ... go on". After: every base
+  line unchanged and in order except one line split in two; on `ci` no
+  self-test at all in the worktree and step 3 on the verdict alone;
+  "anything else is `local`".
+- AC-4. Before: C-3's paragraph in "the same block" (GATES), ready
+  "only on `success`", control "the `only on` line removed". After: the
+  paragraph in the REVIEW block and step 7 in the GATES block; ready
+  needs `success` on the head commit **and** the log line; `skipped`,
+  `cancelled`, never reporting and a `success` without the line are
+  failures; two controls, on the `success` line and on the `(the job
+  ran no suite)` line.
+- AC-5. Before: `complete-story.md` and `lead-po.md`, "in C-4's words".
+  After: `complete-story.md` and `README.md`; `lead-po.md` dropped.
+- AC-6. New: the two GATES size bounds, and the REVIEW ones unraised.
+
+**PO decisions.**
+
+- **PO-1.** `lead-po.md` is out of scope (item 1).
+- **PO-2.** The read of the check lives in the REVIEW → DONE block;
+  step 7 points at it (item 2).
+- **PO-3.** Ready means `success` and the log line `N harness suite(s)
+  passed.`. Because that line catches a job that selected nothing,
+  `--where` treats only the workflow and `git-bash.conf` as "the job's
+  own": a change to `selftest-needed.sh` or `selftest.sh`, which this
+  story itself makes, still answers `ci`.
+- **PO-4.** `CLAUDE.md` and `advance-story.md` are not edited;
+  `README.md` gets one line.
+- **PO-5.** On `ci` nothing runs locally, the `--floors` suites
+  included: the job enforces the same floors in the same suites.
+  Cases (b) and (c) of the full run stay local; case (a) is the job's.
+- **PO-6.** The result line is never a commit of its own on the open
+  PR. It names the head commit and travels with the story's next
+  commit, the REVIEW → DONE commit if there is no other.
+- **PO-7.** The usage text gains a fourth line, as it gained a third in
+  HARNESS-149.
+- **PO-8.** The GATES part ceiling goes 14500 → 15400 and the GATES
+  print bound 28850 → 29700, each the measured size rounded up to the
+  next hundred. The REVIEW bounds are not raised. Subject to Q-2.
+- **PO-9.** On a non-zero `doctor.sh`, the `local` line carries the
+  exit status and doctor's first line, from stdout else stderr.
+
+**Questions for the user.** The Contract is written for the recommended
+answer to each. Record the answers here before the story leaves
+PLANNED.
+
+- **Q-1 (answered 2026-12-26, option (a): no rule). Does `main` get a GitHub rule requiring
+  `selftest-windows` (and `gates`, `boundaries`)?**
+  (a) No rule; the procedure alone requires the check. Recommended.
+  (b) A ruleset requiring the three checks, with the user as a bypass
+  actor so the REVIEW → DONE commit can still be pushed to `main`.
+  (c) The same ruleset with no bypass; the DONE commit then needs a PR
+  of its own each time.
+  What differs: under (a) nothing stops a person merging a red PR, and
+  the only reader of the check is the orchestrator. Under (b) and (c)
+  GitHub refuses the merge until the checks pass, but it counts a
+  `skipped` check as passing, so C-3's log line is needed either way.
+  The story's text is the same under all three (C-4's sentence is
+  conditional, and the README line does not say "required"); only this
+  note changes. Why (a): the user merges every PR and reads the checks
+  then, a rule can be added at any time without a story, and (b) adds
+  a bypass that also lets a direct push skip the checks it requires.
+- **Q-2 (answered 2026-12-26, option (a): raise them). May this story raise the two GATES size bounds in
+  `rules-trim.test.sh`?** Both were the user's decisions (HARNESS-155
+  PO-2, HARNESS-156 PO-5).
+  (a) Raise them, 14500 → 15400 and 28850 → 29700. Recommended.
+  (b) Hold them and cut about 850 bytes from the GATES block first,
+  for example step 2's history of measured durations. That rewrites
+  lines AC-3 holds still and several needles read (`Windows`, `other
+  test runs`), so it is a story of its own before this one.
+  (c) Hold them and do not add the text: the story cannot be built.
+  What differs: under (a) an orchestrating session at GATES is sent
+  848 more bytes each turn, and on `ci` stops making a run measured at
+  249 to 11,601 seconds; under (b) the GATES block gets no longer, at
+  the cost of a second story and a later start.
+- **Q-3 (settled 2026-12-26: this one first). This story before HARNESS-175, or after?** They
+  collide on `VERSION` and the two floors files, so they cannot run
+  together. Recommended: this one first. See "HARNESS-175" below.
+
+**The answers (2026-12-26).** The user, asked by the orchestrator: Q-1,
+"No rule"; Q-2, "Raise them". `main` has one ruleset, "Do not delete"
+(deletion, non-fast-forward), read the same day. Q-3 was not put to them as
+a question: they started this story, and HARNESS-175 has not started. The
+story is driven by `/complete-story`, as they typed it, though `plan.sh`
+now recommends `/advance-story` for its six criteria.
+
+**HARNESS-175.** That story makes `check-boundaries.sh` judge each
+deferred verification on its own, and its Q-1 (open with the user)
+recommends refusing an entry owned by REVIEW that holds no result
+while the story is at REVIEW. DV-2 here cannot hold a result before
+the PR exists: it observes the PR's own check, and step 5 runs
+`check-boundaries.sh` before the push. Today block 3h judges the
+section as a whole and DV-1's block satisfies it. If HARNESS-175 lands
+first with that answer, step 5 refuses this story and the `boundaries`
+check is red from the PR's first commit until a second, docs-only
+commit pastes DV-2's result, which moves the head and runs
+`selftest-windows` again, the loop PO-6 exists to avoid. So: this
+story first; and whatever HARNESS-175 decides for a REVIEW-owned
+entry has this case to answer. If it does land first, DV-2's result
+and C-3's line go in one docs-only commit on the PR, the check is read
+again on the new head, and that second line goes in the REVIEW → DONE
+commit.
+
+**C-5, how it was measured.** A clone of `75746cc` in a scratch directory
+outside the worktree, with C-2, C-3 (step 7 and the paragraph) and
+C-4's `complete-story.md` lines applied by `awk`, then
+`bash scripts/selftest.sh <suite>` one suite at a time: `rules-trim`,
+`procedure`, `dispatch`, `reporting`, `attest`, `selftest-needed`,
+`run-queue`, `refresh` on the final wording, and `story`, `policy`,
+`phase`, `shipped-docs` on a first draft that differed in step 7 and
+C-3 by a few words. Only `rules-trim` failed, in the two assertions
+C-6 names (`15327 bytes, over 14500` and `29635 bytes, over 28850`).
+Nothing in the repository was written by it. It is evidence about the
+text, not about `--where`, which does not exist yet.
+
+- It shares `selftest-needed.sh` and its suite with HARNESS-149
+  (DONE), and `procedure.md`, `VERSION` and the floors files with most
+  of the backlog: collisions, which `touches:` declares.
