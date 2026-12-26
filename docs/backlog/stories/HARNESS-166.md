@@ -1166,7 +1166,7 @@ read the real `README.md` and `VERSION`.
 
 ### R-1 (doctor's CI check has no case for a marked workflow)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2026-12-25, diff review round 1, finding 1
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-25, diff review round 1, finding 1
 - What was missing: no test asks what plain `doctor.sh` says when the only
   workflow naming `scripts/selftest.sh` is one marked as not replayed. This
   story adds such a workflow, so the `MISSING ci` row can no longer appear.
