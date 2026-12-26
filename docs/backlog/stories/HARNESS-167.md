@@ -4,8 +4,8 @@ title: The local self-test before a PR is optional once the Windows job has pass
 slug: the-local-self-test-before-a-pr-is-optio
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-167-the-local-self-test-before-a-pr-is-optio
 depends_on: [HARNESS-166]      # true ordering: the local run may become optional only once the Windows job exists and HARNESS-166's DV-1 and DV-3 have shown it catches what the local run catches (both passed, 2026-12-26). It shares procedure.md, complete-story.md, rules-trim.test.sh and selftest-needed.sh with other stories: collisions, which touches: declares
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/commands/complete-story.md, README.md, .claude/tests/selftest-needed.test.sh, .claude/tests/procedure.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -663,6 +663,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `75746cc` after HARNESS-166 and HARNESS-168 landed, dispatched from `/complete-story HARNESS-167` with no story active; it wrote this file only. No override was stated in its brief.
+- RED (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 
 ## Out of scope
 
@@ -702,28 +703,287 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All mechanical (C-7) but AC-6, whose numbers are C-6's, read out.
+
+| AC | Suite | New | What |
+|---|---|---|---|
+| AC-1 | `selftest-needed` | 322 | 38 cases of `--where`, each from the root and from `src/`: exit status, whole line, one line, empty stderr (304). How doctor was asked, and that nothing was written (2). Five usage cases, 3 each (15). The header line (1) |
+| AC-2 | `selftest-needed` | 24 | the run/skip mode on two of those checkouts and `--suites` on one. The control is every existing assertion, none edited but `H149_USAGE` |
+| AC-3 | `procedure` | 19 | two over the real file: C-2's eleven lines together in step 2; all 114 base lines of step 2 in order. Two fixture assertions shared with AC-4, and 15 controls |
+| AC-4 | `procedure` | 23 | two over the real file: step 7 in place; C-3's paragraph in place in the REVIEW block. 21 controls |
+| AC-5 | `procedure`, `dispatch` | 2 + 15 | the sentence once (1), its controls (1). The bullet and the README line over the real tree (2), fixture and controls (13) |
+| AC-6 | `rules-trim` | 2 | three existing expectations changed for GATES alone; one over/within control per raised bound |
+
+Not tested by a suite: AC-5's clause that `## Notes` records the answer to
+Q-1. Read by hand: it does ("The answers (2026-12-26)"). A suite may not
+judge a story file, which a consumer does not have.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+RED ran as `claude-opus-5-6` (dispatched on the RED row, `opus`).
+
+**Run them:** `bash scripts/selftest.sh selftest-needed procedure dispatch rules-trim floors`
+(561 s here; `selftest-needed` alone about 330 s).
+
+**Files touched:** `.claude/tests/selftest-needed.test.sh`,
+`.claude/tests/procedure.test.sh`, `.claude/tests/dispatch.test.sh`,
+`.claude/tests/rules-trim.test.sh`, `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh`, and this file. The Contract is not amended.
+
+| Suite | Floor | Now | With the contract built |
+|---|---|---|---|
+| `selftest-needed` | 1581 → 1927 | 1611 passed, 316 failed | 1927, 0 |
+| `procedure` | 786 → 830 | 825 passed, 5 failed | 830, 0 |
+| `dispatch` | 355 → 370 | 368 passed, 2 failed | 370, 0 |
+| `rules-trim` | 259 → 261 | 261 passed, 0 failed | 261, 0 |
+| `floors` | 9 | 9 passed, 0 failed | not run there |
+
+The last column was measured on a scratch clone outside the worktree, with
+C-1 built in about 30 lines and C-2 to C-4 applied; nothing of it is in the
+tree. The three `FAIL <suite> did N units of work` lines are the raised
+floors and go with GREEN.
+
+**The closing runs,** on one tree:
+
+    bash scripts/selftest.sh selftest-needed procedure dispatch rules-trim floors   exit 1
+    last:     3 of 5 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261226T183910Z.114587.log
+    bash scripts/selftest.sh sigpipe grep-count shipped-docs boundaries             exit 0
+    last:     4 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261226T184911Z.182689.log
+    bash scripts/gates.sh --fast                                                    exit 0
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261226T190508Z.256628.log
+
+`--fast` is green because every gate here is unconfigured; it says nothing
+about these tests.
+
+**The failures.** Every failing title of the first log, its count in front
+(8 is four assertions from the root and four from `src/`):
+
+```
+  1 FAIL HARNESS-167 AC-5: complete-story's GATES → REVIEW bullet holds C-4's eight lines, each once, together, in order
+  1 FAIL HARNESS-167 AC-5: README.md's selftest-windows.yml bullet opens with C-4's line and no longer says `not a required job`
+  1 FAIL HARNESS-167 AC-3: step 2, as procedure.sh prints it for a story at GATES, holds C-2's eleven lines, each once, together, in order
+  1 FAIL HARNESS-167 AC-3: every line step 2 had is still there, unchanged and in the same order, the one line C-2 names in its two halves
+  1 FAIL HARNESS-167 AC-4: the GATES block holds step 7 whole, directly after step 6
+  1 FAIL HARNESS-167 AC-4: the block a story at REVIEW is shown holds C-3's paragraph whole: ready only on `success` and the log line, anything else a CI failure
+  1 FAIL HARNESS-167 AC-5: the procedure says once that it requires the check, and GitHub only if the repository has a rule that does
+  1 FAIL AC-3: `--floors main extra` prints exactly the three-line usage text on stderr
+  1 FAIL AC-3: `--floors -x` prints exactly the three-line usage text on stderr
+  1 FAIL AC-3: `--floors --suites` prints exactly the three-line usage text on stderr
+  1 FAIL AC-3: `--suites --floors` prints exactly the three-line usage text on stderr
+  1 FAIL AC-3: `main --floors` prints exactly the three-line usage text on stderr
+  8 FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths
+  1 FAIL C-1: doctor was asked once per run, with --git-bash and nothing else
+  8 FAIL AC-1: a doctor that exits 0 and also writes to stderr is still ci, its stderr not passed on
+  8 FAIL C-1: --where does not ask whether a self-test is needed: a source-only diff is ci too
+  8 FAIL AC-1 single fault: no workflow file
+  8 FAIL C-1 order: no workflow, a changed record and a failing doctor give the workflow's line
+  8 FAIL C-1 order: a workflow the diff DELETES is looked for on disk: absent, not changed
+  8 FAIL AC-1 single fault: selftest-windows.yml edited and not committed
+  8 FAIL AC-1 single fault: selftest-windows.yml edited and staged
+  8 FAIL AC-1 single fault: selftest-windows.yml edited and committed
+  8 FAIL AC-1 single fault: git-bash.conf edited and not committed
+  8 FAIL AC-1 single fault: git-bash.conf edited and staged
+  8 FAIL AC-1 single fault: git-bash.conf edited and committed
+  8 FAIL C-1: the record renamed counts under its old name
+  8 FAIL C-1 order: both changed names the record
+  8 FAIL C-1 order: a changed workflow and a failing doctor give the diff's line
+  8 FAIL C-1 order: a changed workflow and no doctor give the diff's line
+  8 FAIL AC-1 single fault: an UNTRACKED workflow
+  8 FAIL control: the checkout the untracked record goes into is ci without it
+  8 FAIL AC-1 single fault: an UNTRACKED record
+  8 FAIL C-1: `--where release` compares against release, where the record is changed
+  8 FAIL C-1 control: `--where main` on the same checkout is ci
+  8 FAIL AC-1 single fault: doctor exits 1 with two STALE rows and the hint: the first row, trimmed, its inner blanks kept
+  8 FAIL AC-1: doctor exits 2 with stderr alone: stderr's line
+  8 FAIL AC-1: doctor exits 3 and prints nothing: no output
+  8 FAIL C-1: blank lines first, a CR, tabs, a star, percents and a backslash: stdout's first non-blank line, literally, before stderr's
+  8 FAIL C-1: a stdout of blank lines is not a line: stderr's first non-blank one
+  8 FAIL C-1: both streams blank: no output
+  8 FAIL AC-1: no doctor in the tree
+  8 FAIL C-1: the script run from another tree asks that tree's doctor and looks for the workflow in the checkout
+  8 FAIL C-1 order: no merge base and a failing doctor give the diff's reason
+  8 FAIL AC-1: neither origin/main nor main resolves
+  8 FAIL AC-1: git diff fails
+  8 FAIL AC-1: git ls-files fails
+  8 FAIL control: the same git refusing nothing is ci
+  8 FAIL AC-1: an awk that fails, so the changed paths cannot be read
+  8 FAIL AC-1: no paths.conf
+  8 FAIL AC-1: a lib.sh that fails to load, its error kept off stderr
+  8 FAIL AC-1: outside any git checkout
+  1 FAIL C-1: `--where -x` prints exactly the usage text, its --where line last, on stderr
+  1 FAIL C-1: `--where main extra` prints exactly the usage text, its --where line last, on stderr
+  1 FAIL C-1: `main --where` prints exactly the usage text, its --where line last, on stderr
+  1 FAIL C-1: `--where --suites` prints exactly the usage text, its --where line last, on stderr
+  1 FAIL C-1: `--suites --where` prints exactly the usage text, its --where line last, on stderr
+  1 FAIL C-1: the script's header has the line `#   bash scripts/selftest-needed.sh --where [base-ref]`, once
+```
+
+What `--where` gives today, on this tree:
+
+```
+$ bash scripts/selftest-needed.sh --where; echo "exit $?"
+usage: bash scripts/selftest-needed.sh [base-ref]
+       bash scripts/selftest-needed.sh --suites [base-ref]
+       bash scripts/selftest-needed.sh --floors [base-ref]
+exit 2
+```
+
+and the first case in the log:
+
+```
+    FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths [from root]: exits 1
+         expected: 1
+         actual:   2
+    FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths [from root]: the first line is exactly the pinned line
+         expected: selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+         actual:   
+    FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths [from root]: stdout is exactly one line
+         expected: 1
+         actual:   0
+    FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths [from root]: nothing on stderr
+         expected: 
+         actual:   usage: bash scripts/selftest-needed.sh [base-ref]
+                bash scripts/selftest-needed.sh --suites [base-ref]
+                bash scripts/selftest-needed.sh --floors [base-ref]
+    FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths [from subdir]: exits 1
+         expected: 1
+         actual:   2
+    FAIL AC-1: all three hold, the diff holding names that only begin or end like the two paths [from subdir]: the first line is exactly the pinned line
+         expected: selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+```
+
+**Why these are the right failures.** In all 304 of the option's cases the
+script exits 2 with an empty stdout and the usage text on stderr, because
+`--where` is an unknown `-` argument: the option is missing, and no fixture
+fault is involved. The same fixtures answer correctly in the modes that exist
+(24 assertions, green), and all 346 pass on the clone. The ten usage-text
+failures (five of them HARNESS-149's titles) lack the fourth line; the header
+line is absent; the seven text failures name C-2's, C-3's and C-4's lines as
+not there. Every suite ran to its end.
+
+**Which criterion each belongs to.** AC-1: every `--where` case, how doctor
+was asked, the usage cases, the header line. AC-2: HARNESS-149's five, through
+the edited `H149_USAGE`. AC-3, AC-4, AC-5: as their titles say. AC-6: none
+fails, see below.
+
+**What the tests pin.**
+
+- The six lines of C-1 whole, their order, the exit status, and an empty
+  stderr on all of them. `<reason>` exactly for: not a git checkout, `lib.sh`
+  not loading, no `paths.conf`, no base, no merge base, `git diff` failing,
+  `git ls-files` failing, and the classify step failing.
+- Doctor is run once, as `--git-bash` and nothing else, from beside the script
+  (`$SELF_ROOT`); the workflow is looked for in the checkout (`$TOP`).
+- The usage text whole, and one header line exactly
+  `#   bash scripts/selftest-needed.sh --where [base-ref]`.
+- C-2, C-3 and C-4's lines byte for byte (paste them from the Contract), where
+  C-2 to C-4 put them; step 7 with a blank line after it; every base line of
+  step 2.
+
+**What they do not pin.** Whether doctor is run when an earlier reason already
+applies; the rest of the header block's words; where in the script the mode
+lives; `VERSION` (C-10 is yours: 189).
+
+**Three things that would go wrong quietly.**
+
+1. The library's own error reaches stderr in the other modes, by design
+   (HARNESS-077). `--where` must keep stderr empty there too. Silencing stderr
+   before the arguments are judged also swallows the usage text: the first
+   draft on the clone did that, and three usage cases caught it.
+2. `changed=...` is computed by an `awk | sort` whose failure nothing checks.
+   In the other modes the classify step fails after it and answers `run`. A
+   `--where` that answers before that step says `ci` when `awk` fails, over a
+   diff nobody read. Seen on the clone; it answers after the classify step now,
+   and the case "an awk that fails" holds it.
+3. C-4's new README line is long and is one line in the file. It is not wrapped.
+
+**Passed on arrival:** 89 of the 407 new assertions, without the option or
+the text.
+
+- `selftest-needed`, 35: the 24 AC-2 readings of the modes that exist; exit 2
+  and empty stdout of the five usage cases (10), true today because `--where`
+  is itself a usage error; "--where wrote nothing" (1), true because it does
+  nothing. DV-1 does not reach these. The 24 are AC-2's claim that nothing
+  moves, and the existing suite is what discriminates there.
+- `procedure`, 39, and `dispatch`, 13: the fixtures and controls. They run on
+  files the suites write, so they are the same in RED and GREEN.
+- `rules-trim`, 2 new and 3 changed: AC-6's rows pass because the text that
+  fills them is absent (14479 and 28787 bytes today, under 15400 and 29700).
+  **DV-4 earns them.** The two new controls make each bound fire at one byte
+  over, on a GATES block of filler, whatever the real block's size.
+
+**Control values,** measured on the scratch clone with the contract built.
+GREEN confirms the first row on the shipped tree; the others are GATES':
+
+| Tree | Expected | Measured |
+|---|---|---|
+| contract built | nothing red | the four suites pass whole, as in the first table |
+| DV-1's shape: every `local` line but the diff-cannot-be-computed one answers `ci`, exit 1 | "no workflow file" red on its line and its exit status | 92 red: line and status, from both directories, of 23 cases, that one among them |
+| DV-3: the line holding `selftest-needed.sh --where` deleted (one line) | AC-3's paragraph assertion red | `procedure: 829 passed, 1 failed`, that one, naming the line |
+| DV-4: a 100-byte line after C-2's "Cases (b) and (c)" line | the two GATES assertions red, REVIEW green | `rules-trim: 259 passed, 2 failed`: `15427 bytes, over 15400` and `29735 bytes, over 29700` |
+| a GATES part of 15401 and of 15400 bytes | over, within | `15401 bytes, over 15400`, `within` |
+| a GATES print of 29701 and of 29700 bytes | over, within | `29701 bytes, over 29700`, `within` |
+
+Also whole on the clone, with every text and the README line in: `boundaries`
+751, `reporting` 53, `shipped-docs` 27, `policy` 44, `story` 103, all 0 failed.
+C-5 had left `boundaries`, the README line and a changed script to RED.
+
+So C-6's four sizes hold with the text applied (15327 and 29635, plus 100,
+are DV-4's two numbers). DV-1's expression depends on how you write the
+script; one place that prints every `local` line gives it one line to change.
+
+**C-5, the needles repeated against the tree.** Needles that read a line this
+story rewrites or the step or bullet it grows, and what became of each:
+
+| Needle | Where | Criterion | Edited |
+|---|---|---|---|
+| `H149_USAGE` | `selftest-needed` | AC-2 | yes, the fourth line |
+| `H154_PART_CEILS` row GATES, and the assertion that reads the table's sums | `rules-trim` | AC-6 | yes, GATES alone |
+| the five bounds' assertion, the per-phase loop and its "over for every phase" control | `rules-trim` | AC-6 | yes, through `h156_grow`: GATES 850 more; the other four values and loop titles are as they were |
+| `floors_step_problems`, `FSP_N1` to `FSP_N5` | `selftest-needed` | AC-3 | no |
+| `procedure_problems`: `STEP_NEEDED`, `STEP_SELFTEST`, `STEP_FULL`, `STEP_WORDS`, `FULL_WHEN`, the `CH_*` lines, the step order | `procedure` | AC-3, AC-4 (step 7) | no |
+| `S2_RUN`, `S2_RUN_NOT` and the rest of S-2 | `dispatch` | AC-3 | no |
+| the bullet guards of `procedure` and `dispatch` (`BULLET_REVIEW`, `STEP_NEEDED`, `STEP_SELFTEST` in the bullet) | both | AC-5 | no |
+| `H126_HDR`'s `bash scripts/selftest-needed.sh [base-ref]` = 1 | `selftest-needed` | AC-2 | no |
+
+The lines at `dispatch.test.sh` 746 and 818 that hold "on the same answer"
+and "its schedule", and `selftest-needed.test.sh`'s `FSP_BEFORE`, are fixtures
+of their own text. No needle reads README.md's line, C-3's neighbours or
+`not a required job`. All of the "no" rows pass on the clone with the text in.
+
+**Path names (C-5).** `selftest-needed.test.sh` builds the three names from
+halves (`H167_DOC`, `H167_WF`, `H167_CF`) and declares nothing; its pinned
+real-tree selections (8, 8 and 12 suites) pass unedited. Each doctor there is
+a stub the fixture writes, never the real one.
+
+**C-9 was checked against the tree** with its own grep. The callers that run
+the script are the ones it lists: `selftest.sh` lines 386 and 425,
+`selftest-windows.yml` line 73, and `gates.yml` through `selftest.sh --ci`.
+Not on the list, and none of them a caller: `selftest.sh` line 380, which only
+checks that the file exists; the step's command as text in
+`ci-local.test.sh` lines 631 and 782; comments in both workflows,
+`selftest.sh`, `floors.conf` and `attest.test.sh`; and the text in
+`procedure.md`, the two commands and `CLAUDE.md`. Nothing but `H149_USAGE`
+reads the usage text whole.
+
+**README.md** is a project's own after bootstrap, so its one reading of the
+real tree goes through `left_pin`, with `LEFT_SINCE_README="HARNESS-167"` in
+`dispatch.test.sh`. This story file must therefore never be pruned.
+
+**Declined, in these words: RED did not run DV-1, DV-2, DV-3 or DV-4.** There
+is no `--where` and no text here to break, and no pull request. The clone's
+numbers above are expectations, not those verifications. Owners: GATES,
+REVIEW, GATES, GATES.
+
+**Two things to know.**
+
+- Five existing titles say "the three-line usage text" and now compare four
+  lines. AC-2 allows only the constant to be edited, so they stand.
+- `h167_base_problems` holds step 2's 114 base lines as a literal. A later
+  story may add lines freely; one that rewrites a line changes it there too.
 
 ## Regressions
 
@@ -979,3 +1239,4 @@ text, not about `--where`, which does not exist yet.
 - It shares `selftest-needed.sh` and its suite with HARNESS-149
   (DONE), and `procedure.md`, `VERSION` and the floors files with most
   of the backlog: collisions, which `touches:` declares.
+- **RED verified (2026-12-26):** `attest.sh check` answered `fresh` for all three of the handoff's runs, so none was repeated. The first log ends `3 of 5 harness suite(s) FAILED.`: `selftest-needed` 316, `procedure` 5 and `dispatch` 2 failing, each for the missing option or text, and three floor lines that follow from them; no shell error in it. The test diff was read whole apart from `dispatch`'s controls.

@@ -4048,4 +4048,127 @@ assert_eq "HARNESS-151 C-3: the body row does not depend on the tools line: no \
   "$T_TESTDEV: $T_R_NONE
 $T_TESTDEV: $T_R_BODY" "$(tools_problems "$d")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-167 AC-5. complete-story's GATES → REVIEW bullet says where the
+# self-test runs, and README.md that the story procedure waits for the Windows
+# job. Both texts are Contract C-4's, copied and never reworded, compared by
+# whole lines; the guards print nothing over the real tree and exactly the
+# lines they owe over files written here with one thing changed.
+#
+# README.md is a project's own after bootstrap and a refresh never replaces it,
+# so its one reading of the real tree goes through left_pin (_lib.sh).
+LEFT_SINCE_README="HARNESS-167"
+H167_README="README.md"
+H167_BULLET=(); mapfile -t H167_BULLET <<'TEXT'
+  its schedule.
+  On `run`, `bash scripts/selftest-needed.sh --where` says where: on `ci`
+  nothing is started here, its line goes into `## Notes`, the
+  `selftest-windows` job runs the suites on the pull request, and the pull
+  request is not ready until that check has succeeded on its head commit
+  and its log shows the suites ran, as REVIEW → DONE says; on `local` the
+  run is made here.
+  When it runs, it is started before the review is dispatched
+TEXT
+H167_WINDOWS='- **`selftest-windows.yml`** is this repository'"'"'s own, and the story procedure waits for it before a pull request is ready: the'
+H167_WINDOWS_START='- **`selftest-windows.yml`**'
+H167_NOT_REQUIRED='not a required job'
+h167_lacks() { printf '%s: does not hold exactly once, as a whole line: %s\n' "$1" "$2"; }
+H167_BULLET_UNORDERED="$COMPLETE: its GATES → REVIEW bullet does not hold the --where lines together, in order"
+
+# h167_bullet_problems <root>   C-4's eight lines in the bullet, each once,
+# nothing between them.
+h167_bullet_problems() {
+  local w j n i=0 bad=0 apart=0 prev=0
+  local -a b=()
+  load "$1/$COMPLETE"; gates_bullet; mapfile -t b <<<"$R"
+  for w in "${H167_BULLET[@]}"; do
+    n=0
+    for j in "${!b[@]}"; do
+      [ "${b[$j]}" = "$w" ] || continue
+      n=$((n + 1)); [ "$n" = 1 ] || continue
+      [ "$i" = 0 ] || [ "$j" = "$((prev + 1))" ] || apart=1
+      prev=$j
+    done
+    [ "$n" = 1 ] || { bad=1; h167_lacks "$COMPLETE" "$w"; }
+    i=$((i + 1))
+  done
+  [ "$bad" = 1 ] || [ "$apart" = 0 ] || printf '%s\n' "$H167_BULLET_UNORDERED"
+  return 0
+}
+
+# h167_readme_problems <root>   Exactly one bullet opens with the workflow's
+# name, its first line is C-4's, and the bullet, its lines joined, does not
+# say `not a required job`.
+h167_readme_problems() {
+  local l t="" on=0 n=0 first=""
+  load "$1/$H167_README"
+  for l in "${LN[@]}"; do
+    if [ "${l:0:${#H167_WINDOWS_START}}" = "$H167_WINDOWS_START" ]; then on=1; n=$((n + 1)); [ "$n" != 1 ] || first="$l"
+    elif [ "${l:0:2}" = '- ' ] || blank "$l"; then on=0; fi
+    [ "$on" = 0 ] || { trim "$l"; t="$t $T"; }
+  done
+  [ "$n" = 1 ] && [ "$first" = "$H167_WINDOWS" ] || h167_lacks "$H167_README" "$H167_WINDOWS"
+  case "$t" in *"$H167_NOT_REQUIRED"*) printf '%s: its selftest-windows.yml bullet still says: %s\n' "$H167_README" "$H167_NOT_REQUIRED" ;; esac
+  return 0
+}
+
+# h167_case <name>   d := a root with both files, compliant by construction
+# from FX_BULLET, FX_WINDOWS and FX_WINDOWS_REST, which h167_reset puts back.
+h167_reset() {
+  FX_BULLET=("${H167_BULLET[@]}"); FX_WINDOWS="$H167_WINDOWS"
+  FX_WINDOWS_REST='  suites a pull request can break, on Windows.'; FX_AFTER='- **Commit** as usual.'
+}
+h167_case() {
+  d="$WORK/h167-$1"; mkdir -p "$d/.claude/commands"
+  { printf -- '---\ndescription: x\n---\n\n- **GATES → REVIEW opens with a review**; on `skip` the self-test still runs in CI, on\n'
+    printf '%s\n' "${FX_BULLET[@]}"
+    printf '  and runs detached beside the review.\n%s\n' "$FX_AFTER"; } > "$d/$COMPLETE"
+  { printf '# A project\n\n- **`gates.yml`** runs the gates.\n%s\n%s\n' "$FX_WINDOWS" "$FX_WINDOWS_REST"
+    printf -- '- **`deploy.yml.template`** is not a required job either.\n'; } > "$d/$H167_README"
+  h167_reset
+}
+h167_reset
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-5 the real tree: complete-story and README.md say the check is waited for"
+
+assert_eq "HARNESS-167 AC-5: complete-story's GATES → REVIEW bullet holds C-4's eight lines, each once, together, in order" \
+  "" "$(h167_bullet_problems "$REPO_ROOT")"
+left_pin "$(left_reading "$REPO_ROOT" "$LEFT_SINCE_README")" \
+  "HARNESS-167 AC-5: README.md's selftest-windows.yml bullet opens with C-4's line and no longer says \`$H167_NOT_REQUIRED\`" \
+  "" "$(h167_readme_problems "$REPO_ROOT")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-5 controls: each text with one thing changed"
+
+h167_both() { h167_bullet_problems "$1"; h167_readme_problems "$1"; }
+h167_case good
+assert_eq "HARNESS-167 AC-5 fixture: both texts as written are silent, whatever the next README bullet says" "" "$(h167_both "$d")"
+
+for i in "${!H167_BULLET[@]}"; do
+  unset "FX_BULLET[$i]"
+  h167_case "bullet-without-$i"
+  assert_eq "HARNESS-167 AC-5 control: without the bullet's line \`${H167_BULLET[$i]}\`, exactly the one line naming it" \
+    "$(h167_lacks "$COMPLETE" "${H167_BULLET[$i]}")" "$(h167_both "$d")"
+done
+FX_BULLET=("${H167_BULLET[0]}" "${H167_BULLET[7]}" "${H167_BULLET[@]:1:6}")
+h167_case bullet-late
+assert_eq "HARNESS-167 AC-5 control: the six new lines after \`When it runs\` are not between the two sentences" \
+  "$H167_BULLET_UNORDERED" "$(h167_both "$d")"
+FX_BULLET=("${H167_BULLET[0]}" "${H167_BULLET[7]}"); FX_AFTER="$(printf '%s\n' '- **Commit** as usual.' "${H167_BULLET[@]:1:6}")"
+h167_case bullet-elsewhere
+assert_eq "HARNESS-167 AC-5 control: the six new lines in the next bullet do not count" \
+  "$(for i in 1 2 3 4 5 6; do h167_lacks "$COMPLETE" "${H167_BULLET[$i]}"; done)" "$(h167_both "$d")"
+
+H167_WINDOWS_TODAY='- **`selftest-windows.yml`** is this repository'"'"'s own and not a required job: the'
+FX_WINDOWS="$H167_WINDOWS_TODAY"
+h167_case readme-today
+assert_eq "HARNESS-167 AC-5 control: README.md's line as it stands before this story is reported twice: not C-4's line, and \`$H167_NOT_REQUIRED\`" \
+  "$(h167_lacks "$H167_README" "$H167_WINDOWS"; printf '%s: its selftest-windows.yml bullet still says: %s' "$H167_README" "$H167_NOT_REQUIRED")" "$(h167_both "$d")"
+FX_WINDOWS_REST='  suites a pull request can break. It is not a
+  required job.'
+h167_case readme-wrapped
+assert_eq "HARNESS-167 AC-5 control: \`$H167_NOT_REQUIRED\` wrapped across two lines of the bullet is still seen" \
+  "$H167_README: its selftest-windows.yml bullet still says: $H167_NOT_REQUIRED" "$(h167_both "$d")"
+
 summary "dispatch"
