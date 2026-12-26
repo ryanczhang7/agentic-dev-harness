@@ -1144,16 +1144,26 @@ every *.yml marked: MISSING" "$h168_got"
 # Its real project.conf and workflows, in the fixture: today's block and no
 # new row; and with a declaring line added, the row, so the first half is not
 # the silence of a reader that cannot see these files. project.conf and
-# .github/workflows/** are a project's own after bootstrap, hence left_pin.
+# .github/workflows/** are a project's own after bootstrap, hence left_pin; and
+# since doctor runs the `discovery` commands project.conf declares, they are
+# copied and run only where the reading is template. Any other reading is still
+# one assertion, with nothing in h168_got to judge.
 # A story that changes what doctor says of them here sets the constant to its
 # own id.
 LEFT_SINCE_REPEATED_BY_ROW="HARNESS-168"
-rm -rf "$FIX/.github"; mkdir -p "$H168_WF"
-cp "$REPO_ROOT"/.github/workflows/* "$H168_WF/" 2>/dev/null
-cp "$REPO_ROOT/.claude/harness/project.conf" "$FIX/.claude/harness/project.conf"
-h168_run; h168_got="$(h168_whole)"
-printf '\n%s\n' "$H168_LINE" >> "$FIX/.claude/harness/project.conf"; h168_run
-left_pin "$(left_reading "$REPO_ROOT" "$LEFT_SINCE_REPEATED_BY_ROW")" \
+H168_R="$(left_reading "$REPO_ROOT" "$LEFT_SINCE_REPEATED_BY_ROW")"
+h168_got=""
+if [ "$H168_R" = template ]; then
+  rm -rf "$FIX/.github"; mkdir -p "$H168_WF"
+  cp "$REPO_ROOT"/.github/workflows/* "$H168_WF/" 2>/dev/null
+  cp "$REPO_ROOT/.claude/harness/project.conf" "$FIX/.claude/harness/project.conf"
+  h168_run; h168_got="$(h168_whole)"
+  printf '\n%s\n' "$H168_LINE" >> "$FIX/.claude/harness/project.conf"; h168_run
+  h168_got="$h168_got
+with $H168_LINE added:
+$(h168_whole)"
+fi
+left_pin "$H168_R" \
   "HARNESS-168 AC-3: this repository's project.conf and workflows: today's block; with a declaring line added, the MISSING row under it" \
   "exit 0
 Continuous integration
@@ -1165,9 +1175,7 @@ Continuous integration
 $ci_ok_line
 $H168_MISS
 $H168_HINT
-(blank)" "$h168_got
-with $H168_LINE added:
-$(h168_whole)"
+(blank)" "$h168_got"
 rm -rf "$FIX/.github"
 write_conf "$FIX" <<'EOF'
 gate     | unit | required | . | printf 'Tests  1 passed (1)\n'

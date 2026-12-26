@@ -5,7 +5,7 @@ slug: doctor-reports-a-project-that-declares-r
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-168-doctor-reports-a-project-that-declares-r
 depends_on: []      # none. HARNESS-162, 163 and 166, which wrote doctor.sh and doctor.test.sh before it, are DONE; it shares the floors files and VERSION with every open harness story: collisions, which touches: declares
 touches: [scripts/doctor.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -418,6 +418,25 @@ the mutant prints no line holding `repeated-by` where the prototype
 prints one. Paste the failing assertions, the suite's summary line and
 the restore line here.
 
+*Result, GATES, 2026-12-25: passed.* Blocks (a) and (b) both failed, as did the other eight new assertions; the 306 existing ones stayed green.
+
+```
+=== mutate: scripts/doctor.sh (1 line(s) changed by s/rb_declared=1/rb_declared=0/) ===
+    FAIL HARNESS-168 AC-1: a complete CI set and no scheduled --separately: the MISSING row, its hint, counted; with the line commented out, today's block
+    FAIL HARNESS-168 AC-2: the same with a scheduled --separately workflow: the ok row, exit 0
+    FAIL HARNESS-168 AC-2: the same tree when the workflow reader fails and prints nothing: both rows it answers are MISSING
+    FAIL HARNESS-168 AC-1: selftest.sh --ci with no schedule either: both MISSING rows, the new one last, counted as two
+    FAIL HARNESS-168 AC-1: no .github, and a .github holding only a *.yaml: the heading, the MISSING row and the blank line, nothing else
+    FAIL HARNESS-168 AC-1: which project.conf lines declare, on a tree with nothing scheduled
+    FAIL HARNESS-168 AC-2: the step counts in a workflow with a schedule trigger, in each of its five spellings, and in no other
+    FAIL HARNESS-168 AC-2: which steps of a scheduled workflow run gates.sh --separately
+    FAIL HARNESS-168 AC-2: a scheduled --separately workflow counts as an unmarked *.yml, and not marked as not replayed or named *.yaml
+    FAIL HARNESS-168 AC-3: this repository's project.conf and workflows: today's block; with a declaring line added, the MISSING row under it
+doctor: 306 passed, 10 failed
+FAIL doctor  did 306 units of work, below the floor of 316 in .claude/tests/floors.conf
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_doctor.sh.20261226T042933Z.1168.bak) ===
+```
+
 **DV-2. The rule against the real tree.** The fixtures are written from
 this story's own reading of `project.conf` and of a workflow. With one
 line, `repeated-by | unit | coverage`, appended to this repository's real
@@ -432,6 +451,21 @@ Tried at planning: the expression runs under `sed --sandbox` and appends
 the line; the prototype then printed the row. Paste the
 `Continuous integration` block and the restore line here.
 
+*Result, GATES, 2026-12-25: passed.* The row and its four hint lines are printed under the existing `ok` row.
+
+```
+=== mutate: .claude/harness/project.conf (1 line(s) changed by $a repeated-by | unit | coverage) ===
+Continuous integration
+  ok       ci           runs the self-test, the gates and the boundaries check
+  MISSING  ci           project.conf declares repeated-by, and no scheduled workflow runs scripts/gates.sh --separately
+               a green run no longer runs the repeated gate by itself; a weekly run that does is what
+               catches a test that passes only with instrumentation on. Add a .github/workflows/*.yml whose
+               on: is schedule alone (ci-local.sh replays the steps of one a pull request triggers), with a step:
+                 - run: bash scripts/gates.sh --separately
+
+=== mutate: command exited 0; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_harness_project.conf.20261226T042930Z.1022.bak) ===
+```
+
 **DV-3. AC-3's byte comparison.** The base's `doctor.sh`, put one
 directory below the root so that it reads this tree, **must** print
 what the story's `doctor.sh` prints, byte for byte, with the same exit
@@ -445,6 +479,14 @@ Both runs read the same `VERSION`, so the bump does not show. Tried at
 planning with the prototype against the base script: `cmp` was silent
 over 33 lines. Paste `cmp`'s silence as the `wc -l` line it lets
 through, and `git status --short` showing `out/` gone.
+
+*Result, GATES, 2026-12-25: passed.* `cmp` was silent, so `wc -l` ran; both exited 0; `out/` is gone.
+
+```
+34 out/story.txt
+exit 0
+ M docs/backlog/stories/HARNESS-168.md
+```
 
 Budget (`rules.md`, "Mutation work per story"): DV-1 is the one "defect
 put back"; DV-2 is the probe against a real line that a story adding a
@@ -514,6 +556,8 @@ name, below the table.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. Dispatched by `/complete-story HARNESS-168` to plan the story again against release 187: the Contract and the deferred verifications rewritten, two criteria reworded (`## Notes`).
 - RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 - GREEN (2026-12-25): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
+- DIFF-REVIEW round 1 (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch reports.
+- RED, return R-1 (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -800,6 +844,110 @@ would read `ok`.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+
+### R-1 (the AC-3 test runs a consumer's own discovery commands)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-25, diff review round 1, finding 1
+- What was wrong: the last HARNESS-168 assertion (AC-3) copies the real
+  `project.conf` into the fixture and runs doctor there twice before
+  `left_pin` decides whether the result is judged. In a bootstrapped
+  project it is not judged, but that project's `discovery` commands have
+  run, in a temporary directory that is not the project.
+- How it was found: the review ran the suite in a scratch clone with
+  `BOOTSTRAPPED=yes` and a `discovery` line that writes a marker; the
+  marker held two lines.
+- What it asserts now: the same comparison, on the same reading. Nothing
+  is copied or run unless the reading is `template`; still one assertion.
+
+- What earns it, 1, the probe (the implementation exists, so the corrected
+  test passes on arrival): `doctor.sh` never seeing a declaring line. Ten
+  assertions fail, all of them this story's; the AC-3 one, in this template
+  tree, reads:
+
+```
+$ bash scripts/mutate.sh scripts/doctor.sh 's/rb_declared=1/rb_declared=0/' -- bash scripts/selftest.sh doctor
+=== mutate: scripts/doctor.sh (1 line(s) changed by s/rb_declared=1/rb_declared=0/) ===
+  348 -     || { field 2 "$line" id; [ -z "$id" ] || rb_declared=1; }
+  348 +     || { field 2 "$line" id; [ -z "$id" ] || rb_declared=0; }
+...
+    FAIL HARNESS-168 AC-3: this repository's project.conf and workflows: today's block; with a declaring line added, the MISSING row under it
+         expected: exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+         with repeated-by | unit | coverage added:
+         exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+           MISSING  ci           project.conf declares repeated-by, and no scheduled workflow runs scripts/gates.sh --separately
+                        a green run no longer runs the repeated gate by itself; a weekly run that does is what
+                        catches a test that passes only with instrumentation on. Add a .github/workflows/*.yml whose
+                        on: is schedule alone (ci-local.sh replays the steps of one a pull request triggers), with a step:
+                          - run: bash scripts/gates.sh --separately
+         (blank)
+         actual:   exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+         with repeated-by | unit | coverage added:
+         exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+...
+doctor: 306 passed, 10 failed
+...
+=== mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_doctor.sh.20261226T043911Z.1668.bak) ===
+  348:     || { field 2 "$line" id; [ -z "$id" ] || rb_declared=1; }
+```
+
+- What earns it, 2, before and after: two scratch clones of 8512fd6 with
+  `BOOTSTRAPPED=yes` and `discovery | probe | . | pwd >> <marker>` in
+  `project.conf`, `bash .claude/tests/doctor.test.sh` in each, `new` with the
+  corrected test file. Same count of assertions; the project's command no
+  longer runs:
+
+```
+== old
+doctor: 316 passed, 0 failed
+exit 0
+marker lines: 2
+/tmp/tmp.shJqFDEbgO
+/tmp/tmp.shJqFDEbgO
+== new
+doctor: 316 passed, 0 failed
+exit 0
+marker lines: 0
+```
+
+- Carried to GREEN: round 1, findings 2
+
+## Diff review
+
+What this change does: Plain `scripts/doctor.sh` now reads `project.conf` for a `repeated-by` line and, when there is one, prints one more row in its `Continuous integration` block. The row is `ok` when one plain, unmarked `*.yml` workflow has both a `schedule` trigger and a `run:` holding `gates.sh ... --separately`, and `MISSING` (counted) otherwise, including for a project with no workflows at all. The workflow-reading awk gained a `run:` rule and a second answer; the suite gained ten assertions.
+
+**Should fix:**
+
+1. **In a consumer, the new AC-3 test runs the project's own `discovery` commands inside the fixture, twice, and throws the result away** (`.claude/tests/doctor.test.sh:1150-1170`)
+   - **What this is:** The last new assertion copies the real `project.conf` and workflows into the temporary fixture and runs doctor there twice. `left_pin` then compares the output only when the tree is this repository (`template`); in a bootstrapped project it records one pass without comparing.
+   - **Problem:** The copy and both doctor runs happen before `left_pin`, whatever the reading. Doctor runs every `discovery | id | cwd | command` line with `eval`. Case: in a scratch clone with `BOOTSTRAPPED=yes` and `discovery | probe | . | pwd >> <clone>/marker.txt` added to `project.conf`, `bash .claude/tests/doctor.test.sh` ended `316 passed, 0 failed` and the marker held two lines, both the fixture's temp directory. So after a refresh every consumer self-test runs its `pnpm exec vitest list`, `uv run pytest --collect-only`, `cargo test --workspace --no-run` or whatever else it declared, in a directory that is not the project, for an assertion that is not judged. No other assertion in this suite runs doctor on the real `project.conf`.
+   - **Fix:** In `.claude/tests/doctor.test.sh`, read `left_reading` once into a variable and do the `cp`, the two `h168_run` calls and the appended line only when it is `template`; call `left_pin` with that reading as now, so it stays exactly one assertion on every reading and the floor of 316 does not move. Nothing in `scripts/doctor.sh` changes.
+   - **If we skip it:** Each consumer's self-test, locally and in CI, executes project-owned shell commands in a temp directory on every run, costing whatever those commands cost there and leaving whatever they write, with nothing reporting it.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **`ci_sched` is no longer assigned when the here-string cannot be set up** (`scripts/doctor.sh:379,441`)
+   - **What this is:** The reader's two answers are now split with `read -r ci_sched ci_weekly <<< "$(awk ...)"`. Before, `ci_sched="$(awk ...)"` always assigned the variable. This is the first here-string on plain doctor's path (the others are in `--git-bash`).
+   - **Problem:** `ci_weekly=""` is set beforehand, `ci_sched` is not. A bash older than 5.1 (macOS's 3.2 among them) backs a here-string with a temp file; with no writable temp directory the redirect fails, `read` never runs, and under `set -u` the next line stops the script. Same mechanism shown here on bash 5.3: `set -u; w=""; read -r s w < /nonexistent/x; [ "$s" != ok ]` prints `s: unbound variable` and exits 127. Doctor would end there without its dependency, discovery and summary sections, where the base printed them.
+   - **Fix:** In `scripts/doctor.sh`, write `ci_sched=""` beside `ci_weekly=""`. Both rows then read `MISSING`, as they do for a reader that printed nothing.
+   - **If we skip it:** On an old bash with a full or read-only temp directory, doctor dies with an `unbound variable` message instead of reporting.
+   - **Route:** GATES
+
+Not checked: macOS's own awk and bash 3.2 were not run (none on this host); the new regexes use only constructs the existing reader already uses (`(^|[^...])`, `["\047]`, `[[:space:]]`), read, not executed there.
+
+Verdict: fix 1 first.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -888,3 +1036,8 @@ would read `ok`.
 - Answers from the user, 2026-12-25, before the commit at PLANNED: (1) a `*.yaml` workflow, or one marked as not replayed, does not satisfy the row ("No, only plain .yml"); (2) a project that declares the line and has no CI at all gets the `MISSING` row and exit 1 ("Yes, report it"). Both are what the Contract already pins.
 - RED (2026-12-25), checked by the orchestrator: whole test diff and handoff read; the three attested runs `fresh`, none re-run; `doctor` 306 passed, 10 failed, only the new assertions, each for the absent row; `floors` 9 passed; `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured.
 - GREEN (2026-12-25), checked by the orchestrator: whole diff read against C-1 to C-3; both attested runs `fresh`, exit 0, none re-run (`doctor` 316, `floors` 9, `gates` 1242, `grep-count` 38, `lib` 356, `sigpipe` 91, 0 failed; `gates.sh` 0 ran, 7 unconfigured). A limit of C-3 as written, left alone: a job whose id is `run` reads as a `run:` key.
+- GATES (2026-12-25): GREEN's full gate run stands, tree 40f9a122f670411669451a6dabb122c235eae9de; not run again. DV-1 to DV-3 passed. `mutate.sh --check` clean. The floor suites (`doctor`, `floors`) were not run apart before `--changed`: GREEN's attested run of both is `fresh` on this tree.
+- AC-4, GATES (2026-12-25): `git diff --name-only origin/main`: .claude/harness/VERSION .claude/tests/doctor.test.sh .claude/tests/floors.conf .claude/tests/floors.test.sh docs/backlog/stories/HARNESS-168.md scripts/doctor.sh - the five files AC-4 names and this story file.
+- Self-test at GATES, round 1 (2026-12-25), attested `fresh`, exit 0, 350s: `selftest: --changed — 13 of 38 suite(s) selected: ci-local doctor floors grep-count lib phase phase-guard selftest-needed settings shipped-docs sigpipe story worktree`; 13 suites, 3486 assertions, 0 failed.
+- Diff review round 1 (2026-12-25): `Verdict: fix 1 first.` Finding 1 goes back to RED (R-1). Finding 2, routed GATES, is a nice-to-have this story caused and one line long, so it is fixed too, by the GREEN after that return.
+- Return to RED, R-1 (2026-12-25), checked by the orchestrator: test diff and pasted evidence read; the three attested runs `fresh`, none re-run (`doctor` 316, `floors` 9, 0 failed).
