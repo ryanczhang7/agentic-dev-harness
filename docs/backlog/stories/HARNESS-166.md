@@ -640,6 +640,30 @@ branch with a pull request. **Owner: REVIEW.** Paste both jobs'
 conclusions with their run URLs, the `FAIL` lines, and the line showing
 the pull request closed.
 
+*Result, REVIEW, 2026-12-26: passed.* On commit 341c3ef the Windows job failed and the Ubuntu job passed. `guard-equiv` failed too, because it runs the `phase-guard` suite. The branch is deleted.
+
+```
+selftest-windows  failure  https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51882227419
+gates             success  https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51882227405
+    FAIL B shares A's .git
+         expected: /tmp/tmp.xDNfboFnWM/.git
+         actual:   /c/Users/runneradmin/AppData/Local/Temp/tmp.xDNfboFnWM/.git
+    FAIL W shares A's .git
+         expected: /tmp/tmp.xDNfboFnWM/.git
+         actual:   /c/Users/runneradmin/AppData/Local/Temp/tmp.xDNfboFnWM/.git
+    FAIL a: shares the main checkout's .git
+         expected: /tmp/tmp.ENcEKw4oKs/.git
+         actual:   /c/Users/runneradmin/AppData/Local/Temp/tmp.ENcEKw4oKs/.git
+    FAIL b: shares the main checkout's .git
+         expected: /tmp/tmp.ENcEKw4oKs/.git
+         actual:   /c/Users/runneradmin/AppData/Local/Temp/tmp.ENcEKw4oKs/.git
+guard-equiv: 451 passed, 2 failed
+phase-guard: 542 passed, 2 failed
+worktree: 71 passed, 2 failed
+3 of 17 harness suite(s) FAILED.
+PR 262: CLOSED, mergedAt null, closed 2026-12-26T02:29:54Z
+```
+
 **DV-2. The defect put back.** With `gb_same` made to succeed whatever
 it is given, AC-3's control (the bash `5.2.37` fixture) **must** fail in
 two assertions, the one on exit 1 and the one on the `STALE` row naming
@@ -696,6 +720,58 @@ Ubuntu job's and the local run's. A wall time above 135 minutes, within
 10% of the bound, is a finding. No earlier phase can run the job.
 **Owner: REVIEW.** Paste the two headers, the two suite summaries, the
 `ok` row and the three durations.
+
+*Result, REVIEW, 2026-12-26: passed.* First run of the job on this story's pull request (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51882186864, commit 2d02906). The `ok` row is there, both headers are the same line, and the 16 suite summaries are the same, compared with `diff`. The shell lines differ from the user's only in the Windows build in `uname -s`.
+
+```
+job header:   selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree
+local header: selftest: --changed — 16 of 38 suite(s) selected: ci-local doctor floors grep-count host-load lib phase phase-guard procedure run-queue selftest-needed settings shipped-docs sigpipe story worktree
+
+the shell step:
+/usr/bin/bash
+/mingw64/bin/git
+MINGW64_NT-10.0-26100
+file:D:/a/_temp/portable-git/etc/gitconfig	true
+  ok       git-bash     git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10, as recorded
+
+job suites:
+ci-local: 78 passed, 0 failed
+doctor: 306 passed, 0 failed
+floors: 9 passed, 0 failed
+grep-count: 38 passed, 0 failed
+host-load: 72 passed, 0 failed
+lib: 356 passed, 0 failed
+phase-guard: 544 passed, 0 failed
+phase: 159 passed, 0 failed
+procedure: 786 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+selftest-needed: 1581 passed, 0 failed
+settings: 111 passed, 0 failed
+shipped-docs: 27 passed, 0 failed
+sigpipe: 91 passed, 0 failed
+story: 103 passed, 0 failed
+worktree: 73 passed, 0 failed
+
+local suites:
+ci-local: 78 passed, 0 failed
+doctor: 306 passed, 0 failed
+floors: 9 passed, 0 failed
+grep-count: 38 passed, 0 failed
+host-load: 72 passed, 0 failed
+lib: 356 passed, 0 failed
+phase-guard: 544 passed, 0 failed
+phase: 159 passed, 0 failed
+procedure: 786 passed, 0 failed
+run-queue: 1048 passed, 0 failed
+selftest-needed: 1581 passed, 0 failed
+settings: 111 passed, 0 failed
+shipped-docs: 27 passed, 0 failed
+sigpipe: 91 passed, 0 failed
+story: 103 passed, 0 failed
+worktree: 73 passed, 0 failed
+
+durations: Windows job 603 s (its self-test step 580 s, the install 11 s); Ubuntu gates job 146 s, all 38 suites; local run 396 s
+```
 
 **DV-4. The marker rule, against the real file.** With line 1 deleted
 from the real `.github/workflows/selftest-windows.yml`, the `ci-local`
