@@ -4,8 +4,8 @@ title: doctor reports a project that declares repeated-by and schedules no separ
 slug: doctor-reports-a-project-that-declares-r
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-168-doctor-reports-a-project-that-declares-r
 depends_on: []      # none. HARNESS-162, 163 and 166, which wrote doctor.sh and doctor.test.sh before it, are DONE; it shares the floors files and VERSION with every open harness story: collisions, which touches: declares
 touches: [scripts/doctor.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -512,6 +512,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-08): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. One planning dispatch wrote HARNESS-161 to 168 from the runtime audit, round 2 (group A, hook failures; group B, the small-risk items), with the session on `main` and no story active; it was not dispatched from inside `/advance-story`. No override was stated in its brief.
 - PLANNED (2026-12-25): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. Dispatched by `/complete-story HARNESS-168` to plan the story again against release 187: the Contract and the deferred verifications rewritten, two criteria reworded (`## Notes`).
+- RED (2026-12-25): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch reports.
 
 ## Out of scope
 
@@ -538,28 +539,195 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Ten assertions, all in `.claude/tests/doctor.test.sh`, in one new describe
+placed after HARNESS-166 C-11's. The level is the script itself: each case
+is one run of `doctor.sh` in the suite's fixture, and an assertion compares
+several runs at once. Rows, hints and blocks are compared whole.
+
+| # | Assertion (title after `HARNESS-168`) | Covers | Runs |
+|---|---|---|---|
+| 1 | AC-1: a complete CI set and no scheduled --separately | AC-1, block (a), and its control: the line commented out gives today's block | 2 |
+| 2 | AC-2: the same with a scheduled --separately workflow | AC-2, block (b) | 1 |
+| 3 | AC-2: the same tree when the workflow reader fails | C-3 "Reuse": block (b)'s tree, awk failing | 1 |
+| 4 | AC-1: selftest.sh --ci with no schedule either | AC-1, block (c) | 1 |
+| 5 | AC-1: no .github, and a .github holding only a *.yaml | AC-1, block (d), twice | 2 |
+| 6 | AC-1: which project.conf lines declare | C-2's table; the lines that declare nothing share one run | 6 |
+| 7 | AC-2: the step counts in a workflow with a schedule trigger | the five spellings `ok`; no schedule, schedule as a branch name, and schedule and step in two files `MISSING` | 7 |
+| 8 | AC-2: which steps of a scheduled workflow run it | C-3's step rows: 6 `ok`, 10 `MISSING` | 16 |
+| 9 | AC-2: a workflow counts as an unmarked *.yml | marked, `*.yaml`, every `*.yml` marked `MISSING`; the same file unmarked `ok` | 4 |
+| 10 | AC-3: this repository's project.conf and workflows | AC-3's suite half, through `left_pin`; and the same files with a declaring line added | 2 |
+
+AC-4 has no test (C-4). Floor `doctor` 306 -> 316 in both floors files.
+Added time: 24.6 s (84.9 s before, 109.5 s after, the suite alone, Windows
+host, local).
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**Run it:** `bash scripts/selftest.sh doctor` (about 110 s here).
+
+**Files touched:** `.claude/tests/doctor.test.sh` (the new describe, and the
+one `rm -rf` of H126's failing `awk` moved down to where the new describe has
+used it), `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, this
+file. No existing assertion was edited, and the 306 all pass.
+
+**The closing runs,** on one tree, `scripts/doctor.sh` unchanged:
+
+    bash scripts/selftest.sh doctor floors                      exit 1
+    last:     1 of 2 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261226T033918Z.915.log
+    bash scripts/selftest.sh sigpipe grep-count shipped-docs    exit 0
+    last:     3 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261226T034113Z.1147.log
+    bash scripts/gates.sh --fast                                exit 0
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261226T034414Z.394.log
+
+`--fast` is green because every gate here is unconfigured; it says nothing
+about these tests.
+
+**The failure.** Every failing line of the first log, then the first two
+assertions' output whole:
+
+```
+    FAIL HARNESS-168 AC-1: a complete CI set and no scheduled --separately: the MISSING row, its hint, counted; with the line commented out, today's block
+    FAIL HARNESS-168 AC-2: the same with a scheduled --separately workflow: the ok row, exit 0
+    FAIL HARNESS-168 AC-2: the same tree when the workflow reader fails and prints nothing: both rows it answers are MISSING
+    FAIL HARNESS-168 AC-1: selftest.sh --ci with no schedule either: both MISSING rows, the new one last, counted as two
+    FAIL HARNESS-168 AC-1: no .github, and a .github holding only a *.yaml: the heading, the MISSING row and the blank line, nothing else
+    FAIL HARNESS-168 AC-1: which project.conf lines declare, on a tree with nothing scheduled
+    FAIL HARNESS-168 AC-2: the step counts in a workflow with a schedule trigger, in each of its five spellings, and in no other
+    FAIL HARNESS-168 AC-2: which steps of a scheduled workflow run gates.sh --separately
+    FAIL HARNESS-168 AC-2: a scheduled --separately workflow counts as an unmarked *.yml, and not marked as not replayed or named *.yaml
+    FAIL HARNESS-168 AC-3: this repository's project.conf and workflows: today's block; with a declaring line added, the MISSING row under it
+doctor: 306 passed, 10 failed
+FAIL doctor  did 306 units of work, below the floor of 316 in .claude/tests/floors.conf
+floors: 9 passed, 0 failed
+
+    FAIL HARNESS-168 AC-1: a complete CI set and no scheduled --separately: the MISSING row, its hint, counted; with the line commented out, today's block
+         expected: exit 1
+         1 thing(s) missing.
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+           MISSING  ci           project.conf declares repeated-by, and no scheduled workflow runs scripts/gates.sh --separately
+                        a green run no longer runs the repeated gate by itself; a weekly run that does is what
+                        catches a test that passes only with instrumentation on. Add a .github/workflows/*.yml whose
+                        on: is schedule alone (ci-local.sh replays the steps of one a pull request triggers), with a step:
+                          - run: bash scripts/gates.sh --separately
+         (blank)
+         the line commented out:
+         exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+         actual:   exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+         the line commented out:
+         exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+    FAIL HARNESS-168 AC-2: the same with a scheduled --separately workflow: the ok row, exit 0
+         expected: exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+           ok       ci           project.conf declares repeated-by, and a scheduled workflow runs scripts/gates.sh --separately
+         (blank)
+         actual:   exit 0
+         Continuous integration
+           ok       ci           runs the self-test, the gates and the boundaries check
+         (blank)
+```
+
+**Why it is the right failure.** In all ten, "actual" is what doctor prints
+today: the block without the new row, or no block at all. In the tables
+(6 to 9) every case reads `none` where `ok` or `MISSING` is expected. The
+suite ran to its end, 316 executed, so nothing failed at load. The `FAIL
+doctor did 306 units` line is the raised floor and goes with GREEN.
+
+**What the tests pin.** The two rows, the four hint lines, the count line,
+the exit status and the row's place in the block, as C-1 gives them; which
+lines declare (C-2); which files and steps count (C-3). DV-1, not a test,
+pins the name `rb_declared` and the single statement `rb_declared=1` (C-6).
+
+**What they do not pin.** Everything C-6 lists as not constrained. Also: a
+`run:` command ending in `&`, `|` or `)` right after the flag (only end of
+line, `;` and CR are tried); a `gates.sh` path with a character other than a
+letter or `/` before it; that nothing else is printed between a tree with no
+CI's closing blank line and the next section, beyond any line holding
+`repeated-by`.
+
+**Passed on arrival:** no assertion. These parts of failing assertions
+already match today and are held by the other half of the same comparison: the
+commented-out control in 1, the "declares nothing" case in 6, and the first
+half of 10. M7, M8 and M11 below show each of the three failing.
+
+**The failing `awk` in 3** is H126's wrapper: it exits 2 for a call that
+names a `*.yml` or uses `FILENAME`. If GREEN's reader is reached by neither,
+3 stays red; that is a return to RED, not a reader to bend.
+
+**Control values, measured on a scratch clone** (deleted; nothing of it is in
+the tree) with C-1 to C-3 built in about 35 lines. GREEN confirms the first
+row, and GATES owns DV-1 to DV-3:
+
+| `doctor.sh` | Of the ten | Red |
+|---|---|---|
+| contract built | 10 pass; the suite 316 passed, 0 failed | none |
+| M1 `rb_declared=0` (DV-1's expression) | 0 pass | all ten, 1 and 2 among them |
+| M2 always `MISSING` | 6 pass | 2, 7, 8, 9 |
+| M3 a reader that printed nothing read as yes | 9 pass | 3 |
+| M4 every line read, not only what a `run:` holds | 9 pass | 8 |
+| M5 schedule and step in different files | 9 pass | 7 |
+| M6 nothing printed when there is no CI block | 9 pass | 5 |
+| M7 any line beginning `repeated-by` declares | 9 pass | 6 |
+| M8 a last line with no newline is read | 9 pass | 6 |
+| M9 `--separately` matched as a prefix | 9 pass | 8 |
+| M10 marked workflows read | 9 pass | 9 |
+| M11 every tree taken to declare | 7 pass | 1, 6, 10 |
+
+M1 to M11 ran against a cut of the suite holding the new describe and the
+helpers it uses, not the whole suite.
+
+**The contract held; no block was amended.** On the clone DV-2's command
+printed the row and four hint lines under the `ok` row, and a byte comparison
+of base and story output, in DV-3's manner, was silent.
+
+**The neighbours of the new text,** with the contract built on that clone:
+`selftest-needed` 1581 passed, `gates` 1242, `sigpipe` 91, `grep-count` 38, 0
+failed in each. `selftest-needed` was run because `doctor.test.sh` now names
+`project.conf` and the workflows of the real tree, and so is selected by them.
+
+**Declined in RED:** DV-1, DV-2 and DV-3. They need the shipped
+`scripts/doctor.sh`; the runs above were against a scratch copy and are not
+their results. GATES owns them.
+
+**C-7 checked against the tree.** The callers it names are there, and no
+other script, suite or workflow runs plain `doctor.sh`. It leaves out some
+files that only mention doctor in prose or as a permission, none of which
+quotes the new row or needs a change: `scripts/selftest.sh` line 114 and
+`.github/workflows/gates.yml` line 212 (the `--ci` row, unchanged),
+`scripts/task.sh`, `.claude/harness/{VERSION,project.conf,git-bash.conf}`,
+`.claude/settings.json`, `.claude/hooks/phase-guard.sh`, the
+`parallel-stories` skill, and comments or quoted text in the `lib`, `phase`,
+`phase-guard`, `settings`, `story` and `selftest-needed` suites.
+`.claude/tests/_lib.sh` also holds the word `repeated-by`, in a comment.
+
+**Steps for GREEN**
+
+1. `scripts/doctor.sh`: `rb_declared=0` before the toolchain loop and, inside
+   it, before the line that skips every kind but `gate` and `task`, the one
+   `rb_declared=1` (second field, read with `field`, not empty). Add no line
+   above line 160.
+2. In the reader awk, put the `run:` rule before `done { next }`: that rule
+   drops every line after `on:` is read. Reset its state at `FNR == 1`.
+   Print two answers; `ci_sched` is compared with `ok` below it, so split
+   them there. Test for the new row's yes, so that no answer is `MISSING`.
+3. Print the row after the existing summary, outside `ci_missing`, and add
+   the heading, row and blank line for a declaring tree with no block.
+4. `.claude/harness/VERSION` to 188 with the date of the commit.
+5. `bash scripts/selftest.sh doctor floors gates sigpipe grep-count`, then the
+   closing full run.
 
 ## Regressions
 
@@ -674,3 +842,4 @@ name, below the table.
   manifest line that has no newline after it, so a gate declared there
   is silently absent.
 - Answers from the user, 2026-12-25, before the commit at PLANNED: (1) a `*.yaml` workflow, or one marked as not replayed, does not satisfy the row ("No, only plain .yml"); (2) a project that declares the line and has no CI at all gets the `MISSING` row and exit 1 ("Yes, report it"). Both are what the Contract already pins.
+- RED (2026-12-25), checked by the orchestrator: whole test diff and handoff read; the three attested runs `fresh`, none re-run; `doctor` 306 passed, 10 failed, only the new assertions, each for the absent row; `floors` 9 passed; `gates.sh --fast` exit 0 with 0 gates run, 5 unconfigured.

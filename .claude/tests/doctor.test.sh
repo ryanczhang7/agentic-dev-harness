@@ -820,7 +820,6 @@ assert_eq "AC-6 R-2: precondition: the failing awk is the one doctor's PATH find
   "$(PATH="$FIX/.h126-awk:$PATH"; printf '%s ' "$(command -v awk)"; awk 1 "$FIX/.github/workflows/gates.yml" >/dev/null 2>&1; printf '%s' "$?")"
 printf 'name: gates\non: [pull_request, schedule]\n' | h126_gates 'bash scripts/selftest.sh --ci'
 PATH="$FIX/.h126-awk:$PATH" h126_missing "R-2, the workflow reader fails and prints nothing"
-rm -rf "$FIX/.h126-awk"
 rm -rf "$FIX/.github"
 
 # ---------------------------------------------------------------------------
@@ -903,6 +902,277 @@ $H166_NO_SELF
   MISSING  ci           no workflow runs scripts/gates.sh
   MISSING  ci           no workflow runs scripts/check-boundaries.sh" "$(h166_ci "all marked")"
 rm -rf "$FIX/.github"
+
+# ---------------------------------------------------------------------------
+# HARNESS-168. `repeated-by | S | P` in project.conf (HARNESS-137) lets one
+# green gate stand for another, on the understanding that a scheduled run of
+# `gates.sh --separately` still runs both. Doctor says whether a project that
+# declares the line has that run. A row is compared whole, its hint with it,
+# and so is the block it closes (Contract C-1).
+#
+# doctor.sh is run once per case and each assertion compares several cases,
+# so every MISSING stands beside an ok that differs from it by what the case
+# is about: neither "always MISSING" nor "always ok" passes any table. Every
+# run has a scheduled `--separately` step on standard input, which a reader
+# left with no file would read and answer ok from.
+describe "HARNESS-168: doctor says whether a project that declares repeated-by has a scheduled gates.sh --separately"
+
+H168_OK='  ok       ci           project.conf declares repeated-by, and a scheduled workflow runs scripts/gates.sh --separately'
+H168_MISS='  MISSING  ci           project.conf declares repeated-by, and no scheduled workflow runs scripts/gates.sh --separately'
+H168_HINT='               a green run no longer runs the repeated gate by itself; a weekly run that does is what
+               catches a test that passes only with instrumentation on. Add a .github/workflows/*.yml whose
+               on: is schedule alone (ci-local.sh replays the steps of one a pull request triggers), with a step:
+                 - run: bash scripts/gates.sh --separately'
+H168_CI_HINT='               --ci skips the upstream suites on a pull request with no harness path;
+               the scheduled full run is what catches a wrong skip - add a schedule:'
+H168_LINE='repeated-by | unit | coverage'
+H168_STEP='- run: bash scripts/gates.sh --separately'
+H168_WF="$FIX/.github/workflows"
+
+# h168_conf <text>   project.conf: one gate, then <text> (printf escapes read),
+# with a newline after it only if <text> ends in one.
+h168_conf() { { printf 'gate | unit | required | . | printf ok\n'; printf '%b' "$1"; } | write_conf "$FIX"; }
+# h168_ci [self-test command]   A complete, unscheduled CI set and nothing else.
+h168_ci() {
+  rm -rf "$FIX/.github"; mkdir -p "$H168_WF"
+  printf 'name: gates\non: [pull_request]\n' | h126_gates "${1:-bash scripts/selftest.sh}"
+  printf 'name: boundaries\non: [pull_request]\njobs:\n  b:\n    steps:\n      - run: bash scripts/check-boundaries.sh origin/main\n' \
+    > "$H168_WF/boundaries.yml"
+}
+# h168_wf <file> <on: and what follows it> <step>   One workflow with one job
+# (printf escapes read; a step's first line is indented by six here, the
+# lines after it by themselves).
+h168_wf() { printf 'name: w\n%b\njobs:\n  w:\n    steps:\n      %b\n' "$2" "$3" > "$H168_WF/$1"; }
+# h168_run [PATH]   One doctor run. Sets $out and $rc.
+h168_run() {
+  out="$( cd "$FIX" && printf 'on: schedule\njobs:\n  w:\n    steps:\n      %s\n' "$H168_STEP" \
+    | PATH="${1:-$PATH}" bash scripts/doctor.sh 2>&1 )"; rc=$?
+}
+# h168_whole   The last run: its exit status, its count line, the `Continuous
+# integration` block from the heading to its closing blank line, and any line
+# outside the block that holds `repeated-by`.
+h168_whole() {
+  printf 'exit %s\n' "$rc"
+  awk '/thing\(s\) missing/ { print } ' <<< "$out"
+  awk '$0 == "Continuous integration" { on = 1 }
+       on { print ($0 == "" ? "(blank)" : $0); if ($0 == "") on = 0; next }
+       index($0, "repeated-by") { print "outside the block: " $0 }' <<< "$out"
+}
+# h168_row <case>   `<case>: ` and the last run's new row: ok, MISSING, none,
+# or how many of each when that is not one row or none.
+h168_row() {
+  local _o _m
+  _o="$(exact_lines "$H168_OK" "$out")"; _m="$(exact_lines "$H168_MISS" "$out")"
+  case "$_o $_m $(awk 'index($0, "repeated-by") { n++ } END { print n + 0 }' <<< "$out")" in
+    "1 0 1") printf '%s: ok\n' "$1" ;;
+    "0 1 1") printf '%s: MISSING\n' "$1" ;;
+    "0 0 0") printf '%s: none\n' "$1" ;;
+    *) printf '%s: %s ok and %s MISSING, among:\n%s\n' "$1" "$_o" "$_m" "$(awk 'index($0, "repeated-by")' <<< "$out")" ;;
+  esac
+}
+# h168_weekly <case> <on: ...> <step>   The row with weekly.yml beside the CI set.
+h168_weekly() { h168_wf weekly.yml "$2" "$3"; h168_run; h168_row "$1"; }
+
+# --- the four blocks of C-1, whole -----------------------------------------
+h168_ci
+h168_conf "$H168_LINE\n"; h168_run; h168_got="$(h168_whole)"
+h168_conf "# $H168_LINE\n"; h168_run
+assert_eq "HARNESS-168 AC-1: a complete CI set and no scheduled --separately: the MISSING row, its hint, counted; with the line commented out, today's block" \
+  "exit 1
+1 thing(s) missing.
+Continuous integration
+$ci_ok_line
+$H168_MISS
+$H168_HINT
+(blank)
+the line commented out:
+exit 0
+Continuous integration
+$ci_ok_line
+(blank)" "$h168_got
+the line commented out:
+$(h168_whole)"
+
+h168_conf "$H168_LINE\n"
+h168_wf weekly.yml 'on: schedule' "$H168_STEP"; h168_run
+h168_whole_b="$(h168_whole)"; h168_row_b="$(h168_row "on: schedule")"
+assert_eq "HARNESS-168 AC-2: the same with a scheduled --separately workflow: the ok row, exit 0" \
+  "exit 0
+Continuous integration
+$ci_ok_line
+$H168_OK
+(blank)" "$h168_whole_b"
+
+h168_run "$FIX/.h126-awk:$PATH"
+assert_eq "HARNESS-168 AC-2: the same tree when the workflow reader fails and prints nothing: both rows it answers are MISSING" \
+  "exit 1
+2 thing(s) missing.
+Continuous integration
+$H126_MISS
+$H168_CI_HINT
+$H168_MISS
+$H168_HINT
+(blank)" "$(h168_whole)"
+rm -rf "$FIX/.h126-awk"
+
+h168_ci 'bash scripts/selftest.sh --ci'; h168_run
+assert_eq "HARNESS-168 AC-1: selftest.sh --ci with no schedule either: both MISSING rows, the new one last, counted as two" \
+  "exit 1
+2 thing(s) missing.
+Continuous integration
+$H126_MISS
+$H168_CI_HINT
+$H168_MISS
+$H168_HINT
+(blank)" "$(h168_whole)"
+
+rm -rf "$FIX/.github"; h168_run; h168_got="$(h168_whole)"
+mkdir -p "$H168_WF"; h168_wf weekly.yaml 'on: schedule' "$H168_STEP"; h168_run
+h168_none="exit 1
+1 thing(s) missing.
+Continuous integration
+$H168_MISS
+$H168_HINT
+(blank)"
+assert_eq "HARNESS-168 AC-1: no .github, and a .github holding only a *.yaml: the heading, the MISSING row and the blank line, nothing else" \
+  "$h168_none
+only weekly.yaml:
+$h168_none" "$h168_got
+only weekly.yaml:
+$(h168_whole)"
+
+# --- what declares (C-2) ----------------------------------------------------
+# The lines that declare nothing are read in one run: any one of them taken
+# for a declaration prints the row.
+h168_ci
+h168_got="$(
+  h168_conf "$H168_LINE\n"
+  awk '{ printf "%s\r\n", $0 }' "$FIX/.claude/harness/project.conf" > "$FIX/crlf.conf"
+  mv "$FIX/crlf.conf" "$FIX/.claude/harness/project.conf";  h168_run; h168_row "CRLF"
+  h168_conf '  repeated-by|unit|coverage\n';                  h168_run; h168_row "indented, no blanks"
+  h168_conf 'repeated-by | unit\n';                          h168_run; h168_row "no third field"
+  h168_conf 'repeated-by | nosuch | coverage\n';             h168_run; h168_row "no such gate"
+  h168_conf "$H168_LINE\n$H168_LINE\n";                      h168_run; h168_row "twice"
+  h168_conf "  # $H168_LINE\nrepeated-by\nrepeated-by |  | coverage\nrepeated-bye | unit | coverage\nrepeated-by: unit\n$H168_LINE"
+  h168_run; h168_row "a comment, no |, no gate id, another key, a colon, a last line with no newline"
+)"
+assert_eq "HARNESS-168 AC-1: which project.conf lines declare, on a tree with nothing scheduled" \
+  "CRLF: MISSING
+indented, no blanks: MISSING
+no third field: MISSING
+no such gate: MISSING
+twice: MISSING
+a comment, no |, no gate id, another key, a colon, a last line with no newline: none" "$h168_got"
+
+# --- which workflow counts (C-3) --------------------------------------------
+h168_conf "$H168_LINE\n"
+h168_got="$(
+  printf '%s\n' "$h168_row_b"
+  h168_weekly "flow sequence"  'on: [pull_request, schedule]' "$H168_STEP"
+  h168_weekly "block mapping"  "on:\n  pull_request:\n  schedule:\n    - cron: '0 6 * * 1'" "$H168_STEP"
+  h168_weekly "block sequence" 'on:\n  - pull_request\n  - schedule' "$H168_STEP"
+  h168_weekly "flow mapping"   "on: {pull_request: {branches: [main]}, schedule: [{cron: '0 6 * * 1'}]}" "$H168_STEP"
+  h168_weekly "schedule only as a branch name" 'on: {pull_request: {branches: [schedule]}}' "$H168_STEP"
+  h168_weekly "no schedule"    'on: pull_request' "$H168_STEP"
+  h168_wf other.yml 'on: pull_request' "$H168_STEP"
+  h168_weekly "the schedule in one workflow, the step in another" 'on: schedule' '- run: echo hi'
+)"
+assert_eq "HARNESS-168 AC-2: the step counts in a workflow with a schedule trigger, in each of its five spellings, and in no other" \
+  "on: schedule: ok
+flow sequence: ok
+block mapping: ok
+block sequence: ok
+flow mapping: ok
+schedule only as a branch name: MISSING
+no schedule: MISSING
+the schedule in one workflow, the step in another: MISSING" "$h168_got"
+rm -f "$H168_WF/other.yml"
+
+h168_got="$(
+  h168_step() { h168_weekly "$1" 'on: schedule' "$2"; }
+  h168_step "run: under a name:"    '- name: x\n        run: bash scripts/gates.sh --separately'
+  h168_step "line two of run: |"    '- run: |\n          echo hi\n\n          # then\n          bash scripts/gates.sh --separately; echo done'
+  h168_step "a double-quoted path"  '- run: FOO=1 bash "scripts/gates.sh" --separately'
+  h168_step "another argument"      '- run: bash scripts/gates.sh --skip integration --separately'
+  h168_step "CRLF"                  '- run: ./scripts/gates.sh --separately\r'
+  h168_step "on the line after run:, a single-quoted path" "- run:\n          bash 'scripts/gates.sh' --separately"
+  h168_step "the step commented out"        '# - run: bash scripts/gates.sh --separately\n      - run: bash scripts/gates.sh'
+  h168_step "the flag in a comment"         '- run: bash scripts/gates.sh # --separately'
+  h168_step "the command in a comment"      '- run: echo hi # bash scripts/gates.sh --separately'
+  h168_step "the command as a name:"        '- name: bash scripts/gates.sh --separately\n        run: bash scripts/gates.sh'
+  h168_step "a comment line in run: |"      '- run: |\n          # bash scripts/gates.sh --separately\n          bash scripts/gates.sh'
+  h168_step "--separately-not"              '- run: bash scripts/gates.sh --separately-not'
+  h168_step "mygates.sh"                    '- run: bash scripts/mygates.sh --separately'
+  h168_step "the flag on another script"    '- run: bash scripts/gates.sh\n      - run: bash scripts/selftest.sh --separately'
+  h168_step "the command in env:"           '- run: |\n          echo hi\n        env:\n          X: bash scripts/gates.sh --separately'
+  h168_step "the command over two lines"    '- run: >\n          bash scripts/gates.sh\n          --separately'
+)"
+assert_eq "HARNESS-168 AC-2: which steps of a scheduled workflow run gates.sh --separately" \
+  "run: under a name:: ok
+line two of run: |: ok
+a double-quoted path: ok
+another argument: ok
+CRLF: ok
+on the line after run:, a single-quoted path: ok
+the step commented out: MISSING
+the flag in a comment: MISSING
+the command in a comment: MISSING
+the command as a name:: MISSING
+a comment line in run: |: MISSING
+--separately-not: MISSING
+mygates.sh: MISSING
+the flag on another script: MISSING
+the command in env:: MISSING
+the command over two lines: MISSING" "$h168_got"
+
+h168_got="$(
+  h168_weekly "unmarked" 'on: schedule' "$H168_STEP"
+  { printf '%s\n' "$H166_MARK"; cat "$H168_WF/weekly.yml"; } > "$H168_WF/marked.yml"; rm -f "$H168_WF/weekly.yml"
+  h168_run; h168_row "marked on line 1"
+  rm -f "$H168_WF/marked.yml"; h168_wf weekly.yaml 'on: schedule' "$H168_STEP"; h168_run; h168_row "weekly.yaml beside a *.yml"
+  rm -rf "$FIX/.github"; mkdir -p "$H168_WF"; h168_wf weekly.yml "on: schedule" "$H168_STEP"
+  { printf '%s\n' "$H166_MARK"; cat "$H168_WF/weekly.yml"; } > "$H168_WF/marked.yml"; rm -f "$H168_WF/weekly.yml"
+  h168_run; h168_row "every *.yml marked"
+)"
+assert_eq "HARNESS-168 AC-2: a scheduled --separately workflow counts as an unmarked *.yml, and not marked as not replayed or named *.yaml" \
+  "unmarked: ok
+marked on line 1: MISSING
+weekly.yaml beside a *.yml: MISSING
+every *.yml marked: MISSING" "$h168_got"
+
+# --- this repository (AC-3) -------------------------------------------------
+# Its real project.conf and workflows, in the fixture: today's block and no
+# new row; and with a declaring line added, the row, so the first half is not
+# the silence of a reader that cannot see these files. project.conf and
+# .github/workflows/** are a project's own after bootstrap, hence left_pin.
+# A story that changes what doctor says of them here sets the constant to its
+# own id.
+LEFT_SINCE_REPEATED_BY_ROW="HARNESS-168"
+rm -rf "$FIX/.github"; mkdir -p "$H168_WF"
+cp "$REPO_ROOT"/.github/workflows/* "$H168_WF/" 2>/dev/null
+cp "$REPO_ROOT/.claude/harness/project.conf" "$FIX/.claude/harness/project.conf"
+h168_run; h168_got="$(h168_whole)"
+printf '\n%s\n' "$H168_LINE" >> "$FIX/.claude/harness/project.conf"; h168_run
+left_pin "$(left_reading "$REPO_ROOT" "$LEFT_SINCE_REPEATED_BY_ROW")" \
+  "HARNESS-168 AC-3: this repository's project.conf and workflows: today's block; with a declaring line added, the MISSING row under it" \
+  "exit 0
+Continuous integration
+$ci_ok_line
+(blank)
+with $H168_LINE added:
+exit 0
+Continuous integration
+$ci_ok_line
+$H168_MISS
+$H168_HINT
+(blank)" "$h168_got
+with $H168_LINE added:
+$(h168_whole)"
+rm -rf "$FIX/.github"
+write_conf "$FIX" <<'EOF'
+gate     | unit | required | . | printf 'Tests  1 passed (1)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
 
 # ---------------------------------------------------------------------------
 # HARNESS-138 AC-5 (Contract C-10). /advance-story gets its text from the
