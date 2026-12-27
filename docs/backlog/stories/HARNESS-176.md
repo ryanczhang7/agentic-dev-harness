@@ -4,8 +4,8 @@ title: phase.sh set DONE refuses a deferred verification with no result and no w
 slug: phase-sh-set-done-refuses-a-deferred-ver
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-176-phase-sh-set-done-refuses-a-deferred-ver
 depends_on: [HARNESS-175]      # true ordering: the reading this story moves and calls was built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/harness/procedure.md, .claude/skills/story-authoring/SKILL.md, .claude/state/README.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -286,6 +286,12 @@ Refused, through `die`, so on stderr with exit status 1, three lines:
     <how> The story file is read as it is on disk, so nothing has to be committed first.
     If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set <id> DONE --force
 
+*Amended in RED, 2026-12-27:* stderr holds those three lines and nothing
+else, in every case. The suite compares it whole, as it does
+HARNESS-163's refusal, so where the scratch directory cannot be made
+(`unsplit`), `mkdir`'s and the shell's own complaints go to `/dev/null`: they
+name a path and say nothing `<how>` does not.
+
 There are two spaces before `bash` in the third line, as in the three
 refusals the script has. With `--force`, one line on stdout, where the
 other three overrides print theirs, and the command goes on as if
@@ -314,6 +320,12 @@ RED's handoff states it checked this list against the tree.
   line 2549, `.claude/tests/refresh.test.sh` line 138 and
   `scripts/plan.sh` line 780 name the command in a comment only. No
   workflow runs it.
+  *Amended in RED, 2026-12-27, two places the list left out; neither needs
+  an edit.* The suite also sets a story to DONE in HARNESS-163's loop over
+  every phase (line 541, `for _ph in PLANNED RED GATES REVIEW DONE`), where
+  that check refuses first and the story has no such section; and
+  `.claude/tests/rules-corpus.txt` line 101 names the command in a rule's
+  text.
 - *The four predicates.* Called from `check-boundaries.sh` only:
   `has_pasted_output` in block 3g (line 595) and all four in block 3h.
   `.claude/tests/sigpipe.test.sh` (lines 199 to 310) uses the names
@@ -540,6 +552,18 @@ and the restore line in its handoff, and the orchestrator pastes them
 directly below this paragraph. If the assertion still passes with the
 arm out, the fixture is not corrected: say so and stop.
 
+DV-3, run 2026-12-27 in RED: passed. The named assertion failed with the arm out and no other did (its `expected:` line is cut here):
+
+    === mutate: scripts/check-boundaries.sh (1 line(s) changed by s/) reopened = 1$/) reopened = 0/) ===
+    FAIL AC-1 (R-1): a fence never closed is refused when a later entry's fence with words after it would seem to close it
+         expected: FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line [...]
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for its 1 entry
+    boundaries: 802 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_check-boundaries.sh.20261227T195010Z.1792.bak) ===
+      665:         if (substr(rest, RLENGTH + 1) ~ /[^[:space:]]/) reopened = 1
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+
 ## Amendments
 
 <!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
@@ -600,6 +624,8 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-27): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. Planned against main at `6abe240` with no story active; it wrote this file only. The oracle partition is Contract C-9: every criterion is mechanical.
+- RED (2026-12-27): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+
 ## Out of scope
 
 - **The 23 stories on main the rule would refuse.** They are DONE and
@@ -643,28 +669,236 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All at the level of the command: `phase.sh set` is run in a project fixture
+and judged by its exit status, its two streams, the story file and the lock.
+AC-5 and AC-6 read the real tree. 58 assertions, all in
+`.claude/tests/phase.test.sh`, in one block headed `# HARNESS-176.`; each
+title begins `HARNESS-176 AC-<n>`, and those of a Contract clause with no
+criterion begin `HARNESS-176 (C-<n>)`.
+
+"Refused" is two assertions (`h176_refused`): exit 1, no `<id> -> DONE` line
+on stdout and stderr equal to C-3's three lines; then `cmp` of the story file
+and the lock against copies taken before the command, or the lock's absence.
+"Moves" is one (`h176_moves`): exit 0, the first line, the frontmatter and no
+override line. "Forced" is one (`h176_forced`): exit 0, `phase: DONE`, C-3's
+warning whole, once, on stdout and before `-> DONE`.
+
+| Criterion | What is asserted | Count |
+|---|---|---|
+| AC-1 | refused: DV-2 owned by REVIEW; DV-2 owned by GATES; DV-2 and DV-3; DV-3 headed before DV-2 and twice (`DV-3, DV-2`: entry order, once); the first fixture with the lock on another story. Control: a block under DV-2 moves | 11 |
+| AC-2 | per addition (a block, `WAIVED`): committed and refused; `git status --short` lists the file; it moves | 8 |
+| AC-3 | forced for `DV-2`; forced for `DV-2, DV-3`; control: two blocks and `--force` moves with no override line | 3 |
+| AC-4, 1 to 3 | no section; the section cut from a story `new-story.sh` wrote, with a premise on its shape; no entry heading with a block, and with `WAIVED`: each moves | 5 |
+| AC-4, 4 | refused with the fourth row's words | 2 |
+| AC-4, 5 | moves | 1 |
+| AC-4, 6 | moves; `DV-9` nowhere in either stream; and the same quote where DV-9 is also a real entry with neither: refused naming `DV-9` | 4 |
+| AC-4, 7 | refused with the fence's words; forced with them | 3 |
+| AC-4, 8 | RED, GREEN, GATES, REVIEW, PLANNED: set, 0 lines hold `Deferred verifications`; the twin set to DONE holds 1 | 6 |
+| AC-4, 9 | refused | 2 |
+| AC-4, 10 | a file in the way: refused with the split's words; and with no section it moves | 3 |
+| AC-5 | definitions counted in `lib.sh` (five once, and none of `section`, `has_content`, `strip_comments`: C-1); in each script none of the five and no heading expression | 3 |
+| AC-6 | each file: C-5's text once and whole with the words the paragraph goes on with; the old clause nowhere. The procedure's new text is read from its PLANNED part | 4 |
+| C-1 | no `dv-*` file is left in the scratch directory | 1 |
+| C-3 | beside HARNESS-163's check: its refusal is the only one; with `--force` its warning first, this one second | 2 |
+
+AC-5's second half is the `boundaries` suite, with no assertion touched (C-6
+deletes one line of a fixture). AC-6's size bounds are the `rules-trim` suite,
+untouched. Every fixture's section is followed by a `## Regressions` that
+holds a block and the word `WAIVED`, so a reading that ran past the section
+would find both for the entry it has to refuse.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**State.** Only tests, floors and this story changed. `phase` has 58 new
+assertions: 35 fail, 23 pass on arrival; no existing assertion changed. In
+`boundaries` one line of one fixture is gone and nothing else. RED ran as Opus
+5.6 (`claude-opus-5-6`), no override.
+
+**Files.** `.claude/tests/phase.test.sh` (one block, before `summary`),
+`.claude/tests/boundaries.test.sh` (C-6: the bare fence line that was 2371),
+`.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` (`phase` 159 to
+217, in both).
+
+**Commands.** The gates are unconfigured here, so the suites are the tests:
+
+    bash scripts/selftest.sh phase
+    bash scripts/selftest.sh boundaries
+    bash scripts/selftest.sh floors
+    bash scripts/selftest.sh sigpipe rules-trim procedure settings lib
+
+`phase` takes about 1 m 50 s here and `boundaries` 13 to 14 minutes (local,
+Windows). No test has a timeout.
+
+**The attested runs**, all on tree `10472090a202`, all `fresh` by `attest.sh
+check` afterwards:
+
+    phase        exit 1  last: 1 of 1 harness suite(s) FAILED.   .claude/state/attest-logs/20261227T200450Z.131167.log
+                 phase: 182 passed, 35 failed
+                 FAIL phase  did 182 units of work, below the floor of 217 in .claude/tests/floors.conf
+    boundaries   exit 0  last: 1 harness suite(s) passed.        .claude/state/attest-logs/20261227T200639Z.144958.log
+                 boundaries: 803 passed, 0 failed
+    floors       exit 0  last: 1 harness suite(s) passed.        .claude/state/attest-logs/20261227T202055Z.254325.log
+                 floors: 9 passed, 0 failed
+    gates --fast exit 0  last: All required gates passed (0 ran, 5 unconfigured, 0 known).   .claude/state/attest-logs/20261227T202100Z.1011.log
+
+`gates.sh --fast` ran nothing: format, lint, typecheck, unit and coverage are
+each `UNCONFIGURED`. It is no evidence about this story. `check-sigpipe.sh`
+and `check-grep-count.sh`: 70 files each, 0 findings.
+
+**The failures.** All 35 are this story's. The titles, from the attested log:
+
+    FAIL HARNESS-176 AC-1: DV-2 owned by REVIEW has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-1: DV-2 owned by REVIEW has neither: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-1: DV-2 owned by GATES has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-1: DV-2 owned by GATES has neither: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-1: two of three entries have neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-1: two of three entries have neither: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-1: DV-3 is headed before DV-2, and twice: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-1: DV-3 is headed before DV-2, and twice: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-1: with the lock on another story: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-1: with the lock on another story: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-2 control: committed with neither, before a block pasted under DV-2: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-2 control: committed with neither, before a block pasted under DV-2: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-2 control: committed with neither, before WAIVED and a reason in DV-2: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-2 control: committed with neither, before WAIVED and a reason in DV-2: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-3: DV-2 has neither: --force moves it after C-3's warning, whole, on stdout
+    FAIL HARNESS-176 AC-3: DV-2 and DV-3 have neither: --force moves it after C-3's warning, whole, on stdout
+    FAIL HARNESS-176 (C-3): with --force the guard check's warning comes first and this one second
+    FAIL HARNESS-176 AC-4, 4: no entry heading and only prose: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-4, 4: no entry heading and only prose: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-4, 6: the quoted heading is of an entry that has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-4, 6: the quoted heading is of an entry that has neither: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-4, 7: a fence that is never closed: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-4, 7: a fence that is never closed: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-4, 7: a fence that is never closed: --force moves it after C-3's warning, whole, on stdout
+    FAIL HARNESS-176 AC-4, 8 control: the same story set to DONE is told of the section, once
+    FAIL HARNESS-176 AC-4, 9: a story that already says phase: DONE: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-4, 9: a story that already says phase: DONE: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-4, 10: a plain file where the entries are written: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-176 AC-4, 10: a plain file where the entries are written: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-176 AC-5: lib.sh defines the reading and its four predicates, each once, and none of the names the scripts keep
+    FAIL HARNESS-176 AC-5: scripts/check-boundaries.sh defines none of the five and does not hold the heading expression
+    FAIL HARNESS-176 AC-6: the PLANNED part of procedure.md holds C-5's text once, whole
+    FAIL HARNESS-176 AC-6: procedure.md no longer holds the old clause
+    FAIL HARNESS-176 AC-6: story-authoring's SKILL.md holds C-5's text once, whole
+    FAIL HARNESS-176 AC-6: story-authoring's SKILL.md no longer holds the old clause
+
+The first refusal whole, then a `--force` one, then AC-5's two. Each refusing
+assertion fails because the story closed, never on an error:
+
+    FAIL HARNESS-176 AC-1: DV-2 owned by REVIEW has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+         expected: exit 1, 0 line(s) say D-1 -> DONE
+         error: D-1 cannot be set to DONE: ## Deferred verifications has no result and no waiver for DV-2. Nothing was changed.
+         Paste each result as a block inside its own entry, below a line that begins **DV-<n> with that entry's number, or write WAIVED with the reason in that entry. A block is a line that begins with three backticks or three tildes, or a line indented by exactly four spaces. The story file is read as it is on disk, so nothing has to be committed first.
+         If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set D-1 DONE --force
+         actual:   exit 0, 1 line(s) say D-1 -> DONE
+    FAIL HARNESS-176 AC-1: DV-2 owned by REVIEW has neither: and the refusal changed neither the story file nor current-story.env
+         expected: nothing
+         actual:   the story file, current-story.env, which was not there
+    FAIL HARNESS-176 AC-3: DV-2 has neither: --force moves it after C-3's warning, whole, on stdout
+         expected: exit 0, phase: DONE, the warning then -> DONE, 1 override line(s)
+         warning: --force overrides the deferred verifications check (## Deferred verifications has no result and no waiver for DV-2)
+         actual:   exit 0, phase: DONE, no warning, 0 override line(s)
+         
+    FAIL HARNESS-176 AC-5: lib.sh defines the reading and its four predicates, each once, and none of the names the scripts keep
+         expected: dv_verdicts 1, has_owner 1, has_waiver 1, has_pasted_output 1, owned_by_review 1, section 0, has_content 0, strip_comments 0
+         actual:   dv_verdicts 0, has_owner 0, has_waiver 0, has_pasted_output 0, owned_by_review 0, section 0, has_content 0, strip_comments 0
+    FAIL HARNESS-176 AC-5: scripts/check-boundaries.sh defines none of the five and does not hold the heading expression
+         expected: dv_verdicts 0, has_owner 0, has_waiver 0, has_pasted_output 0, owned_by_review 0, expression 0
+         actual:   dv_verdicts 0, has_owner 1, has_waiver 1, has_pasted_output 1, owned_by_review 1, expression 1
+
+**What the tests pin.** Two files are read as text, the rest through the
+command, so nothing is imported.
+
+- `.claude/hooks/lib.sh` defines `dv_verdicts`, `has_owner`, `has_waiver`,
+  `has_pasted_output`, `owned_by_review`, one definition each, `name() {` at a
+  line's start; none of `section`, `has_content`, `strip_comments`. Neither
+  script defines the five or holds `\*\*DV-[0-9]`, in a comment either.
+- C-3's refusal is stderr whole, so a stray `mkdir` or `awk` complaint fails
+  AC-4, 10 (C-3 is amended to say so). The warning is on stdout, before
+  `-> DONE`, and after HARNESS-163's.
+- C-5's texts, each with the first words of what follows it: `Before that check
+  existed the one story that ran its deferred control` and `That is
+  deliberate:`. Only runs of whitespace are free.
+- *Not pinned here:* `dv_verdicts`' output format, and that it returns 0. No
+  assertion calls it; the owner and REVIEW fields are seen only through
+  `boundaries`. Where in `lib.sh` it sits, how each caller reads it, the
+  header sentence of `phase.sh`, the README row and `VERSION` are not pinned
+  either: they are GREEN's to do from the Contract.
+
+**Passing on arrival (23), and why.** Today nothing is judged, so everything
+moves. The moving twins: AC-1's control, AC-2's two moves, AC-3's control,
+AC-4's 1, 2, 3 (two), 5, 6, 10's second half. AC-4, 6's `DV-9` nowhere and
+AC-4, 8's five phases: nothing is said of the section at all. Four that say
+the fixture is what it claims or that another check goes first: AC-2's two
+premises, AC-4, 2's premise, C-3's first (HARNESS-163's refusal). AC-5 for
+`phase.sh`, which has never held any of it. C-1's scratch files: none are
+written yet. None is earned one by one (C-10); the prototype below shows C-1's
+and AC-4, 8's can fail.
+
+**It can go green.** In a scratch clone outside the repository, with C-1 to
+C-5 built: `phase` 217 passed, 0 failed; `boundaries` 803 passed, 0 failed, on
+the corrected fixture; `rules-trim` 261, `procedure` 830, `settings` 111,
+`policy` 44, `shipped-docs` 27, `new-story` 84, `story` 103, `lib` 356, all
+with 0 failed; `sigpipe` 90 passed, 1 failed, the C-5 freshness assertion
+(C-7, GREEN's). The clone kept the README row and `VERSION` as they are.
+
+**Controls, their expected values.** The first column fails or passes in RED
+as said; GREEN confirms the last.
+
+| Control | In RED | With the contract built |
+|---|---|---|
+| AC-1: a block under DV-2 | moves, exit 0 | the same |
+| AC-2: committed with neither | moves (red) | refused, exit 1, `DV-2` |
+| AC-3: two blocks and `--force` | 0 override lines | 0 |
+| AC-4, 8: the same story set to DONE | 0 lines hold `Deferred verifications` (red) | 1 |
+| AC-4, 10: the file in the way, no section | moves | the same |
+| AC-5: `check-boundaries.sh` | four definitions, expression 1 (red) | 0 and 0 |
+| AC-6: old clause, new text, each file | 1 and 0 (red) | 0 and 1 |
+
+**Mutations, and what catches them.** Measured on the prototype in the clone,
+against this story's 58 assertions; predictions for GREEN's code, whose lines
+will differ. DV-1 is the one the story owes.
+
+| Mutation | Caught by |
+|---|---|
+| the call out of `cmd_set` (DV-1) | 29 assertions, AC-1's first among them |
+| the scratch files not removed | one assertion: `(C-1): the entries written out to be judged are gone` |
+| `unsplit` not said when the directory cannot be made | one assertion: AC-4, 10's refusal |
+| ids joined with `,` | 3: AC-1's three entries, AC-1's order, AC-3's second |
+| a story already DONE not judged | 2: AC-4, 9 |
+| judged at every phase but PLANNED | 4: AC-4, 8 for RED, GREEN, GATES, REVIEW |
+| a heading inside a fence heads an entry | 2: AC-4, 6 where DV-9 is also a real entry |
+
+AC-4, 6 as the criterion words it cannot catch the last one: read as an entry,
+the quoted DV-9 would have the closing fence line as its result and the story
+would still move. That is why the second DV-9 fixture is there.
+
+**DV-3, run in RED (its owner).** Started before any edit but C-6's,
+`bash scripts/mutate.sh scripts/check-boundaries.sh 's/) reopened = 1$/) reopened = 0/' -- bash scripts/selftest.sh boundaries`.
+The named assertion failed and no other did. Its `expected:` line is cut here:
+
+    === mutate: scripts/check-boundaries.sh (1 line(s) changed by s/) reopened = 1$/) reopened = 0/) ===
+    FAIL AC-1 (R-1): a fence never closed is refused when a later entry's fence with words after it would seem to close it
+         expected: FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line [...]
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for its 1 entry
+    boundaries: 802 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_check-boundaries.sh.20261227T195010Z.1792.bak) ===
+      665:         if (substr(rest, RLENGTH + 1) ~ /[^[:space:]]/) reopened = 1
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+
+**DV-1 and DV-2 are declined.** Both need the refusal in the tree, and in RED
+it is not there. They belong to GATES. The figure for DV-1 above is from the
+prototype and is not its result.
+
+**C-4 checked against the tree** (2026-12-27): the list holds. Two places it
+left out are added there, dated, and need no edit.
+
+**What GREEN writes.** C-1 (the move and `dv_verdicts`), C-2, C-3 with the
+header sentence, C-5's two texts, C-7's six numbers in `sigpipe.test.sh`, the
+`check-boundaries/*` row of `.claude/state/README.md`, `VERSION` 191. Not the
+floors: they are at the final counts.
 
 ## Regressions
 
@@ -889,3 +1123,5 @@ first real use of the refusal, on this file: DV-1, DV-2 and DV-3 each
 need their own result under their own heading by then, as they do for
 block 3h on the pull request.
 
+
+**RED checked by the orchestrator (2026-12-27).** All four attested runs `fresh` on tree 10472090a202b7f7719e846d04d3adde709de527, none run again: `phase` exit 1, 182 passed, 35 failed (below its floor of 217 until GREEN); `boundaries` exit 0; `floors` exit 0; `gates.sh --fast` exit 0 with nothing configured. The log read: 29 of the 35 fail because the story closes or no warning is printed, 2 for the functions not yet in `lib.sh`, 4 for the old texts. DV-3's result pasted in its entry. `mutate.sh --check` clean.
