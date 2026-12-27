@@ -4,8 +4,8 @@ title: The local self-test before a PR is optional once the Windows job has pass
 slug: the-local-self-test-before-a-pr-is-optio
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-167-the-local-self-test-before-a-pr-is-optio
 depends_on: [HARNESS-166]      # true ordering: the local run may become optional only once the Windows job exists and HARNESS-166's DV-1 and DV-3 have shown it catches what the local run catches (both passed, 2026-12-26). It shares procedure.md, complete-story.md, rules-trim.test.sh and selftest-needed.sh with other stories: collisions, which touches: declares
 touches: [scripts/selftest-needed.sh, .claude/harness/procedure.md, .claude/commands/complete-story.md, README.md, .claude/tests/selftest-needed.test.sh, .claude/tests/procedure.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -586,6 +586,23 @@ result line and committed with it, in the story's next commit; today
 block 3h is satisfied at the REVIEW commit by DV-1's block, so nothing
 forces a commit on the open PR. If `check-boundaries.sh` by then judges
 each entry (HARNESS-175), see `## Notes`, "HARNESS-175".
+
+**Result, DV-2 (REVIEW, 2026-12-26, PR #264):** as predicted. `--where`
+answered `ci` on the real tree, no local self-test was started, and the job
+concluded `success` on the PR's head with the suites' line in its log. The
+job took 19 m 35 s for 20 of 38 suites, inside C-8's range (249 to 11,601 s
+locally) and spent on CI, not on this machine. Asked right after `gh pr
+create`, `gh pr checks` printed `no checks reported` and exited 1, so the
+diff review's finding 2 is observed, not only argued: "not yet" and "never"
+look the same on the first read.
+
+    selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+    selftest: --changed — 20 of 38 suite(s) selected: attest boundaries ci-local dispatch doctor floors grep-count lib phase policy procedure reporting rules-trim run-queue selftest selftest-needed shipped-docs sigpipe story worktree
+    20 harness suite(s) passed.
+    selftest-windows success 2026-12-26T19:38:45Z 2026-12-26T19:58:20Z
+
+The two `## Notes` lines are "Self-test left to CI at GATES → REVIEW
+(2026-12-26)" and "selftest-windows (2026-12-26)".
 
 **DV-3. The text guard, against the real file.** With the line holding
 `bash scripts/selftest-needed.sh --where` deleted from the real
@@ -1338,3 +1355,6 @@ text, not about `--where`, which does not exist yet.
 - GATES (2026-12-26): GREEN's full gate run stands, tree e658eac8340d9c1fa201e73d227baa99e35c06df; not run again. `mutate.sh --check` clean after DV-1, DV-3 and DV-4. DV-3's lone assertion is also the one mutation of the handoff's table the procedure asks for. No GATES dispatch was needed.
 - Self-test left to CI at GATES → REVIEW (2026-12-26): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 - **Diff review round 1 (2026-12-26):** ship, two Nice-to-haves, neither fixed here. Finding 1: the README's CI section says "Two required jobs" and its Windows bullet no longer says GitHub does not require that job; one clause later in the bullet would say so. Finding 2: the REVIEW paragraph does not tell "not reported yet" from "never reports"; decide it from what DV-2 shows. Both are reported to the user.
+- selftest-windows (2026-12-26): success on 329a1177012d575c0a3953ddcd197ad2c588865c, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/51998368508, 19m35s, 20 harness suite(s) passed.
+- CI on PR #264, same head: boundaries 4 s; gates 2m27s, `38 harness suite(s) passed.`, 12111 assertions against 12046 declared. No time is near a limit (selftest-windows' is 150 min). This line, the one above and DV-2's result stay uncommitted until the REVIEW → DONE commit (C-3).
+- Count, for the record: of the 407 new assertions 318 failed in RED and 89 passed on arrival; the 323 failures of the RED commit's title include HARNESS-149's five existing usage-text assertions.
