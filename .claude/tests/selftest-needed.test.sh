@@ -2056,7 +2056,8 @@ H149_PRE='selftest-needed: --floors: '
 H149_COPY="${H149_PRE}floors: $H131_FT holds a copy of $H115_F"
 H149_USAGE='usage: bash scripts/selftest-needed.sh [base-ref]
        bash scripts/selftest-needed.sh --suites [base-ref]
-       bash scripts/selftest-needed.sh --floors [base-ref]'
+       bash scripts/selftest-needed.sh --floors [base-ref]
+       bash scripts/selftest-needed.sh --where [base-ref]'
 
 # fl_write <rel> [line ...]   Write the fixture file <rel>, one line per
 # argument, each ended by a newline; no argument writes an empty file.
@@ -2591,5 +2592,237 @@ for p in "$FSP_N1" "$FSP_N2" "$FSP_N3" "$FSP_N4" "$FSP_N5"; do
   assert_eq "AC-5: the compliant step with N$i (\`$p\`) alone removed gives exactly the does-not-run line" "$FSP_R1" \
     "$(floors_step_problems "$FSP")"
 done
+
+
+# ===========================================================================
+# HARNESS-167. `--where [base-ref]`: may the self-test be left to CI? `ci`
+# (exit 1) only when the Windows job's workflow is in the checkout, the diff
+# touches neither it nor the recorded Git Bash, and doctor's `--git-bash`
+# exits 0; anything else is `local` (exit 0) with the first reason that applies
+# (Contract C-1).
+#
+# THE ORACLE (C-7) is mechanical: every line below is C-1's, written out whole
+# with the em dash and compared whole by `expect`, from the root and from src/,
+# with the exit status, the line count and an EMPTY stderr every time.
+#
+# ONE CHECKOUT, SWITCHED BETWEEN BRANCHES. `main` gains the workflow and then
+# the record in two commits, so a branch taken before either has a diff that
+# holds no deletion: `h167-early` lacks both, `h167-mid` lacks the record. The
+# doctor is a stub (the real one exits 1 on CI's Ubuntu), and what it prints
+# and exits is read from the environment, so a doctor fault changes no file:
+# each single-fault case differs from the `ci` case in that one thing.
+#
+# THE THREE PATHS ARE NEVER SPELLED WHOLE HERE, comments included: each is
+# built from two halves, as H115_F and H149_PF are, so this suite's copy in the
+# real-tree fixtures mentions none of them and no selection count above moves.
+#
+# THE RED SHAPE. `--where` is a `-`-prefixed argument today: exit 2, the usage
+# text on stderr, stdout empty. Every case runs regardless and every assertion
+# is unconditional, so the executed count is the same in RED and GREEN.
+H167_DOC="scripts/""doctor.sh"
+H167_WF=".github/workflows/""selftest-windows.yml"
+H167_CF=".claude/harness/""git-bash.conf"
+H167_LOCAL="selftest-where: local $D "
+H167_CI="selftest-where: ci $D $H167_WF runs this selection on the recorded Git Bash"
+H167_NO_WF="${H167_LOCAL}this tree has no $H167_WF"
+H167_NO_DOC="${H167_LOCAL}this tree has no $H167_DOC"
+H167_OK='  ok       git-bash     git 2.55.0.windows.5, bash 5.3.15, msys 3.6.10, as recorded\n'
+
+h167_diff() { printf '%sthe diff changes %s, which the Windows job itself depends on' "$H167_LOCAL" "$1"; }
+h167_doctor() { printf '%sbash %s --git-bash exited %s: %s' "$H167_LOCAL" "$H167_DOC" "$1" "$2"; }
+h167_cannot() { printf '%scannot compute the diff: %s; defaulting to local' "$H167_LOCAL" "$1"; }
+
+# h167_says <rc> [stdout] [stderr]   What the stub does from now on; the two
+# texts are printf %b's, so `\n`, `\r` and `\t` in them are the characters.
+export H167_ASKED="$WORK/h167-asked" H167_RC=0 H167_OUT="" H167_ERR=""
+h167_says() { H167_RC="$1"; H167_OUT="${2-}"; H167_ERR="${3-}"; }
+h167_stub() {
+  mkdir -p "$1/scripts"
+  cat > "$1/$H167_DOC" <<'STUB'
+#!/usr/bin/env bash
+printf '<%s>\n' "$*" >> "$H167_ASKED"
+printf '%b' "$H167_OUT"
+printf '%b' "$H167_ERR" >&2
+exit "$H167_RC"
+STUB
+}
+h167_on() { gitc checkout -q "$1" >/dev/null 2>&1; }
+# h167_clean   The checkout as its branch committed it, untracked files gone.
+h167_clean() { gitc reset -q --hard >/dev/null 2>&1; gitc clean -fdq >/dev/null 2>&1; }
+
+new_fixture; H167_D="$d"; SN="$d/scripts/selftest-needed.sh"
+h167_stub "$d"; commit_all "the stub doctor"
+gitc checkout -q -b h167-early >/dev/null 2>&1; put scripts/x.sh; commit_all "x"
+h167_on main; put "$H167_WF" 'on: pull_request'; commit_all "the workflow"
+gitc branch release >/dev/null 2>&1
+gitc checkout -q -b h167-mid >/dev/null 2>&1; put scripts/x.sh; commit_all "x"
+h167_on main; put "$H167_CF" 'bash 5.3.15'; commit_all "the record"
+gitc checkout -q -b h167-src >/dev/null 2>&1; put src/app.ts 'export const a = 1'; commit_all "source"
+h167_on main; story_branch
+# Beside one ordinary harness path, three names that only resemble the two.
+put scripts/x.sh; put "$H167_WF.bak"; put "$H167_CF.old"; put "docs/$H167_CF"; commit_all "x and three near misses"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-1: --where answers ci when the workflow is there, the diff leaves it and the record alone, and doctor exits 0"
+
+h167_says 0 "$H167_OK"
+: > "$H167_ASKED"
+expect "AC-1: all three hold, the diff holding names that only begin or end like the two paths" 1 "$H167_CI" yes --where
+assert_eq "C-1: doctor was asked once per run, with --git-bash and nothing else" "<--git-bash>
+<--git-bash>" "$(cat "$H167_ASKED")"
+assert_eq "C-1: --where wrote nothing: the checkout is as committed" "" "$(gitc status --porcelain 2>/dev/null)"
+expect "AC-2: on the same checkout the run/skip mode still answers its run line" 0 \
+  "selftest-needed: run $D 3 harness path(s) changed against main (merge-base $(short main)): $H167_CF.old, $H167_WF.bak, scripts/x.sh" yes
+expect_suites "AC-2: on the same checkout --suites still answers all, the first path mapped by no suite" 0 \
+  "all" whole "${SUITES_ALL}$H167_CF.old is mapped by no rule; defaulting to every suite" --suites
+h167_says 0 "$H167_OK" 'a warning on stderr\n'
+expect "AC-1: a doctor that exits 0 and also writes to stderr is still ci, its stderr not passed on" 1 "$H167_CI" yes --where
+
+h167_says 0 "$H167_OK"
+h167_on h167-src
+expect "C-1: --where does not ask whether a self-test is needed: a source-only diff is ci too" 1 "$H167_CI" yes --where
+expect "AC-2: and on that checkout the run/skip mode still answers skip" 1 \
+  "selftest-needed: skip $D no harness path among 1 changed path(s) against main (merge-base $(short main))$CI_TAIL" yes
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-1: with no workflow in the checkout, --where answers local, whatever else is wrong"
+
+h167_on h167-early
+expect "AC-1 single fault: no workflow file" 0 "$H167_NO_WF" yes --where
+put "$H167_CF"; h167_says 1 '  STALE    git-bash     recorded bash 5.3.15, found 5.2.37\n'
+expect "C-1 order: no workflow, a changed record and a failing doctor give the workflow's line" 0 "$H167_NO_WF" yes --where
+h167_clean; h167_says 0 "$H167_OK"
+h167_on story/T-1-fixture; rm -f "${d:?}/${H167_WF:?}"
+expect "C-1 order: a workflow the diff DELETES is looked for on disk: absent, not changed" 0 "$H167_NO_WF" yes --where
+h167_clean
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-1: a diff that touches the workflow or the record answers local: committed, uncommitted, untracked"
+
+for p in "$H167_WF" "$H167_CF"; do
+  put "$p" 'edited'
+  expect "AC-1 single fault: ${p##*/} edited and not committed" 0 "$(h167_diff "$p")" yes --where
+  gitc add -A >/dev/null 2>&1
+  expect "AC-1 single fault: ${p##*/} edited and staged" 0 "$(h167_diff "$p")" yes --where
+  gitc commit -qm "edited" >/dev/null 2>&1
+  expect "AC-1 single fault: ${p##*/} edited and committed" 0 "$(h167_diff "$p")" yes --where
+  gitc reset -q --hard HEAD~1 >/dev/null 2>&1
+done
+gitc mv "$H167_CF" "$H167_CF.moved" >/dev/null 2>&1
+expect "C-1: the record renamed counts under its old name" 0 "$(h167_diff "$H167_CF")" yes --where
+h167_clean
+put "$H167_WF" 'edited'; put "$H167_CF" 'edited'
+expect "C-1 order: both changed names the record" 0 "$(h167_diff "$H167_CF")" yes --where
+h167_clean
+put "$H167_WF" 'edited'; h167_says 1 '  STALE    git-bash     recorded bash 5.3.15, found 5.2.37\n'
+expect "C-1 order: a changed workflow and a failing doctor give the diff's line" 0 "$(h167_diff "$H167_WF")" yes --where
+rm -f "${d:?}/${H167_DOC:?}"
+expect "C-1 order: a changed workflow and no doctor give the diff's line" 0 "$(h167_diff "$H167_WF")" yes --where
+h167_clean; h167_says 0 "$H167_OK"
+
+h167_on h167-early; put "$H167_WF"
+expect "AC-1 single fault: an UNTRACKED workflow" 0 "$(h167_diff "$H167_WF")" yes --where
+h167_clean; h167_on h167-mid
+expect "control: the checkout the untracked record goes into is ci without it" 1 "$H167_CI" yes --where
+put "$H167_CF"
+expect "AC-1 single fault: an UNTRACKED record" 0 "$(h167_diff "$H167_CF")" yes --where
+h167_clean; h167_on story/T-1-fixture
+
+# `release` is main before the record: against it the record is in the diff.
+expect "C-1: \`--where release\` compares against release, where the record is changed" 0 "$(h167_diff "$H167_CF")" yes --where release
+expect "C-1 control: \`--where main\` on the same checkout is ci" 1 "$H167_CI" yes --where main
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-1: a doctor that is missing or does not exit 0 answers local, quoting its first line"
+
+h167_says 1 '  STALE    git-bash     recorded bash 5.3.15, found 5.2.37\n  STALE    git-bash     recorded msys 3.6.10, found 3.6.5\n               the Windows CI job installs the recorded one: update it\n'
+expect "AC-1 single fault: doctor exits 1 with two STALE rows and the hint: the first row, trimmed, its inner blanks kept" 0 \
+  "$(h167_doctor 1 'STALE    git-bash     recorded bash 5.3.15, found 5.2.37')" yes --where
+h167_says 2 '' 'doctor.sh: cannot compare this shell: the record is missing or has no git line\n'
+expect "AC-1: doctor exits 2 with stderr alone: stderr's line" 0 \
+  "$(h167_doctor 2 'doctor.sh: cannot compare this shell: the record is missing or has no git line')" yes --where
+h167_says 3
+expect "AC-1: doctor exits 3 and prints nothing: no output" 0 "$(h167_doctor 3 'no output')" yes --where
+h167_says 1 '\n \t \r\n\t  STALE  a  * 100%% \\\\n  b \t\r\nsecond\n' 'on stderr\n'
+expect "C-1: blank lines first, a CR, tabs, a star, percents and a backslash: stdout's first non-blank line, literally, before stderr's" 0 \
+  "$(h167_doctor 1 'STALE  a  * 100%% \\n  b')" yes --where
+h167_says 7 ' \r\n\n' '\n  only here  \n'
+expect "C-1: a stdout of blank lines is not a line: stderr's first non-blank one" 0 "$(h167_doctor 7 'only here')" yes --where
+h167_says 7 ' \n' '\t\r\n'
+expect "C-1: both streams blank: no output" 0 "$(h167_doctor 7 'no output')" yes --where
+h167_says 0 "$H167_OK"
+rm -f "${d:?}/${H167_DOC:?}"
+expect "AC-1: no doctor in the tree" 0 "$H167_NO_DOC" yes --where
+
+# The doctor is the harness's own, beside the script; the workflow is the
+# checkout's. The script is run from a second tree that has the stub and no
+# workflow, over this checkout, whose doctor is still removed.
+H167_SELF="$WORK/h167-self"; mkdir -p "$H167_SELF/.claude"
+cp -r "$H167_D/scripts" "$H167_SELF/scripts"; cp -r "$H167_D/.claude/hooks" "$H167_SELF/.claude/hooks"
+cp -r "$H167_D/.claude/harness" "$H167_SELF/.claude/harness"; h167_stub "$H167_SELF"
+SN="$H167_SELF/scripts/selftest-needed.sh"
+expect "C-1: the script run from another tree asks that tree's doctor and looks for the workflow in the checkout" 1 "$H167_CI" yes --where
+SN="$H167_D/scripts/selftest-needed.sh"
+h167_clean
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-1: when the diff cannot be computed, --where answers local with the reason, before any other"
+
+h167_says 1 'no\n'
+expect "C-1 order: no merge base and a failing doctor give the diff's reason" 0 \
+  "$(h167_cannot 'no merge base with nosuchref')" yes --where nosuchref
+h167_says 0 "$H167_OK"
+gitc branch -M main h167-trunk >/dev/null 2>&1
+expect "AC-1: neither origin/main nor main resolves" 0 \
+  "$(h167_cannot 'no origin/main or main to compare against')" yes --where
+gitc branch -M h167-trunk main >/dev/null 2>&1
+
+# Each git listing failing alone: a git first on PATH that refuses one
+# subcommand and otherwise is git.
+H167_BIN="$WORK/h167bin"; mkdir -p "$H167_BIN"
+printf '#!/usr/bin/env bash\n[ "${1-}" != "$H167_REFUSE" ] || exit 128\nexec %q "$@"\n' "$(command -v git)" > "$H167_BIN/git"
+chmod +x "$H167_BIN/git"
+export H167_REFUSE=diff
+PATH="$H167_BIN:$PATH" expect "AC-1: git diff fails" 0 "$(h167_cannot 'git diff against main failed')" yes --where
+H167_REFUSE=ls-files
+PATH="$H167_BIN:$PATH" expect "AC-1: git ls-files fails" 0 "$(h167_cannot 'git ls-files failed')" yes --where
+H167_REFUSE=none
+PATH="$H167_BIN:$PATH" expect "control: the same git refusing nothing is ci" 1 "$H167_CI" yes --where
+
+# An awk that fails empties the changed-path list without failing git: the
+# other modes notice when the classify step fails, and so must this one, or a
+# diff nobody could read is answered ci.
+mkdir -p "$H167_BIN/awk2"
+printf '#!/usr/bin/env bash\nexit 2\n' > "$H167_BIN/awk2/awk"; chmod +x "$H167_BIN/awk2/awk"
+PATH="$H167_BIN/awk2:$PATH" expect "AC-1: an awk that fails, so the changed paths cannot be read" 0 \
+  "$(h167_cannot 'cannot classify the changed paths: classify_stdin failed')" yes --where
+
+mv "$d/.claude/harness/paths.conf" "$WORK/h167-paths.conf"
+expect "AC-1: no paths.conf" 0 \
+  "$(h167_cannot "cannot classify the changed paths: no $d/.claude/harness/paths.conf")" yes --where
+h167_clean
+# In the other modes the library's own error reaches stderr (HARNESS-077);
+# here stderr is empty in every case (AC-1).
+FLIB="$d/.claude/hooks/lib.sh"
+awk 'NR == 2 { print "echo \"$NOPE_UNSET\"" } { print }' "$FLIB" > "$WORK/lib.sh" && cat "$WORK/lib.sh" > "$FLIB"
+expect "AC-1: a lib.sh that fails to load, its error kept off stderr" 0 "$(h167_cannot "cannot load $FLIB")" yes --where
+h167_clean
+
+d="$H167_SELF"; SN="$d/scripts/selftest-needed.sh"; mkdir -p "$d/$SUBDIR"; CEIL="$WORK"
+expect "AC-1: outside any git checkout" 0 "$(h167_cannot 'not a git checkout')" yes --where
+CEIL=""
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 C-1: --where's bad arguments are usage, and the header documents the mode"
+
+d="$H167_D"; SN="$d/scripts/selftest-needed.sh"
+for args in "--where -x" "--where main extra" "main --where" "--where --suites" "--suites --where"; do
+  es_run "$d" $args   # split on purpose: each string is an argument list
+  assert_eq "C-1: \`$args\` exits 2" 2 "$RC"
+  assert_eq "C-1: \`$args\` prints nothing on stdout" 0 "$NOUT"
+  assert_eq "C-1: \`$args\` prints exactly the usage text, its --where line last, on stderr" "$H149_USAGE" "$ERR"
+done
+assert_eq "C-1: the script's header has the line \`#   bash scripts/selftest-needed.sh --where [base-ref]\`, once" 1 \
+  "$(snh_count '#   bash scripts/selftest-needed.sh --where [base-ref]')"
 
 summary "selftest-needed"

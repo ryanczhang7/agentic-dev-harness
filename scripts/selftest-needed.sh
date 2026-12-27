@@ -55,6 +55,24 @@
 # floors file listed in the merge base's tree that cannot be read from it is
 # `cannot compare`, never an empty file. It reads; it writes nothing.
 #
+# --- `--where [base-ref]`: here or in CI (HARNESS-167) ------------------------
+#
+#   bash scripts/selftest-needed.sh --where [base-ref]
+#
+#   stdout  one line, `selftest-where: local` or `selftest-where: ci`, and why
+#   exit 0  local - run the self-test here: the checkout has no
+#           selftest-windows.yml, the diff changes that file or git-bash.conf,
+#           `doctor.sh --git-bash` is absent or does not exit 0, or the diff
+#           could not be computed (when in doubt, local)
+#   exit 1  ci    - the selftest-windows job runs the same selection on the
+#           pull request, on the Git Bash this machine has
+#   exit 2  usage
+#   stderr  empty, except the usage text
+#
+# It does not ask whether a self-test is needed: ask that first, with no
+# option. It cannot know whether the job will run (it runs on a public
+# repository only); the procedure reads the check. It writes nothing.
+#
 # --- `--suites [base-ref]`: WHICH suites (HARNESS-094) ------------------------
 #
 #   bash scripts/selftest-needed.sh --suites [base-ref]
@@ -117,13 +135,18 @@ usage() {
   printf 'usage: bash scripts/selftest-needed.sh [base-ref]\n' >&2
   printf '       bash scripts/selftest-needed.sh --suites [base-ref]\n' >&2
   printf '       bash scripts/selftest-needed.sh --floors [base-ref]\n' >&2
+  printf '       bash scripts/selftest-needed.sh --where [base-ref]\n' >&2
   exit 2
 }
 MODE=run
 if [ "${1-}" = --suites ]; then MODE=suites; shift
-elif [ "${1-}" = --floors ]; then MODE=floors; shift; fi
+elif [ "${1-}" = --floors ]; then MODE=floors; shift
+elif [ "${1-}" = --where ]; then MODE=where; shift; fi
 [ "$#" -le 1 ] || usage
 case "${1-}" in -*) usage ;; esac
+# --where answers on stdout alone, whatever lib.sh or git says; only from here
+# on, so that the usage text above is still seen.
+[ "$MODE" != where ] || exec 2>/dev/null
 
 D='—'
 fallback() {
@@ -134,6 +157,10 @@ fallback() {
   if [ "$MODE" = suites ]; then
     printf 'selftest-needed: suites %s all: cannot compute the diff: %s; defaulting to every suite\n' "$D" "$1" >&2
     printf 'all\n'
+    exit 0
+  fi
+  if [ "$MODE" = where ]; then
+    printf 'selftest-where: local %s cannot compute the diff: %s; defaulting to local\n' "$D" "$1"
     exit 0
   fi
   printf 'selftest-needed: run %s cannot compute the diff: %s; defaulting to run\n' "$D" "$1"
@@ -265,6 +292,37 @@ n=0; [ -n "$changed" ] && n="$(printf '%s\n' "$changed" | awk 'END { print NR }'
 
 harness="$(printf '%s\n' "$changed" | classify_stdin | awk -F'\t' '$1 == "harness" { print substr($0, length($1) + 2) }')" \
   || fallback "cannot classify the changed paths: classify_stdin failed"
+
+if [ "$MODE" = where ]; then
+  # After the classify step, whose failure is the one sign of a broken awk, and
+  # over git's own two lists, whose failures are checked, not over `changed`.
+  NL='
+'
+  wh_wf=.github/workflows/selftest-windows.yml; wh_dep=""
+  for p in "$wh_wf" .claude/harness/git-bash.conf; do   # the last one found is named
+    case "$NL$tracked$NL$untracked$NL" in *"$NL$p$NL"*) wh_dep="$p" ;; esac
+  done
+  wh_doc="$SELF_ROOT/scripts/doctor.sh"; why=""
+  if [ ! -f "$wh_wf" ]; then why="this tree has no $wh_wf"
+  elif [ -n "$wh_dep" ]; then why="the diff changes $wh_dep, which the Windows job itself depends on"
+  elif [ ! -f "$wh_doc" ]; then why="this tree has no scripts/doctor.sh"
+  else
+    # Its stdout, then its stderr, in one string with no temporary file: the
+    # first line of that which is not blank is the one to quote.
+    wh_out="$({ wh_err="$(bash "$wh_doc" --git-bash 2>&1 >&3 3>&-)"; wh_rc=$?
+      printf '\n%s\n' "$wh_err"; exit "$wh_rc"; } 3>&1)"; wh_rc=$?
+    if [ "$wh_rc" != 0 ]; then
+      while IFS= read -r wh_line; do
+        wh_line="${wh_line#"${wh_line%%[![:space:]]*}"}"; wh_line="${wh_line%"${wh_line##*[![:space:]]}"}"
+        [ -z "$wh_line" ] || break
+      done <<<"$wh_out"
+      why="bash scripts/doctor.sh --git-bash exited $wh_rc: ${wh_line:-no output}"
+    fi
+  fi
+  [ -z "$why" ] || { printf 'selftest-where: local %s %s\n' "$D" "$why"; exit 0; }
+  printf 'selftest-where: ci %s %s runs this selection on the recorded Git Bash\n' "$D" "$wh_wf"
+  exit 1
+fi
 
 if [ -z "$harness" ]; then
   if [ "$MODE" = suites ]; then

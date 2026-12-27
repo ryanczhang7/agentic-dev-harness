@@ -4173,4 +4173,401 @@ h164_case one-longer
 assert_eq "HARNESS-164 AC-4 control: the line with more after it is not the whole line" \
   "$(h164_lacks "$H164_ONE")" "$(h164_one_phase_problems "$d")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-167. GATES → REVIEW step 2 asks where the self-test runs; on `ci`
+# the REVIEW → DONE block makes the orchestrator read the Windows job's check
+# before the pull request is called ready.
+#
+# THE ORACLES (Contract C-7) are mechanical: the texts below are C-2's, C-3's
+# and C-4's, copied and never reworded, compared by whole lines in what
+# scripts/procedure.sh prints (`$1` already the story's id), as the
+# orchestrator is shown them. No suite can show that one obeys them; DV-2 is
+# that observation.
+#
+# Each guard runs over the real procedure file, where it must print nothing,
+# and over a file this suite writes, compliant by construction, with one thing
+# changed, where it must print exactly the lines it owes.
+#
+# H167_STEP2 is step 2 as this story's base (release 188) has it, whole, its
+# one split line already in its two halves, with C-2's nine new lines between
+# them. h167_base_problems asks of the 114 base lines only that each is there
+# after the one before it, so a later story may add to the step; one that
+# rewrites a line changes it here too.
+H167_WHERE=(); mapfile -t H167_WHERE <<'TEXT'
+   on the same answer.
+   On `run`, ask where it runs before anything else:
+   `bash scripts/selftest-needed.sh --where`. On `ci` (exit 1, a line
+   beginning `selftest-where: ci`) start no self-test here, the `--floors`
+   suites included: the `selftest-windows` job runs the selection on the
+   pull request. Paste its line into `## Notes` as
+   `- Self-test left to CI at GATES → REVIEW (<date>): selftest-where: ci — ...`
+   and go on to step 3 on step 1's `Verdict: Ship.` alone; step 7 reads
+   the job. Anything else is `local`: the rest of this step, as written.
+   Cases (b) and (c) below stay local whatever it answers.
+   On `run`, first ask
+TEXT
+H167_STEP7=(); mapfile -t H167_STEP7 <<'TEXT'
+7. Where the last self-test line in `## Notes` says it was left to CI, the
+   pull request is not ready until REVIEW → DONE's `selftest-windows`
+   paragraph is done: `bash scripts/procedure.sh $1 --parts REVIEW` prints it.
+TEXT
+H167_READ=(); mapfile -t H167_READ <<'TEXT'
+Where the last self-test line in `## Notes` says it was left to CI, the pull
+request is not ready until the `selftest-windows` check has concluded
+`success` on its head commit and that run's log holds
+`N harness suite(s) passed.`. Wait with one command that returns when the
+check concludes, not a poll. `skipped`, `cancelled`, a check that never
+reports, and a `success` whose log lacks that line (the job ran no suite)
+are not success: each is a CI failure on the open pull request, as below.
+Write
+`- selftest-windows (<date>): success on <head commit>, <run URL>, <duration>, <that line>`
+in `## Notes`, uncommitted until the story's next commit, a fix or the
+REVIEW → DONE commit: a commit of its own would start the job again. After
+a fix, read the check again on the new head. This procedure requires the
+check; GitHub requires it only if the repository has a rule that does.
+TEXT
+H167_SENTENCE='This procedure requires the check; GitHub requires it only if the repository has a rule that does.'
+H167_BASE=(); mapfile -t H167_BASE <<'TEXT'
+2. `bash scripts/selftest-needed.sh` — it answers `run` (exit 0) when the
+   story's changes, committed or not, include a path `classify.sh` calls
+   `harness` - the files the harness suites read - and `skip` (exit 1)
+   otherwise. When it cannot compute the diff (for example no base to compare
+   against, no merge base, git failing, or its own library or `paths.conf`
+   not loading) it says why and answers `run`. On `skip`,
+   paste its line into `## Notes` as
+   `- Self-test skipped at GATES → REVIEW (<date>): selftest-needed: skip — ...`
+   and go on to step 3. A skipped run is deferred to CI, not lost: the full
+   self-test still runs there, on the PR, or on the workflow's schedule
+   where the step is `selftest.sh --ci`, which skips the upstream suites
+   on the same answer.
+   On `run`, first ask
+   `bash scripts/selftest-needed.sh --floors`: it names the suites whose
+   floor line this story's diff changed, and `floors`, the suite that
+   checks the copied table, when the change is in `floors.conf`. Run each
+   suite it names on its own, `bash scripts/selftest.sh <suite>`, one after
+   another, each detached as the `--changed` run below is and each ended
+   before the next starts, and all of them before the `--changed` run
+   starts. A single suite does not wait in the machine queue, and it
+   enforces its own floor. Paste each run's last line into `## Notes`. A
+   suite that fails there would fail the `--changed` run too, much later:
+   it takes GATES' own routes now (the feature-developer, or RED if a test
+   is wrong), and you do not start the `--changed` run on that tree. When
+   `--floors` names none (exit 1), go straight on. The `--changed` run
+   still selects and runs these suites; nothing is taken out of it. Then
+   `SELFTEST_JOBS=4 bash scripts/selftest.sh --changed` — the suites this
+   story's diff can break, once, while the story is still at GATES.
+   `selftest-needed.sh --suites` chooses them: a suite that mentions a
+   changed path and does not declare it `fixture-only`, a changed suite
+   itself, the five tree-scanning suites for the paths they scan, and every
+   suite when a path cannot be placed or the library or a fixture conf changed; the full run's
+   floors audit runs first. CI runs every suite, and one the story never
+   touched can still fail on its change: a
+   line number another suite pins, a floor, a value an upstream suite
+   asserts. Run
+   `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`
+   yourself, detached: the Bash tool's `run_in_background` with its longest
+   timeout, so that a tool timeout cannot kill it. Until it exits, no other
+   `gates.sh` or `selftest.sh` run starts in this worktree: not `gates.sh`,
+   not a second self-test. The diff review of step 1 may run beside it,
+   and `bash scripts/run-status.sh` only reads. The session is told when the
+   run exits; do not poll for it. Then check it with
+   `bash scripts/attest.sh check -- SELFTEST_JOBS=4 bash scripts/selftest.sh --changed`,
+   requiring `fresh` and `exit: 0`. What to expect: CI's whole job takes about 2-4
+   minutes. On the Windows host this harness is developed on, the full
+   self-test took 336 s at `SELFTEST_JOBS=4` against 1,135 s serial
+   (HARNESS-036), 2,894-17,015 s serial while other test runs shared the
+   host (HARNESS-050..068), and 3,845-11,419 s in HARNESS-086..088.
+   HARNESS-094 measured `--changed` once: it selected
+   21 of 34 suites and took 6,444 s, where the full run had taken 12,502 s
+   just before it on the same loaded host. That is one observation, not a
+   ratio to plan by. A slow run is slower, not wrong, most often because
+   other test runs share the host: keep the value, do not swap in named
+   suites. If a run
+   goes far past the last duration a story recorded, look for an orphaned
+   self-test or gate run before blaming the host; one run stalled past an
+   hour beside an orphan and passed alone. Judge it by the record's `exit:`
+   and its `last:` line, `N harness suite(s) passed.`, and paste both, with
+   the `duration:` and the header line the run prints first,
+   `selftest: --changed — ...` (either `every suite: <reason>` or
+   `<k> of <n> suite(s) selected: <names>`), into `## Notes`. A failure
+   takes GATES' own routes: the feature-developer, or RED if a test is
+   wrong. A fix changes the tree, so `bash scripts/gates.sh` runs again and
+   these steps start over.
+   If step 1's review routes a fix while this run is going, the running
+   self-test is not stopped: on this host stopping a background run does
+   not end it. The fix is dispatched at once, and the running run's record
+   is not read for a verdict unless the fix moved no gated path: a fix that
+   moves one moves the tree under the run, so
+   `bash scripts/attest.sh check` answers `void` or `stale` for it. The
+   record is `fresh` only if the fix moved no gated path (a fix to `docs/`
+   alone), and then the record stands. The fix dispatch's brief says it
+   starts no `gates.sh` or `selftest.sh` run while the old run holds the
+   lock, and returns after its edits. No `gates.sh` or `selftest.sh` run that checks the fix starts
+   while the old self-test runs - not the fix dispatch's own, not
+   `bash scripts/gates.sh`, not the new self-test: each is
+   refused, not queued, by this worktree's run lock until the old run
+   exits. Start `bash scripts/gates.sh` when the session is told the old
+   run exited, with no retry loop and no polling, and these steps start
+   over with a new self-test. A fix routed `RED` goes the same way in two
+   dispatches: the test-developer makes its edits and returns, with no
+   runs. When the session is told the old run exited, dispatch the
+   test-developer again for the runs the return owes - the attested red,
+   the earning mutation, and `bash scripts/gates.sh --fast` - and
+   `bash scripts/gates.sh` comes only after GREEN, as "these steps start
+   over" already means.
+   Being "told" covers only a run this session started. When a start is
+   refused by the run lock, or the session resumes with a run in flight,
+   ask `bash scripts/run-status.sh` once, tell the user
+   `running since <time>` with the time it prints, and stop there. When a
+   later ask answers `idle`, the run has exited, and its record is checked
+   as usual. One ask is not a loop, so "no retry loop" stands.
+   Go on to step 3 only
+   with both `Verdict: Ship.` from step 1 and a `fresh` record with
+   `exit: 0` from this run.
+   The full run, `SELFTEST_JOBS=4 bash scripts/selftest.sh`, is still the
+   option, run, attested and checked the same way in place of the
+   `--changed` run, in exactly three cases. (a) The `--changed` header says
+   `every suite`: the run already is the full one, and there is nothing to
+   decide. (b) The story changed a script that other scripts invoke, and
+   you cannot name the suite that exercises the caller: `--suites` places a
+   path by the suites that mention it, not by who calls it, which is
+   HARNESS-094's declared limit. (c) CI's self-test failed on the PR in a
+   suite the local `--changed` run had not selected. That failure is seen
+   at REVIEW, so go back to this step with
+   `bash scripts/phase.sh set $1 GATES`, fix, run `bash scripts/gates.sh`,
+   and start these steps over from the review of the fix, with the full
+   run in place of `--changed` at this step, before pushing again; leaving
+   REVIEW follows the ordering rule below. Record in `## Notes` which
+   suite the selection missed. The orphan and host-load advice above
+   applies to it unchanged. CI runs every suite on the PR either way; in
+   this repository its `gates` check is not required on `main`, so the
+   merge is where the user reads CI's full run.
+TEXT
+H167_STEP6_LAST='   acceptance criteria with the test that covers each.'
+H167_READ_AFTER='refuses to call the story DONE.'
+H167_READ_BEFORE='While the story is at REVIEW'
+
+h167_lacks() { printf '%s: does not hold exactly once, as a whole line: %s\n' "$1" "$2"; }
+h167_gone() { printf 'step 2: a line it had is gone, changed or out of order: %s\n' "$1"; }
+H167_WHERE_UNORDERED='step 2: the --where lines do not stand together, in order'
+H167_STEP7_PLACE='GATES → REVIEW: step 7 is not its three lines directly after step 6, then a blank line'
+H167_READ_PLACE='REVIEW → DONE: the selftest-windows paragraph is not its lines together, a paragraph of its own between the CI timings and the PR feedback'
+
+# h167_print <procedure file> <part>   LN := what procedure.sh prints of that
+# part for a story at GATES, CRs stripped.
+h167_print() { h136_use "$1"; h136_run F-GATES --parts "$2"; load "$H136_OUT"; }
+
+# h167_step2   LN := LN's step 2 alone: from the line beginning `2. ` that asks
+# selftest-needed.sh to the line before the one beginning `3. `.
+h167_step2() {
+  local l on=0
+  local -a got=()
+  for l in "${LN[@]}"; do
+    [ "${l:0:35}" = '2. `bash scripts/selftest-needed.sh' ] && on=1
+    [ "${l:0:3}" = '3. ' ] && on=0
+    [ "$on" = 1 ] && got+=("$l")
+  done
+  LN=("${got[@]}")
+}
+
+# h167_block <where> <line...>   LN holds each line exactly once, one after
+# another. H167_AT := the first's index, or -1; one report line per line that is not
+# there exactly once. TOGETHER := 1 when nothing stands between them.
+h167_block() {
+  local where="$1" w j n i=0 bad=0 prev=-1; shift
+  H167_AT=-1; TOGETHER=1
+  for w in "$@"; do
+    w="${w//\$1/F-GATES}"; n=0
+    for j in "${!LN[@]}"; do [ "${LN[$j]}" = "$w" ] && { n=$((n + 1)); [ "$n" = 1 ] && { [ "$i" = 0 ] && H167_AT=$j; [ "$i" = 0 ] || [ "$j" = "$((prev + 1))" ] || TOGETHER=0; prev=$j; }; }; done
+    [ "$n" = 1 ] || { bad=1; h167_lacks "$where" "$w"; }
+    i=$((i + 1))
+  done
+  [ "$bad" = 0 ] || H167_AT=-1
+}
+
+# h167_where_problems <file>   AC-3: C-2's eleven lines in step 2.
+h167_where_problems() {
+  h167_print "$1" phase; h167_step2
+  h167_block 'step 2' "${H167_WHERE[@]}"
+  [ "$H167_AT" = -1 ] || [ "$TOGETHER" = 1 ] || printf '%s\n' "$H167_WHERE_UNORDERED"
+}
+
+# h167_base_problems <file>   AC-3: every line step 2 had is there, unchanged,
+# in the same order. A line not found is reported and the next is looked for
+# from the same place.
+h167_base_problems() {
+  local w j at=0 hit
+  h167_print "$1" phase; h167_step2
+  for w in "${H167_BASE[@]}"; do
+    w="${w//\$1/F-GATES}"; hit=-1
+    for ((j = at; j < ${#LN[@]}; j++)); do [ "${LN[$j]}" = "$w" ] && { hit=$j; break; }; done
+    if [ "$hit" = -1 ]; then h167_gone "$w"; else at=$((hit + 1)); fi
+  done
+}
+
+# h167_step7_problems <file>   AC-4: C-3's step 7 in the GATES part.
+h167_step7_problems() {
+  h167_print "$1" phase
+  h167_block 'GATES → REVIEW' "${H167_STEP7[@]}"
+  [ "$H167_AT" != -1 ] || return 0
+  [ "$TOGETHER" = 1 ] && [ "$H167_AT" -gt 0 ] && [ "${LN[$((H167_AT - 1))]}" = "$H167_STEP6_LAST" ] \
+    && blank "${LN[$((H167_AT + ${#H167_STEP7[@]}))]-}" || printf '%s\n' "$H167_STEP7_PLACE"
+}
+
+# h167_read_problems <file>   AC-4: C-3's paragraph in the REVIEW part.
+h167_read_problems() {
+  local n="${#H167_READ[@]}" b a
+  h167_print "$1" REVIEW
+  h167_block 'REVIEW → DONE' "${H167_READ[@]}"
+  [ "$H167_AT" != -1 ] || return 0
+  if [ "$TOGETHER" = 1 ] && [ "$H167_AT" -ge 2 ]; then
+    b="${LN[$((H167_AT - 2))]}"; a="${LN[$((H167_AT + n + 1))]-}"
+    [ "${b: -${#H167_READ_AFTER}}" = "$H167_READ_AFTER" ] && blank "${LN[$((H167_AT - 1))]}" && blank "${LN[$((H167_AT + n))]-}" \
+      && [ "${a:0:${#H167_READ_BEFORE}}" = "$H167_READ_BEFORE" ] && return 0
+  fi
+  printf '%s\n' "$H167_READ_PLACE"
+}
+
+# h167_sentences <file>   AC-5: how many times the file, its lines joined by
+# single spaces, holds C-4's sentence.
+h167_sentences() {
+  awk -v n="$H167_SENTENCE" '{ sub(/\r$/, ""); s = s " " $0 }
+    END { while ((k = index(s, n)) > 0) { c++; s = substr(s, k + length(n)) } print c + 0 }' "$1"
+}
+
+# h167_case <name>   F := a procedure file compliant by construction from
+# FX_STEP2, FX_STEP7, FX_TAIL (after step 7's blank line), FX_READ and FX_LAST
+# (the end of the REVIEW part), which a case changes first and h167_reset puts
+# back.
+h167_reset() {
+  local l
+  FX_STEP2=()
+  for l in "${H167_BASE[@]}"; do
+    if [ "$l" = "${H167_WHERE[0]}" ]; then FX_STEP2+=("${H167_WHERE[@]:0:10}"); else FX_STEP2+=("$l"); fi
+  done
+  FX_STEP7=("${H167_STEP7[@]}"); FX_TAIL=('The phase is set before the commit.'); FX_READ=("${H167_READ[@]}"); FX_LAST=('')
+}
+h167_lines() { [ "$#" = 0 ] || printf '%s\n' "$@"; }
+h167_case() {
+  F="$WORK/h167-$1.md"
+  { awk '/^\*\*GATES → REVIEW/ { exit } { print }' "$H136_SYN"
+    printf '**GATES → REVIEW.** Then, in this order:\n\n1. Review $1.\n'
+    h167_lines "${FX_STEP2[@]}"
+    printf '3. `bash scripts/phase.sh set $1 REVIEW`\n6. Push the branch and open a PR whose body links the story file and lists the\n%s\n' "$H167_STEP6_LAST"
+    h167_lines "${FX_STEP7[@]}"; printf '\n'; h167_lines "${FX_TAIL[@]}"
+    printf '\n**REVIEW → DONE.** Only once the PR is merged.\n\nRead the timings, or `check-boundaries.sh` %s\n\n' "$H167_READ_AFTER"
+    h167_lines "${FX_READ[@]}"
+    printf '\n%s, feedback is not yours to judge.\n' "$H167_READ_BEFORE"
+    h167_lines "${FX_LAST[@]}"
+    awk '/^\*\*Returning to RED from GREEN/ { f = 1 } f { print }' "$H136_SYN"; } > "$F"
+  h167_reset
+}
+h167_reset
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 the real tree: step 2 asks where the self-test runs, and the PR waits for the check"
+
+assert_eq "HARNESS-167 AC-3: step 2, as procedure.sh prints it for a story at GATES, holds C-2's eleven lines, each once, together, in order" \
+  "" "$(h167_where_problems "$H136_REAL")"
+assert_eq "HARNESS-167 AC-3: every line step 2 had is still there, unchanged and in the same order, the one line C-2 names in its two halves" \
+  "" "$(h167_base_problems "$H136_REAL")"
+assert_eq "HARNESS-167 AC-4: the GATES block holds step 7 whole, directly after step 6" "" "$(h167_step7_problems "$H136_REAL")"
+assert_eq "HARNESS-167 AC-4: the block a story at REVIEW is shown holds C-3's paragraph whole: ready only on \`success\` and the log line, anything else a CI failure" \
+  "" "$(h167_read_problems "$H136_REAL")"
+assert_eq "HARNESS-167 AC-5: the procedure says once that it requires the check, and GitHub only if the repository has a rule that does" \
+  1 "$(h167_sentences "$H136_REAL")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 the fixture: compliant by construction"
+
+h167_all() { h167_where_problems "$1"; h167_base_problems "$1"; h167_step7_problems "$1"; h167_read_problems "$1"; }
+h167_case good
+assert_eq "HARNESS-167 fixture: the texts as written are silent, and the sentence is found across its two lines" \
+  "1" "$(h167_all "$F"; h167_sentences "$F")"
+awk '{ printf "%s\r\n", $0 }' "$F" > "$WORK/h167-crlf.md"
+assert_eq "HARNESS-167 fixture: the same file with CRLF line ends is silent too" \
+  "1" "$(h167_all "$WORK/h167-crlf.md"; h167_sentences "$WORK/h167-crlf.md")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-3 controls: step 2 with one thing changed"
+
+for i in 1 2 3 4 5 6 7 8 9; do
+  for j in "${!FX_STEP2[@]}"; do [ "${FX_STEP2[$j]}" = "${H167_WHERE[$i]}" ] && unset "FX_STEP2[$j]"; done
+  h167_case "where-without-$i"
+  assert_eq "HARNESS-167 AC-3 control: without the line \`${H167_WHERE[$i]}\`, exactly the one line naming it" \
+    "$(h167_lacks 'step 2' "${H167_WHERE[$i]}")" "$(h167_all "$F")"
+done
+
+FX_STEP2=("${H167_BASE[@]:0:11}" '   on the same answer. On `run`, first ask' "${H167_BASE[@]:13}")
+h167_case where-today
+assert_eq "HARNESS-167 AC-3 control: step 2 as it stands before this story lacks all eleven lines, and its base lines are there but for the two halves" \
+  "$(for l in "${H167_WHERE[@]}"; do h167_lacks 'step 2' "$l"; done; h167_gone "${H167_WHERE[0]}"; h167_gone "${H167_WHERE[10]}")" "$(h167_all "$F")"
+
+FX_STEP2=("${H167_BASE[@]}" "${H167_WHERE[@]:1:9}")
+h167_case where-late
+assert_eq "HARNESS-167 AC-3 control: the nine new lines at the end of the step instead are not together with the halves" \
+  "$H167_WHERE_UNORDERED" "$(h167_all "$F")"
+
+FX_STEP2=("${H167_BASE[@]}"); FX_TAIL=("${H167_WHERE[@]:1:9}")
+h167_case where-elsewhere
+assert_eq "HARNESS-167 AC-3 control: the nine new lines in the block but outside step 2 do not count" \
+  "$(for i in 1 2 3 4 5 6 7 8 9; do h167_lacks 'step 2' "${H167_WHERE[$i]}"; done)" "$(h167_all "$F")"
+
+n="${#FX_STEP2[@]}"; w="${FX_STEP2[$((n - 1))]}"; unset "FX_STEP2[$((n - 1))]"
+h167_case base-last
+assert_eq "HARNESS-167 AC-3 control: the step without its last line is reported" "$(h167_gone "$w")" "$(h167_all "$F")"
+
+w="${FX_STEP2[40]}"; FX_STEP2[40]="$w too"
+h167_case base-longer
+assert_eq "HARNESS-167 AC-3 control: a base line with more after it is reported" "$(h167_gone "$w")" "$(h167_all "$F")"
+
+w="${FX_STEP2[41]}"; FX_STEP2[41]="${FX_STEP2[40]}"; FX_STEP2[40]="$w"
+h167_case base-swapped
+assert_eq "HARNESS-167 AC-3 control: two base lines in the other order: the second is not after the first" \
+  "$(h167_gone "$w")" "$(h167_all "$F")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-4 controls: step 7 and the REVIEW paragraph with one thing changed"
+
+for i in "${!H167_STEP7[@]}"; do
+  unset "FX_STEP7[$i]"
+  h167_case "step7-without-$i"
+  assert_eq "HARNESS-167 AC-4 control: without step 7's line $((i + 1)), exactly the one line naming it" \
+    "$(h167_lacks 'GATES → REVIEW' "${H167_STEP7[$i]//\$1/F-GATES}")" "$(h167_all "$F")"
+done
+FX_TAIL=("${FX_TAIL[@]}" '' "${H167_STEP7[@]}"); FX_STEP7=()
+h167_case step7-late
+assert_eq "HARNESS-167 AC-4 control: step 7 after the paragraph that follows the list is out of place" \
+  "$H167_STEP7_PLACE" "$(h167_all "$F")"
+
+for i in "${!H167_READ[@]}"; do
+  unset "FX_READ[$i]"
+  h167_case "read-without-$i"
+  assert_eq "HARNESS-167 AC-4 control: without the REVIEW paragraph's line \`${H167_READ[$i]}\`, exactly the one line naming it" \
+    "$(h167_lacks 'REVIEW → DONE' "${H167_READ[$i]}")" "$(h167_all "$F")"
+done
+FX_READ=(); FX_TAIL=("${FX_TAIL[@]}" '' "${H167_READ[@]}")
+h167_case read-in-gates
+assert_eq "HARNESS-167 AC-4 control: the paragraph in the GATES block, which a story at REVIEW is not shown, lacks every line" \
+  "$(for l in "${H167_READ[@]}"; do h167_lacks 'REVIEW → DONE' "$l"; done)" "$(h167_all "$F")"
+FX_READ=(); FX_LAST=('' "${H167_READ[@]}" '')
+h167_case read-late
+assert_eq "HARNESS-167 AC-4 control: the paragraph after the one on PR feedback is out of place" "$H167_READ_PLACE" "$(h167_all "$F")"
+FX_READ=("${H167_READ[@]:0:5}" 'Unless the user is waiting,' "${H167_READ[@]:5}")
+h167_case read-extra
+assert_eq "HARNESS-167 AC-4 control: a line put inside the paragraph is reported" "$H167_READ_PLACE" "$(h167_all "$F")"
+FX_READ=("${H167_READ[@]}" 'Or call it ready anyway.')
+h167_case read-tail
+assert_eq "HARNESS-167 AC-4 control: a line added at the paragraph's end is reported" "$H167_READ_PLACE" "$(h167_all "$F")"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-5 controls: the sentence on who requires the check"
+
+unset 'FX_READ[12]'
+h167_case sentence-half
+FX_LAST=('' "$H167_SENTENCE" '')
+a="$F"; h167_case sentence-twice
+assert_eq "HARNESS-167 AC-5 control: the sentence without its second line is not there, and said a second time it is counted twice" \
+  "0 2" "$(h167_sentences "$a") $(h167_sentences "$F")"
+
 summary "procedure"

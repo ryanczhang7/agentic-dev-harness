@@ -2283,6 +2283,11 @@ H154_FAST_LAST='recorded: it is not a full run.'
 # measured, rounded up to the next hundred: GATES 14479 (13275 at 6751f37
 # + 1225) and rules 8377 (7144 + 1256). AC-5's 2,500 bytes per phase is the
 # bound that binds (the HARNESS-156 block below).
+#
+# HARNESS-167 (C-6, PO-8, decided by the user 2026-12-26): GATES is raised
+# again, 14500 to 15400. That story's step 2 gains the paragraph that leaves the
+# self-test to CI, and the block a step 7, 848 bytes; its measured 15327 is
+# rounded up to the next hundred (13275 + 2125). No other row moves.
 H154_CM_CEIL=11300
 H154_FILE_CEILS='.claude/agents/test-developer.md 13685 3b20e2f 17385
 .claude/agents/feature-developer.md 11040 fdaa67b 12240
@@ -2293,7 +2298,7 @@ H154_PART_CEILS='head 2301 fdaa67b 3801
 PLANNED 8649 fdaa67b 10149
 RED 2431 3b20e2f 3031
 GREEN 7297 fdaa67b 8797
-GATES 13275 6751f37 14500
+GATES 13275 6751f37 15400
 REVIEW 3102 fdaa67b 4602
 returns 3291 fdaa67b 4791
 rules 7144 6751f37 8400
@@ -2432,8 +2437,8 @@ $RULE_CONSUMERS" "$(count_lines "$RULE_CONSUMERS")
 $(while IFS= read -r l; do printf '%s\n' "${l% | *}"; done <<<"$RULE_ROWS")"
 assert_eq "C-2: H154_C2 and its trailing blank line are 16 lines and 781 bytes" \
   "16 781" "$(printf '%s\n\n' "$H154_C2" | awk 'END { print NR }') $(printf '%s\n\n' "$H154_C2" | wc -c | tr -d ' ')"
-assert_eq "C-6, HARNESS-155 C-6, HARNESS-156 C-6: three agent ceilings are their fdaa67b baseline + 1200 and six part ceilings their fdaa67b baseline + 1500; test-developer.md, lead-po.md and part RED are their 3b20e2f size + 3700, 3000 and 600; parts GATES and rules their 6751f37 size + 1225 and 1256" \
-  "3 6 | .claude/agents/test-developer.md 13685+3700 .claude/agents/lead-po.md 18749+3000 | RED 2431+600 | GATES 13275+1225 rules 7144+1256" \
+assert_eq "C-6, HARNESS-155 C-6, HARNESS-156 C-6: three agent ceilings are their fdaa67b baseline + 1200 and six part ceilings their fdaa67b baseline + 1500; test-developer.md, lead-po.md and part RED are their 3b20e2f size + 3700, 3000 and 600; parts GATES and rules their 6751f37 size + 2125 (HARNESS-167) and 1256" \
+  "3 6 | .claude/agents/test-developer.md 13685+3700 .claude/agents/lead-po.md 18749+3000 | RED 2431+600 | GATES 13275+2125 rules 7144+1256" \
   "$(awk '$3 == "fdaa67b" && $4 == $2 + 1200 { n++ } END { print n + 0 }' <<<"$H154_FILE_CEILS") $(awk '$3 == "fdaa67b" && $4 == $2 + 1500 { n++ } END { print n + 0 }' <<<"$H154_PART_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_FILE_CEILS") | $(awk '$3 == "3b20e2f" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_PART_CEILS") | $(awk '$3 == "6751f37" { printf "%s%s %d+%d", s, $1, $2, $4 - $2; s = " " }' <<<"$H154_PART_CEILS")"
 assert_eq "C-1: OTHER_ROWS' first trigger line is H154_TRIGGER, and names the skill" \
   "pointer | cm.two-stories | $H154_SKILL | $H154_TRIGGER" "${OTHER_ROWS%%$'\n'*}"
@@ -2877,6 +2882,10 @@ H156_KEPT=(cm.run.suites/1 po.orch.discovery/1 po.orch.required-gates/1)
 H156_PO_BASE=21519
 H156_PO_SAVE=9500
 H156_PHASE_GROW=2500
+# HARNESS-167 (C-6, PO-8, decided by the user 2026-12-26): a story at GATES is
+# shown 848 bytes more, 28787 to 29635 measured, past HARNESS-156's 28850,
+# so its bound, and no other phase's, is 850 higher: 29700.
+H167_GATES_GROW=850
 H156_PHASE_BASE='PLANNED 21724
 RED 15874
 GREEN 20771
@@ -2908,6 +2917,8 @@ h156_print() {
   if [ "$(head -c "${#RM_OPEN}" "$o")" = "$RM_OPEN" ]; then printf 'printed every block'; return 0; fi
   h154_bytes "$o"
 }
+# h156_grow <PHASE>   What the print for a story at <PHASE> may have grown by.
+h156_grow() { if [ "$1" = GATES ]; then printf '%d' "$((H156_PHASE_GROW + H167_GATES_GROW))"; else printf '%d' "$H156_PHASE_GROW"; fi; }
 # h156_paragraphs <text>   Its paragraphs (blank-line separated), each
 # normalised as rm_norm does, one per line.
 h156_paragraphs() {
@@ -2947,9 +2958,9 @@ assert_eq "C-2: po.worktrees has a pointer row with cm.two-stories' trigger line
   "pointer | po.worktrees | $H154_SKILL | $H154_TRIGGER" "$(grep '^pointer | po\.worktrees ' <<<"$OTHER_ROWS")"
 assert_eq "C-3: no changed row's needle holds \`\$1\` (the check reads each part with \`\$1\` made the story id)" \
   "" "$(awk -F ' [|] ' '$1 == "changed" && index($4, "$1") { print $2 }' <<<"$OTHER_ROWS")"
-assert_eq "C-6: the bounds are the baselines read out: lead-po.md $H156_PO_BASE - $H156_PO_SAVE = 12019, and each phase's print + $H156_PHASE_GROW" \
-  "12019 | PLANNED 24224 RED 18374 GREEN 23271 GATES 28850 REVIEW 18677" \
-  "$((H156_PO_BASE - H156_PO_SAVE)) | $(while read -r p b; do printf '%s%s %d' "${s-}" "$p" "$((b + H156_PHASE_GROW))"; s=' '; done <<<"$H156_PHASE_BASE")"
+assert_eq "C-6: the bounds are the baselines read out: lead-po.md $H156_PO_BASE - $H156_PO_SAVE = 12019, and each phase's print + $H156_PHASE_GROW, GATES $H167_GATES_GROW more (HARNESS-167)" \
+  "12019 | PLANNED 24224 RED 18374 GREEN 23271 GATES 29700 REVIEW 18677" \
+  "$((H156_PO_BASE - H156_PO_SAVE)) | $(while read -r p b; do printf '%s%s %d' "${s-}" "$p" "$((b + $(h156_grow "$p")))"; s=' '; done <<<"$H156_PHASE_BASE")"
 
 # ---------------------------------------------------------------------------
 describe "HARNESS-156 AC-1: the two sections are in the corpus"
@@ -3041,8 +3052,9 @@ assert_eq "AC-5: lead-po.md is at least $H156_PO_SAVE bytes smaller than its $H1
 h154_parts_root "$REPO_ROOT" "$WORK/h156-print"
 while read -r p b; do
   n="$(h156_print "$WORK/h156-print" "$p")"
-  assert_eq "AC-5: what procedure.sh prints for a story at $p grew by at most $H156_PHASE_GROW bytes over its $b when RED started (at most $((b + H156_PHASE_GROW)))" \
-    within "$(case "$n" in *[!0-9]*|'') printf '%s' "$n" ;; *) h154_within "$n" "$((b + H156_PHASE_GROW))" ;; esac)"
+  g="$(h156_grow "$p")"
+  assert_eq "AC-5: what procedure.sh prints for a story at $p grew by at most $g bytes over its $b when RED started (at most $((b + g)))" \
+    within "$(case "$n" in *[!0-9]*|'') printf '%s' "$n" ;; *) h154_within "$n" "$((b + g))" ;; esac)"
 done <<<"$H156_PHASE_BASE"
 
 # The control: both sections pasted whole into the `rules` part, after its
@@ -3056,7 +3068,7 @@ awk -v f="$WORK/h156-sections" '{ print } /^Rules for you as orchestrator:/ && !
 got=""
 while read -r p b; do
   n="$(h156_print "$d" "$p")"
-  case "$n" in *[!0-9]*|'') got="$got${got:+ }$p:$n" ;; *) [ "$n" -gt "$((b + H156_PHASE_GROW))" ] && got="$got${got:+ }$p:over" || got="$got${got:+ }$p:within" ;; esac
+  case "$n" in *[!0-9]*|'') got="$got${got:+ }$p:$n" ;; *) [ "$n" -gt "$((b + $(h156_grow "$p")))" ] && got="$got${got:+ }$p:over" || got="$got${got:+ }$p:within" ;; esac
 done <<<"$H156_PHASE_BASE"
 assert_eq "AC-5 control: a procedure with both sections pasted whole into the rules part is over the bound for every phase" \
   "PLANNED:over RED:over GREEN:over GATES:over REVIEW:over" "$got"
@@ -3080,5 +3092,39 @@ assert_eq "AC-6, C-7: each needle on a line with lead-po.md is one line per file
   "$(h156_oa_line .claude/b.md)
 $(h156_oa_line .claude/c.md)
 $(h156_oa_line scripts/a.sh)" "$(h156_oa "$d")"
+
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-167 AC-6: the two raised GATES bounds are bounds"
+
+# h167_padded <stub dir> <bytes>   The stub's procedure file is the real one
+# with its GATES block replaced by the marker line, one line of that many bytes,
+# its newline included, and a blank line, so neither control depends on how long
+# the real block is.
+h167_padded() {
+  awk -v n="$(($2 - 1))" '
+    /^\*\*GATES → REVIEW\.\*\*/ { print; printf "%*s\n\n", n, ""; skip = 1 }
+    /^\*\*REVIEW → DONE\.\*\*/ { skip = 0 }
+    !skip { print }' "$REPO_ROOT/$RM_PROC_MD" > "$1/$RM_PROC_MD"
+}
+h167_ceil="$(awk '$1 == "GATES" { print $4 }' <<<"$H154_PART_CEILS")"
+h167_bound="$(awk '$1 == "GATES" { print $2 }' <<<"$H156_PHASE_BASE")"; h167_bound="$((h167_bound + $(h156_grow GATES)))"
+d="$WORK/h167-ac6"; h154_parts_root "$REPO_ROOT" "$d"
+h167_padded "$d" 1
+bash "$d/$RM_PROC_SH" "$RM_STUB" --parts GATES > "$WORK/h167-part.out" 2>/dev/null
+n="$(h154_bytes "$WORK/h167-part.out")"; got=""
+for x in 1 0; do
+  h167_padded "$d" "$((h167_ceil - n + 1 + x))"
+  got="$got${got:+ | }$(h154_part_within "$d" GATES "$h167_ceil")"
+done
+assert_eq "AC-6 control: a GATES part of one byte over 15400 is over it, one of 15400 is within" \
+  "15401 bytes, over 15400 | within" "$got"
+h167_padded "$d" 1; n="$(h156_print "$d" GATES)"; got=""
+for x in 1 0; do
+  h167_padded "$d" "$((h167_bound - n + 1 + x))"
+  got="$got${got:+ | }$(h154_within "$(h156_print "$d" GATES)" "$h167_bound")"
+done
+assert_eq "AC-6 control: a GATES print of one byte over 29700 is over it, one of 29700 is within" \
+  "29701 bytes, over 29700 | within" "$got"
 
 summary "rules-trim"
