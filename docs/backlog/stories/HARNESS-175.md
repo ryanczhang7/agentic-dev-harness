@@ -4,8 +4,8 @@ title: check-boundaries judges each deferred verification, not the section as a 
 slug: check-boundaries-judges-each-deferred-ve
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-175-check-boundaries-judges-each-deferred-ve
 depends_on: []      # none: HARNESS-165 to 168 are DONE and no other story is open (Notes)
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, scripts/new-story.sh, .claude/tests/new-story.test.sh, .claude/skills/story-authoring/reference/sections.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1552,3 +1552,4 @@ answers here before the story leaves PLANNED.
 
 - GATES, after the return (2026-12-26): GREEN's full gate run stands, tree 737fb59d296aa3a1372c20ccc0e44221904b95f8; not run again. `mutate.sh --check` clean after DV-1 and DV-2.
 - Self-test left to CI at GATES → REVIEW (2026-12-26): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- selftest-windows (2026-12-27): success on 247e531d6fd2363d4aee883eb865df0fc3e5bfa3, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52071080238, 24m48s, 22 harness suite(s) passed.
