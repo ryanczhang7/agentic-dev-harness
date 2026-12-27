@@ -4,8 +4,8 @@ title: check-boundaries judges each deferred verification, not the section as a 
 slug: check-boundaries-judges-each-deferred-ve
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-175-check-boundaries-judges-each-deferred-ve
 depends_on: []      # none: HARNESS-165 to 168 are DONE and no other story is open (Notes)
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, scripts/new-story.sh, .claude/tests/new-story.test.sh, .claude/skills/story-authoring/reference/sections.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -510,19 +510,20 @@ heading" false and changes nothing else. `mutate.sh` exits 3 and runs
 nothing when an expression changes nothing. Paste the failing
 assertions and the restore line directly below this paragraph.
 
-**Result, DV-1 (GATES, 2026-12-26):** as predicted. AC-1's first assertion
-is red, with the 20 others that were red in RED and no more: `boundaries`
-767 passed, 21 failed, RED's own count. Restored byte for byte.
+**Result, DV-1 (GATES, 2026-12-26, on the code after the return to RED):**
+AC-1's first assertion is red, as predicted. 27 fail in all: the 21 of the
+first RED and six of R-1's and R-2's. (Before the return: 21 of 788.)
+Restored byte for byte.
 
     bash scripts/mutate.sh scripts/check-boundaries.sh 's/^if \[ -n "\$dv_ids" \]; then$/if false; then/' -- bash scripts/selftest.sh boundaries
     FAIL AC-1: DV-1's result does not discharge DV-2, and DV-2 alone is refused
     FAIL AC-1: and that is what fails the run
     FAIL AC-1: DV-1's waiver does not waive DV-2, and DV-2 alone is refused
     FAIL AC-2: DV-1's owner does not own DV-2, and DV-2 alone is refused
+    FAIL AC-3 (R-1): a heading quoted inside a closed fence heads nothing: ten entries, nothing refused
     FAIL AC-6: at DONE the same entry is refused, and nothing is noted
-    boundaries: 767 passed, 21 failed
+    boundaries: 776 passed, 27 failed
     === mutate: command exited 1; restored (verified byte-for-byte) ===
-      659: if [ -n "$dv_ids" ]; then
 
 **DV-2. The rule, against a real story of this tree.** The fixtures
 are sections I wrote. `docs/backlog/stories/HARNESS-164.md` is a real
@@ -555,7 +556,9 @@ spelling this tree uses: stop and return it. **Owner: GATES.** Paste
 (a)'s 3h lines and (b)'s output with the restore line directly below
 this paragraph.
 
-**Result, DV-2 (GATES, 2026-12-26):** as predicted. Both runs exit 1 on
+**Result, DV-2 (GATES, 2026-12-26; both run again on the code after the
+return to RED, with the same lines):** as predicted. Both runs
+exit 1 on
 HARNESS-164's stale gate record, so the evidence is the lines: one `FAIL`
 in (a), two in (b). (a), block 3h's lines, no note:
 
@@ -634,6 +637,7 @@ name, below the table.
 - DIFF-REVIEW, round 1 (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. `Verdict: fix 1 first.`, three findings, all RED.
 - RED, the return for R-1 to R-3 (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override.
 - GREEN, after the return (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override.
+- DIFF-REVIEW, round 2 (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. `Verdict: Ship.`, one Should-fix, RED.
 ## Out of scope
 
 - **A block written at PLANNED inside an entry.** A command the PO
@@ -1235,6 +1239,57 @@ Not checked: mawk or busybox awk (only gawk 5.4.1 here; the Ubuntu CI run on the
 
 Verdict: fix 1 first.
 
+### Round 2
+
+What this change does: Block 3h of `scripts/check-boundaries.sh` splits `## Deferred verifications` into entries at each line that begins `**DV-<n>` and asks each entry for its own owner and its own result or waiver. An entry owned by REVIEW with no result is noted at REVIEW and refused at DONE. Since round 1 the splitter also tracks fences (blocks opened and closed by a line of three or more backticks or tildes): a heading quoted inside a closed fence starts no entry, a fence never closed is refused with a line of its own, and a comment opener that is never closed no longer hides later entries.
+
+Round 1's three findings are fixed, and the tests for them can fail. I extracted block 3h and the predicates from the clone's script into a rig, ran the suite's own R-1 and R-2 fixtures through it, and applied twelve one-line mutations to the new awk. Ten changed the pinned output; two did not (finding 1, and the carriage-return case under "Not checked").
+
+**Should fix:**
+
+1. **The "words after a closing run" refusal has no test that fails without it** (`.claude/tests/boundaries.test.sh`, the fixture for "a fence never closed is refused when a later entry's fence with words after it would seem to close it"; `scripts/check-boundaries.sh:670`)
+   - **What this is:** The second arm of C-1.7's refusal. Inside an open fence, a run that would close it but has words after it (` ```console `) sets `reopened`, and the section is refused.
+   - **Problem:** The fixture named for this arm ends with a bare ` ``` ` line after ` x three`. That line opens a third fence which is still open at the end of the section, so the other arm (`w` non-zero) refuses it anyway. With `reopened = 1` changed to `reopened = 0` every R-1 and R-2 fixture printed the same lines. The arm does real work, reproduced with the fixture's last line removed:
+
+         **DV-1. a.** Owner: GATES.
+
+         ```
+          x one
+
+         **DV-2. b.**
+
+         **DV-3. c.** Owner: GATES.
+
+         ```console
+          x three
+
+     Real script: the fence `FAIL`. Arm removed: `ok    ## Deferred verifications carries a result or a waiver for its 1 entry`, with DV-2 and DV-3 never judged.
+   - **Fix:** In `.claude/tests/boundaries.test.sh`, delete the closing ` ``` ` line from that fixture, so the count of fence lines is even and only `reopened` can refuse it. No assertion is added, so `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` do not move. Earn it with one mutation: `bash scripts/mutate.sh scripts/check-boundaries.sh 's/) reopened = 1$/) reopened = 0/' -- bash scripts/selftest.sh boundaries`. No change to `scripts/check-boundaries.sh`.
+   - **If we skip it:** Someone simplifying the fence loop can drop the arm, the suite stays green, and two unclosed fences (the second with a language word) hide the entries between them in silence. That is one step wider than the limit C-1 declares.
+   - **Route:** RED
+
+Classification of the paths the Fix names (`bash scripts/classify.sh`, in the clone): `.claude/tests/boundaries.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh` and `scripts/check-boundaries.sh` are all `harness`.
+
+What I checked and found sound, so the orchestrator need not re-ask:
+- **Round 1, finding 1:** Its two reproductions are now refused. A shorter run, a run of the other character and a fence inside a comment are each pinned by a fixture that a mutation turned red.
+- **Round 1, finding 2:** An unclosed comment opener hides no later entry (count 4 in the fixture). Putting the old cut back changes 10 pinned lines.
+- **Round 1, finding 3:** `sections.md` and the template carry the two spellings in backticks. Raw they read correctly, and rendered the code spans keep `<n>`.
+- **Real sections:** I ran the block over all 175 stories in the clone. None gets the fence refusal. Stories refused for a missing owner or result are the "stories on main" item under Out of scope.
+- **This story's section:** As committed it prints both `ok` lines for 2 entries at REVIEW.
+- **Fence spellings:** Fences in list items, `~~~` inside backticks, a comment inside a fence, CRLF with a REVIEW note, and an empty section all behave as C-1 says.
+- **False refusals:** Three shapes are refused although a person might write them: an indented block quoting one fence line, a one-line ` ```code``` ` span at the start of a line, and a same-length fence pasted inside another. The message's "indented or not" and "put it in a longer fence" tell the author what to do.
+- **Silent passes:** I found two, both reproduced and both rare, and neither is raised as a finding.
+  - Two indented blocks that each quote an odd number of fence lines hide the entries between them. This is C-1's declared pairing limit reached through indented text; no `## Deferred verifications` in the tree has an indented fence line.
+  - A wrapped prose line that happens to begin `**DV-2**` is a heading by C-1.1, so a block below it counts for DV-2. No section in the tree has a `**DV-` line in mid-paragraph.
+- **Comment pairing:** A `<!--` quoted in one entry's fence, with a real comment further down, is refused as an unclosed fence. It fails closed, but the message does not mention comments. It is inside the limit C-1 declares.
+- **Fail-closed paths:** After the fence refusal `dv` and `dv_ids` are emptied and used nowhere later, so nothing else is printed; leaving `dv` set changes 8 pinned lines. `id` is used only in the two loops. The scratch files match the exit trap's glob, and the directory was empty after every run.
+- **Other guards:** `check-sigpipe.sh` and `check-grep-count.sh` report 0 findings, and line 810 is the `ph_at=` line `sigpipe.test.sh` names. Floors read 803 and 84 in both files, and VERSION is 190.
+- **mawk, by reading:** The new awk uses only constructs the script already runs under CI's awk or that are plain POSIX: `[[:space:]]`, `match` and `RLENGTH`, `in`, `split("", x)`, and ` ? ? ?` in place of an interval.
+
+Not checked: mawk itself (only gawk 5.4.1 here), so the PR's Ubuntu run is the first evidence. The carriage-return half of the closer rule is also unproven locally: narrowing `[^[:space:]]` to `[^ \t]` changed nothing here, because Git Bash's awk drops the carriage return, as the suite's own comment says. I did not run the `boundaries` suite, as instructed; the mutations ran on the extracted block with the suite's fixtures.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1492,3 +1547,8 @@ answers here before the story leaves PLANNED.
 **The return to RED, verified (2026-12-26).** `attest.sh check` answered `fresh` for all three closing runs, so none was repeated: `boundaries` 791 passed, 12 failed; `new-story` 82 and 2; `floors` 9 and 0; the other three suites pass. The 14 failures are the ones pasted under R-1 to R-3 and no others. The orchestrator's claim that the review's narrower fix leaves holes was put to RED as a claim, and was confirmed on a clone in four cases. DV-1's result was taken on the code before this return; it is run again at GATES.
 
 **GREEN after the return, verified (2026-12-26).** The diff was read whole; `attest.sh check` answered `fresh`, `exit: 0` for all three closing runs, so none was repeated: `boundaries` 803, `new-story` 84, `floors` 9, `sigpipe` 91, `grep-count` 38, `shipped-docs` 27, `lib` 356, all 0 failed. The six control values match. The dispatch also ran the splitter before and after over all 175 story files: the same ids and entry texts, and no story refused for a fence. When the splitter's awk itself fails, the block goes on to judge whatever ids came out, so an `ok` may follow the `could not split` line; the run still exits 1.
+
+**Round 2's finding is declined here and goes to the follow-up story (F-1), 2026-12-26.** The refusal of a closing run with words after it works; what is missing is a test that fails without it, because its fixture is also refused for a fence still open at the end. The handoff's table row "a fence opened inside another is let pass, 1 fails" was measured on RED's prototype and does not hold for the shipped awk by the review's rig. The follow-up owes: that fixture's last fence line deleted, and `s/) reopened = 1$/) reopened = 0/` on `scripts/check-boundaries.sh` seen to turn it red.
+
+- GATES, after the return (2026-12-26): GREEN's full gate run stands, tree 737fb59d296aa3a1372c20ccc0e44221904b95f8; not run again. `mutate.sh --check` clean after DV-1 and DV-2.
+- Self-test left to CI at GATES → REVIEW (2026-12-26): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
