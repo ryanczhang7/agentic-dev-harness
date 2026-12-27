@@ -5,7 +5,7 @@ slug: check-boundaries-judges-each-deferred-ve
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-175-check-boundaries-judges-each-deferred-ve
 depends_on: []      # none: HARNESS-165 to 168 are DONE and no other story is open (Notes)
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, scripts/new-story.sh, .claude/tests/new-story.test.sh, .claude/skills/story-authoring/reference/sections.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -633,6 +633,7 @@ name, below the table.
 - GREEN (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 - DIFF-REVIEW, round 1 (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. `Verdict: fix 1 first.`, three findings, all RED.
 - RED, the return for R-1 to R-3 (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override.
+- GREEN, after the return (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override.
 ## Out of scope
 
 - **A block written at PLANNED inside an entry.** A command the PO
@@ -1238,9 +1239,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-27T04:53:14Z
-    commit: 5e89c26 (working tree had uncommitted changes)
-    tree:   33567a7ba196fcae717745fafbcc5816b515e434
+    run:    2026-12-27T06:33:01Z
+    commit: 1b3b833 (working tree had uncommitted changes)
+    tree:   737fb59d296aa3a1372c20ccc0e44221904b95f8
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -1489,3 +1490,5 @@ answers here before the story leaves PLANNED.
 - Self-test left to CI at GATES → REVIEW (2026-12-26): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 
 **The return to RED, verified (2026-12-26).** `attest.sh check` answered `fresh` for all three closing runs, so none was repeated: `boundaries` 791 passed, 12 failed; `new-story` 82 and 2; `floors` 9 and 0; the other three suites pass. The 14 failures are the ones pasted under R-1 to R-3 and no others. The orchestrator's claim that the review's narrower fix leaves holes was put to RED as a claim, and was confirmed on a clone in four cases. DV-1's result was taken on the code before this return; it is run again at GATES.
+
+**GREEN after the return, verified (2026-12-26).** The diff was read whole; `attest.sh check` answered `fresh`, `exit: 0` for all three closing runs, so none was repeated: `boundaries` 803, `new-story` 84, `floors` 9, `sigpipe` 91, `grep-count` 38, `shipped-docs` 27, `lib` 356, all 0 failed. The six control values match. The dispatch also ran the splitter before and after over all 175 story files: the same ids and entry texts, and no story refused for a fence. When the splitter's awk itself fails, the block goes on to judge whatever ids came out, so an `ok` may follow the `could not split` line; the run still exits 1.

@@ -619,31 +619,56 @@ done
 # the next such line; what is above the first is no entry's. One owned by REVIEW
 # with no result is noted at REVIEW, where the result may need the open pull
 # request, and refused at DONE. A section with no such heading is judged whole.
+#
+# A line inside a closed fence is content, so a pasted heading starts no entry:
+# the rest of the fence, its closing line included, would be that entry's result.
+# A fence never closed is refused where the section has a heading, because which
+# lines are inside it, and so whose they are, cannot be told.
 
-# owned_by_review   has_owner with REVIEW as the only phase, for an entry's text,
-# which has no comments left in it.
+# owned_by_review   has_owner with REVIEW as the only phase, for an entry's text.
+# Closed comments are gone from it; one never closed cuts it, as in has_owner.
 owned_by_review() {
   awk '{ s = s $0 "\n" }
-       END { exit (tolower(s) ~ /(^|[^a-z])owner[^a-z]*:?[^a-z]*review([^a-z]|$)/) ? 0 : 1 }'
+       END {
+         if ((i = index(s, "<!--")) > 0) s = substr(s, 1, i - 1)
+         exit (tolower(s) ~ /(^|[^a-z])owner[^a-z]*:?[^a-z]*review([^a-z]|$)/) ? 0 : 1
+       }'
 }
 
 dv="$(section "$sfile" "Deferred verifications")"
-# One awk: comments go first, from the whole section, then each entry's text goes
-# to <dvf>.<id> (an entry can be larger than an argument may be), and the ids to
-# stdout in the order they are first headed. ` ? ? ?`, not ` {0,3}`: mawk, CI's
-# awk, may read an interval literally.
+# One awk: closed comments go first, from the whole section (an opener never closed
+# is text here, or it would hide the entries after it). Then the fences and the
+# headings outside them are found, and each entry's text goes to <dvf>.<id> (an
+# entry can be larger than an argument may be), and the ids to stdout in the order
+# they are first headed. A fence to refuse is the one word FENCE instead, and no
+# file; an awk that died is its exit status. ` ? ? ?`, not ` {0,3}`: mawk, CI's
+# awk, may read an interval literally. A closer ends in [[:space:]]: a CRLF file's
+# has a carriage return there.
 dvf=".claude/state/check-boundaries/dv-$$"
 dv_ids="$(printf '%s\n' "$dv" | awk -v out="$dvf" '
   { s = s $0 "\n" }
   END {
     while ((i = index(s, "<!--")) > 0) {
       r = substr(s, i); j = index(r, "-->")
-      if (j == 0) { s = substr(s, 1, i - 1); break }
+      if (j == 0) break
       s = substr(s, 1, i - 1) substr(r, j + 3)
     }
     n = split(s, line, "\n")
+    # c and w: the character and length of the open fence, w = 0 outside one.
     for (k = 1; k <= n; k++) {
-      if (line[k] ~ /^ ? ? ?(-[ \t]*)?\*\*DV-[0-9]/) {
+      if (line[k] ~ /^ ? ? ?(-[[:space:]]*)?\*\*DV-[0-9]/) { any = 1; if (!w) head[k] = 1 }
+      if (line[k] !~ /^[[:space:]]*(```|~~~)/) continue
+      rest = line[k]; sub(/^[[:space:]]+/, "", rest)
+      if (rest ~ /^`/) match(rest, /^`+/); else match(rest, /^~+/)
+      if (!w) { c = substr(rest, 1, 1); w = RLENGTH }
+      else if (substr(rest, 1, 1) == c && RLENGTH >= w) {
+        if (substr(rest, RLENGTH + 1) ~ /[^[:space:]]/) reopened = 1
+        w = 0
+      }
+    }
+    if ((w || reopened) && any) { print "FENCE"; exit }
+    for (k = 1; k <= n; k++) {
+      if (k in head) {
         split("", named); m = 0
         bold = line[k]; sub(/^[^*]*\*\*/, "", bold)
         if ((j = index(bold, "**")) > 0) bold = substr(bold, 1, j - 1)
@@ -656,6 +681,10 @@ dv_ids="$(printf '%s\n' "$dv" | awk -v out="$dvf" '
       for (j = 1; j <= m; j++) print line[k] > (out "." run[j])
     }
   }')" || problem "story $sid: could not split ## Deferred verifications into its entries"
+if [ "$dv_ids" = "FENCE" ]; then
+  problem "story $sid: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line is cannot be told and no entry was judged. A fence is opened by a line that begins, indented or not, with three or more backticks or tildes, and closed by a later line of nothing but the same character, at least as many of them. A line that begins '## ' ends the section, inside a fence too: put a space in front of a pasted one. Close the fence; where the pasted text has fence lines of its own, put it in a longer fence."
+  dv_ids=""; dv=""   # nothing below judges the section
+fi
 if [ -n "$dv_ids" ]; then
   dv_ok=1
   for id in $dv_ids; do
