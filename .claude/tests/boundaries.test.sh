@@ -152,10 +152,13 @@ dv_done() { # <k>
 # dv_body [<tag>...]   A section on stdin, with some lines taken out. A line
 # `@<tag> text` is `text`, and is dropped where <tag> is an argument;
 # `@-<tag> text` is the opposite, there only where <tag> is an argument. `@T `
-# is a tab, which no editor can then turn into spaces.
+# is a tab, which no editor can then turn into spaces, and `@E text` is `text`
+# with a space, a tab and a carriage return after it. (Git Bash's awk drops the
+# last on reading, so only a run elsewhere, CI's for one, sees it.)
 dv_body() {
   awk -v drop=" $* " '
     /^@T / { print "\t" substr($0, 4); next }
+    /^@E / { print substr($0, 4) " \t\r"; next }
     /^@-?[0-9]+/ {
       t = $0; sub(/ .*/, "", t); rest = substr($0, length(t) + 2); t = substr(t, 2)
       neg = (substr(t, 1, 1) == "-"); if (neg) t = substr(t, 2)
@@ -2211,9 +2214,6 @@ DV-9: run at GATES.
 @T **DV-10. Led by a tab.**
 
 @1     **DV-11. Four spaces: a line of the pasted result.**
-
-<!-- never closed
-**DV-13. Owner: GATES.
 BODY
 }
 dv_mentions | story_on_branch spike
@@ -2226,6 +2226,242 @@ dv_mentions 1 | story_on_branch spike
 run_boundaries
 dv_says "AC-3: control: the same section without DV-1's result is refused naming DV-1 and no other" \
   "$DV_OWNED" "$(dv_no_result DV-1)"
+
+# Return to RED, R-1. A heading-shaped line inside a closed fence is what was
+# pasted, not a heading: it starts no entry and ends none, and the id it quotes
+# gets nothing of what is around it. Each odd entry quotes the even one after
+# it, whose own owner or result a tag takes away, and each fence has a line
+# that a careless reader takes for its end just above the quoted heading: the
+# other character (DV-5), fewer of them (DV-7), fewer with words after (DV-9).
+# DV-9's owner stands after its fence, and DV-99 is another story's.
+dv_quoted() { # [<tag to drop>...]
+  dv_body "$@" <<'BODY'
+## Deferred verifications
+
+<!-- A fence in a comment is no fence:
+```
+-->
+
+**DV-1. Quotes the entry after it.** Owner: GATES.
+
+```
+report said:
+**DV-2** is still owed.
+```
+
+**DV-2. b.** Owner: GATES.
+
+@2     x two
+
+**DV-4. Headed before the paste that quotes it.** Owner: GATES.
+
+@4     x four
+
+**DV-3. Has its result further down.** Owner: GATES.
+
+**DV-3, run at GATES:**
+
+@E ```console
+**DV-4** is still owed, and so is
+**DV-99. Another story's.**
+@E ```
+
+**DV-5. A pasted diff.** Owner: GATES.
+
+  ~~~ diff
+ ```sh
+-**DV-6. What it said.**
++**DV-6. What it says.**
+~~~~~
+
+**DV-6. f.** Owner: GATES.
+
+@6     x six
+
+**DV-7. A pasted entry, whole.** Owner: GATES.
+
+     ````
+```
+**DV-8. h.** Owner: GATES. WAIVED - in the paste.
+
+    x eight, in the paste
+     ````
+
+    x seven
+
+@8 **DV-8. h.** Owner: GATES.
+@-8 **DV-8. h.** RED cannot run this.
+
+@8     x eight
+
+**DV-9. Its owner is below its fence.**
+
+````
+```text
+**DV-10** is still owed.
+````
+
+Owner: GATES.
+
+**DV-10. j.** Owner: GATES.
+
+@10     x ten
+BODY
+}
+dv_quoted | story_on_branch spike
+run_boundaries
+dv_says "AC-3 (R-1): a heading quoted inside a closed fence heads nothing: ten entries, nothing refused" \
+  "$DV_OWNED" "$(dv_done 10)"
+dv_exit "AC-3 (R-1): and that run is clean" 0
+
+dv_quoted 2 4 6 8 10 | story_on_branch spike
+run_boundaries
+dv_says "AC-1, AC-2 (R-1): an entry quoted in another's pasted output gets no owner, block or waiver from it: the five quoted are refused and no other" \
+  "$(dv_no_owner DV-8)" "$(dv_no_result DV-2)" "$(dv_no_result DV-4)" "$(dv_no_result DV-6)" "$(dv_no_result DV-8)" "$(dv_no_result DV-10)"
+dv_exit "AC-1, AC-2 (R-1): and that is what fails the run" 1
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+1. **The probe.** Owner: GATES.
+
+```
+**DV-1** is still owed.
+```
+BODY
+run_boundaries
+dv_says "AC-4 (R-1): a section whose only heading is quoted in a closed fence has no entry heading, and is judged whole" \
+  "$DV_OWNED" "ok    ## Deferred verifications carries its result"
+
+# A fence nobody closed would hide every entry after it, so it is refused, and
+# nothing else is said: whose a line is cannot be told. DV-2 is complete in the
+# first; in the second a `## ` line cuts the section short inside a fence that
+# looks closed, and DV-2 is never seen; in the fourth no heading is outside.
+dv_open="FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line is cannot be told and no entry was judged. A fence is opened by a line that begins, indented or not, with three or more backticks or tildes, and closed by a later line of nothing but the same character, at least as many of them. A line that begins '## ' ends the section, inside a fence too: put a space in front of a pasted one. Close the fence; where the pasted text has fence lines of its own, put it in a longer fence."
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-1. a.** Owner: GATES.
+
+```
+ x one
+
+**DV-2. b.** Owner: GATES.
+
+    x two
+BODY
+run_boundaries
+dv_says "AC-1 (R-1): a fence that is never closed is refused, and hides no entry in silence" "$dv_open"
+dv_exit "AC-1 (R-1): and that is what fails the run" 1
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-1. a.** Owner: GATES.
+
+```
+ x one
+
+**DV-2. b.**
+
+**DV-3. c.** Owner: GATES.
+
+```console
+ x three
+```
+BODY
+run_boundaries
+dv_says "AC-1 (R-1): a fence never closed is refused when a later entry's fence with words after it would seem to close it" "$dv_open"
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-1. a.** Owner: GATES.
+
+```
+## A heading in the pasted report
+```
+
+**DV-2. b.**
+BODY
+run_boundaries
+dv_says "AC-1 (R-1): a '## ' line inside a fence cuts the section short, and that is refused as a fence never closed" "$dv_open"
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+Both were run as
+
+```
+bash scripts/task.sh test
+
+**DV-1. a.** Owner: GATES.
+
+    x one
+
+**DV-2. b.** Owner: GATES.
+
+    x two
+BODY
+run_boundaries
+dv_says "AC-1 (R-1): a fence opened above the first heading and never closed is refused, not judged whole" "$dv_open"
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+1. **The probe.** Owner: GATES.
+
+```
+ x the rule, against a real story
+BODY
+run_boundaries
+dv_says "AC-4 (R-1): control: with no heading at all, a fence never closed changes nothing" \
+  "$DV_OWNED" "ok    ## Deferred verifications carries its result"
+
+# Return to RED, R-2. A comment opener with no closer - quoted in inline code,
+# say - hides no later entry. Inside its own entry the predicates still stop at
+# it, all four questions alike: DV-4's second owner and its block are below one.
+dv_opener() { # [<tag to drop>...]
+  dv_body "$@" <<'BODY'
+## Deferred verifications
+
+**DV-1. a.** Owner: GATES.
+
+    x one
+
+Nothing inside an HTML comment (`<!--`) counts.
+
+**DV-2. b.** Owner: GATES.
+
+@2     x two
+
+@3 **DV-3. c.** Owner: GATES.
+@-3 **DV-3. c.** RED cannot run this.
+
+@3     x three
+
+**DV-4. d.** Owner: GATES.
+
+@4     x four
+
+<!-- never closed
+
+Owner: REVIEW.
+
+    x below the opener
+BODY
+}
+dv_opener | story_on_branch spike
+run_boundaries
+dv_says "AC-3 (R-2): a comment opener that is never closed hides no later entry: the count is 4" \
+  "$DV_OWNED" "$(dv_done 4)"
+dv_exit "AC-3 (R-2): and that run is clean" 0
+
+dv_opener 2 3 4 | story_on_branch spike
+run_boundaries
+dv_says "AC-1, AC-2 (R-2): entries after an unclosed comment opener are judged, and what is below one in its own entry still counts for nothing" \
+  "$(dv_no_owner DV-3)" "$(dv_no_result DV-2)" "$(dv_no_result DV-3)" "$(dv_no_result DV-4)"
+dv_exit "AC-1, AC-2 (R-2): and that is what fails the run" 1
 
 # AC-6. The result of an entry owned by REVIEW may need the open pull request.
 dv_review() { # [<tag to drop>...]

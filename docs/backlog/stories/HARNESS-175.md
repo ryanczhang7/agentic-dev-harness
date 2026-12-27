@@ -5,7 +5,7 @@ slug: check-boundaries-judges-each-deferred-ve
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-175-check-boundaries-judges-each-deferred-ve
 depends_on: []      # none: HARNESS-165 to 168 are DONE and no other story is open (Notes)
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, scripts/new-story.sh, .claude/tests/new-story.test.sh, .claude/skills/story-authoring/reference/sections.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -206,9 +206,13 @@ for the recommended answer to a question returned to the user
 (`## Notes`, Q-1, which lists what each other answer changes).
 
 **C-1. What an entry is.** Block 3h of `scripts/check-boundaries.sh`
-reads `section "$sfile" "Deferred verifications"`, as today. With HTML
-comments removed the way the three predicates remove them (the whole
-text, an unterminated comment taking the rest):
+reads `section "$sfile" "Deferred verifications"`, as today. Closed HTML
+comments are removed first, from the whole section, as the three
+predicates remove them. An opener with no closer after it is ordinary
+text here and hides no later entry. (*Amended in RED's return, R-2: it
+used to take the rest of the section, entries included.*) The predicates
+are unchanged and still stop at it, so within its own entry it hides
+what follows from them; that fails closed. Then:
 
 1. **An entry heading** is a line that matches
    `^ {0,3}(-[[:space:]]*)?\*\*DV-[0-9]+`: none to three spaces, an
@@ -240,13 +244,28 @@ text, an unterminated comment taking the rest):
    section has an entry heading.
 6. **The entries** are the distinct ids, in order of first heading;
    `<k>` is how many.
-7. **Fences are not tracked.** A line inside a fence that matches 1 is
-   a heading. That fails closed: a quoted heading either extends an
-   entry that exists or makes one that is then asked for an owner and a
-   result. Tracking fences would let one unclosed fence hide every
-   later entry.
+7. **A line inside a closed fence is content.** It starts no entry and
+   ends none, whatever it looks like: it is text of the entry the fence
+   is in, as is what follows the fence, and an id it quotes gets no
+   owner, block or waiver from any of it. (*Amended in RED's return,
+   R-1: fences were untracked, which failed open.*)
+   - *Opener:* outside a fence, a line `has_pasted_output` calls a
+     fence, `^[[:space:]]*(```|~~~)`. Any indentation counts, and
+     anything may follow the run of characters.
+   - *Closer:* a later line that is, after any blanks, a run of the same
+     character at least as long as the opener's, and then nothing but
+     `[[:space:]]`. That class and not `[ \t]`: a CRLF file's closer
+     ends in a carriage return. A run of the other character, or a
+     shorter one, is content, with words after it or not.
+   - *Refused:* a fence still open at the end of the section, or a run
+     that would close one but has words after it (it opens another, so
+     the first was never closed). Where any line of the section matches
+     1's expression, inside a fence or not, that is C-2's fence line and
+     no entry is judged. A `## ` line inside a fence ends the section
+     (`section` does not track fences), so it is refused this way too.
 8. **No entry heading at all:** the section is judged whole, as today
-   (C-3).
+   (C-3). That includes one whose only heading-shaped lines are inside
+   closed fences (R-1).
 
 Each entry's text is put to the three predicates that exist,
 `has_owner`, `has_pasted_output` and `has_waiver`, unchanged: the same
@@ -254,12 +273,21 @@ regular expressions, the same answer for the same text. This story
 changes what they are given, not what they accept.
 
 **[Q-1] An entry is owned by REVIEW** when its text, comments removed
-and lowercased, matches
+as the predicates remove them (*R-2: an opener with no closer can now be
+in it, and cuts it there*) and lowercased, matches
 `(^|[^a-z])owner[^a-z]*:?[^a-z]*review([^a-z]|$)`: `has_owner`'s
 expression with `review` as the only phase. `Owner: GATES, checked
 again at REVIEW` does not match; an entry that declares both `Owner:
 GATES` and `Owner: REVIEW` does. It is asked of an entry only, never of
 a section with no entry heading.
+
+Declared limits (R-1, R-2). Two fences that are both never closed, the
+second a bare run of the same character, pair up and hide a heading
+between them; only the count says so. A line of three backticks that
+ends its own code on the same line is an opener, as it is to
+`has_pasted_output`. A comment opener quoted in one entry pairs with any
+closer below it, a real comment's included, and takes the lines between,
+entries too.
 
 What this does not catch, by design (Out of scope has each): a
 paragraph after the last entry is that entry's text, so a budget
@@ -274,13 +302,23 @@ without `**`) is never an entry, so an entry headed `### DV-1` or
 the story id, `<id>` an entry id such as `DV-2`, and `<BLOCK_RULE>` the
 clause 3g and 3h share today, byte for byte (`BLOCK_RULE` in
 `.claude/tests/boundaries.test.sh`, line 101). The third line is printed
-through `note`, so it begins with two spaces:
+through `note`, so it begins with two spaces. The fence line, first, was
+added in RED's return (R-1); it is printed alone:
+
+    FAIL  story <sid>: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line is cannot be told and no entry was judged. A fence is opened by a line that begins, indented or not, with three or more backticks or tildes, and closed by a later line of nothing but the same character, at least as many of them. A line that begins '## ' ends the section, inside a fence too: put a space in front of a pasted one. Close the fence; where the pasted text has fence lines of its own, put it in a longer fence.
+
+The others, where every fence is closed:
 
     ok    ## Deferred verifications names the phase that owns each entry
     FAIL  story <sid>: ## Deferred verifications: <id> does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that entry, on or below a line that begins **<id>. An owner declared in another entry, or above the first entry, does not count: each entry is judged by itself.
       ## Deferred verifications: <id> is owned by REVIEW and has no result yet. That is not refused while the story is at REVIEW, where the result may need the open pull request; it is refused once the story is DONE. Paste the result below a line that begins **<id>, or write WAIVED with the reason in that entry, in the story's next commit.
     ok    ## Deferred verifications carries a result or a waiver for each of its <k> entries
     FAIL  story <sid>: ## Deferred verifications: <id> has no result and no waiver. What counts as a result is the shape, not the words: <BLOCK_RULE> Paste the output as such a block below a line that begins **<id> - what was mutated and what failed - or write WAIVED with the reason in that entry. A result or a waiver in another entry, or above the first entry, does not count: each entry is judged by itself.
+
+Where a fence is refused (C-1, 7), the fence line is the only line
+of this block: no `ok`, no note and no other `FAIL`, because which entry
+a line belongs to is not known. It goes through `problem`. In every other
+case:
 
 The first `ok` line is today's text, unchanged, and is printed when
 every entry declares an owner. Otherwise one owner `FAIL` per entry
@@ -309,6 +347,10 @@ waiver" keeps its words. Nothing is printed for an absent section or
 one with no content. No note is ever printed here: a section with no
 entry heading that names REVIEW as its owner is refused at REVIEW as
 today.
+
+C-3 did not move in RED's return: an unterminated comment opener still
+takes the rest of a section judged whole, and a fence never closed there
+is still a result.
 
 **C-4. Callers and holders, checked against the tree at `cd03738` on
 2026-12-26.** RED's handoff states it checked this list against the
@@ -370,8 +412,12 @@ and in the `## Deferred verifications` part of
 `.claude/skills/story-authoring/reference/sections.md`, wrapped to
 each file's width, two sentences, the second **[Q-1]**:
 
-    Head each entry with a line that begins **DV-<n> (or - **DV-<n>), and paste its result inside that entry, or below a later line that begins the same way. check-boundaries.sh judges each entry by itself: an owner, a result or a waiver under another entry's heading, or above the first one, counts for nothing.
+    Head each entry with a line that begins `**DV-<n>` (or `- **DV-<n>`), and paste its result inside that entry, or below a later line that begins the same way. check-boundaries.sh judges each entry by itself: an owner, a result or a waiver under another entry's heading, or above the first one, counts for nothing.
     An entry owned by REVIEW may wait for the open pull request: it is noted, not refused, while the story is at REVIEW, and refused once the story is DONE.
+
+*Amended in RED's return, R-3: the two heading spellings are in
+backticks, in both places, so the text stays the same in both. Without
+them Markdown reads `<n>` as a tag and drops it.*
 
 RED pins each as `new-story.test.sh` pins the block rule today (line
 148 to 154): the section's own text, runs of whitespace collapsed, then
@@ -464,6 +510,20 @@ heading" false and changes nothing else. `mutate.sh` exits 3 and runs
 nothing when an expression changes nothing. Paste the failing
 assertions and the restore line directly below this paragraph.
 
+**Result, DV-1 (GATES, 2026-12-26):** as predicted. AC-1's first assertion
+is red, with the 20 others that were red in RED and no more: `boundaries`
+767 passed, 21 failed, RED's own count. Restored byte for byte.
+
+    bash scripts/mutate.sh scripts/check-boundaries.sh 's/^if \[ -n "\$dv_ids" \]; then$/if false; then/' -- bash scripts/selftest.sh boundaries
+    FAIL AC-1: DV-1's result does not discharge DV-2, and DV-2 alone is refused
+    FAIL AC-1: and that is what fails the run
+    FAIL AC-1: DV-1's waiver does not waive DV-2, and DV-2 alone is refused
+    FAIL AC-2: DV-1's owner does not own DV-2, and DV-2 alone is refused
+    FAIL AC-6: at DONE the same entry is refused, and nothing is noted
+    boundaries: 767 passed, 21 failed
+    === mutate: command exited 1; restored (verified byte-for-byte) ===
+      659: if [ -n "$dv_ids" ]; then
+
 **DV-2. The rule, against a real story of this tree.** The fixtures
 are sections I wrote. `docs/backlog/stories/HARNESS-164.md` is a real
 DONE story with three entries, each with its own owner and its own
@@ -494,6 +554,20 @@ a `FAIL` holding `## Deferred verifications`, the rule cannot read the
 spelling this tree uses: stop and return it. **Owner: GATES.** Paste
 (a)'s 3h lines and (b)'s output with the restore line directly below
 this paragraph.
+
+**Result, DV-2 (GATES, 2026-12-26):** as predicted. Both runs exit 1 on
+HARNESS-164's stale gate record, so the evidence is the lines: one `FAIL`
+in (a), two in (b). (a), block 3h's lines, no note:
+
+    ok    ## Deferred verifications names the phase that owns each entry
+    ok    ## Deferred verifications carries a result or a waiver for each of its 3 entries
+
+(b), 10 lines taken out of the real file (474 to 478 and 482 to 486), all
+of DV-2's result; neither DV-1 nor DV-3 is named. Restored byte for byte.
+
+    ok    ## Deferred verifications names the phase that owns each entry
+    FAIL  story HARNESS-164: ## Deferred verifications: DV-2 has no result and no waiver. What counts as a result is the shape, not the words: a line beginning with three backticks or three tildes (a fence), or a line indented by exactly four spaces - a tab does not count, nor does inline code in backticks, nor anything inside an HTML comment. Paste the output as such a block below a line that begins **DV-2 - what was mutated and what failed - or write WAIVED with the reason in that entry. A result or a waiver in another entry, or above the first entry, does not count: each entry is judged by itself.
+    === mutate: command exited 1; restored (verified byte-for-byte) ===
 
 ## Amendments
 
@@ -557,6 +631,8 @@ name, below the table.
 - PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `cd03738`, dispatched from `/complete-story HARNESS-175` with no story active; it wrote this file only. No override was stated in its brief.
 - RED (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 - GREEN (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
+- DIFF-REVIEW, round 1 (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. `Verdict: fix 1 first.`, three findings, all RED.
+- RED, the return for R-1 to R-3 (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override.
 ## Out of scope
 
 - **A block written at PLANNED inside an entry.** A command the PO
@@ -632,11 +708,18 @@ twin exits 0. Fixtures are `spike` stories, which need no gate record.
 | AC-4 | today's four outcomes, whole, added after the four existing runs; no entry heading, owned by REVIEW, at REVIEW; a section holding only a comment with a heading in it; a second story, DONE, with an unrun entry | pass |
 | AC-5 | C-5's two texts, each one needle, whitespace collapsed, in a generated story and in `sections.md` | fail |
 | AC-6 | DV-2 owned by REVIEW without a result at REVIEW (note, exit 0) and at DONE (refused, exit 1); with its result at both; a control of four entries: REVIEW, GATES "checked again at REVIEW", both owners, none | fail |
+| Return, R-1 | ten entries, the odd ones quoting the even in closed fences, complete and with five results and an owner taken away; a heading only inside a fence; four fences never closed; one with no heading | fail but for two (Handoff, last part) |
+| Return, R-2 | four entries, two comment openers never closed, complete and with three results and an owner taken away | fail but for the exit 0 |
+| Return, R-3 | C-5's first needle, with backticks, in both places | fail |
 
 The `refused` helper is tightened (C-7): its needle must be on a line that
-begins `FAIL  `. CRLF is not covered: this suite has no CRLF story fixture.
+begins `FAIL  `. CRLF is covered at one point only: a fence's closer that ends in
+a carriage return (R-1).
 
 ## Handoff: RED -> GREEN
+
+**This is the first RED's handoff, already built; what GREEN has to do now is
+in the last part, "Return to RED (R-1 to R-3)".**
 
 **State.** Only tests, floors and this story changed. 41 assertions are new
 (37 in `boundaries`, 4 in `new-story`); 25 fail, 16 pass on arrival. No
@@ -785,8 +868,8 @@ both.
 
 **What the tests pin.** The output lines of C-2 and C-3 whole, their order
 and number, and exit status where a twin exits 0; C-5's two texts, words and
-punctuation, wrapping free (no backticks round `**DV-<n>`: the needle has
-none). **Not pinned:** how the splitter is written, any function name, where
+punctuation, wrapping free (R-3 put its two heading spellings in
+backticks). **Not pinned:** how the splitter is written, any function name, where
 C-5's texts sit in their sections, whether a REVIEW-owned entry is noted at a
 phase other than REVIEW or DONE (C-2 says refused; such a PR is refused by 3b
 anyway), and CRLF.
@@ -796,16 +879,15 @@ anyway), and CRLF.
 - *mawk (CI's awk).* C-1's ` {0,3}` is an interval expression and older mawk
   reads it literally: write ` ? ? ?`. No mawk here; the prototype passed
   under `gawk --traditional`, which has no intervals.
-- *Comments first.* Remove them from the whole section before splitting. A
-  comment that spans lines hides a heading, and an unclosed one hides the
-  rest; a splitter that strips per entry gets both wrong.
+- *Comments first.* Remove closed ones from the whole section before splitting: one
+  that spans lines hides a heading. (An unclosed one no longer does: R-2.)
 - *Size.* An entry can hold 1.5 MiB (the case beside the one at line 2040):
   not in an argument, an awk `-v` or the environment, and not on a
   here-string (65,536 to 65,566 bytes hang Cygwin bash, HARNESS-089).
 - *sigpipe.* No writer piped into an awk that exits at its first match, and
   no printing `grep -c` fallback.
 - *`DISCARDED`.* `sigpipe.test.sh` lines 577 to 579 hold
-  `check-boundaries.sh:486`, `:525`, `:717`, and comments at 1130, 1177 and
+  `check-boundaries.sh:486`, `:525`, `:781` (`:717` before GREEN), and comments at 1130, 1177 and
   1205 hold `:483`, `:560`, `:326`. GREEN moves them with the script; a
   helper beside the predicates moves all six.
 - *Waiver word.* An entry headed `**DV-7. Waived.**` is waived by its own
@@ -819,6 +901,101 @@ function that shares the name `has_pasted_output`, and
 `.claude/tests/fixtures/boundaries/HARNESS-089.md` quotes old `DISCARDED`
 addresses as story text. C-4's `boundaries.test.sh` line numbers are now
 stale: this commit added lines above and between them.
+
+### Return to RED (R-1 to R-3)
+
+**State.** The rest of 3h stands; what is owed is small. Written by Opus 5.6
+(`claude-opus-5-6`), no override. Files: the four test files of the first RED
+and this story. Contract amended in place: C-1 (before 1, items 7 and 8, how an
+entry is owned by REVIEW, declared limits), C-2 (the fence line), C-3 (a
+sentence: nothing moved), C-5 (backticks). No criterion changed.
+
+**What to build.** In 3h's splitter: fences tracked as C-1, 7 says, and an
+unclosed comment opener left as text. In `owned_by_review`: stop at an
+unclosed opener. C-2's fence line. C-5's backticks in `scripts/new-story.sh`
+and `sections.md`.
+
+**Command and counts.** 15 assertions are new in `boundaries` (788 to 803);
+none in `new-story` (84), whose one changed needle is asked twice.
+
+    bash scripts/selftest.sh boundaries new-story floors
+
+    boundaries: 791 passed, 12 failed
+    new-story: 82 passed, 2 failed
+    floors: 9 passed, 0 failed
+
+The 14 failures are pasted under R-1, R-2 and R-3. Passing on arrival, three:
+the exit-status halves "that is what fails the run" of the five R-1 refusals
+and "that run is clean" of R-2, and the control with no heading.
+
+**Closing runs**, one after another on one tree, after the last edit to a test:
+
+    bash scripts/selftest.sh boundaries new-story floors
+    exit 1    last: 2 of 3 harness suite(s) FAILED.    .claude/state/attest-logs/20261227T055351Z.1824.log
+    bash scripts/selftest.sh sigpipe grep-count shipped-docs
+    exit 0    last: 3 harness suite(s) passed.    .claude/state/attest-logs/20261227T060816Z.355.log
+    bash scripts/gates.sh --fast
+    exit 0    last: All required gates passed (0 ran, 5 unconfigured, 0 known).    .claude/state/attest-logs/20261227T061114Z.13143.log
+
+The third proves nothing about the tests: no gate has a command here.
+
+**The claim behind R-1's rule, checked.** The review's narrower fix was built
+on a clone. It refuses the review's own case and still exits 0 for four others;
+R-1 lists them. So a closed fence is content whole.
+
+**Scan of this tree.** 175 story files have the section, 163 with content, 151
+with an entry heading, 313 fences. Fences never closed: 0. Fences opened inside
+another: 0. Headings inside a fence: 0. Comment openers never closed: 0. The
+rule refuses nothing that exists.
+
+**Control values for GREEN to confirm.** From a prototype on a scratch clone,
+18 lines of the script changed or added: evidence about the tests, not about
+GREEN's code.
+
+| Control | Expected | Measured on the clone |
+|---|---|---|
+| `boundaries` whole | 803 passed, 0 failed | 803 passed, 0 failed |
+| `new-story` whole | 84 passed, 0 failed | 84 passed, 0 failed |
+| quoted headings, complete | exit 0, 10 entries | the same |
+| tags 2 4 6 8 10 dropped | owner line DV-8; results DV-2, 4, 6, 8, 10; no other | the same |
+| two openers, complete | exit 0, 4 entries | the same |
+| tags 2 3 4 dropped | owner line DV-3; results DV-2, 3, 4; no note | the same |
+
+Wrong versions of the prototype, against the 47 assertions of the describe:
+
+| Wrong version | Fails |
+|---|---|
+| the other character closes a fence | 3 |
+| a shorter run closes | 2 |
+| only an equal run closes | 3 |
+| a closer may have no trailing blanks | 3 |
+| a fence indented by more than three spaces is not seen | 2 |
+| a fence opened inside another is let pass | 1 |
+| a fence never closed is let pass | 5 |
+| the same is refused with no heading in the section | 1 |
+| only headings outside a fence make it a refusal | 1 |
+| `owned_by_review` reads below an unclosed opener | 1 |
+| an unclosed opener takes the rest | 3 |
+| a carriage return is not a blank | 0 here, see below |
+
+**Traps.**
+
+- *Carriage return.* Git Bash's awk drops one at the end of a line on reading,
+  so a closer tested with `[ \t]*$` passes here. It would refuse every CRLF
+  story with a fence on Linux, and one test line catches it there, in CI only.
+  Use `[[:space:]]`.
+- *Fence characters in an awk program.* It is in single quotes, so backticks
+  are safe there; not in a double-quoted `problem` text.
+- *`m` in the splitter* is the number of entries the current heading names. A
+  fence loop that borrows it has to put it back to 0.
+- *Comments before fences.* The fixture has an open fence inside a comment.
+- *`DISCARDED`.* `sigpipe.test.sh` names `check-boundaries.sh:781`, below 3h:
+  it moves by whatever this adds.
+- *VERSION* is 190 for this story already.
+- *GATES' results under `## Deferred verifications`* (DV-1, DV-2) were taken on
+  the code before this return. DV-1 predicts "the 21 of RED" and matches the line
+  `if [ -n "$dv_ids" ]; then` whole: keep that line as it is, or its command runs
+  nothing. Against 803 assertions its count will be another.
 
 ## Regressions
 
@@ -857,6 +1034,205 @@ stale: this commit added lines above and between them.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (a heading quoted inside a fence)
+
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2026-12-26, diff review round 1, finding 1
+
+No assertion put an entry heading inside a fence, and C-1's item 7 said the
+untracked reading fails closed. It fails open: DV-1's pasted output that quotes
+a `**DV-2` line leaves the fence's closing line in DV-2's text, and a fence
+line is a result, so one result covers two entries again.
+
+
+- **Which test.** The describe "each deferred verification is judged by
+  itself" in `.claude/tests/boundaries.test.sh`. It lacked any fixture with
+  an entry heading inside a fence.
+- **How found.** Diff review round 1, finding 1, on the real script. The
+  narrower fix it proposed (the fence's closing line to no entry) was tried in
+  RED on a scratch clone and leaves four holes, each exit 0 with the real DV-2 lacking just that: a
+  four-space line in the fence after the quoted heading, the waiver word
+  there, `Owner:` there, and a second block after the fence. A quoted id that
+  is no entry here is refused as one, before and after that fix.
+- **What it asserts now.** Contract C-1, 7 and 8, and C-2's fence line. Ten
+  entries, the odd ones quoting the even in closed fences: complete, and with
+  five results and an owner taken away. A section whose only heading is in a
+  closed fence is judged whole. A fence never closed is refused by a line of
+  its own, in four shapes: at the end, across a later entry's fence that has
+  words after it, cut short by a `## ` line, and above the first heading.
+- **What earns it.** The code has the defect, so nine of the eleven are red
+  now. Two pass on arrival: the exit status 1 of the five refusals, which
+  means something beside the complete twin's exit 0, and the control "with no
+  heading at all, a fence never closed changes nothing", which failed on the
+  clone when the fence was refused without asking for a heading.
+
+    FAIL AC-3 (R-1): a heading quoted inside a closed fence heads nothing: ten entries, nothing refused
+         expected: ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for each of its 10 entries
+         actual:   FAIL  story T-1: ## Deferred verifications: DV-99 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that e [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-9 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that entry, on or [cut]
+         ok    ## Deferred verifications carries a result or a waiver for each of its 11 entries
+    FAIL AC-3 (R-1): and that run is clean
+         expected: exit 0; other FAIL lines: none
+         actual:   exit 1; other FAIL lines: none
+    FAIL AC-1, AC-2 (R-1): an entry quoted in another's pasted output gets no owner, block or waiver from it: the five quoted are refused and no other
+         expected: FAIL  story T-1: ## Deferred verifications: DV-8 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that en [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-2 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-4 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-6 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-8 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-10 has no result and no waiver. What counts as a result is the shape, not the words: a line be [cut]
+         actual:   FAIL  story T-1: ## Deferred verifications: DV-99 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that e [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-9 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that entry, on or [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-4 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+    FAIL AC-4 (R-1): a section whose only heading is quoted in a closed fence has no entry heading, and is judged whole
+         expected: ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries its result
+         actual:   FAIL  story T-1: ## Deferred verifications: DV-1 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that en [cut]
+         ok    ## Deferred verifications carries a result or a waiver for its 1 entry
+    FAIL AC-1 (R-1): a fence that is never closed is refused, and hides no entry in silence
+         expected: FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line [cut]
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for each of its 2 entries
+    FAIL AC-1 (R-1): and that is what fails the run
+         expected: exit 1; other FAIL lines: none
+         actual:   exit 0; other FAIL lines: none
+    FAIL AC-1 (R-1): a fence never closed is refused when a later entry's fence with words after it would seem to close it
+         expected: FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line [cut]
+         actual:   FAIL  story T-1: ## Deferred verifications: DV-2 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that en [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-2 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+    FAIL AC-1 (R-1): a '## ' line inside a fence cuts the section short, and that is refused as a fence never closed
+         expected: FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line [cut]
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for its 1 entry
+    FAIL AC-1 (R-1): a fence opened above the first heading and never closed is refused, not judged whole
+         expected: FAIL  story T-1: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line [cut]
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for each of its 2 entries
+
+### R-2 (a comment opener that is never closed)
+
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2026-12-26, diff review round 1, finding 2
+
+The "never closed" line of the mentions fixture asserted that a comment opener
+with no closer takes the rest of the section, entries included. So one quoted in
+inline code hides every entry after it, and only the count says so. Taken in
+this return, not declined: it is the same awk, and the return is made anyway.
+
+
+- **Which test.** The mentions fixture (AC-3, "the count is 1"). Its last two
+  lines were a comment opener with no closer and a `**DV-13` heading, and the
+  count said that heading was hidden.
+- **How found.** Diff review round 1, finding 2.
+- **What it asserts now.** Those two lines are gone from it. A fixture of its
+  own has four entries and two openers never closed, one in inline code in
+  DV-1 and one in DV-4: complete it counts 4 and exits 0; with DV-2's, DV-3's
+  and DV-4's results and DV-3's owner taken away, those are refused. DV-4's
+  block and its second owner, REVIEW, stand below its opener and must count
+  for nothing: a refusal, not a note.
+- **What earns it.** Three of the four are red now. The complete one's exit 0
+  passes on arrival; it is the twin of the exit 1. The mentions count passes
+  with the shorter fixture, as it did.
+
+    FAIL AC-3 (R-2): a comment opener that is never closed hides no later entry: the count is 4
+         expected: ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for each of its 4 entries
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for its 1 entry
+    FAIL AC-1, AC-2 (R-2): entries after an unclosed comment opener are judged, and what is below one in its own entry still counts for nothing
+         expected: FAIL  story T-1: ## Deferred verifications: DV-3 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that en [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-2 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-3 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         FAIL  story T-1: ## Deferred verifications: DV-4 has no result and no waiver. What counts as a result is the shape, not the words: a line beg [cut]
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for its 1 entry
+    FAIL AC-1, AC-2 (R-2): and that is what fails the run
+         expected: exit 1; other FAIL lines: none
+         actual:   exit 0; other FAIL lines: none
+
+### R-3 (the heading rule as Markdown)
+
+- **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2026-12-26, diff review round 1, finding 3
+
+The needle for C-5's first sentence has `**DV-<n>` with no backticks, so
+`sections.md` renders without the `<n>`. A Nice-to-have, taken because the
+return is made anyway and the needle is one line.
+
+
+- **Which test.** `.claude/tests/new-story.test.sh`, C-5's first needle, asked
+  of a new story's comment and of `sections.md`.
+- **How found.** Diff review round 1, finding 3.
+- **What it asserts now.** The same sentence with its two heading spellings in
+  backticks, in both places. The second needle did not change.
+- **What earns it.** Both are red now, for want of the backticks and nothing
+  else: the section each one prints holds the sentence without them.
+
+    FAIL HARNESS-175 AC-5: a new story's comment says how to head an entry and where its result goes
+         expected to contain: Head each entry with a line that begins `**DV-<n>` (or `- **DV-<n>`), and paste its result inside that entry, or below a [cut]
+         actual: [cut] Head each entry with a line that begins **DV-<n> (or - **DV-<n>), and paste its result inside that entry, or below a later line [cut]
+    FAIL HARNESS-175 AC-5: story-authoring's sections.md says how to head an entry and where its result goes
+         expected to contain: Head each entry with a line that begins `**DV-<n>` (or `- **DV-<n>`), and paste its result inside that entry, or below a [cut]
+         actual: [cut] Head each entry with a line that begins **DV-<n> (or - **DV-<n>), and paste its result inside that entry, or below a later line [cut]
+
+## Diff review
+
+What this change does: Block 3h of `scripts/check-boundaries.sh` now splits `## Deferred verifications` into entries at each line that begins `**DV-<n>`, and asks each entry for its own owner and its own result or waiver. An entry owned by REVIEW with no result is noted at REVIEW and refused at DONE. A section with no such heading is judged whole, in the old words, and the template and `sections.md` tell authors how to head an entry.
+
+**Must fix:**
+
+1. **A quoted `**DV-2` line inside DV-1's fenced result discharges DV-2** (`scripts/check-boundaries.sh:646-656`, Contract C-1 clause 7)
+   - **What this is:** The awk that splits the section into entries. It does not track fences (a fence is a block opened and closed by a line of three backticks), so a heading-shaped line inside one starts an entry.
+   - **Problem:** The fence's closing line then lands in the quoted entry's text, and a fence line is all `has_pasted_output` asks for. Reproduced on the real script, spike story at REVIEW, both exit 0 with `ok    ## Deferred verifications carries a result or a waiver for each of its 2 entries`:
+
+         **DV-1. a.** Owner: GATES.
+
+         ```
+         report said:
+         **DV-2** is still owed.
+         ```
+
+         **DV-2. b.** Owner: GATES.
+
+     and the same with DV-2 headed first and the fence under a later `**DV-1, run at GATES:**`. DV-2 has no result in either. A pasted story diff does it too, because `-**DV-2` matches the heading expression. C-1.7 says this case "fails closed"; it fails open. No fixture in the suite puts a heading inside a fence, so nothing pins either behaviour. No story in this tree has such a line today (I scanned every `## Deferred verifications`).
+   - **Fix:** In the splitter in `scripts/check-boundaries.sh`, give a fence line that closes a fence opened under a different entry heading to no entry. Six lines of awk: a counter bumped at each heading, an open flag, and the counter value at the opener. On streams this refuses DV-2 in both cases above, keeps a real result that follows an unclosed fence in an earlier entry, and leaves ordinary sections unchanged. Add the two cases and the unclosed-fence control to `.claude/tests/boundaries.test.sh`, and correct C-1.7 in the story (RED may amend the Contract).
+   - **If we skip it:** One result still covers two entries, which is the defect this story removes, for anyone who pastes a report or diff that quotes another entry's id.
+   - **Route:** RED
+
+**Should fix:**
+
+2. **An HTML comment opener quoted in inline code hides every later entry** (`scripts/check-boundaries.sh:638-642`, Contract C-1 preamble)
+   - **What this is:** The splitter removes HTML comments first, and an opener with no closer takes the rest of the section.
+   - **Problem:** Reproduced: a complete DV-1, then the prose line ``nothing inside an HTML comment (`<!--`) counts``, then DV-2 with an owner and no result, then DV-3 with no owner. Output: `carries a result or a waiver for its 1 entry`, exit 0. DV-2 and DV-3 are never judged. The same section passed before this story, and the contract and the "never closed" fixture pin it, so it is not a regression. No story in this tree has the spelling.
+   - **Fix:** In the splitter only, in `scripts/check-boundaries.sh`, read the entry headings before removing comments from an unterminated opener onward, or refuse a section whose comment never closes. Either needs a new case in `.claude/tests/boundaries.test.sh` and a change to the "never closed" fixture there. Declining it to the follow-up story is reasonable.
+   - **If we skip it:** The rule this story adds has one more way to not see an entry, and the only sign is the entry count in the `ok` line.
+   - **Route:** RED
+
+**Nice to have:**
+
+3. **`sections.md` renders the heading rule without its `<n>`** (`.claude/skills/story-authoring/reference/sections.md:63`)
+   - **What this is:** C-5's sentence, pasted as plain Markdown prose.
+   - **Problem:** `**DV-<n> (or - **DV-<n>)` has no backticks, so a Markdown renderer reads `<n>` as an HTML tag and drops it: the page shows "a line that begins **DV- (or - **DV-)". The asterisks stay literal. Every other `<n>` in that file is in backticks or an indented block. Raw readers and the template comment in `scripts/new-story.sh` are fine.
+   - **Fix:** Put the two spellings in backticks in `sections.md`. The needle in `.claude/tests/new-story.test.sh` is one sentence shared by both files, so it needs a second needle or a backtick-stripping step for `sections.md`.
+   - **If we skip it:** Someone reading the skill on GitHub sees a heading rule with no number in it; agents read the raw file and are unaffected.
+   - **Route:** RED
+
+What I checked and found sound, so the orchestrator need not re-ask:
+- **Line endings:** A CRLF story file gives the REVIEW note at REVIEW and the two `ok` lines when complete.
+- **Heading spellings:** `**DV-1**`, `**DV-01`, a nested list result, a numbered-list heading and ids in a table all behave as C-1 says.
+- **Load:** 1,200 entries pass, with no open-file failure on gawk.
+- **Split failure:** An id too long for a file name prints `could not split` plus per-entry FAILs and exits 1, so it fails closed.
+- **Scratch files:** They are removed by the existing trap; the directory was empty after every run.
+- **Shell safety:** `$dv_ids` holds only `DV-<digits>`, IFS is default at that point, and `id` is used nowhere else in the script.
+- **Unchanged paths:** C-3's four lines are untouched context in the diff, and a story with no section prints nothing.
+- **Other guards:** `check-sigpipe.sh` and `check-grep-count.sh` report 0 findings, and line 781 is the `ph_at=` line `sigpipe.test.sh` now names.
+- **The story's own section:** With its uncommitted results it prints both `ok` lines for 2 entries.
+- **Tests:** `refused` is strictly tighter, and `dv_says` compares every 3h line whole and in order. No existing assertion is weaker.
+- **Messages:** Each refusal and the note say where to paste and what else would do.
+- **Consumers:** `refresh-harness.sh` carries no upgrade note, so a consumer's open PR with one result under several headed entries is refused on its next CI run. The refusal names the entry and where to paste; I did not raise it as a finding.
+
+Not checked: mawk or busybox awk (only gawk 5.4.1 here; the Ubuntu CI run on the PR is the first evidence), and I did not run the `boundaries` suite myself.
+
+Verdict: fix 1 first.
 
 ## Gate results
 
@@ -1107,3 +1483,9 @@ answers here before the story leaves PLANNED.
 
 - A `FAIL` line C-2 does not list, `could not split ## Deferred verifications into its entries`, printed when the splitter's awk fails. It fails closed; no test covers it.
 - It wrote three files through a shell function whose redirect target was `$1`, which the phase guard declined to judge and logged. All three classify as `harness`, writable in GREEN, and the diff holds only the contract's changes, so nothing was written that the lock would have refused.
+
+- GATES (2026-12-26): GREEN's full gate run stands, tree 33567a7ba196fcae717745fafbcc5816b515e434; not run again. `mutate.sh --check` clean after DV-1 and DV-2. No GATES dispatch was needed.
+- The handoff's table of wrong splitters: its one row with a single predicted catch (ids matched by prefix) is a splitter this code does not have (each entry has its own file), so it cannot be put to it in one line. The count checked is DV-1's: 21 predicted, 21 found.
+- Self-test left to CI at GATES → REVIEW (2026-12-26): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+
+**The return to RED, verified (2026-12-26).** `attest.sh check` answered `fresh` for all three closing runs, so none was repeated: `boundaries` 791 passed, 12 failed; `new-story` 82 and 2; `floors` 9 and 0; the other three suites pass. The 14 failures are the ones pasted under R-1 to R-3 and no others. The orchestrator's claim that the review's narrower fix leaves holes was put to RED as a claim, and was confirmed on a clone in four cases. DV-1's result was taken on the code before this return; it is run again at GATES.

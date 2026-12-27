@@ -377,8 +377,9 @@ describe "HARNESS-175 AC-5: an author is told how to head a deferred verificatio
 # check-boundaries.sh judges each `**DV-<n>` entry by itself, so a result under
 # the wrong heading is refused. The template comment and sections.md are the two
 # places an author reads before writing an entry. Story C-5's two texts, each
-# as one needle over the section with its whitespace collapsed.
-h175_head='Head each entry with a line that begins **DV-<n> (or - **DV-<n>), and paste its result inside that entry, or below a later line that begins the same way. check-boundaries.sh judges each entry by itself: an owner, a result or a waiver under another entry'"'"'s heading, or above the first one, counts for nothing.'
+# as one needle over the section with its whitespace collapsed. The two heading
+# spellings are in backticks: without them Markdown drops the `<n>` as a tag.
+h175_head='Head each entry with a line that begins `**DV-<n>` (or `- **DV-<n>`), and paste its result inside that entry, or below a later line that begins the same way. check-boundaries.sh judges each entry by itself: an owner, a result or a waiver under another entry'"'"'s heading, or above the first one, counts for nothing.'
 h175_wait='An entry owned by REVIEW may wait for the open pull request: it is noted, not refused, while the story is at REVIEW, and refused once the story is DONE.'
 for f in "$STORY" "$SECTIONS_MD"; do
   if [ "$f" = "$STORY" ]; then where="a new story's comment"; else where="story-authoring's sections.md"; fi
