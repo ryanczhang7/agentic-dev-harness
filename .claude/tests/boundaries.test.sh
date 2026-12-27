@@ -40,13 +40,20 @@ run_boundaries() { # sets $out and $rc
 # refused <what> <needle>   Reads $out and $rc from the run just made. Both
 # halves, always: a message with exit 0 is a warning nobody is stopped by, and a
 # non-zero exit carrying the wrong message sends the next person to the wrong
-# rule.
+# rule. The needle has to be on one line that begins `FAIL  ` (HARNESS-175):
+# anywhere in the output, an `ok` line that says the words satisfied it, and
+# nearly every fixture here exits 1 for want of a gate record whatever it says.
 refused() {
-  case "$out" in
-    *"$2"*) ;;
-    *) _bad "$1" "expected a refusal saying: $2
-actual:                    $out"; return ;;
-  esac
+  local line said=0
+  while IFS= read -r line; do
+    case "$line" in
+      "FAIL  "*) case "${line#"FAIL  "}" in *"$2"*) said=1 ;; esac ;;
+    esac
+  done <<< "$out"
+  if [ "$said" -eq 0 ]; then
+    _bad "$1" "expected a FAIL line saying: $2
+actual:                    $out"; return
+  fi
   if [ "${rc:-0}" -eq 0 ]; then
     _bad "$1" "said '$2' but exited 0, so CI would merge this"; return
   fi
@@ -108,6 +115,54 @@ WANT_3H="FAIL  story T-1: ## Deferred verifications has no result and no waiver.
 # in it exactly once, as a whole line. A count, on a here-string, never a pipe.
 whole_line() {
   assert_eq "$1" 1 "$(grep -cxF -- "$2" <<< "$out")"
+}
+
+# HARNESS-175. What block 3h says, whole. dv_says compares EVERY line of the run
+# that holds `## Deferred verifications`, in order, with the lines given: so
+# each line is pinned whole, and their number and order with it, and a line that
+# names the wrong entry has nowhere to hide. dv_exit is the exit status, with
+# every FAIL line that is NOT this block's beside it: "exited 1" means this
+# block only where that list is empty.
+dv_says() { # <what> <expected line>...
+  local what="$1" want; shift
+  want="$(printf '%s\n' "$@")"
+  assert_eq "$what" "$want" "$(grep -F '## Deferred verifications' <<< "$out")"
+}
+dv_exit() { # <what> <status>
+  assert_eq "$1" "exit $2; other FAIL lines: none" \
+    "exit $rc; other FAIL lines: $(awk '/^FAIL/ && !index($0, "## Deferred verifications") { n++; print } END { if (!n) print "none" }' <<< "$out")"
+}
+# The section judged whole (C-3), today's words.
+DV_OWNED='ok    ## Deferred verifications names the phase that owns each entry'
+WANT_3H_OWNER="FAIL  story T-1: ## Deferred verifications does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) beside what it verifies. A phase merely NAMED in the prose is not an owner - the template asks you to say why the phase that wants it cannot run it, so 'RED cannot run this' would otherwise discharge this check while naming nobody."
+# The section judged entry by entry (C-2).
+dv_no_owner() { # <id>
+  printf '%s' "FAIL  story T-1: ## Deferred verifications: $1 does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that entry, on or below a line that begins **$1. An owner declared in another entry, or above the first entry, does not count: each entry is judged by itself."
+}
+dv_no_result() { # <id>
+  printf '%s' "FAIL  story T-1: ## Deferred verifications: $1 has no result and no waiver. What counts as a result is the shape, not the words: $BLOCK_RULE Paste the output as such a block below a line that begins **$1 - what was mutated and what failed - or write WAIVED with the reason in that entry. A result or a waiver in another entry, or above the first entry, does not count: each entry is judged by itself."
+}
+dv_waits() { # <id>
+  printf '%s' "  ## Deferred verifications: $1 is owned by REVIEW and has no result yet. That is not refused while the story is at REVIEW, where the result may need the open pull request; it is refused once the story is DONE. Paste the result below a line that begins **$1, or write WAIVED with the reason in that entry, in the story's next commit."
+}
+dv_done() { # <k>
+  if [ "$1" -eq 1 ]; then printf '%s' 'ok    ## Deferred verifications carries a result or a waiver for its 1 entry'
+  else printf '%s' "ok    ## Deferred verifications carries a result or a waiver for each of its $1 entries"; fi
+}
+# dv_body [<tag>...]   A section on stdin, with some lines taken out. A line
+# `@<tag> text` is `text`, and is dropped where <tag> is an argument;
+# `@-<tag> text` is the opposite, there only where <tag> is an argument. `@T `
+# is a tab, which no editor can then turn into spaces.
+dv_body() {
+  awk -v drop=" $* " '
+    /^@T / { print "\t" substr($0, 4); next }
+    /^@-?[0-9]+/ {
+      t = $0; sub(/ .*/, "", t); rest = substr($0, length(t) + 2); t = substr(t, 2)
+      neg = (substr(t, 1, 1) == "-"); if (neg) t = substr(t, 2)
+      if ((index(drop, " " t " ") > 0) != neg) next
+      print rest; next
+    }
+    { print }'
 }
 
 # ---------------------------------------------------------------------------
@@ -933,6 +988,8 @@ cannot run this - there is no encoder to mutate yet.
 EOF
 run_boundaries
 refused "a phase merely mentioned is not an owner" "does not declare an owner"
+dv_says "HARNESS-175 AC-4: no owner, with a result: byte for byte" \
+  "$WANT_3H_OWNER" "ok    ## Deferred verifications carries its result"
 
 # Declared, in the form the template teaches.
 story_on_branch <<'EOF'
@@ -959,6 +1016,7 @@ story_on_branch <<'EOF'
 EOF
 run_boundaries
 refused "named, owned, and never run" "no result and no waiver"
+dv_says "HARNESS-175 AC-4: an owner and no result: byte for byte" "$DV_OWNED" "$WANT_3H"
 
 # Discharged: the phase ran it and pasted what happened. Same predicate as
 # ## Regressions and ## Gate probes, for the same reason - "we ran it" is not
@@ -979,6 +1037,8 @@ story_on_branch <<'EOF'
 EOF
 run_boundaries
 assert_contains "run, with the failure shown" "ok    ## Deferred verifications carries its result" "$out"
+dv_says "HARNESS-175 AC-4: an owner and a result: byte for byte" \
+  "$DV_OWNED" "ok    ## Deferred verifications carries its result"
 
 # Waived: the story decided not to run it, in writing. A waiver is a decision
 # somebody can argue with later, which is the whole difference between it and
@@ -991,6 +1051,8 @@ story_on_branch <<'EOF'
 EOF
 run_boundaries
 assert_contains "waived in writing" "ok    ## Deferred verifications carries an explicit waiver" "$out"
+dv_says "HARNESS-175 AC-4: an owner and a waiver: byte for byte" \
+  "$DV_OWNED" "ok    ## Deferred verifications carries an explicit waiver"
 
 # And the section is optional: most stories defer nothing, and a story that
 # omits it is not asked about it.
@@ -1930,6 +1992,332 @@ assert_eq "AC-3 a spike that ran the gate it escalated merges" 0 "$rc"
 assert_eq "AC-3 and nothing in the run objects" "" "$(grep '^FAIL' <<< "$out")"
 
 # ---------------------------------------------------------------------------
+describe "each deferred verification is judged by itself (HARNESS-175)"
+
+# Block 3h asked its two questions of the section, so one owner owned every
+# entry and one block or one waiver discharged them all: a story with two
+# promises and one result merged. Every fixture here is a SPIKE, which needs no
+# gate record, so a complete one exits 0 and a refused one exits 1 for this
+# block and nothing else - dv_exit says both. (HARNESS-175, C-7.)
+
+# The twin every refusal below stands beside: two entries, both complete.
+dv_two() { # [<tag to drop>...]
+  dv_body "$@" <<'BODY'
+## Deferred verifications
+
+**DV-1. The defect put back.** RED cannot run this. **Owner: GATES.**
+
+@1 ```
+@1  x one entry's result is not another's
+@1 ```
+
+@20 **DV-2. The probe.** RED cannot run this. **Owner: GATES.**
+@-20 **DV-2. The probe.** RED cannot run this.
+
+@2 ```
+@2  x the rule, against a real story
+@2 ```
+BODY
+}
+dv_two | story_on_branch spike
+run_boundaries
+dv_says "AC-3: two entries headed **DV-<n>, each with its own owner and result, are counted and nothing is refused" \
+  "$DV_OWNED" "$(dv_done 2)"
+dv_exit "AC-1, AC-2: control: the complete story merges" 0
+
+dv_two 2 | story_on_branch spike
+run_boundaries
+dv_says "AC-1: DV-1's result does not discharge DV-2, and DV-2 alone is refused" \
+  "$DV_OWNED" "$(dv_no_result DV-2)"
+dv_exit "AC-1: and that is what fails the run" 1
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-1. The defect put back.** Owner: GATES. WAIVED - the encoder moved to T-9.
+
+**DV-2. The probe.** Owner: GATES.
+BODY
+run_boundaries
+dv_says "AC-1: DV-1's waiver does not waive DV-2, and DV-2 alone is refused" \
+  "$DV_OWNED" "$(dv_no_result DV-2)"
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+Both were WAIVED once, and this was pasted for the two of them:
+
+```
+ x the test name
+```
+
+**DV-1. The defect put back.** Owner: GATES.
+
+**DV-2. The probe.** Owner: GATES.
+BODY
+run_boundaries
+dv_says "AC-1: a block, and the waiver word, above the first entry heading are no entry's: both are refused" \
+  "$DV_OWNED" "$(dv_no_result DV-1)" "$(dv_no_result DV-2)"
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-1. The defect put back.** Owner: GATES. To run:
+
+    bash scripts/mutate.sh src/main.ts 's/1/2/' -- bash scripts/task.sh test
+
+**DV-2. The probe.** Owner: GATES.
+BODY
+run_boundaries
+dv_says "AC-1: a command indented by four spaces in DV-1 is not DV-2's result" \
+  "$DV_OWNED" "$(dv_no_result DV-2)"
+
+dv_two 20 | story_on_branch spike
+run_boundaries
+dv_says "AC-2: DV-1's owner does not own DV-2, and DV-2 alone is refused" \
+  "$(dv_no_owner DV-2)" "$(dv_done 2)"
+dv_exit "AC-2: and that is what fails the run" 1
+
+# Headed 2, 12, 1: the order is the file's, not the numbers', and DV-1 is not
+# the front of DV-12.
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+Owner: GATES for all three.
+
+**DV-2. The probe.**
+
+    x two
+
+**DV-12. The wrong value.**
+
+    x twelve
+
+**DV-1. The defect put back.**
+
+    x one
+BODY
+run_boundaries
+dv_says "AC-2: an owner above the first entry heading owns none of the three, each refused in the order they are headed" \
+  "$(dv_no_owner DV-2)" "$(dv_no_owner DV-12)" "$(dv_no_owner DV-1)" "$(dv_done 3)"
+
+# AC-3, every shape an entry's heading or its result may take, in one section.
+# One run accepts them all; the two after it take the results away from half
+# the entries each, so each shape is also seen refused, while its neighbours,
+# which keep theirs, are not. With tag 5 dropped, DV-5's labelled result is
+# MOVED below DV-6's heading rather than removed: whose it is, is where it sits.
+dv_shapes() { # [<tag to drop>...]
+  dv_body "$@" <<'BODY'
+## Deferred verifications
+
+**DV-1. The first heading has no block; a later one does.** Owner: GATES.
+
+- **DV-2. A list item.** Owner: GATES.
+
+@2 ```
+@2  x two
+@2 ```
+
+ **DV-3. Indented by one space.** Owner: GREEN.
+
+@3     x three
+
+   - **DV-4. Indented by three, with a dash.** Owner: GATES.
+
+@4 ~~~
+@4  x four
+@4 ~~~
+
+**DV-5. Its result has a label that names it.** Owner: GATES.
+
+@5 **Result, DV-5 (GATES):**
+@5
+@5     x five
+
+**DV-6. Its result has a label that names nobody.** Owner: GATES.
+
+@-5 **Result, DV-5 (GATES):**
+@-5
+@-5     x five
+@6 *Result, GATES: passed.*
+@6
+@6 ```
+@6  x six
+@6 ```
+
+**DV-7. Not to be run after all.** Owner: GATES.
+@7 WAIVED - the encoder moved to T-9.
+
+**DV-8. Run together with the next.** Owner: GATES.
+
+**DV-9. Run together with the last.** Owner: GATES.
+
+**DV-12. Not DV-1, and not DV-2.** Owner: GATES.
+
+  **DV-1, run at GATES:**
+
+@1 ```
+@1  x one
+@1 ```
+
+**DV-8 and DV-9, run at GATES:**
+
+@8 ```
+@8  x eight and nine
+@8 ```
+
+**DV-12b, run at GATES, in a bold that runs on
+
+@12     x twelve
+BODY
+}
+dv_shapes | story_on_branch spike
+run_boundaries
+dv_says "AC-3: every heading shape and every place a result may sit: ten entries, nothing refused" \
+  "$DV_OWNED" "$(dv_done 10)"
+dv_exit "AC-3: and the run is clean" 0
+
+dv_shapes 1 3 5 8 | story_on_branch spike
+run_boundaries
+dv_says "AC-3: control: with no block under the later heading, the one-space heading, or the heading of two ids, and DV-5's labelled block below DV-6, those five are refused and no other" \
+  "$DV_OWNED" "$(dv_no_result DV-1)" "$(dv_no_result DV-3)" "$(dv_no_result DV-5)" "$(dv_no_result DV-8)" "$(dv_no_result DV-9)"
+
+dv_shapes 2 4 6 7 12 | story_on_branch spike
+run_boundaries
+dv_says "AC-3: control: with the list item's, the three-space heading's, the unlabelled, the waived and DV-12's taken away, those five are refused and no other" \
+  "$DV_OWNED" "$(dv_no_result DV-2)" "$(dv_no_result DV-4)" "$(dv_no_result DV-6)" "$(dv_no_result DV-7)" "$(dv_no_result DV-12)"
+
+# What is not a heading. DV-1's only result is itself a line that would be one
+# if it were not indented by four spaces.
+dv_mentions() { # [<tag to drop>...]
+  dv_body "$@" <<'BODY'
+## Deferred verifications
+
+DV-1 is the one defect put back; the probe is DV-2, and so in its way is
+DV-3, which nobody owes.
+
+<!-- An entry looks like this:
+**DV-4. In a comment.** Owner: GATES.
+-->
+
+**DV-1. The defect put back.** Unlike DV-5, or **DV-6**, it is owed. Owner: GATES.
+
+### DV-7
+
+*DV-8, run at GATES:*
+
+DV-9: run at GATES.
+
+@T **DV-10. Led by a tab.**
+
+@1     **DV-11. Four spaces: a line of the pasted result.**
+
+<!-- never closed
+**DV-13. Owner: GATES.
+BODY
+}
+dv_mentions | story_on_branch spike
+run_boundaries
+dv_says "AC-3: a mention, a comment, a second bold, a # heading, one asterisk, a tab and four spaces are not entry headings: the count is 1" \
+  "$DV_OWNED" "$(dv_done 1)"
+dv_exit "AC-3: and that run is clean" 0
+
+dv_mentions 1 | story_on_branch spike
+run_boundaries
+dv_says "AC-3: control: the same section without DV-1's result is refused naming DV-1 and no other" \
+  "$DV_OWNED" "$(dv_no_result DV-1)"
+
+# AC-6. The result of an entry owned by REVIEW may need the open pull request.
+dv_review() { # [<tag to drop>...]
+  dv_body "$@" <<'BODY'
+## Deferred verifications
+
+**DV-1. The defect put back.** Owner: GATES.
+
+    x one
+
+**DV-2. The Windows job passes on the pull request.** Owner: REVIEW.
+
+@2     selftest-windows  pass  19m35s
+BODY
+}
+dv_review 2 | story_on_branch spike
+run_boundaries
+dv_says "AC-6: at REVIEW, an entry owned by REVIEW with no result is noted, not refused, and the results are not called complete" \
+  "$DV_OWNED" "$(dv_waits DV-2)"
+dv_exit "AC-6: and the pull request may be opened" 0
+
+dv_review 2 | story_on_branch spike '' DONE
+run_boundaries
+dv_says "AC-6: at DONE the same entry is refused, and nothing is noted" \
+  "$DV_OWNED" "$(dv_no_result DV-2)"
+dv_exit "AC-6: and that is what fails the run at DONE" 1
+
+for p in REVIEW DONE; do
+  dv_review | story_on_branch spike '' "$p"
+  run_boundaries
+  dv_says "AC-6: at $p the same entry with its own result is complete, with no note" \
+    "$DV_OWNED" "$(dv_done 2)"
+  dv_exit "AC-6: and the run at $p is clean" 0
+done
+
+# Owned by REVIEW is DECLARED, as an owner is, and it is the entry's. Notes and
+# refusals come in entry order, after the owners.
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-2.** Owner: REVIEW.
+
+**DV-1.** Owner: GATES, checked again at REVIEW.
+
+**DV-4.** Owner: GATES for the first half. Owner: REVIEW for the second.
+
+**DV-3.** RED cannot run this; REVIEW can.
+BODY
+run_boundaries
+dv_says "AC-6: control: only an entry that declares Owner: REVIEW waits; one owned by GATES, or by nobody, is refused at REVIEW" \
+  "$(dv_no_owner DV-3)" "$(dv_waits DV-2)" "$(dv_no_result DV-1)" "$(dv_waits DV-4)" "$(dv_no_result DV-3)"
+
+# AC-4. No line reads as an entry heading, so the section is judged whole, in
+# today's words, and an owner of REVIEW does not make it wait.
+dv_body <<'BODY' | story_on_branch spike
+## Deferred verifications
+
+### DV-1
+
+*DV-2, the Windows job:* Owner: REVIEW.
+
+DV-3: the same.
+
+@T **DV-4. Led by a tab.**
+BODY
+run_boundaries
+dv_says "AC-4: a section with no entry heading is judged whole and refused at REVIEW, whoever owns it" \
+  "$DV_OWNED" "$WANT_3H"
+dv_exit "AC-4: and that is what fails the run" 1
+
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+<!-- REQUIRED when a verification cannot run in the phase that wants it.
+**DV-1. The shape of an entry.** Owner: GATES. -->
+BODY
+run_boundaries
+dv_says "AC-4: a section holding only a comment is not asked about, an entry heading inside it or not" ""
+dv_exit "AC-4: and that run is clean" 0
+
+# The check reads the story of THIS branch. T-2 is somebody else's, long DONE,
+# from before the rule.
+dv_two | story_on_branch spike
+printf -- '---\nid: T-2\ntitle: Second\nslug: second\ntype: spike\nstatus: done\nphase: DONE\nbranch:\n---\n\n## Acceptance criteria\n\n- **AC-1** - it works.\n\n## Deferred verifications\n\n**DV-1. Never run.** Owner: GATES.\n' \
+  > "$FIX/docs/backlog/stories/T-2.md"
+commit_all "a DONE story with an entry nobody ran"
+run_boundaries
+assert_eq "AC-4: another story's entry with no result refuses nothing on this branch" \
+  "" "$(grep -F '## Deferred verifications' <<< "$out" | grep '^FAIL')"
+dv_exit "AC-4: and this story still merges" 0
+
+# ---------------------------------------------------------------------------
 describe "machine-local state is never committed"
 
 # current-story.env carries the phase the guard reads. Committing it publishes
@@ -2052,6 +2440,18 @@ commit_all "a very large deferred-verifications section that names its owner"
 run_boundaries
 assert_contains "an owner named a megabyte from the end is still found" \
   "ok    ## Deferred verifications names the phase that owns each entry" "$out"
+
+# HARNESS-175. The same size, with entries: whatever carries an entry's text to
+# the predicates has to carry a megabyte of it, and DV-2 is still judged by
+# itself behind it.
+{
+  printf -- '## Deferred verifications\n\n**DV-1. The defect put back.** Owner: GATES.\n\n'
+  big_section
+  printf -- '\n\n```\n x the property fails against the lossy encoder\n```\n\n**DV-2. The probe.** Owner: GATES.\n'
+} | story_on_branch spike
+run_boundaries
+dv_says "HARNESS-175 AC-1: a megabyte into DV-1 its result is still found, and DV-2 after it is still refused" \
+  "$DV_OWNED" "$(dv_no_result DV-2)"
 
 # ---------------------------------------------------------------------------
 describe "the gate record is a stamp on a tree, not a sentence about one"

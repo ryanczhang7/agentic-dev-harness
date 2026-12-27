@@ -4,8 +4,8 @@ title: check-boundaries judges each deferred verification, not the section as a 
 slug: check-boundaries-judges-each-deferred-ve
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-175-check-boundaries-judges-each-deferred-ve
 depends_on: []      # none: HARNESS-165 to 168 are DONE and no other story is open (Notes)
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, scripts/new-story.sh, .claude/tests/new-story.test.sh, .claude/skills/story-authoring/reference/sections.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -555,6 +555,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `cd03738`, dispatched from `/complete-story HARNESS-175` with no story active; it wrote this file only. No override was stated in its brief.
+- RED (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 ## Out of scope
 
 - **A block written at PLANNED inside an entry.** A command the PO
@@ -611,28 +612,212 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All tests are at the level of the script: a two-branch fixture repository,
+the real `check-boundaries.sh`, its printed lines and exit status. The two
+suites are `boundaries` (AC-1 to AC-4, AC-6) and `new-story` (AC-5).
+
+`dv_says` compares every output line that holds `## Deferred
+verifications`, in order, with the lines given. That is `whole_line` and
+the count of this block's lines in one assertion: a missing line, an extra
+one, a wrong id or a wrong order all fail it. `dv_exit` compares the exit
+status and lists any `FAIL` line of another block; it is used only where a
+twin exits 0. Fixtures are `spike` stories, which need no gate record.
+
+| AC | Tests | On arrival |
+|---|---|---|
+| AC-1 | DV-1's block and DV-2 without (exit 1, twin exit 0); DV-1's waiver; block and waiver word above the first heading; four-space command in DV-1; a megabyte inside DV-1 | fail |
+| AC-2 | owner in DV-1 only (exit 1, same twin); one owner line above three entries headed 2, 12, 1 (entry order, DV-1 against DV-12) | fail |
+| AC-3 | two plain entries; ten entries in one section covering every heading shape and result position, then two controls that take the results from five entries each, one of them moving DV-5's labelled block under DV-6; what is not a heading, in one section (count 1), and its control | fail |
+| AC-4 | today's four outcomes, whole, added after the four existing runs; no entry heading, owned by REVIEW, at REVIEW; a section holding only a comment with a heading in it; a second story, DONE, with an unrun entry | pass |
+| AC-5 | C-5's two texts, each one needle, whitespace collapsed, in a generated story and in `sections.md` | fail |
+| AC-6 | DV-2 owned by REVIEW without a result at REVIEW (note, exit 0) and at DONE (refused, exit 1); with its result at both; a control of four entries: REVIEW, GATES "checked again at REVIEW", both owners, none | fail |
+
+The `refused` helper is tightened (C-7): its needle must be on a line that
+begins `FAIL  `. CRLF is not covered: this suite has no CRLF story fixture.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**State.** Only tests, floors and this story changed. 41 assertions are new
+(37 in `boundaries`, 4 in `new-story`); 25 fail, 16 pass on arrival. No
+existing assertion's text changed. No Contract block was amended: every
+mechanism C-1 to C-8 names held when tried. RED ran as Opus 5.6
+(`claude-opus-5-6`), no override.
+
+**Files.** `.claude/tests/boundaries.test.sh`,
+`.claude/tests/new-story.test.sh`, `.claude/tests/floors.conf` and
+`.claude/tests/floors.test.sh` (`boundaries` 751 to 788, `new-story` 80 to
+84).
+
+**Commands.** The gates here are unconfigured, so the suites are the test
+command:
+
+    bash scripts/selftest.sh boundaries new-story floors
+    bash scripts/selftest.sh sigpipe grep-count shipped-docs
+
+**The failures.** Titles from the attested log, `boundaries` first, then
+`new-story`; each title begins with its criterion.
+
+    FAIL AC-3: two entries headed **DV-<n>, each with its own owner and result, are counted and nothing is refused
+    FAIL AC-1: DV-1's result does not discharge DV-2, and DV-2 alone is refused
+    FAIL AC-1: and that is what fails the run
+    FAIL AC-1: DV-1's waiver does not waive DV-2, and DV-2 alone is refused
+    FAIL AC-1: a block, and the waiver word, above the first entry heading are no entry's: both are refused
+    FAIL AC-1: a command indented by four spaces in DV-1 is not DV-2's result
+    FAIL AC-2: DV-1's owner does not own DV-2, and DV-2 alone is refused
+    FAIL AC-2: and that is what fails the run
+    FAIL AC-2: an owner above the first entry heading owns none of the three, each refused in the order they are headed
+    FAIL AC-3: every heading shape and every place a result may sit: ten entries, nothing refused
+    FAIL AC-3: control: with no block under the later heading, the one-space heading, or the heading of two ids, and DV-5's labelled block below DV-6, those five are refused and no other
+    FAIL AC-3: control: with the list item's, the three-space heading's, the unlabelled, the waived and DV-12's taken away, those five are refused and no other
+    FAIL AC-3: a mention, a comment, a second bold, a # heading, one asterisk, a tab and four spaces are not entry headings: the count is 1
+    FAIL AC-3: control: the same section without DV-1's result is refused naming DV-1 and no other
+    FAIL AC-6: at REVIEW, an entry owned by REVIEW with no result is noted, not refused, and the results are not called complete
+    FAIL AC-6: at DONE the same entry is refused, and nothing is noted
+    FAIL AC-6: and that is what fails the run at DONE
+    FAIL AC-6: at REVIEW the same entry with its own result is complete, with no note
+    FAIL AC-6: at DONE the same entry with its own result is complete, with no note
+    FAIL AC-6: control: only an entry that declares Owner: REVIEW waits; one owned by GATES, or by nobody, is refused at REVIEW
+    FAIL HARNESS-175 AC-1: a megabyte into DV-1 its result is still found, and DV-2 after it is still refused
+    FAIL HARNESS-175 AC-5: a new story's comment says how to head an entry and where its result goes
+    FAIL HARNESS-175 AC-5: a new story's comment says an entry owned by REVIEW may wait for the pull request
+    FAIL HARNESS-175 AC-5: story-authoring's sections.md says how to head an entry and where its result goes
+    FAIL HARNESS-175 AC-5: story-authoring's sections.md says an entry owned by REVIEW may wait for the pull request
+    boundaries: 767 passed, 21 failed
+    floors: 9 passed, 0 failed
+    new-story: 80 passed, 4 failed
+
+The first refusal (the log's second case), whole, with its exit status:
+
+    FAIL AC-1: DV-1's result does not discharge DV-2, and DV-2 alone is refused
+         expected: ok    ## Deferred verifications names the phase that owns each entry
+         FAIL  story T-1: ## Deferred verifications: DV-2 has no result and no waiver. What counts as a result is the shape, not the words: a line beginning with three backticks or three tildes (a fence), or a line indented by exactly four spaces - a tab does not count, nor does inline code in backticks, nor anything inside an HTML comment. Paste the output as such a block below a line that begins **DV-2 - what was mutated and what failed - or write WAIVED with the reason in that entry. A result or a waiver in another entry, or above the first entry, does not count: each entry is judged by itself.
+         actual:   ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries its result
+    FAIL AC-1: and that is what fails the run
+         expected: exit 1; other FAIL lines: none
+         actual:   exit 0; other FAIL lines: none
+
+**Why this is the right failure.** In each red case the actual lines are
+today's section-level answer (`carries its result`, `carries an explicit
+waiver`, or the whole-section `FAIL`) beside the per-entry lines of C-2.
+None is an error, a timeout or a fixture that did not build: the twins that
+are complete exit 0 today as well. The four AC-5 cases print the section
+they read, without the two texts.
+
+**Closing runs**, one after another on one tree, after the last edit:
+
+    bash scripts/selftest.sh boundaries new-story floors
+    exit 1    last: 2 of 3 harness suite(s) FAILED.    .claude/state/attest-logs/20261227T040119Z.102324.log
+    bash scripts/selftest.sh sigpipe grep-count shipped-docs
+    exit 0    last: 3 harness suite(s) passed.    .claude/state/attest-logs/20261227T041504Z.154733.log
+    bash scripts/gates.sh --fast
+    exit 0    last: All required gates passed (0 ran, 5 unconfigured, 0 known).    .claude/state/attest-logs/20261227T041801Z.167367.log
+
+The third proves nothing about the tests: no gate has a command here.
+
+**What passed on arrival (16), and what earns it.**
+
+- *AC-4, ten:* the four whole outcomes; a section with no entry heading,
+  owned by REVIEW (lines, exit 1); a comment-only section (lines, exit 0);
+  the second story (lines, exit 0). Mutation 1 earns the owner-and-no-result
+  outcome and the no-heading section, mutation 2 the second story. The
+  comment-only pair failed on the clone when comments were not removed
+  before splitting. The other three outcomes have no mutation of their own:
+  they are C-7's baseline.
+- *Six are exit-status halves,* all exit 0: the complete twin, the ten
+  shapes, the mentions, the REVIEW note, and the entry with its result at
+  REVIEW and at DONE. They mean something only beside the refusals.
+
+*Mutation 1, the `refused` helper (C-7).* `problem` made `ok` on line 635.
+"named, owned, and never run" fails with it, so the helper is tightened.
+`boundaries: 757 passed, 31 failed`: the 21 of RED and these ten:
+
+    FAIL named, owned, and never run
+         expected a FAIL line saying: no result and no waiver
+    FAIL HARNESS-175 AC-4: an owner and no result: byte for byte
+    FAIL AC-2: a result reported in prose with inline backticks is refused
+    FAIL AC-2: the 3h refusal is exactly the line the contract gives, naming what counts
+    FAIL AC-3 (d): output quoted in inline backticks within prose is refused
+    FAIL AC-3 (d): and the refusal is AC-2's whole line
+    FAIL HARNESS-062 AC-3: 'unwaived' is not a waiver, so the entry has no result and no waiver
+    FAIL HARNESS-062 AC-3: and the refusal is the whole 3h line
+    FAIL AC-4: a section with no entry heading is judged whole and refused at REVIEW, whoever owns it
+    FAIL AC-4: and that is what fails the run
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_check-boundaries.sh.20261227T034143Z.29654.bak) ===
+
+*Mutation 2, the second story (C-7).* Line 307 made to read `T-2.md`.
+`boundaries: 255 passed, 533 failed`: most of the suite has no T-2, so the
+count says little; the two that matter:
+
+    FAIL AC-4: another story's entry with no result refuses nothing on this branch
+         expected: 
+         actual:   FAIL  story T-1: ## Deferred verifications has no result and no waiver. The phase that owned it has passed [cut]
+    FAIL AC-4: and this story still merges
+         expected: exit 0; other FAIL lines: none
+         actual:   exit 1; other FAIL lines: none
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_check-boundaries.sh.20261227T035522Z.81931.bak) ===
+
+**DV-1 and DV-2 are declined.** Both are GATES'. RED did not run either:
+there is no per-entry rule in this tree to break or to refuse with.
+
+**Control values for GREEN to confirm.** Measured on a scratch clone with a
+prototype of C-1 to C-5, which is evidence about the tests, not about
+GREEN's code.
+
+| Control | Expected | Measured on the clone |
+|---|---|---|
+| `boundaries` whole | 788 passed, 0 failed | 788 passed, 0 failed |
+| `new-story` whole | 84 passed, 0 failed | 84 passed, 0 failed |
+| complete twin of AC-1 and AC-2 | exit 0, 2 entries | the same |
+| shapes, tags 1 3 5 8 dropped | DV-1, 3, 5, 8, 9 refused, no other | the same |
+| shapes, tags 2 4 6 7 12 dropped | DV-2, 4, 6, 7, 12 refused, no other | the same |
+| mentions | 1 entry; DV-1 refused without its result | the same |
+| four owners at REVIEW | notes for DV-2 and DV-4, `FAIL` for DV-1 and DV-3 | the same |
+
+Wrong splitters tried on the clone, against the 33 assertions of the new
+describe and the megabyte case: ids matched by prefix (DV-1 in DV-12), 1
+fails; a tab accepted before a heading, 4; comments not removed before
+splitting, 5; ids read from the whole line, not the bold, 2; only the first
+id of a heading, 3. DV-2's two runs were also tried there: (a) 3 entries, no
+`FAIL` from this block; (b) `DV-2` refused and no other. GATES still owes
+both.
+
+**What the tests pin.** The output lines of C-2 and C-3 whole, their order
+and number, and exit status where a twin exits 0; C-5's two texts, words and
+punctuation, wrapping free (no backticks round `**DV-<n>`: the needle has
+none). **Not pinned:** how the splitter is written, any function name, where
+C-5's texts sit in their sections, whether a REVIEW-owned entry is noted at a
+phase other than REVIEW or DONE (C-2 says refused; such a PR is refused by 3b
+anyway), and CRLF.
+
+**Traps.**
+
+- *mawk (CI's awk).* C-1's ` {0,3}` is an interval expression and older mawk
+  reads it literally: write ` ? ? ?`. No mawk here; the prototype passed
+  under `gawk --traditional`, which has no intervals.
+- *Comments first.* Remove them from the whole section before splitting. A
+  comment that spans lines hides a heading, and an unclosed one hides the
+  rest; a splitter that strips per entry gets both wrong.
+- *Size.* An entry can hold 1.5 MiB (the case beside the one at line 2040):
+  not in an argument, an awk `-v` or the environment, and not on a
+  here-string (65,536 to 65,566 bytes hang Cygwin bash, HARNESS-089).
+- *sigpipe.* No writer piped into an awk that exits at its first match, and
+  no printing `grep -c` fallback.
+- *`DISCARDED`.* `sigpipe.test.sh` lines 577 to 579 hold
+  `check-boundaries.sh:486`, `:525`, `:717`, and comments at 1130, 1177 and
+  1205 hold `:483`, `:560`, `:326`. GREEN moves them with the script; a
+  helper beside the predicates moves all six.
+- *Waiver word.* An entry headed `**DV-7. Waived.**` is waived by its own
+  heading. One of my fixtures did that before I reworded it.
+
+**C-4 checked against this tree:** the callers of the three predicates, the
+holders of 3h's lines, the texts that describe the check, the readers of the
+template and `sections.md`, and the pinned line numbers are as listed.
+Missing from it, none needing an edit: `sigpipe.test.sh` line 210 is a fixture
+function that shares the name `has_pasted_output`, and
+`.claude/tests/fixtures/boundaries/HARNESS-089.md` quotes old `DISCARDED`
+addresses as story text. C-4's `boundaries.test.sh` line numbers are now
+stale: this commit added lines above and between them.
 
 ## Regressions
 
@@ -903,3 +1088,5 @@ answers here before the story leaves PLANNED.
   `story_on_branch` fixture, which exits 1 for want of a gate record.
   Giving those fixtures a record changes what many call sites
   exit with; not measured.
+
+**RED verified (2026-12-26).** The test diff was read whole. `attest.sh check` answered `fresh` for all three closing runs, so none was repeated; the first log has `boundaries` 21 and `new-story` 4 failing, each on the per-entry lines or the two texts, and no shell error. C-7's two mutations are in the handoff with their restores; `mutate.sh --check` is clean.
