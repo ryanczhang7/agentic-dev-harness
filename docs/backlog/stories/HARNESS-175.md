@@ -5,7 +5,7 @@ slug: check-boundaries-judges-each-deferred-ve
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-175-check-boundaries-judges-each-deferred-ve
 depends_on: []      # none: HARNESS-165 to 168 are DONE and no other story is open (Notes)
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, scripts/new-story.sh, .claude/tests/new-story.test.sh, .claude/skills/story-authoring/reference/sections.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -556,6 +556,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-26): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports. A re-plan against main at `cd03738`, dispatched from `/complete-story HARNESS-175` with no story active; it wrote this file only. No override was stated in its brief.
 - RED (2026-12-26): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
+- GREEN (2026-12-26): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. No override was stated in its brief.
 ## Out of scope
 
 - **A block written at PLANNED inside an entry.** A command the PO
@@ -859,10 +860,21 @@ stale: this commit added lines above and between them.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-27T04:53:14Z
+    commit: 5e89c26 (working tree had uncommitted changes)
+    tree:   33567a7ba196fcae717745fafbcc5816b515e434
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1090,3 +1102,8 @@ answers here before the story leaves PLANNED.
   exit with; not measured.
 
 **RED verified (2026-12-26).** The test diff was read whole. `attest.sh check` answered `fresh` for all three closing runs, so none was repeated; the first log has `boundaries` 21 and `new-story` 4 failing, each on the per-entry lines or the two texts, and no shell error. C-7's two mutations are in the handoff with their restores; `mutate.sh --check` is clean.
+
+**GREEN verified (2026-12-26).** The diff was read whole; `attest.sh check` answered `fresh`, `exit: 0` for all three closing runs, so none was repeated: `boundaries` 788, `new-story` 84, `floors` 9, `sigpipe` 91, `grep-count` 38, `shipped-docs` 27, `lib` 356, all 0 failed. Two things the dispatch reported:
+
+- A `FAIL` line C-2 does not list, `could not split ## Deferred verifications into its entries`, printed when the splitter's awk fails. It fails closed; no test covers it.
+- It wrote three files through a shell function whose redirect target was `$1`, which the phase guard declined to judge and logged. All three classify as `harness`, writable in GREEN, and the diff holds only the contract's changes, so nothing was written that the lock would have refused.

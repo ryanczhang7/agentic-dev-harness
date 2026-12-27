@@ -610,12 +610,76 @@ done
 # prose does not fail a build. The story that ran its deferred control ran it
 # because it had written the promise into its own report twice.
 #
-# So the block has two obligations, and each is one line of grep: it names the
-# phase that owns the entry, and by the time a PR exists it carries either the
-# output of having run it or an explicit waiver. A waiver is a decision the
-# next person can argue with; silence is not.
+# So each entry has two obligations: it names the phase that owns it, and by the
+# time a PR exists it carries either the output of having run it or an explicit
+# waiver. A waiver is a decision the next person can argue with; silence is not.
+#
+# Entry by entry, because judged whole one result discharged every promise in
+# the section. An entry is headed by a line that begins `**DV-<n>`, and runs to
+# the next such line; what is above the first is no entry's. One owned by REVIEW
+# with no result is noted at REVIEW, where the result may need the open pull
+# request, and refused at DONE. A section with no such heading is judged whole.
+
+# owned_by_review   has_owner with REVIEW as the only phase, for an entry's text,
+# which has no comments left in it.
+owned_by_review() {
+  awk '{ s = s $0 "\n" }
+       END { exit (tolower(s) ~ /(^|[^a-z])owner[^a-z]*:?[^a-z]*review([^a-z]|$)/) ? 0 : 1 }'
+}
+
 dv="$(section "$sfile" "Deferred verifications")"
-if printf '%s\n' "$dv" | has_content; then
+# One awk: comments go first, from the whole section, then each entry's text goes
+# to <dvf>.<id> (an entry can be larger than an argument may be), and the ids to
+# stdout in the order they are first headed. ` ? ? ?`, not ` {0,3}`: mawk, CI's
+# awk, may read an interval literally.
+dvf=".claude/state/check-boundaries/dv-$$"
+dv_ids="$(printf '%s\n' "$dv" | awk -v out="$dvf" '
+  { s = s $0 "\n" }
+  END {
+    while ((i = index(s, "<!--")) > 0) {
+      r = substr(s, i); j = index(r, "-->")
+      if (j == 0) { s = substr(s, 1, i - 1); break }
+      s = substr(s, 1, i - 1) substr(r, j + 3)
+    }
+    n = split(s, line, "\n")
+    for (k = 1; k <= n; k++) {
+      if (line[k] ~ /^ ? ? ?(-[ \t]*)?\*\*DV-[0-9]/) {
+        split("", named); m = 0
+        bold = line[k]; sub(/^[^*]*\*\*/, "", bold)
+        if ((j = index(bold, "**")) > 0) bold = substr(bold, 1, j - 1)
+        while (match(bold, /DV-[0-9]+/)) {
+          id = substr(bold, RSTART, RLENGTH); bold = substr(bold, RSTART + RLENGTH)
+          if (!(id in seen)) { seen[id] = 1; print id }
+          if (!(id in named)) { named[id] = 1; run[++m] = id }
+        }
+      }
+      for (j = 1; j <= m; j++) print line[k] > (out "." run[j])
+    }
+  }')" || problem "story $sid: could not split ## Deferred verifications into its entries"
+if [ -n "$dv_ids" ]; then
+  dv_ok=1
+  for id in $dv_ids; do
+    has_owner < "$dvf.$id" && continue
+    dv_ok=0
+    problem "story $sid: ## Deferred verifications: $id does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that entry, on or below a line that begins **$id. An owner declared in another entry, or above the first entry, does not count: each entry is judged by itself."
+  done
+  [ "$dv_ok" -eq 0 ] || ok "## Deferred verifications names the phase that owns each entry"
+  dv_ok=1; dv_n=0
+  for id in $dv_ids; do
+    dv_n=$((dv_n+1))
+    if has_pasted_output < "$dvf.$id" || has_waiver < "$dvf.$id"; then continue; fi
+    dv_ok=0
+    if [ "$ph" = "REVIEW" ] && owned_by_review < "$dvf.$id"; then
+      note "## Deferred verifications: $id is owned by REVIEW and has no result yet. That is not refused while the story is at REVIEW, where the result may need the open pull request; it is refused once the story is DONE. Paste the result below a line that begins **$id, or write WAIVED with the reason in that entry, in the story's next commit."
+    else
+      problem "story $sid: ## Deferred verifications: $id has no result and no waiver. What counts as a result is the shape, not the words: a line beginning with three backticks or three tildes (a fence), or a line indented by exactly four spaces - a tab does not count, nor does inline code in backticks, nor anything inside an HTML comment. Paste the output as such a block below a line that begins **$id - what was mutated and what failed - or write WAIVED with the reason in that entry. A result or a waiver in another entry, or above the first entry, does not count: each entry is judged by itself."
+    fi
+  done
+  if [ "$dv_ok" -eq 1 ]; then
+    if [ "$dv_n" -eq 1 ]; then dv_n="its 1 entry"; else dv_n="each of its $dv_n entries"; fi
+    ok "## Deferred verifications carries a result or a waiver for $dv_n"
+  fi
+elif printf '%s\n' "$dv" | has_content; then
   # `Owner: <PHASE>`, declared - not a phase word loose in the prose. The first
   # version grepped the whole block for any phase name, and the story template
   # asks the author to write "why the phase that wants it cannot run it", so the
