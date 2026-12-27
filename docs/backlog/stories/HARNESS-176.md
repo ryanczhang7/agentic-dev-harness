@@ -5,7 +5,7 @@ slug: phase-sh-set-done-refuses-a-deferred-ver
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-176-phase-sh-set-done-refuses-a-deferred-ver
 depends_on: [HARNESS-175]      # true ordering: the reading this story moves and calls was built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/harness/procedure.md, .claude/skills/story-authoring/SKILL.md, .claude/state/README.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -625,6 +625,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-27): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. Planned against main at `6abe240` with no story active; it wrote this file only. The oracle partition is Contract C-9: every criterion is mechanical.
 - RED (2026-12-27): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- GREEN (2026-12-27): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -940,10 +941,21 @@ floors: they are at the final counts.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-27T21:46:38Z
+    commit: adbe0ef (working tree had uncommitted changes)
+    tree:   3210ef2fb3e76b78baa66c74b4b678f28063cf6c
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1125,3 +1137,87 @@ block 3h on the pull request.
 
 
 **RED checked by the orchestrator (2026-12-27).** All four attested runs `fresh` on tree 10472090a202b7f7719e846d04d3adde709de527, none run again: `phase` exit 1, 182 passed, 35 failed (below its floor of 217 until GREEN); `boundaries` exit 0; `floors` exit 0; `gates.sh --fast` exit 0 with nothing configured. The log read: 29 of the 35 fail because the story closes or no warning is printed, 2 for the functions not yet in `lib.sh`, 4 for the old texts. DV-3's result pasted in its entry. `mutate.sh --check` clean.
+
+**GREEN, 2026-12-27** (Opus 5.6, `claude-opus-5-6`, no override). The 35 red
+assertions were seen red again before the first edit. The four closing runs,
+all on tree `5297b3c59f14` with no edit after them but this note:
+
+    phase        exit 0  217 passed, 0 failed   .claude/state/attest-logs/20261227T212446Z.41.log
+    boundaries   exit 0  803 passed, 0 failed   .claude/state/attest-logs/20261227T212654Z.202.log
+    six suites   exit 0  sigpipe 91, rules-trim 261, procedure 830, settings 111, lib 356, floors 9; 0 failed   .claude/state/attest-logs/20261227T214051Z.54403.log
+    gates.sh     exit 0  0 ran, 7 unconfigured  .claude/state/attest-logs/20261227T214638Z.75521.log
+    check-sigpipe: scanned 70 shell file(s), 63 with pipefail, 0 finding(s)
+    check-grep-count: scanned 70 shell file(s), 0 finding(s)
+
+`gates.sh` ran nothing here, so it is no evidence about this story.
+
+*By hand 1, `dv_verdicts`' output* (`cat -A`, so `^I` is a tab; `rc` is its
+exit status). "opener-entry" is a comment opened and never closed, above two
+entries. The obstructed cases put a plain file at the scratch directory, or a
+directory where DV-2's text goes, which makes the splitter's awk fail:
+
+    fence            fence$                                      rc 0
+    reopened         fence$                                      rc 0
+    prose            whole^Iunowned^Inone$                       rc 0
+    whole-block      whole^Iowned^Iblock$                        rc 0
+    whole-waived     whole^Iowned^Iwaiver$                       rc 0
+    block + WAIVED   whole^Iunowned^Iblock$                      rc 0
+    absent, empty, comment only, opener only   (nothing)         rc 0
+    opener-entry     entry^IDV-1^Iowned^Iblock^Iother$
+                     entry^IDV-2^Iowned^Inone^Ireview$           rc 0
+    file in the way  unsplit                                     rc 0
+    awk fails        unsplit
+                     entry DV-1 owned block other
+                     entry DV-2 unowned none other               rc 0
+    comment only, no scratch directory before: none after        rc 0
+
+*By hand 2, the move.* Each body cut from `git show
+HEAD:scripts/check-boundaries.sh` and from `lib.sh`, compared with `cmp`:
+
+    has_waiver: identical, 11 lines, 347 bytes
+    has_owner: identical, 11 lines, 390 bytes
+    has_pasted_output: identical, 14 lines, 466 bytes
+    owned_by_review: identical, 7 lines, 222 bytes
+    splitter awk: identical, 35 lines, 1408 bytes
+
+*By hand 3, HARNESS-164* (its DV-2 is the one owned by REVIEW):
+
+    entry^IDV-1^Iowned^Iblock^Iother$
+    entry^IDV-2^Iowned^Iblock^Ireview$
+    entry^IDV-3^Iowned^Iblock^Iother$
+
+*By hand 4, C-2's "same lines".* Block 3h as it was and as it is, each run on
+its own over every story file and 17 made-up sections, at REVIEW and at DONE:
+1144 lines of output each, `cmp` finds no difference. Nor on one section with the awk
+made to fail.
+
+*The controls of the handoff, measured in a scratch fixture:* every one as
+predicted.
+
+    AC-1 block under DV-2           exit 0, D-1 -> DONE
+    AC-2 committed with neither     exit 1, names DV-2; pasted and uncommitted: exit 0
+    AC-3 two blocks and --force     0 override lines
+    AC-4, 8 the same set to DONE    1 line holds `Deferred verifications` (to REVIEW: 0)
+    AC-4, 10 file in the way        no section: exit 0; with entries: exit 1, 3 lines on stderr
+    AC-5 check-boundaries.sh        definitions 0, expression 0
+    AC-6 old clause, new text       0 and 1, in each file
+
+*Three readings of the Contract to know about.*
+- "No content" in C-1 is not quite `has_content`. That predicate cuts at a
+  comment never closed; the splitter reads on as text, and block 3h has always
+  judged entries below one. Skipping on `has_content` would have lost them, so
+  the section is skipped only when nothing is left once *closed* comments go.
+- Where the splitter's awk fails before any id is out, `whole` can follow
+  `unsplit`, because block 3h went on to judge the section whole there. C-1
+  names only `entry` lines after it. `phase.sh` stops at `unsplit` either way.
+- `dv_verdicts` silences `mkdir` only. `phase.sh` sends the rest of its stderr
+  to `/dev/null` at the call, and `check-boundaries.sh` still shows an awk error.
+
+*C-7's six numbers:* 486, 525, 810, 483, 560, 326 are now 432, 471, 708, 429,
+506, 272.
+
+*For DV-1:* the call is one line of `cmd_set`, `  deferred_check "$id" "$file"
+"$phase" "$force"`, the only line that begins so: `/^  deferred_check /d`
+matches it alone. Neither DV-1 nor DV-2 was run in GREEN.
+
+**GREEN checked by the orchestrator (2026-12-27).** The four attested runs are `fresh`, `exit: 0`, on tree 5297b3c59f141ed68c7a53668024ff8c21619f1a, none run again; the gate log says `All required gates passed (0 ran, 7 unconfigured, 0 known).` The whole diff was read against C-1 to C-8. The three readings of the Contract above are accepted: each keeps what block 3h did, and the old and new block print the same 1144 lines. For the diff review: one comment in `sigpipe.test.sh` still says "the 483 matcher above", where C-7 changed the heading it refers to into `:429`; C-7 names six numbers and this is a seventh. No assertion reads it.

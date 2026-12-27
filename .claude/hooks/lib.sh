@@ -1957,3 +1957,180 @@ story_section() {
     on { print }
     END { exit !found }' "$1"
 }
+
+# --- Deferred verifications ---------------------------------------------------
+#
+# One reading of a story's `## Deferred verifications`, for its two callers:
+# scripts/check-boundaries.sh (blocks 3g and 3h) on a pull request, and
+# scripts/phase.sh when a story is set to DONE (HARNESS-176). Neither has a copy.
+#
+# The predicates below read stdin and are ONE awk each, never `strip | grep -q`:
+# has_content in check-boundaries.sh says what that pipeline cost.
+
+# has_waiver   True if stdin, comments removed, says the word "waived". The
+# third instance of that pipeline, and the one that would have been missed
+# by fixing only the two named helpers - `printf | strip_comments | grep -qiE`,
+# with the same buffering writer and the same early-exiting reader.
+has_waiver() {
+  awk '{ s = s $0 "\n" }
+       END {
+         while ((i = index(s, "<!--")) > 0) {
+           r = substr(s, i); j = index(r, "-->")
+           if (j == 0) { s = substr(s, 1, i - 1); break }
+           s = substr(s, 1, i - 1) substr(r, j + 3)
+         }
+         exit (tolower(s) ~ /(^|[^a-z])waived([^a-z]|$)/) ? 0 : 1
+       }'
+}
+
+# has_owner   True if stdin, comments removed, declares `Owner: <PHASE>`. The
+# FOURTH instance of the pipeline, and the one that makes the case for removing
+# the pipe rather than `pipefail`: it is not one of the named helpers, so fixing
+# only those would have left a large ## Deferred verifications refused for
+# naming no owner while naming one in its first line.
+has_owner() {
+  awk '{ s = s $0 "\n" }
+       END {
+         while ((i = index(s, "<!--")) > 0) {
+           r = substr(s, i); j = index(r, "-->")
+           if (j == 0) { s = substr(s, 1, i - 1); break }
+           s = substr(s, 1, i - 1) substr(r, j + 3)
+         }
+         exit (tolower(s) ~ /(^|[^a-z])owner[^a-z]*:?[^a-z]*(red|green|gates|review|done)([^a-z]|$)/) ? 0 : 1
+       }'
+}
+
+# has_pasted_output   True if stdin contains a fenced or indented block, which
+# is what a pasted command output looks like in a story file. It cannot tell
+# real output from prose in a fence, and does not try: it separates "here is
+# what happened" from "trust me, it happened", which is the distinction the
+# non-negotiables are actually about.
+# One awk, for the reason spelled out above.
+has_pasted_output() {
+  awk '{ s = s $0 "\n" }
+       END {
+         while ((i = index(s, "<!--")) > 0) {
+           r = substr(s, i); j = index(r, "-->")
+           if (j == 0) { s = substr(s, 1, i - 1); break }
+           s = substr(s, 1, i - 1) substr(r, j + 3)
+         }
+         n = split(s, lines, "\n")
+         for (k = 1; k <= n; k++)
+           if (lines[k] ~ /^[[:space:]]*(```|~~~)/ || lines[k] ~ /^    [^[:space:]]/) exit 0
+         exit 1
+       }'
+}
+
+# owned_by_review   has_owner with REVIEW as the only phase, for an entry's text.
+# Closed comments are gone from it; one never closed cuts it, as in has_owner.
+owned_by_review() {
+  awk '{ s = s $0 "\n" }
+       END {
+         if ((i = index(s, "<!--")) > 0) s = substr(s, 1, i - 1)
+         exit (tolower(s) ~ /(^|[^a-z])owner[^a-z]*:?[^a-z]*review([^a-z]|$)/) ? 0 : 1
+       }'
+}
+
+# dv_verdicts <story file>   What the file on disk, never git, says of each entry,
+# one line each, tab-separated:
+#
+#   fence                      a fence never closed or reopened; nothing else is said
+#   unsplit                    the splitter could not run, or its awk failed
+#   entry <id> <owned|unowned> <block|waiver|none> <review|other>
+#   whole <owned|unowned> <block|waiver|none>
+#
+# `entry` in the order the entries are first headed; `whole` for a section with
+# content and no entry heading; nothing for a section absent or empty. `unsplit`
+# comes first, and what could still be read follows it. Always returns 0. What an
+# entry is, and why each is judged by itself, is at check-boundaries.sh, 3h.
+dv_verdicts() {
+  local dv shape dir dvf dv_ids id owner result review
+  dv="$(awk -v h="## Deferred verifications" \
+    'index($0, h) == 1 { on=1; next } on && /^## / { exit } on { print }' "$1")" \
+    || { printf 'unsplit\n'; return 0; }
+  # Two questions about what is left when the comments go. An opener never closed
+  # is text to the splitter, which would otherwise lose the entries after it, and
+  # hides the rest from a section judged whole, as it does in every predicate
+  # above. So: `split` where there is something to split, `whole` where something
+  # stands before such an opener too.
+  shape="$(printf '%s\n' "$dv" | awk '{ s = s $0 "\n" }
+       END {
+         while ((i = index(s, "<!--")) > 0) {
+           r = substr(s, i); j = index(r, "-->")
+           if (j == 0) break
+           s = substr(s, 1, i - 1) substr(r, j + 3)
+         }
+         if (s !~ /[^[:space:]]/) exit
+         if (i > 0) s = substr(s, 1, i - 1)
+         print ((s ~ /[^[:space:]]/) ? "whole" : "split")
+       }')" || { printf 'unsplit\n'; return 0; }
+  [ -n "$shape" ] || return 0
+
+  dir="$HARNESS_ROOT/.claude/state/check-boundaries"
+  mkdir -p "$dir" 2>/dev/null || { printf 'unsplit\n'; return 0; }
+  dvf="$dir/dv-$$"
+  # One awk: closed comments go first, from the whole section (an opener never closed
+  # is text here, or it would hide the entries after it). Then the fences and the
+  # headings outside them are found, and each entry's text goes to <dvf>.<id> (an
+  # entry can be larger than an argument may be), and the ids to stdout in the order
+  # they are first headed. A fence to refuse is the one word FENCE instead, and no
+  # file; an awk that died is its exit status. ` ? ? ?`, not ` {0,3}`: mawk, CI's
+  # awk, may read an interval literally. A closer ends in [[:space:]]: a CRLF file's
+  # has a carriage return there.
+  dv_ids="$(printf '%s\n' "$dv" | awk -v out="$dvf" '
+  { s = s $0 "\n" }
+  END {
+    while ((i = index(s, "<!--")) > 0) {
+      r = substr(s, i); j = index(r, "-->")
+      if (j == 0) break
+      s = substr(s, 1, i - 1) substr(r, j + 3)
+    }
+    n = split(s, line, "\n")
+    # c and w: the character and length of the open fence, w = 0 outside one.
+    for (k = 1; k <= n; k++) {
+      if (line[k] ~ /^ ? ? ?(-[[:space:]]*)?\*\*DV-[0-9]/) { any = 1; if (!w) head[k] = 1 }
+      if (line[k] !~ /^[[:space:]]*(```|~~~)/) continue
+      rest = line[k]; sub(/^[[:space:]]+/, "", rest)
+      if (rest ~ /^`/) match(rest, /^`+/); else match(rest, /^~+/)
+      if (!w) { c = substr(rest, 1, 1); w = RLENGTH }
+      else if (substr(rest, 1, 1) == c && RLENGTH >= w) {
+        if (substr(rest, RLENGTH + 1) ~ /[^[:space:]]/) reopened = 1
+        w = 0
+      }
+    }
+    if ((w || reopened) && any) { print "FENCE"; exit }
+    for (k = 1; k <= n; k++) {
+      if (k in head) {
+        split("", named); m = 0
+        bold = line[k]; sub(/^[^*]*\*\*/, "", bold)
+        if ((j = index(bold, "**")) > 0) bold = substr(bold, 1, j - 1)
+        while (match(bold, /DV-[0-9]+/)) {
+          id = substr(bold, RSTART, RLENGTH); bold = substr(bold, RSTART + RLENGTH)
+          if (!(id in seen)) { seen[id] = 1; print id }
+          if (!(id in named)) { named[id] = 1; run[++m] = id }
+        }
+      }
+      for (j = 1; j <= m; j++) print line[k] > (out "." run[j])
+    }
+  }')" || printf 'unsplit\n'
+  if [ "$dv_ids" = "FENCE" ]; then
+    printf 'fence\n'
+  elif [ -n "$dv_ids" ]; then
+    for id in $dv_ids; do
+      owner=unowned; result=none; review=other
+      if has_owner < "$dvf.$id"; then owner=owned; fi
+      if has_pasted_output < "$dvf.$id"; then result=block
+      elif has_waiver < "$dvf.$id"; then result=waiver; fi
+      if owned_by_review < "$dvf.$id"; then review=review; fi
+      printf 'entry\t%s\t%s\t%s\t%s\n' "$id" "$owner" "$result" "$review"
+    done
+  elif [ "$shape" = whole ]; then
+    owner=unowned; result=none
+    if printf '%s\n' "$dv" | has_owner; then owner=owned; fi
+    if printf '%s\n' "$dv" | has_pasted_output; then result=block
+    elif printf '%s\n' "$dv" | has_waiver; then result=waiver; fi
+    printf 'whole\t%s\t%s\n' "$owner" "$result"
+  fi
+  rm -f "$dvf".*
+  return 0
+}

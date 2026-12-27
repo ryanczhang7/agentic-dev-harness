@@ -96,10 +96,12 @@ fail; RED cannot run this; owner: GATES"* — and expect RED to *decline* it in 
 handoff rather than claim it. Prefer GATES as the owner: source is writable there,
 and a story that bounces back to RED mid-cycle then earns its corrected
 assertions from the same experiment for free. `check-boundaries.sh` refuses a PR
-whose block names no phase, or that reaches REVIEW with neither a pasted result
-nor an explicit `WAIVED`; before that check existed the one story that ran its
-deferred control ran it because it had written the promise into its own report
-twice.
+in which an entry names no phase, or that reaches REVIEW with an entry that has
+neither a pasted result nor an explicit `WAIVED`. An entry owned by REVIEW may
+wait for the open pull request: it is noted there, and `phase.sh set <id> DONE`
+refuses the story while any entry has neither a result nor a waiver. Before that
+check existed the one story that ran its deferred control ran it because it had
+written the promise into its own report twice.
 
 **Check the epic's done-when against these criteria.** If the epic promises
 something no story between the last one and this one delivers — "the app opens on

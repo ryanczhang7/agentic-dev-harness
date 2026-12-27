@@ -574,9 +574,9 @@ describe "C-5: the twelve status-discarded lines in this tree are excluded by th
 # is vacuous, and vacuous is the failure mode this whole story is about: if the
 # line no longer holds the shape, this fails as a stale fixture rather than
 # reporting the guard correct.
-DISCARDED='scripts/check-boundaries.sh:486:res=$(printf
-scripts/check-boundaries.sh:525:rec=$(printf
-scripts/check-boundaries.sh:810:ph_at="$(git show
+DISCARDED='scripts/check-boundaries.sh:432:res=$(printf
+scripts/check-boundaries.sh:471:rec=$(printf
+scripts/check-boundaries.sh:708:ph_at="$(git show
 scripts/ci-local.sh:219:dirty="$(git status
 scripts/doctor.sh:159:v="$(grep
 scripts/doctor.sh:139:BOOTSTRAPPED="$(grep
@@ -1127,7 +1127,7 @@ b7_head() { # <required_gates value>
   printf -- '---\nid: T-1\ntitle: T\nslug: fixture\ntype: chore\nstatus: in-progress\nphase: REVIEW\nbranch: story/T-1-fixture\ndepends_on: []\nrequired_gates: %s\n---\n\n## Acceptance criteria\n\n- **AC-1** - it works.\n\n' "$1"
 }
 
-# --- check-boundaries.sh:483, the gate-marker matcher ---
+# --- check-boundaries.sh:429, the gate-marker matcher ---
 b7_story <<EOF
 $(b7_head '[]')
 ## Gate results
@@ -1174,7 +1174,7 @@ b7_commit big-nomarker
 assert_eq "AC-7 control: a 1.5 MB ## Gate results with the marker genuinely absent is still refused" \
   "1" "$(says "$(b7_run)" 'was not written by scripts/gates.sh')"
 
-# --- check-boundaries.sh:560, the required-gate PASS matcher ---
+# --- check-boundaries.sh:506, the required-gate PASS matcher ---
 # The marker is placed LAST here, deliberately: the 483 matcher above has to
 # succeed before this one is reached at all, and a marker on the last line
 # leaves grep nothing to exit early on. The PASS line is first, which is the
@@ -1202,7 +1202,7 @@ b7_commit big-nopass
 assert_eq "AC-7 control: a 1.5 MB ## Gate results with no PASS line at all is still refused" \
   "1" "$(says "$(b7_run)" "requires gate 'unit', but the recorded run has no PASS for it")"
 
-# --- check-boundaries.sh:326, the scaffold-inventory matcher ---
+# --- check-boundaries.sh:272, the scaffold-inventory matcher ---
 mkdir -p "$B7/src"
 printf 'export const a = 1\n' > "$B7/src/ac7.ts"
 { b7_head '[]'

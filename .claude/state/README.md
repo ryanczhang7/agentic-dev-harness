@@ -23,7 +23,7 @@ in here is ever committed; only this file and `.gitkeep` are tracked.
 | `run.lock.<pid>` | `scripts/run-lock.sh` | `ln`, while it takes the lock | yes |
 | `run.queued` | `scripts/run-queue.sh`, while a run waits in the machine-wide queue | `scripts/run-status.sh` | yes |
 | `selftest.<pid>/*.out` | `scripts/selftest.sh`, with `SELFTEST_JOBS` above 1 | `scripts/selftest.sh`, to print each suite in order | yes |
-| `check-boundaries/*` | `scripts/check-boundaries.sh` | nothing; scratch for a `git show` result | yes |
+| `check-boundaries/*` | `scripts/check-boundaries.sh`, and `scripts/phase.sh set <id> DONE` | nothing; scratch for a `git show` result, and for the text of one deferred verification while it is judged | yes |
 | `proven-tree/proven-tree-*` | `scripts/proven-tree.sh record`, in a `pull_request` run | the workflow's upload step, which uploads it as the artifact of the same name | yes |
 
 ## The `Hand-editable` column is enforced
