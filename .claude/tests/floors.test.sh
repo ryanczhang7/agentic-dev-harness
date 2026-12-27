@@ -141,7 +141,7 @@ while read -r n v; do
   [ "$got" = "$v" ] || wrong="$wrong $n=${got:-<none>}(want $v)"
 done <<'COUNTS'
 attest 265
-boundaries 751
+boundaries 803
 briefs 31
 ci-local 78
 classify 77
@@ -155,7 +155,7 @@ grep-count 38
 host-load 72
 lib 356
 mutate 330
-new-story 80
+new-story 84
 phase 159
 phase-guard 544
 plan 338
