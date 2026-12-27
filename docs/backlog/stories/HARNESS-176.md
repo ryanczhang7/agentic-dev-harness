@@ -5,7 +5,7 @@ slug: phase-sh-set-done-refuses-a-deferred-ver
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-176-phase-sh-set-done-refuses-a-deferred-ver
 depends_on: [HARNESS-175]      # true ordering: the reading this story moves and calls was built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/harness/procedure.md, .claude/skills/story-authoring/SKILL.md, .claude/state/README.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -509,6 +509,44 @@ its test for the target phase false, and changes nothing else.
 nothing. The suite takes about a minute and a half here. Paste the
 failing assertions and the restore line directly below this paragraph.
 
+DV-1, run 2026-12-27 in GATES: passed. With the call out, AC-1's first assertion failed, and 28 others (29, the number the handoff predicted; 217 - 29 = 188). The assertions, each without its `HARNESS-176` prefix:
+
+    === mutate: scripts/phase.sh (1 line(s) changed by /^  deferred_check /d) ===
+      261 -   deferred_check "$id" "$file" "$phase" "$force"
+    FAIL AC-1: DV-2 owned by REVIEW has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-1: DV-2 owned by REVIEW has neither: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-1: DV-2 owned by GATES has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-1: DV-2 owned by GATES has neither: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-1: two of three entries have neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-1: two of three entries have neither: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-1: DV-3 is headed before DV-2, and twice: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-1: DV-3 is headed before DV-2, and twice: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-1: with the lock on another story: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-1: with the lock on another story: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-2 control: committed with neither, before a block pasted under DV-2: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-2 control: committed with neither, before a block pasted under DV-2: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-2 control: committed with neither, before WAIVED and a reason in DV-2: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-2 control: committed with neither, before WAIVED and a reason in DV-2: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-3: DV-2 has neither: --force moves it after C-3's warning, whole, on stdout
+    FAIL AC-3: DV-2 and DV-3 have neither: --force moves it after C-3's warning, whole, on stdout
+    FAIL (C-3): with --force the guard check's warning comes first and this one second
+    FAIL AC-4, 4: no entry heading and only prose: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-4, 4: no entry heading and only prose: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-4, 6: the quoted heading is of an entry that has neither: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-4, 6: the quoted heading is of an entry that has neither: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-4, 7: a fence that is never closed: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-4, 7: a fence that is never closed: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-4, 7: a fence that is never closed: --force moves it after C-3's warning, whole, on stdout
+    FAIL AC-4, 8 control: the same story set to DONE is told of the section, once
+    FAIL AC-4, 9: a story that already says phase: DONE: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-4, 9: a story that already says phase: DONE: and the refusal changed neither the story file nor current-story.env
+    FAIL AC-4, 10: a plain file where the entries are written: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL AC-4, 10: a plain file where the entries are written: and the refusal changed neither the story file nor current-story.env
+    FAIL phase  did 188 units of work, below the floor of 217 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_phase.sh.20261227T234942Z.1978.bak) ===
+      261:   deferred_check "$id" "$file" "$phase" "$force"
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
+
 **DV-2. The rule, against a real story of this tree.** The fixtures
 are sections written for this story. `docs/backlog/stories/HARNESS-164.md`
 is a real DONE story with three entries, each with its own result; its
@@ -533,6 +571,19 @@ ran), the probe did not run: say so and run it again, do not read it as
 before it is built (b) moves the story like (a). **Owner: GATES.**
 Paste both runs, the clone's HEAD, and the restore line directly below
 this paragraph.
+
+DV-2, run 2026-12-27 in GATES: passed. A throwaway clone, HEAD `03f95a4`. Neither run's first line is HARNESS-163's refusal, so both ran. The ten removed lines and the ten put back are cut here:
+
+    (a) bash scripts/phase.sh set HARNESS-164 DONE
+    HARNESS-164 -> DONE
+    writes allowed: vendor,ignored,docs,harness
+    exit 0, nothing on stderr
+
+    (b) === mutate: docs/backlog/stories/HARNESS-164.md (10 line(s) changed by /^\*\*DV-2, run 2026-12-25 at REVIEW/,/^\*\*DV-3\. /{/^    /d}) ===
+    === mutate: running bash scripts/phase.sh set HARNESS-164 DONE ===
+    error: HARNESS-164 cannot be set to DONE: ## Deferred verifications has no result and no waiver for DV-2. Nothing was changed.
+    === mutate: command exited 1; restored (verified byte-for-byte against /tmp/claude/s/034681211236/scratchpad/h176-dv2/.claude/state/mutations/docs_backlog_stories_HARNESS-164.md.20261227T234957Z.3527.bak) ===
+    mutate: no stranded mutation; nothing of a previous run is in the tree.
 
 **DV-3. The fixture C-6 corrects can fail.** With the arm that refuses
 a closing run with words after it taken out of the splitter, the
@@ -1221,3 +1272,13 @@ predicted.
 matches it alone. Neither DV-1 nor DV-2 was run in GREEN.
 
 **GREEN checked by the orchestrator (2026-12-27).** The four attested runs are `fresh`, `exit: 0`, on tree 5297b3c59f141ed68c7a53668024ff8c21619f1a, none run again; the gate log says `All required gates passed (0 ran, 7 unconfigured, 0 known).` The whole diff was read against C-1 to C-8. The three readings of the Contract above are accepted: each keeps what block 3h did, and the old and new block print the same 1144 lines. For the diff review: one comment in `sigpipe.test.sh` still says "the 483 matcher above", where C-7 changed the heading it refers to into `:429`; C-7 names six numbers and this is a seventh. No assertion reads it.
+
+- GATES (2026-12-27): GREEN's full gate run stands, tree 3210ef2fb3e76b78baa66c74b4b678f28063cf6c; not run again.
+
+**GATES, by the orchestrator (2026-12-27).** No dispatch. DV-1 and DV-2 ran and passed; each result is in its own entry, and `dv_verdicts` over this file reads all three entries as `owned block`. One single-assertion mutation from the handoff's table, in a throwaway clone of `03f95a4`: the cleanup out of `dv_verdicts` (`bash scripts/mutate.sh .claude/hooks/lib.sh '/^  rm -f "\$dvf"\.\*$/d' -- bash scripts/selftest.sh phase`). Predicted one assertion, measured one:
+
+    FAIL HARNESS-176 (C-1): the entries written out to be judged are gone when the command ends
+    FAIL phase  did 216 units of work, below the floor of 217 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /tmp/claude/s/034681211236/scratchpad/h176-one/.claude/state/mutations/.claude_hooks_lib.sh.20261227T235007Z.4246.bak) ===
+
+Afterwards, in the worktree: `mutate.sh --check` clean, and the attested `phase` (217 passed) and `gates.sh` runs still `fresh`, `exit: 0`, so the restored tree is the one they judged. The suite was not run again after the restore for that reason.
