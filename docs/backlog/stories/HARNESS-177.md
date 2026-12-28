@@ -4,8 +4,8 @@ title: phase.sh set DONE refuses a blocked gate with no CI run quoted
 slug: phase-sh-set-done-refuses-a-blocked-gate
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-177-phase-sh-set-done-refuses-a-blocked-gate
 depends_on: [HARNESS-176]      # true ordering: the refusal this one stands beside in cmd_set, and its test helpers, were built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/harness/procedure.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -674,6 +674,7 @@ name, below the table.
 - PLANNED (2026-12-27): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 - RED (2026-12-27): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 - GREEN (2026-12-27): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- DIFF-REVIEW round 1 (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -1002,6 +1003,50 @@ they are at the final counts.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-28, HEAD `639b87c`, base `8e3157d`)
+
+What this change does: `phase.sh set <id> DONE` now refuses to close a story whose recorded gate run left a required gate BLOCKED while no line of the story holds that gate's id and a URL; `--force` turns the refusal into a warning. The reading of the record moved out of `check-boundaries.sh` block 3e into one function in `lib.sh`, `blocked_gate_verdicts`, which both scripts call. Three sentences in the procedure and the `quality-gates` skill now name `phase.sh` as what enforces the rule.
+
+Load assumed: one person or agent closing one story at a time, and one pull request per CI run. Nothing here runs in a loop or under contention.
+
+**Should fix:**
+
+1. **The rewritten "blocked, but no gate named" arm of block 3e has no test** (`scripts/check-boundaries.sh:454-455`)
+   - **What this is:** The `unnamed:*)` case in block 3e. It refuses a pull request whose gate record says `blocked` while no `BLOCKED` line in it names a gate.
+   - **Problem:** No suite pins its message, and no `boundaries` fixture produces such a record. In a scratch fixture (a real `gates.sh` blocked record, its `BLOCKED` line removed, story at REVIEW) the script prints `FAIL  story T-1: the record says blocked but no BLOCKED line names a gate. Re-run 'bash scripts/gates.sh'.`. With the arm's pattern changed to `unnamedX:*)` that line is gone, and only the `ok    recorded gate result: blocked ...` line is left for the record. I did not run the 15-minute `boundaries` suite against that mutant. The claim that all 803 stay green rests on two greps: `names a gate` appears in no test file except `phase.test.sh` (which pins `phase.sh`'s own text), and `boundaries.test.sh` never removes a `BLOCKED` line.
+   - **Fix:** Add one fixture and one whole-line assertion of that FAIL line to `.claude/tests/phase.test.sh`, running `scripts/check-boundaries.sh` in the fixture, and raise the `phase` floor by one in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. It cannot go in `boundaries.test.sh`, because AC-5 says no assertion is added there. Earn it with `mutate.sh` on the `unnamed:*)` line.
+   - **If we skip it:** A later edit that breaks this arm lets a pull request through with a blocked record that names no gate, and every suite stays green. The arm was just as untested before this story; the story rewrote it, and AC-5's "the lines it prints today" is not held for this one line.
+   - **Route:** RED
+
+What I checked, with no finding:
+
+- **Block 3e equivalence.** I ran the old arm and the new arm side by side over 45 story files at REVIEW and at DONE (90 cases).
+  - *Inputs:* plain, pending, run, two gates, duplicate ids, CRLF files, a prefixed heading, two sections, no trailing newline, a `###` inside the section, marker absent, `pass`, `fail`, two `result:` lines in both orders, a missing file, and ids holding `.`, `+`, `[`, `*`, `?`, `|`, `$`, `/`, a backslash, a leading `-`, a tab and non-ASCII.
+  - *Result:* the `ok` and `problem` lines were the same in all 90.
+  - *Differences, 14 cases over 7 files, none a line the script prints:* for an id with a tab or a glob character, `bgates` now holds the split or expanded ids where it held the raw text, and block 3e-i reads it. `gates.sh` writes ids followed by a space, so no real record reaches this. For an id that is an invalid expression (`[x`, `-v`), `grep`'s error appears on stderr twice, not once.
+- **Shell behaviour.** Both scripts run `set -uo pipefail` without `-e`. `bgates` is initialised before the arm, and the loop runs in the current shell, so `problem` still counts. The names `kind`, `said` and `ran` are not read elsewhere in `check-boundaries.sh`. `check-sigpipe.sh` and `check-grep-count.sh` report 70 files and 0 findings.
+- **GREEN's question about discarded stderr.** A story file that cannot be read is not reachable at that point: `cmd_set` has already died on `[ -f "$file" ]` and read the frontmatter from it. `deferred_check` has the same shape. An invalid-expression id fails closed (`unsaid`, `norun`, refused).
+- **Mixed copies.** A new `phase.sh` with the `lib.sh` of `8e3157d` closes a blocked story silently, because "command not found" is discarded (reproduced: `ZZ-1 -> DONE`). `refresh-harness.sh` replaces `scripts/` and `.claude/hooks/` together, so only a hand copy gets there. I do not count it as a finding.
+- **`phase.sh` on hand fixtures.** Refused as C-3 words it for a plain record, a CRLF story file, type `chore`, a `(required by story ...)` record and lowercase `done`.
+- **Callers.** No workflow and no other script runs `set <id> DONE`. `plan.test.sh` and `refresh.test.sh` each do once, with no blocked record. No other text says `check-boundaries.sh` refuses DONE for this rule.
+- **Real tree.** `blocked_gate_verdicts` over all 177 story files prints nothing. `check-boundaries.sh 8e3157d` in the clone fails only on the story being at GATES.
+- **The three sentences.** Each is true of the code as built.
+- **PO-1 to PO-10.** None produces an outcome the notes do not already state.
+
+Everything above was run in a scratch clone under `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h177-review`; nothing was written, run or set in `D:\agentic-dev-harness`, and nothing I started is still running. The two scripts behind the measurements are `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h177-review\eq\eq.sh` (the 90-case comparison) and `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h177-review\unnamed.sh` (finding 1's fixture).
+
+Not checked: the `boundaries` suite against the mutant in finding 1 (grep evidence only, as stated); `phase.sh` on macOS or Linux.
+
+Verdict: Ship.
+
+**Outcome, orchestrator:** finding 1 (a Should fix, route RED) is declined for
+this story and proposed as a follow-up (`## Notes`, F-3): the arm was as
+untested before, the reviewer compared old and new arm over 90 cases and every
+printed line was the same, and the verdict is Ship. No `GATES` or `AMEND`
+finding. `classify.sh` on the paths of its Fix: all three `harness`.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1238,3 +1283,10 @@ the file was restored. `mutate.sh --check` is clean. The working tree is back on
 the tree of GREEN's `phase` run (276 passed), whose record is `fresh`.
 
 - GATES (2026-12-28): GREEN's full gate run stands, tree 76e6420406b9; not run again.
+
+- Self-test left to CI at GATES → REVIEW (2026-12-28): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- **F-3 (follow-up, from the diff review, round 1, finding 1).** No suite pins
+  block 3e's line for a record that says blocked and names no gate
+  (`the record says blocked but no BLOCKED line names a gate`). One fixture and
+  one whole-line assertion, earned with one mutation; it sits well with
+  HARNESS-176's two review findings on untested cases of the same kind.
