@@ -4,8 +4,8 @@ title: gates.sh tells the reader to quote a blocked gate's CI run in Notes
 slug: gates-sh-tells-the-reader-to-quote-a-blo
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-178-gates-sh-tells-the-reader-to-quote-a-blo
 depends_on: []      # none: HARNESS-177, where the finding was written, is DONE, and nothing here builds on an open decision
 touches: [scripts/gates.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -346,6 +346,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
+- RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -376,28 +377,227 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Level: the real `scripts/gates.sh`, run in the suite's fixture. All 14
+assertions are in `.claude/tests/gates.test.sh`, at the end of the
+`BLOCKED: the environment would not let the gate run` block, each titled
+`HARNESS-178 AC-<n>: ...`, all unconditional.
+
+| Criterion | What is asserted | Assertions |
+|---|---|---|
+| AC-1 | the three new lines of step 3 are in the path once each; the two old lines zero times (whole line, `grep -cxF`) | 5 |
+| AC-2 | every line of the path holding `## Gate results`, whole, equals the one C-1 line (so "exactly one" and "which one" are one value); the line directly after it equals the next C-1 line | 2 |
+| AC-3 | the four new lines of step 1 once each; the old first line zero times | 5 |
+| AC-4 | path and exit status as one value, equal to C-1 with count 1 (C-2's first conf) and with count 2 (C-2's second) | 2 |
+
+`gates` goes 1242 -> 1256 in `floors.conf` and in the copy in
+`floors.test.sh`.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**What GREEN writes.** In `scripts/gates.sh`, the `printf` lines inside
+`if [ "$blocked" -gt 0 ]` (1450 to 1459) so that they print C-1's fifteen
+lines, and `.claude/harness/VERSION` 192 -> 193 (C-7). Nothing else.
+
+**Command** (about 6.5 minutes here):
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh gates
+
+**Files touched in RED:** `.claude/tests/gates.test.sh`,
+`.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, and these two
+sections. None created. The contract is not amended and no existing
+assertion is edited.
+
+**Attested runs**, all on tree `d6f24d765fbce280c690229bb5a97361e9f8cc7b`,
+`status: ok`:
+
+| Command | exit | last | log |
+|---|---|---|---|
+| `bash scripts/selftest.sh gates` | 1 | `1 of 1 harness suite(s) FAILED.` (`gates: 1242 passed, 14 failed`, 385 s) | `.claude/state/attest-logs/20261228T201951Z.2182.log` |
+| `bash scripts/selftest.sh floors` | 0 | `1 harness suite(s) passed.` (`floors: 9 passed, 0 failed`) | `.claude/state/attest-logs/20261228T201828Z.136.log` |
+| `bash scripts/gates.sh --fast` | 0 | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261228T201933Z.4876.log` |
+
+An earlier attested `gates` run on the same tree (log
+`20261228T201828Z.129.log`, exit 2) ran nothing: `run-lock` refused it
+because the `floors` run held this worktree's lock. Two self-tests in one
+worktree cannot run side by side; use a second clone. `--fast` proves
+nothing here, since no gate is configured. `check-sigpipe.sh` and
+`check-grep-count.sh`: 0 findings each.
+
+**The failure**, lines 43 to 134 of the `gates` log:
+
+        FAIL HARNESS-178 AC-1: step 3 asks for the CI run of the pull request
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-1: step 3 sends it to ## Notes, one line with the gate id and the run
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-1: step 3 asks for the run's URL
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-1: step 3 no longer asks for the PR CI log
+             expected: 0
+             actual:   1
+        FAIL HARNESS-178 AC-1: step 3 no longer sends it to ## Gate results
+             expected: 0
+             actual:   1
+        FAIL HARNESS-178 AC-2: the only line that names ## Gate results says never to write there
+             expected: Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section
+             actual:        ## Gate results. CI is a different machine; that is the whole point.
+        FAIL HARNESS-178 AC-2: and the line directly after it says why
+             expected: on every full run, and a line put there is lost.
+             actual:   If the block is a missing tool rather than a policy, bash scripts/doctor.sh
+        FAIL HARNESS-178 AC-3: step 1 sends the PO decision to ## Notes
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-3: step 1 asks for the quoted log line and the reason
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-3: step 1 asks for one line per gate with its id
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-3: step 1 names the words that line carries
+             expected: 1
+             actual:   0
+        FAIL HARNESS-178 AC-3: step 1 no longer leaves the section out
+             expected: 0
+             actual:   1
+        FAIL HARNESS-178 AC-4: one blocked gate: the whole path, nothing after it, exit 3
+             expected: 1 required gate(s) could not run: the environment refused to launch them.
+             This is not a failure and not a pass. Do not retry on a hunch and do not
+             treat it as a code defect - read the log, then take the third path:
+               1. Record it in the story as a PO decision, in ## Notes: which gate, the
+                  quoted log line, and what makes this the environment rather than the
+                  code. For each such gate, one line of it carries the gate id and the
+                  words "pending CI".
+               2. The story may reach REVIEW with that gate marked *pending CI*.
+               3. It may not reach DONE until the CI run of the pull request is quoted in
+                  ## Notes: for each such gate, one line carrying the gate id and the run
+                  URL. CI is a different machine; that is the whole point.
+             Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section
+             on every full run, and a line put there is lost.
+             If the block is a missing tool rather than a policy, bash scripts/doctor.sh
+             and docs/wiki/environment.md are where that gets fixed and written down.
+             rc=3
+             actual:   1 required gate(s) could not run: the environment refused to launch them.
+             This is not a failure and not a pass. Do not retry on a hunch and do not
+             treat it as a code defect - read the log, then take the third path:
+               1. Record it in the story as a PO decision: which gate, the quoted log line,
+                  and what makes this the environment rather than the code.
+               2. The story may reach REVIEW with that gate marked *pending CI*.
+               3. It may not reach DONE until the PR CI log for that gate is quoted in
+                  ## Gate results. CI is a different machine; that is the whole point.
+             If the block is a missing tool rather than a policy, bash scripts/doctor.sh
+             and docs/wiki/environment.md are where that gets fixed and written down.
+             rc=3
+        FAIL HARNESS-178 AC-4: two blocked gates: the same path with the count 2, exit 3
+             expected: 2 required gate(s) could not run: the environment refused to launch them.
+             This is not a failure and not a pass. Do not retry on a hunch and do not
+             treat it as a code defect - read the log, then take the third path:
+               1. Record it in the story as a PO decision, in ## Notes: which gate, the
+                  quoted log line, and what makes this the environment rather than the
+                  code. For each such gate, one line of it carries the gate id and the
+                  words "pending CI".
+               2. The story may reach REVIEW with that gate marked *pending CI*.
+               3. It may not reach DONE until the CI run of the pull request is quoted in
+                  ## Notes: for each such gate, one line carrying the gate id and the run
+                  URL. CI is a different machine; that is the whole point.
+             Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section
+             on every full run, and a line put there is lost.
+             If the block is a missing tool rather than a policy, bash scripts/doctor.sh
+             and docs/wiki/environment.md are where that gets fixed and written down.
+             rc=3
+             actual:   2 required gate(s) could not run: the environment refused to launch them.
+             This is not a failure and not a pass. Do not retry on a hunch and do not
+             treat it as a code defect - read the log, then take the third path:
+               1. Record it in the story as a PO decision: which gate, the quoted log line,
+                  and what makes this the environment rather than the code.
+               2. The story may reach REVIEW with that gate marked *pending CI*.
+               3. It may not reach DONE until the PR CI log for that gate is quoted in
+                  ## Gate results. CI is a different machine; that is the whole point.
+             If the block is a missing tool rather than a policy, bash scripts/doctor.sh
+             and docs/wiki/environment.md are where that gets fixed and written down.
+             rc=3
+
+After the last line, the suite's end:
+
+    gates: 1242 passed, 14 failed
+    FAIL gates  did 1242 units of work, below the floor of 1256 in .claude/tests/floors.conf
+
+**Why it is the right failure.** The run is real, the path is found and its
+status is 3; each assertion fails on the text alone. The new lines are
+absent, the old ones present, and the `actual` of AC-4 is today's ten-line
+path. The other 1242 pass.
+
+**Controls, watched on the frozen script and on a scratch clone with C-1
+built:**
+
+| Assertion | expected | RED measured | built |
+|---|---|---|---|
+| AC-1, three new lines | 1, 1, 1 | 0, 0, 0 | 1, 1, 1 |
+| AC-1, two old lines | 0, 0 | 1, 1 | 0, 0 |
+| AC-2, the line holding `## Gate results` | `Both go in ...` | step 3's second line | as expected |
+| AC-2, the line after it | `on every full run, ...` | `If the block is a missing tool ...` | as expected |
+| AC-3, four new lines | 1, 1, 1, 1 | 0, 0, 0, 0 | 1, 1, 1, 1 |
+| AC-3, the old line | 0 | 1 | 0 |
+| AC-4, both | C-1 and `rc=3` | ten lines and `rc=3` | as expected |
+
+**It can go green.** Scratch clone of `7185ee7` with these three test files
+and C-1's text, taken from this story's Contract, in `scripts/gates.sh`:
+`gates: 1256 passed, 0 failed` (exit 0, floor 1256 met);
+`sigpipe: 91 passed, 0 failed` with the suite unedited; `floors` 9 of 9;
+both checkers 0 findings.
+
+**Mutations**, each one `sed` expression on the built script in the clone,
+run against an extract of the suite (its setup and the BLOCKED block, 20
+assertions), not the whole suite:
+
+| Mutation | What goes red |
+|---|---|
+| DV-1's: `## Notes: for each such gate` -> `## Gate results: for each such gate` | 5: AC-1 "sends it to ## Notes", both AC-2, both AC-4 |
+| step 3 `the CI run of` -> `the CI log of` | 3: AC-1 "asks for the CI run", both AC-4 |
+| step 1 loses `, in ## Notes` | 3: AC-3 "sends the PO decision to ## Notes", both AC-4 |
+| `"pending CI"` loses its quotes | 3: AC-3 "names the words", both AC-4 |
+| the line `on every full run, ...` dropped | 3: AC-2 "the line directly after", both AC-4 |
+| step 2 reworded | 2: both AC-4 |
+| an empty line printed after the path | 2: both AC-4 |
+| `exit 3` -> `exit 4` | 3: both AC-4 and the older `and exits 3, distinct from a failure` |
+| the count printed as a literal 1 | **1: AC-4 "two blocked gates"** |
+
+Every change to the wording turns both AC-4 assertions red, so no wording
+mutation is caught by exactly one. The hard-coded count is the only one
+measured that is; as an expression on the built file:
+`/refused to launch them/s/"[$]blocked"$/1/` (checked to change that one
+line). DV-1 as written changes one line and should give the five above.
+
+**DV-1 is declined by RED.** It puts the defect back, and in RED the defect
+is what the script prints. The first row of the table is a scratch-clone
+measurement on my own build, not the verification: GATES owns that.
+
+**Passes on arrival:** none of the 14.
+
+**What the tests pin, and what they do not.** Pinned: the printed bytes from
+the count line to the end of the output, and the status. Not pinned: how the
+lines are quoted or how many `printf` calls there are, and the empty line
+before the count line (C-1 states it; the criteria's path starts after it,
+so keep it).
+
+**Traps.**
+
+- The path's capture ends in `rc=<status>`, so an empty line after the last
+  line fails AC-4 too.
+- The lines are `printf` formats: `"pending CI"` is safe in single quotes,
+  and an apostrophe or a `%` in the text would not be.
+- Keep `pending CI` on step 2's line; an older assertion reads it (floating).
+- F-3's stderr line about `c137.count` appears in these runs too, now at
+  line 4714 of the suite. It is not a failure and not this story's.
+
+**C-4 checked against the tree.** Every `gates.sh:<n>` under `.claude/tests/`
+is as listed (103, 949, 428, 432, 233, 331, 112, 640), all above 1449, and
+`scripts/`, `.claude/hooks/` and `.github/` hold none. `sigpipe.test.sh`
+needs no edit.
+
+**Model:** `claude-opus-5-6`; the plan's row for RED is `opus`, and the
+dispatch named no override that I could see.
 
 ## Regressions
 
@@ -593,3 +793,9 @@ the same day against `39f4db2`, still the tip of main, and covered the checklist
 (criteria, contract, holders, deferred verification). No gate is configured in this
 repository, so the `gates` suite is the evidence and CI runs it on the pull request.
 No epic, so no done-when.
+
+**RED checked by the orchestrator (2026-12-28).** All three attested runs `fresh` on
+tree d6f24d765fbc, none run again: `gates` exit 1, 1242 passed, 14 failed; `floors`
+exit 0; `gates.sh --fast` exit 0 with nothing configured. I read the whole test diff
+and the log: each of the 14 fails on the printed text, none on the status, and no
+older assertion fails. `mutate.sh --check` clean.
