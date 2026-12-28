@@ -4,8 +4,8 @@ title: gates.sh tells the reader to quote a blocked gate's CI run in Notes
 slug: gates-sh-tells-the-reader-to-quote-a-blo
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-178-gates-sh-tells-the-reader-to-quote-a-blo
 depends_on: []      # none: HARNESS-177, where the finding was written, is DONE, and nothing here builds on an open decision
 touches: [scripts/gates.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -882,3 +882,4 @@ the one GREEN's `gates` run (1256 passed) judged, and that record is `fresh`.
 
 - GATES (2026-12-28): GREEN's full gate run stands, tree 64f7de9c2c4f; not run again.
 - Self-test left to CI at GATES → REVIEW (2026-12-28): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- selftest-windows (2026-12-28): success on 1cc9dcb, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52382757782, 16m8s, `25 harness suite(s) passed.`
