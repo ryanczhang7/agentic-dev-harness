@@ -646,6 +646,79 @@ assert_contains "and names the third path"              "pending CI" "$out"
 assert_contains "RESULT=blocked in the stamp" "RESULT=blocked" \
   "$(cat "$FIX/.claude/state/last-gate-run")"
 
+# HARNESS-178. The path printed for a blocked run used to send the reader to
+# quote the CI log in `## Gate results`, which gates.sh rewrites on every full
+# run. The text is settled (C-1 of the story), so it is pinned whole-line and
+# then whole. The path runs from the count line, found by its ending and not by
+# its number, to the end of the output. `rc=<status>` closes the capture: it
+# makes AC-4 one value, and it keeps `$( )` from dropping an empty line printed
+# after the path. count_line is defined further down, so this block has its own.
+run178()   { gates; printf 'rc=%s' "$?"; }
+path178()  { awk '/could not run: the environment refused to launch them\.$/ { p = 1 } p' <<< "$1"; }
+count178() { grep -cxF -- "$1" <<< "$path_178"; }          # <exact line>
+want178()  { printf '%s' "$1"; cat <<'EOF'
+ required gate(s) could not run: the environment refused to launch them.
+This is not a failure and not a pass. Do not retry on a hunch and do not
+treat it as a code defect - read the log, then take the third path:
+  1. Record it in the story as a PO decision, in ## Notes: which gate, the
+     quoted log line, and what makes this the environment rather than the
+     code. For each such gate, one line of it carries the gate id and the
+     words "pending CI".
+  2. The story may reach REVIEW with that gate marked *pending CI*.
+  3. It may not reach DONE until the CI run of the pull request is quoted in
+     ## Notes: for each such gate, one line carrying the gate id and the run
+     URL. CI is a different machine; that is the whole point.
+Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section
+on every full run, and a line put there is lost.
+If the block is a missing tool rather than a policy, bash scripts/doctor.sh
+and docs/wiki/environment.md are where that gets fixed and written down.
+rc=3
+EOF
+}
+path_178="$(path178 "$(run178)")"
+
+assert_eq "HARNESS-178 AC-1: step 3 asks for the CI run of the pull request" 1 \
+  "$(count178 '  3. It may not reach DONE until the CI run of the pull request is quoted in')"
+assert_eq "HARNESS-178 AC-1: step 3 sends it to ## Notes, one line with the gate id and the run" 1 \
+  "$(count178 '     ## Notes: for each such gate, one line carrying the gate id and the run')"
+assert_eq "HARNESS-178 AC-1: step 3 asks for the run's URL" 1 \
+  "$(count178 '     URL. CI is a different machine; that is the whole point.')"
+assert_eq "HARNESS-178 AC-1: step 3 no longer asks for the PR CI log" 0 \
+  "$(count178 '  3. It may not reach DONE until the PR CI log for that gate is quoted in')"
+assert_eq "HARNESS-178 AC-1: step 3 no longer sends it to ## Gate results" 0 \
+  "$(count178 '     ## Gate results. CI is a different machine; that is the whole point.')"
+
+# Before the fix one line held the text too, and it was the defect: so what is
+# compared is every line that holds it, whole, and not how many there are.
+assert_eq "HARNESS-178 AC-2: the only line that names ## Gate results says never to write there" \
+  "Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section" \
+  "$(grep -F '## Gate results' <<< "$path_178")"
+assert_eq "HARNESS-178 AC-2: and the line directly after it says why" \
+  "on every full run, and a line put there is lost." \
+  "$(awk 'p { print } { p = index($0, "## Gate results") }' <<< "$path_178")"
+
+assert_eq "HARNESS-178 AC-3: step 1 sends the PO decision to ## Notes" 1 \
+  "$(count178 '  1. Record it in the story as a PO decision, in ## Notes: which gate, the')"
+assert_eq "HARNESS-178 AC-3: step 1 asks for the quoted log line and the reason" 1 \
+  "$(count178 '     quoted log line, and what makes this the environment rather than the')"
+assert_eq "HARNESS-178 AC-3: step 1 asks for one line per gate with its id" 1 \
+  "$(count178 '     code. For each such gate, one line of it carries the gate id and the')"
+assert_eq "HARNESS-178 AC-3: step 1 names the words that line carries" 1 \
+  "$(count178 '     words "pending CI".')"
+assert_eq "HARNESS-178 AC-3: step 1 no longer leaves the section out" 0 \
+  "$(count178 '  1. Record it in the story as a PO decision: which gate, the quoted log line,')"
+
+assert_eq "HARNESS-178 AC-4: one blocked gate: the whole path, nothing after it, exit 3" \
+  "$(want178 1)" "$path_178"
+write_conf "$FIX" <<'EOF'
+gate     | types | required | . | printf 'error: could not execute process (never executed)\n'; exit 101
+gate     | build | required | . | printf 'error: could not execute process (never executed)\n'; exit 101
+evidence | types | Tests +[1-9][0-9]* passed
+evidence | build | Tests +[1-9][0-9]* passed
+EOF
+assert_eq "HARNESS-178 AC-4: two blocked gates: the same path with the count 2, exit 3" \
+  "$(want178 2)" "$(path178 "$(run178)")"
+
 # The distinction has to cut both ways, or it is just a wider FAIL. An ordinary
 # failure - the gate ran, the gate complained - is still a failure.
 write_conf "$FIX" <<'EOF'
