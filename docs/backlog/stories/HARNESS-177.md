@@ -5,7 +5,7 @@ slug: phase-sh-set-done-refuses-a-blocked-gate
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-177-phase-sh-set-done-refuses-a-blocked-gate
 depends_on: [HARNESS-176]      # true ordering: the refusal this one stands beside in cmd_set, and its test helpers, were built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/harness/procedure.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -507,6 +507,45 @@ its test for the target phase false, and changes nothing else.
 nothing. The suite takes about two minutes here. Paste the failing
 assertions and the restore line directly below this paragraph.
 
+*Result, GATES, 2026-12-28.* The call out of `cmd_set`, against
+`selftest.sh phase` in the working tree: 23 assertions failed, AC-1's first
+first, as RED's prototype predicted, and no older assertion. The file was
+restored.
+
+    === mutate: scripts/phase.sh (1 line(s) changed by /^  pending_ci_check "\$id"/d) ===
+      294 -   pending_ci_check "$id" "$file" "$phase" "$force" "$type"
+    FAIL HARNESS-177 AC-1: types is pending CI and no run is quoted: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    expected: exit 1, 0 line(s) say E-1 -> DONE
+    error: E-1 cannot be set to DONE: the story quotes no CI run for types, which its recorded gate run left BLOCKED. Nothing was changed.
+    Quote the pull request's CI run in ## Notes: for each gate, one line that carries the gate id and the run's URL. The story file is read as it is on disk, so nothing has to be committed first.
+    If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set E-1 DONE --force
+    actual:   exit 0, 1 line(s) say E-1 -> DONE
+    FAIL HARNESS-177 AC-1: types is pending CI and no run is quoted: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-1: neither a pending line nor a run line: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-1: neither a pending line nor a run line: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-1: types and then build are blocked, and neither has a run line: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-1: types and then build are blocked, and neither has a run line: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-1: of the two, build has a run line: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-1: of the two, build has a run line: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-1: with the lock on another story: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-1: with the lock on another story: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-2 control: committed with no run line: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-2 control: committed with no run line: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-3: types has no run line: --force moves it after the warning, whole, on stdout
+    FAIL HARNESS-177 AC-3: build and types have no run line: --force moves it after the warning, whole, on stdout
+    FAIL HARNESS-177 AC-4, 5: the record says blocked and names no gate: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-4, 5: the record says blocked and names no gate: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-4, 5: the record says blocked and names no gate: --force moves it after the warning, whole, on stdout
+    FAIL HARNESS-177 AC-4, 8 control: the same story set to DONE is told of the CI run, in two lines
+    FAIL HARNESS-177 AC-4, 9: a story that already says phase: DONE: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-4, 9: a story that already says phase: DONE: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-4, 10: the gate id on one line and the URL on the next: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    FAIL HARNESS-177 AC-4, 10: the gate id on one line and the URL on the next: and the refusal changed neither the story file nor current-story.env
+    FAIL HARNESS-177 AC-4, 11: both checks, HARNESS-176's first: --force moves it after the warning, whole, on stdout
+    phase: 253 passed, 23 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_phase.sh.20261228T055633Z.1185.bak) ===
+      294:   pending_ci_check "$id" "$file" "$phase" "$force" "$type"
+
 **DV-2. The rule, against a real story of this tree.** The fixtures'
 records are written by `gates.sh` in a fixture project of four lines.
 `docs/backlog/stories/HARNESS-176.md` is a real DONE story of this
@@ -546,6 +585,32 @@ so and run it again, do not read it as (b). Between runs `git status
 the refusal built, and before it is built (b) moves the story like
 (a). **Owner: GATES.** Paste the three runs, the clone's HEAD, and the
 restore lines directly below this paragraph.
+
+*Result, GATES, 2026-12-28.* In a throwaway clone outside the repository, at
+`5bc8c8f`: (a) moved, (b) was refused naming `typecheck` and no other gate,
+(c) moved. After each run `git status --short` listed nothing.
+
+    (a) $ bash scripts/phase.sh set HARNESS-176 DONE
+    HARNESS-176 -> DONE
+    exit 0
+
+    (b) mutate: docs/backlog/stories/HARNESS-176.md (2 line(s) changed)
+      1050 +     result: blocked (1 required gate(s) could not run; 0 ran, 6 unconfigured, 0 known)
+      1054 +     BLOCKED      typecheck (0s, exit 126, could not launch: command not found) -> .claude/state/gate-logs/typecheck.log
+    error: HARNESS-176 cannot be set to DONE: the story quotes no CI run for typecheck, which its recorded gate run left BLOCKED. Nothing was changed.
+    Quote the pull request's CI run in ## Notes: for each gate, one line that carries the gate id and the run's URL. The story file is read as it is on disk, so nothing has to be committed first.
+    If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set HARNESS-176 DONE --force
+    === mutate: command exited 1; restored (verified byte-for-byte)
+      1050:     result: pass (0 ran, 7 unconfigured, 0 known)
+      1054:     UNCONFIGURED typecheck
+
+    (c) mutate: docs/backlog/stories/HARNESS-176.md (2 line(s) changed)
+      1050 +     result: blocked (1 required gate(s) could not run; 0 ran, 6 unconfigured, 0 known)
+      1054 +     BLOCKED      selftest-windows (0s, exit 126, could not launch: command not found) -> .claude/state/gate-logs/typecheck.log
+    HARNESS-176 -> DONE
+    === mutate: command exited 0; restored (verified byte-for-byte)
+      1050:     result: pass (0 ran, 7 unconfigured, 0 known)
+      1054:     UNCONFIGURED typecheck
 
 ## Amendments
 
@@ -1163,3 +1228,13 @@ Every control in the handoff's table has its expected value.
   verdict for that case.
 - `.claude/tests/sigpipe.test.sh` line 1178 still says "the 483 matcher"; it is
   at 429. Old, outside C-7, left (HARNESS-176's review, finding 3).
+
+**GATES (2026-12-28).** DV-1 and DV-2 passed; their output is in
+`## Deferred verifications`. One mutation of the handoff's table, the
+predicted single catch, in a throwaway clone at `5bc8c8f`: with the line that
+exempts a spike out of `pending_ci_check`, `phase` went to 275 passed, 1
+failed, `HARNESS-177 AC-4, 4: a spike with the blocked record: it moves`, and
+the file was restored. `mutate.sh --check` is clean. The working tree is back on
+the tree of GREEN's `phase` run (276 passed), whose record is `fresh`.
+
+- GATES (2026-12-28): GREEN's full gate run stands, tree 76e6420406b9; not run again.
