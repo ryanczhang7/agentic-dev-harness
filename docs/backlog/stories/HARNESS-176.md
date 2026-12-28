@@ -4,8 +4,8 @@ title: phase.sh set DONE refuses a deferred verification with no result and no w
 slug: phase-sh-set-done-refuses-a-deferred-ver
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-176-phase-sh-set-done-refuses-a-deferred-ver
 depends_on: [HARNESS-175]      # true ordering: the reading this story moves and calls was built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/harness/procedure.md, .claude/skills/story-authoring/SKILL.md, .claude/state/README.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -677,6 +677,7 @@ name, below the table.
 - PLANNED (2026-12-27): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override was stated in its brief. Planned against main at `6abe240` with no story active; it wrote this file only. The oracle partition is Contract C-9: every criterion is mechanical.
 - RED (2026-12-27): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 - GREEN (2026-12-27): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- DIFF-REVIEW, round 1 (2026-12-27): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -990,6 +991,55 @@ floors: they are at the final counts.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1
+
+Reviewer: `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved to Fable 5.2 (`claude-fable-5-2`). No override was stated in the dispatch. Reviewed `git diff origin/main...HEAD` at `c5f19bb`. No file in the worktree was changed and `git status --short` was empty at the end. Experiments ran in two clones under `C:/Users/ryanc/AppData/Local/Temp/claude/s/034681211236/scratchpad/h176-review`.
+
+What this change does: `bash scripts/phase.sh set <id> DONE` now refuses to close a story while an entry in `## Deferred verifications` has neither a pasted result nor a waiver, and `--force` overrides it with a warning. The code that reads that section moved out of `scripts/check-boundaries.sh` into `.claude/hooks/lib.sh` as `dv_verdicts` and four predicates, so the pull-request check and the new refusal share one reading. Two instruction texts were corrected to say what happens to an entry owned by REVIEW.
+
+What I checked, and what it showed:
+
+- **The move.** Block 3h, old against new, case by case: entries, a section judged whole, a fence, a failed splitter with and without ids, and a comment never closed. Each prints the same lines in the same order. Load assumed: one story file per run, up to about 1,300 lines (this story's own), and a `boundaries` suite that runs the script several hundred times. The new code adds no process for a story with no section and about one per entry otherwise.
+- **`lib.sh` as a shared file.** It adds only function definitions, so the phase guard runs nothing new. No other script or suite that sources it defines any of the five names; `sigpipe.test.sh` line 210 defines `has_pasted_output` inside fixture text only. All variables are `local`. Both callers run `set -uo pipefail` and export `CLAUDE_PROJECT_DIR`, so `HARNESS_ROOT` is the script's own tree in each.
+- **Callers of `set <id> DONE`.** The procedure's REVIEW → DONE part and the `phase` suite, as C-4 lists. No script or workflow runs it.
+- **The refusal.** It comes before the first write to the lock and the story; only the gitignored scratch directory is made. Exit status 1 comes through `die`. The `whole` row is read one field earlier, correctly.
+- **CRLF.** A CRLF story with a fenced result and a REVIEW-owned entry reads as `entry DV-1 owned block other` and `entry DV-2 owned none review`.
+- **The real tree.** `dv_verdicts` over this story's own file gives three entries, each `owned block`.
+- **The tests.** `phase` in a clone of HEAD: 217 passed, 0 failed. The refusals compare the whole of stderr and `cmp` the story and the lock, so they can fail for what they name.
+- **The six pinned addresses** (272, 429, 432, 471, 506, 708) each hold the line the suite or comment says.
+- **GREEN's three readings of the Contract.** I agree with all three. The first is needed: skipping on `has_content` would lose entries below a comment never closed, which the old block judged. The second, `whole` after `unsplit`, is what the old block did when the splitter failed with no ids, and `phase.sh` stops at `unsplit` anyway. The third is right for both callers: `phase.sh` must print exactly three lines, and `check-boundaries.sh` showed an awk error before and still does.
+
+**Should fix:**
+
+1. **"Could not be split" winning over the entries has no test** (`scripts/phase.sh:170-174`, `.claude/hooks/lib.sh:2116`)
+   - **What this is:** When the splitter fails part-way, `dv_verdicts` prints `unsplit` and then an `entry` line for each id that came out. `deferred_check` stops at `unsplit` with a `break`, which is C-3's "first match wins".
+   - **Problem:** The only `unsplit` fixture (AC-4, 10, a plain file in the way) produces `unsplit` alone, so the `break` is never exercised. Measured: with `break ;;` made `;;` (`bash scripts/mutate.sh scripts/phase.sh 's/^        break ;;$/        ;;/' -- bash scripts/selftest.sh phase`), `phase` is still 217 passed, 0 failed. A story with `**DV-1` holding a block and a second entry `**DV-<300 nines>` makes the splitter fail on every platform, because the scratch file name is too long. As built, that story is refused with the "could not be split" lines. With the `break` gone, it is refused with "has no result and no waiver for DV-999…", which tells the user to paste a result that is already there.
+   - **Fix:** In `.claude/tests/phase.test.sh`, add that fixture and one `h176_refused` with `H176_WHAT_SPLIT` and `H176_HOW_SPLIT`. Raise `phase` from 217 to 219 in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. Earn it with the mutation above. Add nothing to `boundaries.test.sh`: AC-5 holds that suite at 803 with no assertion added.
+   - **If we skip it:** The story is still refused either way; only the message would be wrong, and only when the splitter fails. A later edit to that loop could lose the precedence without any suite noticing.
+   - **Route:** RED
+
+**Nice to have:**
+
+2. **The scratch directory is made for sections that have nothing to split** (`.claude/hooks/lib.sh:2069-2070`)
+   - **What this is:** `dv_verdicts` makes `.claude/state/check-boundaries` as soon as the section has any content, and answers `unsplit` if it cannot.
+   - **Problem:** C-1 says the directory is made "only when the section has content to split". Measured with a plain file at that path: a section with no entry heading, an owner and a pasted block gives `unsplit`, and so does a section holding only a comment that is never closed. Neither writes a scratch file, and without the obstacle the first reads `whole owned block` and the second gives no line. At DONE both would be refused as "could not be split into its entries".
+   - **Fix:** In `.claude/hooks/lib.sh`, drop the `|| { printf 'unsplit\n'; return 0; }` after `mkdir -p`. The splitter then fails by itself when it has an entry to write and nowhere to put it, and still says `unsplit`. This deletes code, but AC-4, 10 would then rest on the `break` of finding 1, so take it only together with 1.
+   - **If we skip it:** A story with a headless section and a broken scratch path is told to fix a directory it does not need. `check-boundaries.sh` already exits at its line 32 in that state, so only `phase.sh` is affected.
+   - **Route:** GATES
+
+3. **A comment still names line 483** (`.claude/tests/sigpipe.test.sh:1178`)
+   - **What this is:** A comment that says "the 483 matcher above has to succeed before this one is reached".
+   - **Problem:** The heading it points at was renumbered to `check-boundaries.sh:429` in this diff (line 1130), and line 483 of the script is now something else. C-7 named six numbers; this is a seventh that was missed. No assertion reads it.
+   - **Fix:** Change `483` to `429` in `.claude/tests/sigpipe.test.sh`. One word.
+   - **If we skip it:** A reader looking for "the 483 matcher" finds no such heading. Nothing fails.
+   - **Route:** RED
+
+Not checked: mawk was not run (this machine has gawk only), so the new `shape` awk in `dv_verdicts` was read for mawk-safe constructs, not executed under it; CI's Linux job is the evidence there. `boundaries` and `sigpipe` were not run again; I relied on the attested 803 and 91 and on reading the code and the six addresses.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1282,3 +1332,7 @@ matches it alone. Neither DV-1 nor DV-2 was run in GREEN.
     === mutate: command exited 1; restored (verified byte-for-byte against /tmp/claude/s/034681211236/scratchpad/h176-one/.claude/state/mutations/.claude_hooks_lib.sh.20261227T235007Z.4246.bak) ===
 
 Afterwards, in the worktree: `mutate.sh --check` clean, and the attested `phase` (217 passed) and `gates.sh` runs still `fresh`, `exit: 0`, so the restored tree is the one they judged. The suite was not run again after the restore for that reason.
+
+- Self-test left to CI at GATES → REVIEW (2026-12-27): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+
+**GATES → REVIEW (2026-12-27).** Diff review round 1: `Verdict: Ship.`, no Must fix. The three route labels were checked with `classify.sh`: every path they name is `harness`, so each can be followed. None is taken in this story. Finding 1 (no test holds "could not be split" winning over the entries), finding 2 (the scratch directory is asked for when nothing has to be split; only to be taken together with 1) and finding 3 (one stale number in a comment) belong in one follow-up story, if the user wants it: in each the close is refused or allowed as the criteria say, and only the message or a comment is off. Finding 1's return to RED would cost a second review and full cycle for that.
