@@ -4,8 +4,8 @@ title: phase.sh set DONE refuses a blocked gate with no CI run quoted
 slug: phase-sh-set-done-refuses-a-blocked-gate
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-177-phase-sh-set-done-refuses-a-blocked-gate
 depends_on: [HARNESS-176]      # true ordering: the refusal this one stands beside in cmd_set, and its test helpers, were built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/harness/procedure.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1290,3 +1290,4 @@ the tree of GREEN's `phase` run (276 passed), whose record is `fresh`.
   (`the record says blocked but no BLOCKED line names a gate`). One fixture and
   one whole-line assertion, earned with one mutation; it sits well with
   HARNESS-176's two review findings on untested cases of the same kind.
+- selftest-windows (2026-12-28): success on ce7cf72, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52242486029, 33m25s, `38 harness suite(s) passed.`
