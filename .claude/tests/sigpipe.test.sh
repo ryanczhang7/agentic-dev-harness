@@ -575,8 +575,8 @@ describe "C-5: the twelve status-discarded lines in this tree are excluded by th
 # line no longer holds the shape, this fails as a stale fixture rather than
 # reporting the guard correct.
 DISCARDED='scripts/check-boundaries.sh:432:res=$(printf
-scripts/check-boundaries.sh:471:rec=$(printf
-scripts/check-boundaries.sh:708:ph_at="$(git show
+scripts/check-boundaries.sh:468:rec=$(printf
+scripts/check-boundaries.sh:705:ph_at="$(git show
 scripts/ci-local.sh:219:dirty="$(git status
 scripts/doctor.sh:159:v="$(grep
 scripts/doctor.sh:139:BOOTSTRAPPED="$(grep
@@ -1174,7 +1174,7 @@ b7_commit big-nomarker
 assert_eq "AC-7 control: a 1.5 MB ## Gate results with the marker genuinely absent is still refused" \
   "1" "$(says "$(b7_run)" 'was not written by scripts/gates.sh')"
 
-# --- check-boundaries.sh:506, the required-gate PASS matcher ---
+# --- check-boundaries.sh:503, the required-gate PASS matcher ---
 # The marker is placed LAST here, deliberately: the 483 matcher above has to
 # succeed before this one is reached at all, and a marker on the last line
 # leaves grep nothing to exit early on. The PASS line is first, which is the

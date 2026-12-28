@@ -993,4 +993,315 @@ assert_eq "HARNESS-176 AC-6: procedure.md no longer holds the old clause" 0 "$(h
 assert_eq "HARNESS-176 AC-6: story-authoring's SKILL.md holds C-5's text once, whole" 1 "$(h176_times "$H176_NEW_SKILL" < "$H176_SKILL")"
 assert_eq "HARNESS-176 AC-6: story-authoring's SKILL.md no longer holds the old clause" 0 "$(h176_times "$H176_OLD_SKILL" < "$H176_SKILL")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-177. `phase.sh set <id> DONE` refuses a story whose recorded gate run
+# left a gate BLOCKED while no line of the story carries that gate's id and a URL
+# (Contract C-3), through the reading check-boundaries.sh judges a pull request
+# with (C-1). In HARNESS-176's fixture, with its h176_set, h176_changed,
+# h176_lines, h176_holding and h176_times.
+#
+# Every story here ends in a ## Regressions that quotes a second blocked record,
+# of a gate `lint` with no run line: a reading that ran past the end of
+# ## Gate results, or over the whole file, would refuse where it must not, or
+# name `lint` where it must.
+
+H177_QUOTED="## Regressions
+
+$GATE_MARKER
+
+    result: blocked (1 required gate(s) could not run; 0 ran, 0 unconfigured, 0 known)
+
+    BLOCKED      lint (0s, exit 101, could not launch: could not execute process) -> .claude/state/gate-logs/lint.log"
+
+# h177_story <id> <phase> <record> [notes] [context] [type] [section]   <record>
+# is a ## Gate results section, its heading included, or nothing.
+h177_story() {
+  h176_f="$H176/docs/backlog/stories/$1.md"
+  {
+    printf -- '---\nid: %s\ntitle: Fixture story\nslug: fixture\ntype: %s\nstatus: todo\nphase: %s\nbranch: story/%s-fixture\n---\n\n' "$1" "${6:-feature}" "$2" "$1"
+    printf -- '## Context\n\n%s\n\n## Acceptance criteria\n\n- **AC-1** - it works.\n\n%s\n\n%s\n\n## Notes\n\n%s\n\n%s\n' \
+      "${5:-}" "${7:-}" "$3" "${4:-}" "$H177_QUOTED"
+  } > "$h176_f"
+}
+
+# h177_record   project.conf's gates on stdin: the ## Gate results the real
+# gates.sh writes for them, in H177_REC, and its exit status in H177_RC.
+h177_record() {
+  write_conf "$H176"
+  h177_story E-0 GREEN '## Gate results'
+  git -C "$H176" add -A >/dev/null 2>&1
+  git -C "$H176" -c user.email=t@t -c user.name=t commit -qm "E-0 conf" >/dev/null 2>&1
+  ( cd "$H176" && bash scripts/gates.sh --story E-0 >/dev/null 2>&1 ); H177_RC=$?
+  H177_REC="$(awk '/^## / { on = ($0 == "## Gate results") } on' "$h176_f")"
+}
+# h177_premise <which> <exit> <first word of result> <BLOCKED ids, in the record's order>
+h177_premise() {
+  assert_eq "HARNESS-177 (C-6) premise: gates.sh wrote $1" \
+    "exit $2, 1 marker line(s), result: $3, BLOCKED: $4" \
+    "exit $H177_RC, $(h176_lines "$H177_REC" "$GATE_MARKER") marker line(s), result: $(awk '$1 == "result:" { print $2; exit }' <<<"$H177_REC"), BLOCKED: $(awk '$1 == "BLOCKED" { printf "%s%s", s, $2; s = " " }' <<<"$H177_REC")"
+}
+
+describe "HARNESS-177: the three gate records, written by gates.sh"
+
+git -C "$H176" checkout -q -b story/E-0-fixture
+H177_UNIT="gate     | unit  | required | . | printf 'Tests  47 passed (47)\\n'
+evidence | unit  | Tests +[1-9][0-9]* passed
+evidence | types | Tests +[1-9][0-9]* passed"
+H177_CANNOT="printf 'error: could not execute process (never executed)\\n'; exit 101"
+h177_record <<<"$H177_UNIT
+gate     | types | required | . | $H177_CANNOT"
+h177_premise "a blocked record for types" 3 blocked types
+H177_ONE="$H177_REC"
+h177_record <<<"$H177_UNIT
+gate     | types | required | . | $H177_CANNOT
+gate     | build | required | . | $H177_CANNOT
+evidence | build | Tests +[1-9][0-9]* passed"
+h177_premise "a blocked record for types and then build" 3 blocked "types build"
+H177_TWO="$H177_REC"
+# Last, so that .claude/state/last-gate-run says pass while every refusal below
+# is decided: the story file is the record, not that stamp (C-3).
+h177_record <<<"$H177_UNIT
+gate     | types | required | . | printf 'Tests  3 passed (3)\\n'"
+h177_premise "a record that passes" 0 pass ""
+H177_PASS="$H177_REC"
+rm -f "$H176/docs/backlog/stories/E-0.md" "$H176_ENV"
+
+H177_URL='https://github.com/o/r/actions/runs/412'
+H177_PENDING='1. PO decision: types is BLOCKED by the environment; types pending CI.'
+H177_RUN="2. types passed on CI: $H177_URL"
+# C-3's two cases, <what> and <how>.
+h177_what() { printf 'the story quotes no CI run for %s, which its recorded gate run left BLOCKED' "$1"; }
+H177_HOW="Quote the pull request's CI run in ## Notes: for each gate, one line that carries the gate id and the run's URL."
+H177_WHAT_UNNAMED='## Gate results says blocked and no BLOCKED line in it names a gate, so no gate was judged'
+H177_HOW_UNNAMED="That record is written by bash scripts/gates.sh and never by hand: run it again on the story's branch."
+
+# h177_refused <label> <id> <what> <how>   As the criteria define "Refused".
+h177_refused() {
+  assert_eq "HARNESS-177 $1: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr" \
+    "exit 1, 0 line(s) say $2 -> DONE
+error: $2 cannot be set to DONE: $3. Nothing was changed.
+$4 The story file is read as it is on disk, so nothing has to be committed first.
+If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set $2 DONE --force" \
+    "exit $d_rc, $(h176_lines "$d_out" "$2 -> DONE") line(s) say $2 -> DONE
+$d_err"
+  assert_eq "HARNESS-177 $1: and the refusal changed neither the story file nor current-story.env" nothing "$(h176_changed)"
+}
+# h177_moves <label> <id>   As the criteria define "Moves".
+h177_moves() {
+  assert_eq "HARNESS-177 $1: it moves" \
+    "exit 0, first line [$2 -> DONE], phase: DONE, 0 override line(s)" \
+    "exit $d_rc, first line [$(awk 'NR == 1' <<<"$d_out")], phase: $(frontmatter_value "$h176_f" phase), $(h176_holding "$d_out
+$d_err" 'warning: --force overrides the pending CI') override line(s)"
+  rm -f "$H176_ENV"
+}
+# h177_forced <label> <id> <warnings>   The last run closed the story, and its
+# stdout begins with those lines, whole, and then `<id> -> DONE`.
+h177_forced() {
+  assert_eq "HARNESS-177 $1: --force moves it after the warning, whole, on stdout" \
+    "exit 0, phase: DONE, 1 line(s) override the pending CI check
+$3
+$2 -> DONE" \
+    "exit $d_rc, phase: $(frontmatter_value "$h176_f" phase), $(h176_holding "$d_out
+$d_err" 'warning: --force overrides the pending CI') line(s) override the pending CI check
+$(awk -v d="$2 -> DONE" '{ print } $0 == d { exit }' <<<"$d_out")"
+  rm -f "$H176_ENV"
+}
+h177_warning() { printf 'warning: --force overrides the pending CI check (%s)' "$1"; }
+
+describe "HARNESS-177 AC-1: a blocked gate with no run line stops the close, by name"
+
+h177_story E-1 REVIEW "$H177_ONE" "$H177_PENDING"
+h176_set E-1 DONE
+h177_refused "AC-1: types is pending CI and no run is quoted" E-1 "$(h177_what types)" "$H177_HOW"
+h177_story E-2 REVIEW "$H177_ONE"
+h176_set E-2 DONE
+h177_refused "AC-1: neither a pending line nor a run line" E-2 "$(h177_what types)" "$H177_HOW"
+h177_story E-3 REVIEW "$H177_TWO" "$H177_PENDING"
+h176_set E-3 DONE
+h177_refused "AC-1: types and then build are blocked, and neither has a run line" E-3 "$(h177_what "build, types")" "$H177_HOW"
+h177_story E-3 REVIEW "$H177_TWO" "2. build passed on CI: $H177_URL"
+h176_set E-3 DONE
+h177_refused "AC-1: of the two, build has a run line" E-3 "$(h177_what types)" "$H177_HOW"
+
+h177_story E-1 REVIEW "$H177_ONE" "$H177_PENDING"
+set_phase "$H176" RED
+h176_set E-1 DONE
+h177_refused "AC-1: with the lock on another story" E-1 "$(h177_what types)" "$H177_HOW"
+rm -f "$H176_ENV"
+
+h177_story E-1 REVIEW "$H177_ONE" "$H177_PENDING
+$H177_RUN"
+h176_set E-1 DONE
+h177_moves "AC-1 control: the first fixture with a run line added" E-1
+
+describe "HARNESS-177 AC-2: the run line does not have to be committed"
+
+h177_story E-4 REVIEW "$H177_ONE" "$H177_PENDING"
+git -C "$H176" add -A >/dev/null 2>&1
+git -C "$H176" -c user.email=t@t -c user.name=t commit -qm "E-4" >/dev/null 2>&1
+h176_set E-4 DONE
+h177_refused "AC-2 control: committed with no run line" E-4 "$(h177_what types)" "$H177_HOW"
+rm -f "$H176_ENV"
+h177_story E-4 REVIEW "$H177_ONE" "$H177_PENDING
+$H177_RUN"
+assert_eq "HARNESS-177 AC-2 premise: with the run line, the story file is changed and not committed" \
+  " M docs/backlog/stories/E-4.md" "$(git -C "$H176" status --short -- docs/backlog/stories/E-4.md)"
+h176_set E-4 DONE
+h177_moves "AC-2: with the run line in the working tree only" E-4
+
+describe "HARNESS-177 AC-3: --force overrides it and says so"
+
+h177_story E-5 REVIEW "$H177_ONE" "$H177_PENDING"
+h176_set E-5 DONE --force
+h177_forced "AC-3: types has no run line" E-5 "$(h177_warning "$(h177_what types)")"
+h177_story E-5 REVIEW "$H177_TWO" "$H177_PENDING"
+h176_set E-5 DONE --force
+h177_forced "AC-3: build and types have no run line" E-5 "$(h177_warning "$(h177_what "build, types")")"
+h177_story E-5 REVIEW "$H177_ONE" "$H177_RUN"
+h176_set E-5 DONE --force
+h177_moves "AC-3 control: --force where the run is quoted" E-5
+
+describe "HARNESS-177 AC-4: what is judged, and what is not"
+
+h177_story E-6 REVIEW ""
+h176_set E-6 DONE
+h177_moves "AC-4, 1: no ## Gate results at all" E-6
+
+# The section new-story.sh writes, cut out of a story it wrote.
+( cd "$H176" && bash scripts/new-story.sh N-2 "A new story" >/dev/null 2>&1 )
+H177_TPL="$(awk '/^## / { on = ($0 == "## Gate results") } on' "$H176/docs/backlog/stories/N-2.md")"
+rm -f "$H176/docs/backlog/stories/N-2.md"
+assert_eq "HARNESS-177 AC-4, 2 premise: new-story.sh writes the section, and it is one comment" \
+  "## Gate results, comment opens, comment closes last" \
+  "$(awk 'NR == 1 { h = $0 } NF && NR > 1 { if (!f) f = $0; l = $0 }
+     END { print h ", " (index(f, "<!--") == 1 ? "comment opens" : "[" f "]") ", " (l ~ /-->$/ ? "comment closes last" : "[" l "]") }' <<<"$H177_TPL")"
+h177_story E-6 REVIEW "$H177_TPL"
+h176_set E-6 DONE
+h177_moves "AC-4, 2: the section as new-story.sh writes it" E-6
+h177_story E-6 REVIEW "## Gate results"
+h176_set E-6 DONE
+h177_moves "AC-4, 2: the heading with nothing under it" E-6
+
+h177_story E-6 REVIEW "$H177_PASS" "$H177_PENDING"
+h176_set E-6 DONE
+h177_moves "AC-4, 3: a record that passes, and a pending line" E-6
+h177_story E-6 REVIEW "$H177_ONE" "$H177_PENDING" "" spike
+h176_set E-6 DONE
+h177_moves "AC-4, 4: a spike with the blocked record" E-6
+
+# 5 to 7 are the record with one line taken out or changed, by hand on purpose:
+# gates.sh cannot be made to write them.
+H177_UNNAMED="$(awk '$1 != "BLOCKED"' <<<"$H177_ONE")"
+h177_story E-7 REVIEW "$H177_UNNAMED" "$H177_PENDING"
+h176_set E-7 DONE
+h177_refused "AC-4, 5: the record says blocked and names no gate" E-7 "$H177_WHAT_UNNAMED" "$H177_HOW_UNNAMED"
+h176_set E-7 DONE --force
+h177_forced "AC-4, 5: the record says blocked and names no gate" E-7 "$(h177_warning "$H177_WHAT_UNNAMED")"
+h177_story E-7 REVIEW "$(awk -v m="$GATE_MARKER" '$0 != m' <<<"$H177_ONE")" "$H177_PENDING"
+h176_set E-7 DONE
+h177_moves "AC-4, 6: the record without gates.sh's marker" E-7
+h177_story E-7 REVIEW "$(awk '$1 == "result:" { $0 = "    result: fail (1 required gate(s) failed, 1 blocked)" } 1' <<<"$H177_ONE")" "$H177_PENDING"
+h176_set E-7 DONE
+h177_moves "AC-4, 7: the record says fail and a gate in it was blocked" E-7
+
+# Only DONE is judged. The last line is the twin: the same file, set to DONE,
+# is told of the CI run in C-3's first two lines.
+h177_story E-8 REVIEW "$H177_ONE" "$H177_PENDING"
+git -C "$H176" checkout -q -b story/E-8-fixture
+for _ph in RED GREEN GATES REVIEW PLANNED; do
+  h176_set E-8 "$_ph"
+  assert_eq "HARNESS-177 AC-4, 8: set to $_ph on its own branch, the phase is set and nothing is said of a CI run" \
+    "exit 0, first line [E-8 -> $_ph], phase: $_ph, 0 line(s) hold CI run" \
+    "exit $d_rc, first line [$(awk 'NR == 1' <<<"$d_out")], phase: $(frontmatter_value "$h176_f" phase), $(h176_holding "$d_out
+$d_err" 'CI run') line(s) hold CI run"
+done
+h176_set E-8 DONE
+assert_eq "HARNESS-177 AC-4, 8 control: the same story set to DONE is told of the CI run, in two lines" 2 \
+  "$(h176_holding "$d_out
+$d_err" 'CI run')"
+rm -f "$H176_ENV"
+
+h177_story E-9 DONE "$H177_ONE" "$H177_PENDING"
+h176_set E-9 DONE
+h177_refused "AC-4, 9: a story that already says phase: DONE" E-9 "$(h177_what types)" "$H177_HOW"
+rm -f "$H176_ENV"
+
+h177_story E-10 REVIEW "$H177_ONE" "$H177_PENDING
+$H177_URL ran types"
+h176_set E-10 DONE
+h177_moves "AC-4, 10: the URL before the gate id" E-10
+h177_story E-10 REVIEW "$H177_ONE" "$H177_PENDING" "$H177_URL ran types"
+h176_set E-10 DONE
+h177_moves "AC-4, 10: the same line in ## Context" E-10
+h177_story E-10 REVIEW "$H177_ONE" "$H177_PENDING
+types
+$H177_URL"
+h176_set E-10 DONE
+h177_refused "AC-4, 10: the gate id on one line and the URL on the next" E-10 "$(h177_what types)" "$H177_HOW"
+rm -f "$H176_ENV"
+
+h177_story E-11 REVIEW "$H177_ONE" "$H177_PENDING" "" "" "$H176_ONE"
+h176_set E-11 DONE
+h177_refused "AC-4, 11: a deferred verification stops it first, alone" E-11 "${H176_WHAT_ENTRY}DV-2" "$H176_HOW_ENTRY"
+h176_set E-11 DONE --force
+h177_forced "AC-4, 11: both checks, HARNESS-176's first" E-11 \
+  "warning: --force overrides the deferred verifications check (${H176_WHAT_ENTRY}DV-2)
+$(h177_warning "$(h177_what types)")"
+
+describe "HARNESS-177 (C-1): what blocked_gate_verdicts prints"
+
+# h177_verdicts <id>   Its lines, tabs shown as commas, and its exit status.
+h177_verdicts() {
+  local out rc
+  out="$(blocked_gate_verdicts "$H176/docs/backlog/stories/$1.md" 2>&1)"; rc=$?
+  printf '%s\nexit %s' "$(tr '\t' ',' <<<"$out")" "$rc"
+}
+# The words of each line in capitals: both expressions ignore case.
+h177_story E-12 REVIEW "$H177_TWO" "BUILD is PENDING CI
+HTTPS://EXAMPLE.COM/412 ran TYPES"
+assert_eq "HARNESS-177 (C-1): one line per gate, sorted, with what the story says of each" \
+  "gate,build,pending,norun
+gate,types,unsaid,run
+exit 0" "$(h177_verdicts E-12)"
+h177_story E-12 REVIEW "## Gate results (local)${H177_UNNAMED#'## Gate results'}"
+assert_eq "HARNESS-177 (C-1): the heading is read by its beginning, and a record that names no gate is unnamed" \
+  "unnamed
+exit 0" "$(h177_verdicts E-12)"
+h177_story E-12 REVIEW "$H177_PASS"
+assert_eq "HARNESS-177 (C-1): nothing for a record that passes, and still status 0" "
+exit 0" "$(h177_verdicts E-12)"
+
+describe "HARNESS-177 AC-5: one reading, two callers"
+
+# h177_holds <file>   How often it defines the reading, and how many of its lines
+# hold the text of each expression.
+h177_holds() {
+  awk '/^[[:space:]]*(function[[:space:]]+)?blocked_gate_verdicts[[:space:]]*([(][[:space:]]*[)]|[{])/ { d++ }
+    index($0, "https?://") { u++ } index($0, "BLOCKED[[:space:]]+") { b++ }
+    END { printf "defined %d, https?:// %d, BLOCKED[[:space:]]+ %d", d, u, b }' "$REPO_ROOT/$1"
+}
+assert_eq "HARNESS-177 AC-5: lib.sh defines blocked_gate_verdicts, once" "defined 1" \
+  "$(h177_holds .claude/hooks/lib.sh | sed -e 's/,.*//')"
+for _s in scripts/check-boundaries.sh scripts/phase.sh; do
+  assert_eq "HARNESS-177 AC-5: $_s neither defines the reading nor holds its two expressions" \
+    "defined 0, https?:// 0, BLOCKED[[:space:]]+ 0" "$(h177_holds "$_s")"
+done
+
+describe "HARNESS-177 AC-6: the three sentences name what refuses at DONE"
+
+# h177_text <file> <where> <new> <old>
+h177_text() {
+  assert_eq "HARNESS-177 AC-6: $2 holds C-5's new text once, whole" 1 "$(h176_times "$3" < "$REPO_ROOT/$1")"
+  assert_eq "HARNESS-177 AC-6: $2 no longer holds the old text" 0 "$(h176_times "$4" < "$REPO_ROOT/$1")"
+}
+h177_text .claude/harness/procedure.md "procedure.md, step 4 of the BLOCKED list," \
+  'path exists rather than a waiver. `phase.sh set <id> DONE` enforces this.' \
+  '`check-boundaries.sh` enforces this at DONE.'
+h177_text .claude/harness/procedure.md "procedure.md, the paragraph on CI timings," \
+  'and the run URL, or `phase.sh` refuses to call the story DONE.' \
+  'or `check-boundaries.sh` refuses to call the story DONE.'
+h177_text .claude/skills/quality-gates/SKILL.md "quality-gates's SKILL.md" \
+  'path exists rather than a waiver, and `phase.sh set <id> DONE` enforces it.' \
+  'and `check-boundaries.sh` enforces it.'
+
 summary "phase"

@@ -517,7 +517,7 @@ The path, when a required gate is BLOCKED:
 5. The story **may not reach DONE** until the PR's CI run for that gate is quoted
    in `## Notes`, on a line carrying **the gate id and the run URL**. CI is a
    different machine under a different policy, which is the entire reason this
-   path exists rather than a waiver, and `check-boundaries.sh` enforces it.
+   path exists rather than a waiver, and `phase.sh set <id> DONE` enforces it.
 
 Never reach for a waiver here: waivers are for optional gates, and an
 environment-blocked required gate has not been verified by anything yet.

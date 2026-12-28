@@ -14,6 +14,8 @@
 # this session within the last 15 minutes.
 # `set <id> DONE` refuses a story whose ## Deferred verifications has an entry with
 # neither a pasted result nor a waiver.
+# `set <id> DONE` also refuses a story whose recorded gate run left a gate BLOCKED
+# while no line of the story carries that gate's id and a URL.
 # Each refusal can be overridden with --force, which prints what was overridden
 # so that the override is visible in the transcript.
 
@@ -196,6 +198,36 @@ $how The story file is read as it is on disk, so nothing has to be committed fir
 If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set $1 DONE --force"
 }
 
+# pending_ci_check <id> <file> <phase> <force> <type>
+# A gate the environment would not start has run nowhere until CI ran it, and
+# DONE is the last time anything asks (HARNESS-177): at REVIEW, "pending CI" is
+# enough. Asked whatever phase the story is in, and of the file on disk. A spike
+# owes no gate record. What counts as a quoted run is blocked_gate_verdicts' to say.
+pending_ci_check() {
+  [ "$3" = DONE ] || return 0
+  [ "$5" != spike ] || return 0
+  local kind gate ran gates="" what="" how=""
+  while IFS=$'\t' read -r kind gate _ ran; do
+    case "$kind:$ran" in
+      unnamed:*)
+        what='## Gate results says blocked and no BLOCKED line in it names a gate, so no gate was judged'
+        how="That record is written by bash scripts/gates.sh and never by hand: run it again on the story's branch." ;;
+      gate:norun)
+        gates="${gates:+$gates, }$gate"
+        what="the story quotes no CI run for $gates, which its recorded gate run left BLOCKED"
+        how="Quote the pull request's CI run in ## Notes: for each gate, one line that carries the gate id and the run's URL." ;;
+    esac
+  done <<< "$(blocked_gate_verdicts "$2" 2>/dev/null)"
+  [ -n "$what" ] || return 0
+  if [ "$4" = 1 ]; then
+    printf 'warning: --force overrides the pending CI check (%s)\n' "$what"
+    return 0
+  fi
+  die "$1 cannot be set to DONE: $what. Nothing was changed.
+$how The story file is read as it is on disk, so nothing has to be committed first.
+If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set $1 DONE --force"
+}
+
 cmd_show() {
   if [ ! -f "$STATE" ]; then
     printf 'No active story. The phase lock is off.\n'
@@ -259,6 +291,7 @@ cmd_set() {
   guard_alive_check "$id" "$phase" "$force"
   guard_transition "$id" "$file" "$phase" "$branch" "$force"
   deferred_check "$id" "$file" "$phase" "$force"
+  pending_ci_check "$id" "$file" "$phase" "$force" "$type"
 
   mkdir -p "$(dirname "$STATE")"
   cat > "$STATE" <<EOF

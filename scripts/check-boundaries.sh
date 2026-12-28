@@ -447,25 +447,22 @@ case "$ph:$story_type" in
           # `## Gate results` is excluded implicitly: gates.sh writes the BLOCKED
           # line there and nothing else, and it carries neither phrase.
           ok "recorded gate result: $res"
-          bgates=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*BLOCKED[[:space:]]+([^ (]+).*/\1/p' | sort -u)
-          if [ -z "$bgates" ]; then
-            problem "story $sid: the record says blocked but no BLOCKED line names a gate. Re-run 'bash scripts/gates.sh'."
-          fi
-          for g in $bgates; do
-            if [ "$ph" = "REVIEW" ]; then
-              if grep -qiE "$g.*pending CI|pending CI.*$g" "$sfile"; then
-                ok "blocked gate '$g' is recorded as pending CI"
-              else
-                problem "story $sid: gate '$g' was BLOCKED - the environment would not launch it - and nothing in the story says so. Record the PO decision on one line naming the gate and 'pending CI': which gate, the log line quoted, and what makes this the environment rather than the code. See /advance-story, GATES."
-              fi
-            else
-              if grep -qiE "$g.*https?://|https?://.*$g" "$sfile"; then
-                ok "blocked gate '$g' was verified on CI"
-              else
-                problem "story $sid: gate '$g' was BLOCKED locally and has not been verified on CI, so this story is not DONE. Quote the PR's CI run for it in the story - one line carrying the gate id and the run URL - or re-run the gates somewhere they are not blocked."
-              fi
-            fi
-          done ;;
+          # The reading is blocked_gate_verdicts, in lib.sh.
+          while IFS=$'\t' read -r kind g said ran; do
+            if [ "$kind" = gate ]; then bgates="${bgates:+$bgates$'\n'}$g"; fi
+            case "$kind:$ph:$said:$ran" in
+              unnamed:*)
+                problem "story $sid: the record says blocked but no BLOCKED line names a gate. Re-run 'bash scripts/gates.sh'." ;;
+              gate:REVIEW:pending:*)
+                ok "blocked gate '$g' is recorded as pending CI" ;;
+              gate:REVIEW:*)
+                problem "story $sid: gate '$g' was BLOCKED - the environment would not launch it - and nothing in the story says so. Record the PO decision on one line naming the gate and 'pending CI': which gate, the log line quoted, and what makes this the environment rather than the code. See /advance-story, GATES." ;;
+              gate:DONE:*:run)
+                ok "blocked gate '$g' was verified on CI" ;;
+              gate:DONE:*)
+                problem "story $sid: gate '$g' was BLOCKED locally and has not been verified on CI, so this story is not DONE. Quote the PR's CI run for it in the story - one line carrying the gate id and the run URL - or re-run the gates somewhere they are not blocked." ;;
+            esac
+          done <<< "$(blocked_gate_verdicts "$sfile")" ;;
         *) problem "story $sid: recorded gate result is '$res'" ;;
       esac
       rec=$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*tree:[[:space:]]*([0-9a-f]+).*/\1/p' | head -1)
