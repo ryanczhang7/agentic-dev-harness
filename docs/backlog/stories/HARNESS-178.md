@@ -5,7 +5,7 @@ slug: gates-sh-tells-the-reader-to-quote-a-blo
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-178-gates-sh-tells-the-reader-to-quote-a-blo
 depends_on: []      # none: HARNESS-177, where the finding was written, is DONE, and nothing here builds on an open decision
 touches: [scripts/gates.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -347,6 +347,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 - RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- GREEN (2026-12-28): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -639,10 +640,21 @@ dispatch named no override that I could see.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-28T20:38:38Z
+    commit: f76e90b (working tree had uncommitted changes)
+    tree:   64f7de9c2c4f28e10883ba381e5e91dfc257f5af
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -799,3 +811,10 @@ tree d6f24d765fbc, none run again: `gates` exit 1, 1242 passed, 14 failed; `floo
 exit 0; `gates.sh --fast` exit 0 with nothing configured. I read the whole test diff
 and the log: each of the 14 fails on the printed text, none on the status, and no
 older assertion fails. `mutate.sh --check` clean.
+
+**GREEN checked by the orchestrator (2026-12-28).** I read the whole diff: only the
+`printf` lines of the block and `VERSION`. Both attested runs `fresh`, `exit: 0`, on
+tree 638b854a6b75, none run again: `gates` 1256, `sigpipe` 91, `gate-reminder` 172,
+`floors` 9, 0 failed; `gates.sh` passes with nothing configured. Every control in
+the handoff has its built value; the developer also compared both paths with C-1
+byte for byte (`cmp`) outside the suite.
