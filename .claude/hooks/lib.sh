@@ -2134,3 +2134,40 @@ dv_verdicts() {
   rm -f "$dvf".*
   return 0
 }
+
+# --- Blocked gates ------------------------------------------------------------
+#
+# One reading of a gate record that left a required gate BLOCKED, for its two
+# callers: scripts/check-boundaries.sh (block 3e) on a pull request, and
+# scripts/phase.sh when a story is set to DONE (HARNESS-177). Neither has a copy.
+
+# blocked_gate_verdicts <story file>   What the file on disk, never git, says of
+# each gate its `## Gate results` calls BLOCKED, one line each, tab-separated:
+#
+#   unnamed                                 blocked, and no BLOCKED line names a gate
+#   gate <id> <pending|unsaid> <run|norun>  in the order of the ids, sorted
+#
+# `pending`: one line of the story, in any section, carries the id and the words
+# "pending CI". `run`: one line carries the id and a URL. Nothing for a section
+# gates.sh did not write, or one whose result is not blocked. Always returns 0.
+# Why the evidence has to be on one line is at check-boundaries.sh, 3e.
+blocked_gate_verdicts() {
+  local gr res ids id said ran
+  gr="$(awk -v h="## Gate results" \
+    'index($0, h) == 1 { on=1; next } on && /^## / { exit } on { print }' "$1")"
+  # Pipes into readers that read to the end, never a here-string: the section can
+  # be any size, and Cygwin bash hangs on one just over 65,536 bytes (HARNESS-089).
+  printf '%s\n' "$gr" \
+    | awk 'BEGIN{n=ARGV[1];ARGV[1]=""} index($0,n){h=1} END{exit !h}' "$GATE_MARKER" || return 0
+  res="$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*result:[[:space:]]*//p' | sed -n 1p)"
+  case "$res" in blocked*) ;; *) return 0 ;; esac
+  ids="$(printf '%s\n' "$gr" | sed -nE 's/^[[:space:]]*BLOCKED[[:space:]]+([^ (]+).*/\1/p' | sort -u)"
+  [ -n "$ids" ] || { printf 'unnamed\n'; return 0; }
+  for id in $ids; do
+    said=unsaid; ran=norun
+    if grep -qiE "$id.*pending CI|pending CI.*$id" "$1"; then said=pending; fi
+    if grep -qiE "$id.*https?://|https?://.*$id" "$1"; then ran=run; fi
+    printf 'gate\t%s\t%s\t%s\n' "$id" "$said" "$ran"
+  done
+  return 0
+}

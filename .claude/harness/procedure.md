@@ -322,7 +322,7 @@ rebuilds. Instead:
 4. The story **may not** reach DONE until the PR's CI run for that gate is quoted
    in `## Notes` — one line carrying **the gate id and the run URL**. CI is a
    different machine under a different policy, and that is the entire reason this
-   path exists rather than a waiver. `check-boundaries.sh` enforces this at DONE.
+   path exists rather than a waiver. `phase.sh set <id> DONE` enforces this.
 
 Any workaround you write into `environment.md` states **what was measured and on
 what**. A workaround is evidence, not a decision.
@@ -587,7 +587,7 @@ commit with identical code, both timed out. Check the hooks as well as the tests
 for anything driving a GPU the cost lands in teardown, where the local machine
 reports nothing at all. A gate that reached REVIEW marked *pending CI* is checked
 here too, and its CI run quoted into `## Notes` on a line carrying the gate id
-and the run URL, or `check-boundaries.sh` refuses to call the story DONE.
+and the run URL, or `phase.sh` refuses to call the story DONE.
 
 Where the last self-test line in `## Notes` says it was left to CI, the pull
 request is not ready until the `selftest-windows` check has concluded

@@ -5,7 +5,7 @@ slug: phase-sh-set-done-refuses-a-blocked-gate
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-177-phase-sh-set-done-refuses-a-blocked-gate
 depends_on: [HARNESS-176]      # true ordering: the refusal this one stands beside in cmd_set, and its test helpers, were built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/harness/procedure.md, .claude/skills/quality-gates/SKILL.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -608,6 +608,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-27): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 - RED (2026-12-27): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- GREEN (2026-12-27): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -938,10 +939,21 @@ they are at the final counts.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-28T05:45:24Z
+    commit: 9c6c6e5 (working tree had uncommitted changes)
+    tree:   76e6420406b95dd335d8a36d198ff14c2964f86e
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -1133,3 +1145,21 @@ check reads.
 **PLANNED → RED (2026-12-27).** No second PLANNED dispatch: the one above was made the same day against `8e3157d`, which is still main's tip, and covered the checklist (criteria, contract, callers, deferred verifications). The gate that would fail: none is configured in this repository, so the `phase` and `boundaries` suites are the evidence and CI runs both on the pull request. No epic, so no done-when.
 
 **RED checked by the orchestrator (2026-12-27).** All three attested runs `fresh` on tree 427f2e0b7af69d53c90640f62366264265d24bb9, none run again: `phase` exit 1, 242 passed, 34 failed (below its floor of 276 until GREEN); `floors` exit 0; `gates.sh --fast` exit 0 with nothing configured. The whole test diff was read, and the log: 23 fail because the story closes or no warning is printed, 4 for the function not yet in `lib.sh`, 1 for the expressions still in `check-boundaries.sh`, 6 for the old texts. No older assertion fails. `check-sigpipe.sh` and `check-grep-count.sh` 0 findings; `mutate.sh --check` clean.
+
+**GREEN, checked by the orchestrator (2026-12-27).** I read the whole diff
+against C-1 to C-5, C-7 and C-8. The five messages of block 3e are unchanged,
+`bgates` is still set only by its blocked arm, and the section goes through
+pipes only. `attest.sh check` is `fresh` with `exit: 0` for all four runs, on
+tree `2d226038597c`, so none was run again by me: `phase` 276, `boundaries`
+803, `sigpipe` 91, `rules-trim` 261, `procedure` 830, `lib` 356, `floors` 9, 0
+failed; `gates.sh` passes with nothing configured, so the suites are the
+evidence. `check-sigpipe.sh` and `check-grep-count.sh`: 70 files, 0 findings.
+Block 3e's arm is 3 lines shorter, so C-7's numbers are 468, 705 and 503.
+Every control in the handoff's table has its expected value.
+
+- For the diff review: `pending_ci_check` discards the reading's stderr, as
+  `deferred_check` does. A story file that cannot be read gives no verdict, so
+  this check would not stop that close. C-1 fixes the status at 0 and names no
+  verdict for that case.
+- `.claude/tests/sigpipe.test.sh` line 1178 still says "the 483 matcher"; it is
+  at 429. Old, outside C-7, left (HARNESS-176's review, finding 3).
