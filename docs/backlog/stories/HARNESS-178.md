@@ -4,8 +4,8 @@ title: gates.sh tells the reader to quote a blocked gate's CI run in Notes
 slug: gates-sh-tells-the-reader-to-quote-a-blo
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-178-gates-sh-tells-the-reader-to-quote-a-blo
 depends_on: []      # none: HARNESS-177, where the finding was written, is DONE, and nothing here builds on an open decision
 touches: [scripts/gates.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -372,6 +372,7 @@ name, below the table.
 - PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 - RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 - GREEN (2026-12-28): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- DIFF-REVIEW round 1 (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 
 ## Out of scope
 
@@ -661,6 +662,35 @@ dispatch named no override that I could see.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+## Diff review
+
+### Round 1 (HARNESS-178, `git diff 39f4db2...HEAD`, tip 02ea375)
+
+What this change does: After a run in which a required gate could not start, `scripts/gates.sh` prints a short set of steps. Those steps now send both the "pending CI" line and the CI run URL to `## Notes`, one line per gate with the gate id, and say never to put them in `## Gate results`, which the script rewrites. Ten printed lines become fifteen; the condition, the count and the exit statuses are untouched.
+
+No findings. What I checked:
+
+- **A reader who follows the text line for line passes both checks.** I ran this in a fixture built with the suite's own helpers from a scratch clone: one required gate `unit` blocked, story `T-1` active on its branch, and the real `gates.sh --story T-1`.
+  - Nothing written: `blocked_gate_verdicts` gives `gate unit unsaid norun`.
+  - Step 1 followed (`- unit: pending CI` in `## Notes`): `gate unit pending norun`, the value block 3e of `check-boundaries.sh` accepts at REVIEW.
+  - Step 3 followed (`- unit: https://github.com/o/r/actions/runs/123456` in `## Notes`): `gate unit pending run`.
+  - Both lines survived a further full run, and `phase.sh set T-1 REVIEW` then `phase.sh set T-1 DONE` both went through.
+- **The new warning is true.** In the same fixture, a line carrying the id, "pending CI" and a URL placed in `## Gate results` (the old instruction) read `pending run`. After the next full run the verdict was back to `unsaid norun` and the line was gone from the file.
+- **The wording agrees with the other holders.** `blocked_gate_verdicts` in `.claude/hooks/lib.sh`, block 3e's two refusals, `pending_ci_check` in `scripts/phase.sh`, steps 3 to 5 of the quality-gates skill and `gate-reminder.sh` line 286 all say `## Notes`, one line, gate id plus "pending CI" or the run URL.
+- **No active story, or a run refused a record.** The block is unconditional and printed after the "(not recorded: ...)" line, as before. It still says "record it in the story", which predates this change; nothing new in it is false there.
+- **Nothing reads the path.** A grep over `.claude/tests`, `.claude/hooks`, `.claude/skills`, `.claude/harness`, `scripts`, `.github`, `README.md` and `CLAUDE.md` for the old and new phrases finds only `gates.sh` and the new block of `gates.test.sh`. No `gates.sh:<n>` pin at or below line 1450 exists in the tree.
+- **The printed bytes match C-1.** No line is over 77 characters, and there is no apostrophe or backtick inside the single-quoted formats.
+- **The new tests.** There are 14 assertions labelled `HARNESS-178 AC-`, matching the floor rise from 1242 to 1256 in `floors.conf` and in the copy in `floors.test.sh`. The block uses its own variable (`path_178`) and leaves `out` and `rc` alone, and the test that follows writes its own `project.conf`. The whole-path comparison in AC-4 closes with `rc=3`, so a line added, dropped, reordered or reworded anywhere in the path fails it.
+- **Tree checks.** `check-sigpipe.sh` and `check-grep-count.sh` both exit 0 on a clone of the tip.
+
+Load assumed: one person or agent at a terminal reading the output of one run; the change is fixed text with no scaling concern.
+
+Not checked: I did not re-run the `gates` suite or any other suite, and relied on the attested counts for those. I did not run `check-boundaries.sh` on the fixture itself, only the shared reading it calls and its case table by reading.
+
+The worktree is unchanged (`git status` clean) and nothing I started is still running. The scratch clone and experiment script are in `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h178-review` (`clone\` and `exp1.sh`); the temporary fixture is removed.
+
+Verdict: Ship.
 
 ## Gate results
 
