@@ -5,7 +5,7 @@ slug: gates-sh-tells-the-reader-to-quote-a-blo
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-178-gates-sh-tells-the-reader-to-quote-a-blo
 depends_on: []      # none: HARNESS-177, where the finding was written, is DONE, and nothing here builds on an open decision
 touches: [scripts/gates.sh, .claude/tests/gates.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -285,6 +285,30 @@ that holds it, and changes nothing else. `mutate.sh` exits 3 and runs
 nothing when an expression changes nothing. The suite took 6 minutes 20
 seconds here at planning, beside two other suites. Paste the failing
 assertions and the restore line directly below this paragraph.
+
+*Result, GATES, 2026-12-28.* Against `selftest.sh gates` in the working tree: five
+assertions failed, AC-1, AC-2 and AC-4 as this entry says, and no older one. The
+file was restored.
+
+    === mutate: scripts/gates.sh (1 line(s) changed by s/## Notes: for each such gate/## Gate results: for each such gate/) ===
+      1459 -   printf '     ## Notes: for each such gate, one line carrying the gate id and the run\n'
+      1459 +   printf '     ## Gate results: for each such gate, one line carrying the gate id and the run\n'
+    FAIL HARNESS-178 AC-1: step 3 sends it to ## Notes, one line with the gate id and the run
+         expected: 1
+         actual:   0
+    FAIL HARNESS-178 AC-2: the only line that names ## Gate results says never to write there
+         expected: Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section
+         actual:        ## Gate results: for each such gate, one line carrying the gate id and the run
+         Both go in ## Notes, never in ## Gate results: gates.sh rewrites that section
+    FAIL HARNESS-178 AC-2: and the line directly after it says why
+         expected: on every full run, and a line put there is lost.
+         actual:        URL. CI is a different machine; that is the whole point.
+         on every full run, and a line put there is lost.
+    FAIL HARNESS-178 AC-4: one blocked gate: the whole path, nothing after it, exit 3
+    FAIL HARNESS-178 AC-4: two blocked gates: the same path with the count 2, exit 3
+    gates: 1251 passed, 5 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_gates.sh.20261228T203908Z.1461.bak) ===
+      1459:   printf '     ## Notes: for each such gate, one line carrying the gate id and the run\n'
 
 ## Amendments
 
@@ -818,3 +842,13 @@ tree 638b854a6b75, none run again: `gates` 1256, `sigpipe` 91, `gate-reminder` 1
 `floors` 9, 0 failed; `gates.sh` passes with nothing configured. Every control in
 the handoff has its built value; the developer also compared both paths with C-1
 byte for byte (`cmp`) outside the suite.
+
+**GATES (2026-12-28).** DV-1 passed; its output is in `## Deferred verifications`. The
+one mutation of the handoff's table with a single predicted catch, in a throwaway
+clone at `ffdb426`: with the count printed as a literal 1, `gates` went to 1255
+passed, 1 failed, `HARNESS-178 AC-4: two blocked gates: the same path with the count
+2, exit 3`, and the file was restored. `mutate.sh --check` clean; the tree is back on
+the one GREEN's `gates` run (1256 passed) judged, and that record is `fresh`.
+
+- GATES (2026-12-28): GREEN's full gate run stands, tree 64f7de9c2c4f; not run again.
+- Self-test left to CI at GATES → REVIEW (2026-12-28): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
