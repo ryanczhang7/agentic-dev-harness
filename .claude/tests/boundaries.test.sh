@@ -2368,7 +2368,6 @@ story_on_branch spike <<'BODY'
 
 ```console
  x three
-```
 BODY
 run_boundaries
 dv_says "AC-1 (R-1): a fence never closed is refused when a later entry's fence with words after it would seem to close it" "$dv_open"

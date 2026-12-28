@@ -12,6 +12,8 @@
 # `depends_on` is not DONE, or while the checkout is not on the story's branch.
 # Inside Claude Code it also refuses when nothing shows that the phase guard ran in
 # this session within the last 15 minutes.
+# `set <id> DONE` refuses a story whose ## Deferred verifications has an entry with
+# neither a pasted result nor a waiver.
 # Each refusal can be overridden with --force, which prints what was overridden
 # so that the override is visible in the transcript.
 
@@ -155,6 +157,45 @@ If working on '$cur' is deliberate:  bash scripts/phase.sh set $id $phase --forc
   fi
 }
 
+# deferred_check <id> <file> <phase> <force>
+# DONE is the last time anything reads a promise in ## Deferred verifications
+# (HARNESS-176): one owned by REVIEW was only noted on the pull request. Asked
+# whatever phase the story is in, and of the file on disk, so a result pasted a
+# moment ago counts. What an entry is, and what counts, is dv_verdicts' to say.
+deferred_check() {
+  [ "$3" = DONE ] || return 0
+  local kind id owner result ids="" what="" how=""
+  local block='A block is a line that begins with three backticks or three tildes, or a line indented by exactly four spaces.'
+  while IFS=$'\t' read -r kind id owner result _; do
+    case "$kind" in
+      unsplit)
+        what='## Deferred verifications could not be split into its entries, so none was judged'
+        how='The entries are written to .claude/state/check-boundaries while they are judged: check that it is a directory and can be written to.'
+        break ;;
+      fence)
+        what='a fence in ## Deferred verifications is never closed, or another is opened inside it, so no entry was judged'
+        how='Close the fence; where the pasted text has fence lines of its own, put it in a longer fence.' ;;
+      entry)
+        [ "$result" = none ] || continue
+        ids="${ids:+$ids, }$id"
+        what="## Deferred verifications has no result and no waiver for $ids"
+        how="Paste each result as a block inside its own entry, below a line that begins **DV-<n> with that entry's number, or write WAIVED with the reason in that entry. $block" ;;
+      whole)   # it has no id, so the result is one field earlier
+        [ "$owner" = none ] || continue
+        what='## Deferred verifications has no result and no waiver'
+        how="Paste the result as a block in that section, or write WAIVED with the reason. $block A story that deferred nothing leaves the section empty." ;;
+    esac
+  done <<< "$(dv_verdicts "$2" 2>/dev/null)"
+  [ -n "$what" ] || return 0
+  if [ "$4" = 1 ]; then
+    printf 'warning: --force overrides the deferred verifications check (%s)\n' "$what"
+    return 0
+  fi
+  die "$1 cannot be set to DONE: $what. Nothing was changed.
+$how The story file is read as it is on disk, so nothing has to be committed first.
+If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set $1 DONE --force"
+}
+
 cmd_show() {
   if [ ! -f "$STATE" ]; then
     printf 'No active story. The phase lock is off.\n'
@@ -217,6 +258,7 @@ cmd_set() {
 
   guard_alive_check "$id" "$phase" "$force"
   guard_transition "$id" "$file" "$phase" "$branch" "$force"
+  deferred_check "$id" "$file" "$phase" "$force"
 
   mkdir -p "$(dirname "$STATE")"
   cat > "$STATE" <<EOF

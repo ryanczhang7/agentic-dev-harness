@@ -655,4 +655,342 @@ B-PLANNED PLANNED complete-story
 B-REVIEW REVIEW advance-story" \
   "$(phase board | awk '!NF { exit } NR != 2 { print $1, $2, $4 }')"
 
+# ---------------------------------------------------------------------------
+# HARNESS-176. `phase.sh set <id> DONE` refuses a story whose ## Deferred
+# verifications has an entry with neither a pasted result nor a waiver
+# (Contract C-3), through the reading check-boundaries.sh judges a pull request
+# with (C-1). In a fixture of its own.
+#
+# Every story here is followed by a ## Regressions that holds a block and the
+# waiver word, so a reading that ran past the end of the section would find both
+# for the entry it is about to refuse.
+
+H176="$(make_project_fixture)"
+H176_W="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
+trap 'cleanup66; rm -rf "${H163:?}" "${H163_W:?}" "${H176:?}" "${H176_W:?}"' EXIT
+git -C "$H176" config core.autocrlf false
+H176_ENV="$H176/.claude/state/current-story.env"
+H176_SCRATCH="$H176/.claude/state/check-boundaries"
+
+# h176_story <id> <phase> [section]   A story at <phase> with that text, its
+# heading included, where ## Deferred verifications goes; no text, no section.
+h176_story() {
+  h176_f="$H176/docs/backlog/stories/$1.md"
+  story "$H176" "$1" "$2" </dev/null
+  printf '\n%s\n\n## Regressions\n\nWAIVED\n\n    a block that is not the section'"'"'s\n' "${3:-}" >> "$h176_f"
+}
+# h176_set <id> <PHASE> [--force]   One run, its two streams apart. Sets d_rc,
+# d_out and d_err, and keeps what the story and the lock were before it.
+h176_set() {
+  h176_f="$H176/docs/backlog/stories/$1.md"
+  cp "$h176_f" "$H176_W/story.was"
+  rm -f "$H176_W/env.was"; [ ! -e "$H176_ENV" ] || cp "$H176_ENV" "$H176_W/env.was"
+  ( cd "$H176" && bash scripts/phase.sh set "$@" > "$H176_W/out" 2> "$H176_W/err" )
+  d_rc=$?; d_out="$(cat "$H176_W/out")"; d_err="$(cat "$H176_W/err")"
+}
+h176_changed() { # what the last run changed, by name
+  local m=""
+  cmp -s "$H176_W/story.was" "$h176_f" || m="the story file"
+  if [ -e "$H176_W/env.was" ]; then cmp -s "$H176_W/env.was" "$H176_ENV" || m="$m${m:+, }current-story.env"
+  elif [ -e "$H176_ENV" ]; then m="$m${m:+, }current-story.env, which was not there"; fi
+  printf '%s' "${m:-nothing}"
+}
+# h176_lines <text> <line>    How many lines of the text are exactly that line.
+h176_lines() { awk 'BEGIN { l = ARGV[2]; ARGV[2] = "" } $0 == l { c++ } END { print c + 0 }' - "$2" <<<"$1"; }
+# h176_holding <text> <words>   How many lines of the text hold those words.
+h176_holding() { awk 'BEGIN { w = ARGV[2]; ARGV[2] = "" } index($0, w) { c++ } END { print c + 0 }' - "$2" <<<"$1"; }
+
+# C-3's four cases, <what> and <how>.
+H176_BLOCK='A block is a line that begins with three backticks or three tildes, or a line indented by exactly four spaces.'
+H176_WHAT_ENTRY='## Deferred verifications has no result and no waiver for '
+H176_HOW_ENTRY='Paste each result as a block inside its own entry, below a line that begins **DV-<n> with that entry'"'"'s number, or write WAIVED with the reason in that entry. '"$H176_BLOCK"
+H176_WHAT_WHOLE='## Deferred verifications has no result and no waiver'
+H176_HOW_WHOLE='Paste the result as a block in that section, or write WAIVED with the reason. '"$H176_BLOCK"' A story that deferred nothing leaves the section empty.'
+H176_WHAT_FENCE='a fence in ## Deferred verifications is never closed, or another is opened inside it, so no entry was judged'
+H176_HOW_FENCE='Close the fence; where the pasted text has fence lines of its own, put it in a longer fence.'
+H176_WHAT_SPLIT='## Deferred verifications could not be split into its entries, so none was judged'
+H176_HOW_SPLIT='The entries are written to .claude/state/check-boundaries while they are judged: check that it is a directory and can be written to.'
+
+# h176_refused <label> <id> <what> <how>   The last run refused: exit 1, C-3's
+# three lines on stderr and nothing else there, no `-> DONE` on stdout, and
+# neither record of the phase moved.
+h176_refused() {
+  assert_eq "HARNESS-176 $1: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr" \
+    "exit 1, 0 line(s) say $2 -> DONE
+error: $2 cannot be set to DONE: $3. Nothing was changed.
+$4 The story file is read as it is on disk, so nothing has to be committed first.
+If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set $2 DONE --force" \
+    "exit $d_rc, $(h176_lines "$d_out" "$2 -> DONE") line(s) say $2 -> DONE
+$d_err"
+  assert_eq "HARNESS-176 $1: and the refusal changed neither the story file nor current-story.env" nothing "$(h176_changed)"
+}
+# h176_moves <label> <id>   The last run closed the story, and overrode nothing.
+h176_moves() {
+  assert_eq "HARNESS-176 $1: it moves" \
+    "exit 0, first line [$2 -> DONE], phase: DONE, 0 override line(s)" \
+    "exit $d_rc, first line [$(awk 'NR == 1' <<<"$d_out")], phase: $(frontmatter_value "$h176_f" phase), $(h176_holding "$d_out
+$d_err" 'warning: --force overrides the deferred') override line(s)"
+}
+# h176_forced <label> <id> <what>   The last run closed the story after C-3's
+# warning, whole, once, on stdout and before the `-> DONE` line.
+h176_forced() {
+  assert_eq "HARNESS-176 $1: --force moves it after C-3's warning, whole, on stdout" \
+    "exit 0, phase: DONE, the warning then -> DONE, 1 override line(s)
+warning: --force overrides the deferred verifications check ($3)" \
+    "exit $d_rc, phase: $(frontmatter_value "$h176_f" phase), $(awk -v d="$2 -> DONE" '
+      index($0, "warning: --force overrides the deferred") == 1 && !w { w = NR } $0 == d && !m { m = NR }
+      END { if (!w) print "no warning"; else print (m > w ? "the warning then -> DONE" : "the warning is not before -> DONE") }' <<<"$d_out"), $(h176_holding "$d_out
+$d_err" 'warning: --force overrides the deferred') override line(s)
+$(awk 'index($0, "warning: --force overrides the deferred") == 1' <<<"$d_out")"
+}
+
+# The fixtures the criteria name. H176_ONE is AC-1's first: DV-1 has its result,
+# DV-2 is owned by REVIEW and has neither. A block at its end is DV-2's.
+H176_DV1='## Deferred verifications
+
+**DV-1. One field dropped from the encoder.** The property must fail. Owner: GATES.
+
+    FAIL  the round trip keeps every field
+    1 failed, 27 passed
+'
+H176_ONE="$H176_DV1"'
+**DV-2. The deployed page answers.** It needs the open pull request. Owner: REVIEW.'
+H176_THREE="$H176_ONE"'
+
+**DV-3. The old client still reads it.** Owner: GATES.'
+H176_RESULT='
+
+    HTTP/1.1 200 OK'
+H176_WAIVER='
+
+WAIVED: the preview host was retired, and the smoke test covers it.'
+
+describe "HARNESS-176 AC-1: an entry with neither a result nor a waiver stops the close, by name"
+
+h176_story D-1 REVIEW "$H176_ONE"
+h176_set D-1 DONE
+h176_refused "AC-1: DV-2 owned by REVIEW has neither" D-1 "${H176_WHAT_ENTRY}DV-2" "$H176_HOW_ENTRY"
+h176_story D-2 REVIEW "$H176_DV1"'
+**DV-2. The deployed page answers.** Owner: GATES.'
+h176_set D-2 DONE
+h176_refused "AC-1: DV-2 owned by GATES has neither" D-2 "${H176_WHAT_ENTRY}DV-2" "$H176_HOW_ENTRY"
+h176_story D-3 REVIEW "$H176_THREE"
+h176_set D-3 DONE
+h176_refused "AC-1: two of three entries have neither" D-3 "${H176_WHAT_ENTRY}DV-2, DV-3" "$H176_HOW_ENTRY"
+# Entry order is the order of the headings, not of the numbers, and an entry
+# headed twice is one entry.
+h176_story D-4 REVIEW '## Deferred verifications
+
+**DV-3. Headed first.** Owner: GATES.
+
+**DV-2. Headed second.** Owner: GATES.
+
+**DV-3, run at GATES.** Nothing was pasted.'
+h176_set D-4 DONE
+h176_refused "AC-1: DV-3 is headed before DV-2, and twice" D-4 "${H176_WHAT_ENTRY}DV-3, DV-2" "$H176_HOW_ENTRY"
+
+# A lock on another story. Its contents are not what phase.sh would write.
+h176_story D-1 REVIEW "$H176_ONE"
+set_phase "$H176" RED
+h176_set D-1 DONE
+h176_refused "AC-1: with the lock on another story" D-1 "${H176_WHAT_ENTRY}DV-2" "$H176_HOW_ENTRY"
+rm -f "$H176_ENV"
+
+h176_story D-1 REVIEW "$H176_ONE$H176_RESULT"
+h176_set D-1 DONE
+h176_moves "AC-1 control: the first fixture with a block under DV-2" D-1
+assert_eq "HARNESS-176 (C-1): the entries written out to be judged are gone when the command ends" "" \
+  "$(find "$H176_SCRATCH" -name 'dv-*' 2>/dev/null)"
+rm -f "$H176_ENV"
+
+describe "HARNESS-176 AC-2: the result does not have to be committed"
+
+# h176_uncommitted <id> <what> <addition>   Committed as AC-1's first fixture and
+# refused; then the addition is written under DV-2 and not committed.
+h176_uncommitted() {
+  local rel="docs/backlog/stories/$1.md"
+  h176_story "$1" REVIEW "$H176_ONE"
+  git -C "$H176" add -- "$rel" >/dev/null 2>&1
+  git -C "$H176" -c user.email=t@t -c user.name=t commit -qm "$1" -- "$rel" >/dev/null 2>&1
+  h176_set "$1" DONE
+  h176_refused "AC-2 control: committed with neither, before $2" "$1" "${H176_WHAT_ENTRY}DV-2" "$H176_HOW_ENTRY"
+  h176_story "$1" REVIEW "$H176_ONE$3"
+  assert_eq "HARNESS-176 AC-2 premise: with $2, the story file is changed and not committed" " M $rel" \
+    "$(git -C "$H176" status --short -- "$rel")"
+  h176_set "$1" DONE
+  h176_moves "AC-2: with $2 in the working tree only" "$1"
+  rm -f "$H176_ENV"
+}
+h176_uncommitted D-5 "a block pasted under DV-2" "$H176_RESULT"
+h176_uncommitted D-6 "WAIVED and a reason in DV-2" "$H176_WAIVER"
+
+describe "HARNESS-176 AC-3: --force overrides it and says so"
+
+h176_story D-7 REVIEW "$H176_ONE"
+h176_set D-7 DONE --force
+h176_forced "AC-3: DV-2 has neither" D-7 "${H176_WHAT_ENTRY}DV-2"
+h176_story D-7 REVIEW "$H176_THREE"
+h176_set D-7 DONE --force
+h176_forced "AC-3: DV-2 and DV-3 have neither" D-7 "${H176_WHAT_ENTRY}DV-2, DV-3"
+h176_story D-7 REVIEW "$H176_ONE$H176_RESULT"
+h176_set D-7 DONE --force
+h176_moves "AC-3 control: --force where both entries have a block" D-7
+rm -f "$H176_ENV"
+
+# C-3: beside HARNESS-163's check, that one speaks first. A session, no stamp.
+h176_story D-7 REVIEW "$H176_ONE"
+export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=h176 HARNESS_RUN_QUEUE_DIR="$H176_W/q"
+h176_set D-7 DONE
+assert_eq "HARNESS-176 (C-3): where the guard check refuses too, its line is the only error" \
+  "exit 1, 1, 0" \
+  "exit $d_rc, $(h176_holding "$d_err" 'error: no sign that the phase guard ran before this command'), $(h176_holding "$d_err" 'cannot be set to DONE')"
+h176_set D-7 DONE --force
+assert_eq "HARNESS-176 (C-3): with --force the guard check's warning comes first and this one second" \
+  "warning: --force overrides the guard check (no stamp for this session at $H176_W/q/guard-alive/h176)
+warning: --force overrides the deferred verifications check (${H176_WHAT_ENTRY}DV-2)
+D-7 -> DONE" "$(awk 'NR <= 3' <<<"$d_out")"
+unset CLAUDECODE CLAUDE_CODE_SESSION_ID HARNESS_RUN_QUEUE_DIR
+rm -f "$H176_ENV"
+
+describe "HARNESS-176 AC-4: what is judged, and what is not"
+
+h176_story D-8 REVIEW
+h176_set D-8 DONE
+h176_moves "AC-4, 1: no ## Deferred verifications at all" D-8
+
+# The section new-story.sh writes, cut out of a story it wrote.
+( cd "$H176" && bash scripts/new-story.sh N-1 "A new story" >/dev/null 2>&1 )
+H176_TPL="$(awk 'index($0, "## Deferred verifications") == 1 { on = 1; print; next } on && /^## / { exit } on' \
+  "$H176/docs/backlog/stories/N-1.md")"
+rm -f "$H176/docs/backlog/stories/N-1.md"
+assert_eq "HARNESS-176 AC-4, 2 premise: new-story.sh writes the section, and it is one comment" "heading, comment opens, comment closes last" \
+  "$(awk 'NR == 1 { print_h = ($0 == "## Deferred verifications") } NF && NR > 1 { if (!f) f = $0; l = $0 }
+     END { print (print_h ? "heading" : "no heading") ", " (index(f, "<!--") == 1 ? "comment opens" : "[" f "]") ", " (l ~ /-->$/ ? "comment closes last" : "[" l "]") }' <<<"$H176_TPL")"
+h176_story D-8 REVIEW "$H176_TPL"
+h176_set D-8 DONE
+h176_moves "AC-4, 2: the section as new-story.sh writes it" D-8
+
+H176_WHOLE='## Deferred verifications
+
+With one field dropped from the encoder the property must fail. Owner: GATES.'
+h176_story D-8 REVIEW "$H176_WHOLE$H176_RESULT"
+h176_set D-8 DONE
+h176_moves "AC-4, 3: no entry heading, an owner and a block" D-8
+h176_story D-8 REVIEW "$H176_WHOLE$H176_WAIVER"
+h176_set D-8 DONE
+h176_moves "AC-4, 3: no entry heading, an owner and WAIVED" D-8
+rm -f "$H176_ENV"
+
+h176_story D-9 REVIEW '## Deferred verifications
+
+None for this story.'
+h176_set D-9 DONE
+h176_refused "AC-4, 4: no entry heading and only prose" D-9 "$H176_WHAT_WHOLE" "$H176_HOW_WHOLE"
+
+h176_story D-9 REVIEW '## Deferred verifications
+
+**DV-1. One field dropped from the encoder.** The property must fail.'"$H176_RESULT"
+h176_set D-9 DONE
+h176_moves "AC-4, 5: an entry with a block and no owner" D-9
+
+H176_QUOTE='## Deferred verifications
+
+**DV-1. One field dropped from the encoder.** Owner: GATES.
+
+```
+**DV-9. quoted
+1 failed, 27 passed'
+h176_story D-9 REVIEW "$H176_QUOTE"'
+```'
+h176_set D-9 DONE
+h176_moves "AC-4, 6: a closed fence that quotes an entry heading" D-9
+assert_eq "HARNESS-176 AC-4, 6: and the quoted DV-9 is named nowhere" 0 "$(h176_holding "$d_out
+$d_err" DV-9)"
+rm -f "$H176_ENV"
+# The same quote, of an entry that is there: read as a heading, the rest of the
+# fence would be DV-9's result and the story would close.
+h176_story D-9 REVIEW "$H176_QUOTE"'
+```
+
+**DV-9. The deployed page answers.** Owner: REVIEW.'
+h176_set D-9 DONE
+h176_refused "AC-4, 6: the quoted heading is of an entry that has neither" D-9 "${H176_WHAT_ENTRY}DV-9" "$H176_HOW_ENTRY"
+
+h176_story D-10 REVIEW "$H176_QUOTE"
+h176_set D-10 DONE
+h176_refused "AC-4, 7: a fence that is never closed" D-10 "$H176_WHAT_FENCE" "$H176_HOW_FENCE"
+h176_set D-10 DONE --force
+h176_forced "AC-4, 7: a fence that is never closed" D-10 "$H176_WHAT_FENCE"
+rm -f "$H176_ENV"
+
+# Only DONE is judged. The last line is the twin: the same file, set to DONE,
+# does say `Deferred verifications`, once.
+h176_story D-11 REVIEW "$H176_ONE"
+git -C "$H176" checkout -q -b story/D-11-fixture
+for _ph in RED GREEN GATES REVIEW PLANNED; do
+  h176_set D-11 "$_ph"
+  assert_eq "HARNESS-176 AC-4, 8: set to $_ph on its own branch, the phase is set and nothing is said of the section" \
+    "exit 0, first line [D-11 -> $_ph], phase: $_ph, 0 line(s) hold Deferred verifications" \
+    "exit $d_rc, first line [$(awk 'NR == 1' <<<"$d_out")], phase: $(frontmatter_value "$h176_f" phase), $(h176_holding "$d_out
+$d_err" 'Deferred verifications') line(s) hold Deferred verifications"
+done
+h176_set D-11 DONE
+assert_eq "HARNESS-176 AC-4, 8 control: the same story set to DONE is told of the section, once" 1 \
+  "$(h176_holding "$d_out
+$d_err" 'Deferred verifications')"
+rm -f "$H176_ENV"
+
+h176_story D-12 DONE "$H176_ONE"
+h176_set D-12 DONE
+h176_refused "AC-4, 9: a story that already says phase: DONE" D-12 "${H176_WHAT_ENTRY}DV-2" "$H176_HOW_ENTRY"
+
+rm -rf "${H176_SCRATCH:?}"; : > "$H176_SCRATCH"
+h176_story D-12 REVIEW "$H176_ONE"
+h176_set D-12 DONE
+h176_refused "AC-4, 10: a plain file where the entries are written" D-12 "$H176_WHAT_SPLIT" "$H176_HOW_SPLIT"
+h176_story D-12 REVIEW
+h176_set D-12 DONE
+h176_moves "AC-4, 10: the same file in the way, and no section" D-12
+rm -f "$H176_ENV" "$H176_SCRATCH"
+
+describe "HARNESS-176 AC-5: one reading, two callers"
+
+# h176_defs <file>   How often the file defines each name, and how many of its
+# lines hold the text of the heading expression.
+h176_defs() {
+  awk 'BEGIN { n = split("dv_verdicts has_owner has_waiver has_pasted_output owned_by_review section has_content strip_comments", N, " ") }
+    { for (i = 1; i <= n; i++) if ($0 ~ ("^[[:space:]]*(function[[:space:]]+)?" N[i] "[[:space:]]*([(][[:space:]]*[)]|[{])")) C[i]++
+      if (index($0, "\\*\\*DV-[0-9]")) x++ }
+    END { for (i = 1; i <= n; i++) printf "%s %d, ", N[i], C[i]; printf "expression %d\n", x }' "$REPO_ROOT/$1"
+}
+h176_five() { h176_defs "$1" | sed -e 's/section .*expression/expression/'; }
+# lib.sh gains none of the last three names (C-1): two scripts define their own.
+assert_eq "HARNESS-176 AC-5: lib.sh defines the reading and its four predicates, each once, and none of the names the scripts keep" \
+  "dv_verdicts 1, has_owner 1, has_waiver 1, has_pasted_output 1, owned_by_review 1, section 0, has_content 0, strip_comments 0" \
+  "$(h176_defs .claude/hooks/lib.sh | sed -e 's/, expression.*//')"
+for _s in scripts/check-boundaries.sh scripts/phase.sh; do
+  assert_eq "HARNESS-176 AC-5: $_s defines none of the five and does not hold the heading expression" \
+    "dv_verdicts 0, has_owner 0, has_waiver 0, has_pasted_output 0, owned_by_review 0, expression 0" "$(h176_five "$_s")"
+done
+
+describe "HARNESS-176 AC-6: the two texts say what happens to an entry owned by REVIEW"
+
+# h176_times <needle>   How often stdin, runs of whitespace collapsed, holds it.
+h176_times() {
+  tr -s ' \t\r\n' '    ' | H176_N="$1" awk '{ s = s $0 } END { n = ENVIRON["H176_N"]; while ((i = index(s, n)) > 0) { c++; s = substr(s, i + length(n)) } print c + 0 }'
+}
+H176_PROC="$REPO_ROOT/.claude/harness/procedure.md"
+H176_SKILL="$REPO_ROOT/.claude/skills/story-authoring/SKILL.md"
+# Each new text with the first words of what the paragraph goes on to say.
+H176_NEW_PROC='`check-boundaries.sh` refuses a PR in which an entry names no phase, or that reaches REVIEW with an entry that has neither a pasted result nor an explicit `WAIVED`. An entry owned by REVIEW may wait for the open pull request: it is noted there, and `phase.sh set <id> DONE` refuses the story while any entry has neither a result nor a waiver. Before that check existed the one story that ran its deferred control'
+H176_OLD_PROC='whose block names no phase, or that reaches REVIEW with neither a pasted result nor an explicit `WAIVED`; before that check existed'
+H176_NEW_SKILL='`check-boundaries.sh` refuses a PR in which an entry of `## Deferred verifications` names no phase, or that reaches REVIEW with an entry that has neither a pasted result nor an explicit `WAIVED` and a reason. An entry owned by REVIEW may wait for the open pull request: it is noted there, and `phase.sh set <id> DONE` refuses the story while any entry has neither a result nor a waiver. That is deliberate:'
+H176_OLD_SKILL='names no phase, or that reaches REVIEW with neither a pasted result'
+# The PLANNED part, cut as `bash scripts/procedure.sh <id> --parts PLANNED` cuts it.
+assert_eq "HARNESS-176 AC-6: the PLANNED part of procedure.md holds C-5's text once, whole" 1 \
+  "$(awk 'index($0, "**PLANNED → RED.**") == 1 { on = 1 } index($0, "**RED → GREEN.**") == 1 { on = 0 } on' "$H176_PROC" | h176_times "$H176_NEW_PROC")"
+assert_eq "HARNESS-176 AC-6: procedure.md no longer holds the old clause" 0 "$(h176_times "$H176_OLD_PROC" < "$H176_PROC")"
+assert_eq "HARNESS-176 AC-6: story-authoring's SKILL.md holds C-5's text once, whole" 1 "$(h176_times "$H176_NEW_SKILL" < "$H176_SKILL")"
+assert_eq "HARNESS-176 AC-6: story-authoring's SKILL.md no longer holds the old clause" 0 "$(h176_times "$H176_OLD_SKILL" < "$H176_SKILL")"
+
 summary "phase"
