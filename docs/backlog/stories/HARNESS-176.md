@@ -4,8 +4,8 @@ title: phase.sh set DONE refuses a deferred verification with no result and no w
 slug: phase-sh-set-done-refuses-a-deferred-ver
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-176-phase-sh-set-done-refuses-a-deferred-ver
 depends_on: [HARNESS-175]      # true ordering: the reading this story moves and calls was built there; it is DONE
 touches: [scripts/phase.sh, scripts/check-boundaries.sh, .claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/harness/procedure.md, .claude/skills/story-authoring/SKILL.md, .claude/state/README.md, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -1336,3 +1336,5 @@ Afterwards, in the worktree: `mutate.sh --check` clean, and the attested `phase`
 - Self-test left to CI at GATES → REVIEW (2026-12-27): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 
 **GATES → REVIEW (2026-12-27).** Diff review round 1: `Verdict: Ship.`, no Must fix. The three route labels were checked with `classify.sh`: every path they name is `harness`, so each can be followed. None is taken in this story. Finding 1 (no test holds "could not be split" winning over the entries), finding 2 (the scratch directory is asked for when nothing has to be split; only to be taken together with 1) and finding 3 (one stale number in a comment) belong in one follow-up story, if the user wants it: in each the close is refused or allowed as the criteria say, and only the message or a comment is off. Finding 1's return to RED would cost a second review and full cycle for that.
+
+- selftest-windows (2026-12-28): success on 2e1f65a, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52193302662, 32m40s, `38 harness suite(s) passed.`
