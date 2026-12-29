@@ -5,7 +5,7 @@ slug: phase-sh-closes-a-story-whose-deferred-s
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-179-phase-sh-closes-a-story-whose-deferred-s
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -413,6 +413,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 - RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- GREEN (2026-12-28): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 ## Out of scope
 
 - **`scripts/phase.sh` and `scripts/check-boundaries.sh`.** Neither is
@@ -578,10 +579,21 @@ row; amended there. Everything else measured as written.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-29T01:25:39Z
+    commit: ac389de (working tree had uncommitted changes)
+    tree:   4ea2c1fb6046d4cb92fd2cc417acf3be1be4de4f
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -722,3 +734,9 @@ and did not ask for (ii). (i) stands.
 - RED checked by the orchestrator (2026-12-28): the diff was read; `attest.sh check` said `fresh`
   for all five runs, on tree `e3a97dad7b99`; none was run again. The three failures in the
   `phase` log are the three C-7 names, each answered "could not be split".
+- GREEN (2026-12-28), `feature-developer`, Opus 5.6 (`claude-opus-5-6`): C-2's one deletion on
+  `lib.sh` 2070 (still 2173 lines) and VERSION 194. No `set -e` in the way: `phase.sh` 22 and
+  `check-boundaries.sh` 19 set only `-uo pipefail`, `lib.sh` sets nothing, so the bare failing
+  `mkdir` does not end the function. On tree `552e5f2d8762`: `phase` 284, `lib` 356, `sigpipe` 91,
+  `floors` 9, `boundaries` 805, all 0 failed; `gates.sh` exit 0 with 0 gates run (none configured).
+  mawk is still CI's to say.
