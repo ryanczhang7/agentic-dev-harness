@@ -5,7 +5,7 @@ slug: an-empty-or-cut-short-paths-conf-must-no
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-182-an-empty-or-cut-short-paths-conf-must-no
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/phase-guard.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -338,6 +338,7 @@ name, below the table.
 - PLANNED (2026-12-29): `lead-po` on `opus` by explicit override, at the user's request ("use opus"), a departure from the plan (`fable`). Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that is planned for RED, GREEN and GATES, so a wrong call in C-2 or C-3 is less likely to be caught by a different reader before DIFF-REVIEW. The request names this dispatch only; the DIFF-REVIEW, REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2 or C-3 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: open.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
+- GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its five attested runs: all `fresh`, exit 0, none run again.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -535,10 +536,21 @@ and no mutation was made in RED.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-29T22:37:25Z
+    commit: 9a5f876 (working tree had uncommitted changes)
+    tree:   d40b4c2593d11c27b6b195a0ded6400799cc6242
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -617,3 +629,29 @@ started the story without changing either, so both stand as assumed.
   path(s)`. `proven-tree.sh` has the same `[ -r ]` check and by reading would
   miss a changed manifest. Different scripts, different suites, and not the
   test freeze, so not here. If taken, `rules_whole` moves to `lib.sh`.
+
+**GREEN record (2026-12-29).** C-3's function and call are built word for word,
+C-4's texts and C-5's bullet as written, `VERSION` 197. No departure.
+
+- *Handoff's "contract built" row confirmed on the shipped scripts:*
+  `phase-guard` 594 passed, 0 failed; `doctor` 324 passed, 0 failed. This
+  confirms the controls pass, not that they can fail: that is DV-1 and DV-3's,
+  not run here.
+- *Attested on tree `807c2260`, exit 0:* those two, `floors` 9, `guard-equiv`
+  453, and the full `gates.sh` (0 ran, 7 unconfigured: it says nothing about the
+  code). *Plain, same files:* `spawns` 211, `settings` 111, `sigpipe` 91,
+  `grep-count` 38, `shipped-docs` 27, none failed.
+- *Not run locally, left to CI on the pull request:* the rest of
+  `selftest-needed.sh --suites`: `ci-local`, `gates`, `lib`, `phase`, `refresh`,
+  `security-audit`, `selftest-needed`, `story`, `worktree`.
+- *Doctor's last rule* is read by a second function, `docs_rule_last`, as
+  `classify` reads a rule: comments and lines with no `|` do not count, spacing
+  does not matter. So `docs|**/*.md` last gives no note. Tried by hand in a
+  clone, with a trailing comment and with Latin-1 bytes in a comment too (UTF-8
+  locale, `ok`, no note); no test pins these three.
+- *Cost:* `rules_whole` on the shipped file, ten calls in 88 ms, about 9 ms each
+  (C-3 says about 13).
+- *For GATES:* `rules_whole() {` stands once, as a whole line, in each script,
+  the two bodies are identical, and the guard keeps its line `load_state`, so
+  the `sed` expressions of DV-1 and DV-3 have their lines to match.
+- *Not measured:* bash 3.2, macOS, Linux.
