@@ -2237,4 +2237,179 @@ h174_run "$H174_D/fits"
 assert_eq "HARNESS-174 AC-6 control: an id whose closing quote is character 4096 leaves its stamp" \
   "guard-alive/h174-fits" "$h_left"
 
+# ---------------------------------------------------------------------------
+# HARNESS-182. The guard asked only whether paths.conf is there. An empty or
+# cut-short one lost its `test` rules, a test file was then `source`, and in
+# GREEN it could be written with nothing said. A damaged file is refused in
+# HARNESS-162's words, so its helpers judge every case here.
+#
+# Whole means at least one `test` rule and the rule `docs | **/*.md`, which the
+# shipped file has last. Every file below is made from the shipped one by what
+# its lines say, never by number, and only the fixtures' copies are written.
+# These cases hold with HARNESS_GUARD_NO_FASTPATH=1 too: guard-equiv runs them so.
+H182_A="$(make_fixture)"
+trap 'rm -rf "$FIX" $H031_FIXES $H035_FIXES "${H162_A:?}" "${H162_D:?}" "${H163_A:?}" "${H174_A:?}" "${H182_A:?}"' EXIT
+H182_D="$H162_D/h182"; H182_B="$H182_D/b-tree"; mkdir -p "$H182_D/f"
+printf '.claude/state/*\n' >> "$H182_A/.gitignore"
+git -C "$H182_A" add -A >/dev/null 2>&1
+git -C "$H182_A" -c user.email=t@t -c user.name=t commit -qm fixture >/dev/null 2>&1
+git -C "$H182_A" worktree add -q -b story/T-B "$H182_B" HEAD >/dev/null 2>&1
+mkdir -p "$H182_B/.claude/state"
+H182_LAST='docs | **/*.md'
+
+# h182_utf16 <file>   The file as UTF-16 with its byte order mark, which is what
+# `>` writes in Windows PowerShell 5.1: every character with a NUL after it.
+h182_utf16() {
+  printf "$(od -An -v -tu1 "$1" | awk 'BEGIN { printf "\\377\\376" }
+    { for (i = 1; i <= NF; i++) printf "\\%03o\\000", $i }')"
+}
+# The files, in $H182_D/f. A project that takes this suite may hold the rule
+# higher up in its own paths.conf; `shipped` is then that file with it moved last.
+(
+  cd "$H182_D/f" || exit 1
+  tr -d '\r' < "$H182_A/$H162_PC" > shipped
+  if [ "$(awk '!/^[ \t]*(#|$)/ { l = $0 } END { print l }' shipped)" != "$H182_LAST" ]; then
+    { grep -vxF "$H182_LAST" shipped; printf '%s\n' "$H182_LAST"; } > moved; mv moved shipped
+  fi
+  : > zero
+  head -c 300 shipped > first300
+  printf 'not a rules file\n# test | **/tests/**\n# %s\n' "$H182_LAST" > norule
+  awk '/^[ \t]*test[ \t]*\|/ { exit } { print }' shipped > beforetest
+  awk '{ print } /^[ \t]*test[ \t]*\|/ && ++n == 2 { exit }' shipped > aftersecond
+  awk '{ l[NR] = $0 } !/^[ \t]*(#|$)/ { n = NR }
+    END { for (i = 1; i < n; i++) print l[i]; printf "%s", l[n] }' shipped > ends
+  _t="$(cat ends)"; printf '%s' "${_t%?}" > insidelast
+  awk '!/^[ \t]*test[ \t]*\|/' shipped > notest
+  h182_utf16 shipped > utf16
+  crlf_copy shipped crlf
+  { cat shipped; printf 'config | foo.cfg\n'; } > appended
+  awk -v r="$H182_LAST" '$0 == r { print "docs|**/*.md"; next } { print }' shipped > spelled
+  awk -v r="$H182_LAST" '$0 == r { next } /^[ \t]*test[ \t]*\|/ && !d { print r; d = 1 } { print }' shipped > above
+)
+# h182_facts <name>   What that file holds, read by a parser of the test's own:
+# its `test` rules, where the catch-all stands, and what its bytes are like.
+h182_facts() {
+  local f="$H182_D/f/$1" all
+  all="$(grep -cE '^[ \t]*test[ \t]*\|' "$H182_D/f/shipped")"
+  printf '%s: %s' "$1" "$(LC_ALL=C awk -F'|' -v all="$all" '
+    { sub(/\r$/, "") } /^[ \t]*(#|$)/ || NF < 2 { next }
+    { k = $1; g = $2; gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", g); if (k !~ /^[a-z]+$/) next; n++; last = 0 }
+    k == "test" { t++ } k == "docs" && g == "**/*.md" { d = 1; last = 1 }
+    END { if (!n) { print "no rule"; exit }
+      printf "%s test rules, catch-all %s", (t == all ? "all" : t + 0), (!d ? "gone" : last ? "last" : "not last") }' "$f")"
+  [ "$(tr -d '\000' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || printf ', NULs'
+  [ "$(tr -d '\r' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || printf ', CRs'
+  case "$1" in
+    zero|first300) printf ', %d bytes' "$(wc -c < "$f")" ;;
+    ends|insidelast) printf ', ends in [%s]' "$(awk '{ l = $0 } END { print l }' "$f")"
+      [ -z "$(tail -c 1 "$f")" ] || printf ' and no newline' ;;
+  esac
+  printf '\n'
+}
+# h182_put <tree> <name>   That tree's paths.conf is that file.
+h182_put() { cp "$H182_D/f/$2" "$1/$H162_PC"; }
+H182_T="$(h162_write tests/a.test.ts)"
+H182_R="$(h162_bash 'echo x > tests/a.test.ts')"
+H182_S="$(h162_write src/a.ts)"
+
+describe "HARNESS-182 premise: the damaged files lack a rule the guard needs, and the whole ones do not"
+assert_eq "HARNESS-182 AC-1 premise: what each damaged file holds" "zero: no rule, 0 bytes
+first300: no rule, 300 bytes
+norule: no rule
+beforetest: 0 test rules, catch-all gone
+aftersecond: 2 test rules, catch-all gone
+insidelast: all test rules, catch-all gone, ends in [docs | **/*.m] and no newline
+notest: 0 test rules, catch-all last
+utf16: no rule, NULs" "$(for _n in zero first300 norule beforetest aftersecond insidelast notest utf16; do h182_facts "$_n"; done)"
+assert_eq "HARNESS-182 AC-2 premise: what each whole file holds" "shipped: all test rules, catch-all last
+crlf: all test rules, catch-all last, CRs
+ends: all test rules, catch-all last, ends in [docs | **/*.md] and no newline
+appended: all test rules, catch-all not last
+spelled: all test rules, catch-all last
+above: all test rules, catch-all not last" "$(for _n in shipped crlf ends appended spelled above; do h182_facts "$_n"; done)"
+
+describe "HARNESS-182 AC-1: with a story in GREEN and a damaged paths.conf, a write to a test is refused"
+
+h035_state "$H182_A" T-A GREEN
+while IFS='|' read -r _n _what; do
+  h182_put "$H182_A" "$_n"
+  h162_run "$H162_LIVE" "$H182_A" "$H182_T"
+  h162_refused "HARNESS-182 AC-1: $_what: a Write to tests/a.test.ts is refused, naming the file" "$H162_PC"
+  h162_run "$H162_LIVE" "$H182_A" "$H182_R"
+  h162_refused "HARNESS-182 AC-1: $_what: a Bash redirect to tests/a.test.ts is refused, naming the file" "$H162_PC"
+done <<'EOF_KINDS'
+zero|zero bytes
+first300|the first 300 bytes
+norule|text that holds no rule
+beforetest|cut just before the first test rule
+aftersecond|cut after the second test rule
+insidelast|cut inside the last rule
+notest|without its test rules
+utf16|as UTF-16
+EOF_KINDS
+h182_put "$H182_A" zero
+h162_run "$H162_LIVE" "$H182_A" "$H182_S"
+h162_refused "HARNESS-182 AC-1: zero bytes: a Write to src/a.ts, legal in GREEN, is refused too" "$H162_PC"
+
+describe "HARNESS-182 AC-2 control: with a whole paths.conf the same writes are judged as before"
+
+while IFS='|' read -r _n _what; do
+  h182_put "$H182_A" "$_n"
+  h162_run "$H162_LIVE" "$H182_A" "$H182_T"
+  h162_denied "HARNESS-182 AC-2: $_what: a Write to tests/a.test.ts is denied by the story" T-A tests/a.test.ts
+  h162_run "$H162_LIVE" "$H182_A" "$H182_R"
+  h162_denied "HARNESS-182 AC-2: $_what: a Bash redirect to tests/a.test.ts is denied by the story" T-A tests/a.test.ts
+  h162_run "$H162_LIVE" "$H182_A" "$H182_S"
+  h162_silent "HARNESS-182 AC-2: $_what: a Write to src/a.ts goes ahead, saying nothing"
+done <<'EOF_KINDS'
+shipped|the shipped file
+crlf|the shipped file with CRLF endings
+ends|cut right after the last character of the last rule
+appended|with a rule appended below the last one
+spelled|with the last rule spelled without spaces
+above|with the last rule standing above the test rules
+EOF_KINDS
+
+describe "HARNESS-182 AC-3 control: a zero-byte paths.conf refuses nothing that was not a write it had to judge"
+
+# Every case with the fast path on, then off. The switch may be set already.
+_nofast="${HARNESS_GUARD_NO_FASTPATH-}"
+h182_put "$H182_A" zero
+for _v in "" 1; do
+  if [ -z "$_v" ]; then unset HARNESS_GUARD_NO_FASTPATH; _how="NO_FASTPATH unset"
+  else export HARNESS_GUARD_NO_FASTPATH=1; _how="NO_FASTPATH=1"; fi
+  h035_state "$H182_A" T-A ""; h035_state "$H182_B" T-B ""
+  h162_run "$H162_LIVE" "$H182_A" "$H182_T"
+  h162_silent "HARNESS-182 AC-3: $_how: no story active in any worktree: a Write to tests/a.test.ts goes ahead"
+  # Without a story in B the guard leaves before it looks at paths.conf at all.
+  h035_state "$H182_B" T-B GREEN
+  h162_run "$H162_LIVE" "$H182_A" "$H182_T"
+  h162_silent "HARNESS-182 AC-3: $_how: this tree idle, a story active in another worktree: the same Write goes ahead"
+  h035_state "$H182_B" T-B ""; h035_state "$H182_A" T-A GREEN
+  h162_run "$H162_LIVE" "$H182_A" "$(h162_bash 'git status')"
+  h162_silent "HARNESS-182 AC-3: $_how: a story in GREEN here: a Bash git status goes ahead"
+  h162_run "$H162_LIVE" "$H182_A" "$(h162_bash "git checkout -- $H162_PC")"
+  h162_silent "HARNESS-182 AC-3: $_how: a story in GREEN here: the git checkout that restores the file goes ahead"
+  h162_run "$H162_LIVE" "$H182_A" "$(h162_write "$H182_D/outside.txt")"
+  h162_silent "HARNESS-182 AC-3: $_how: a story in GREEN here: a Write outside the repository goes ahead"
+done
+if [ -n "$_nofast" ]; then export HARNESS_GUARD_NO_FASTPATH="$_nofast"; else unset HARNESS_GUARD_NO_FASTPATH; fi
+
+describe "HARNESS-182 AC-4: a write into another worktree is judged by that worktree's paths.conf"
+
+# This tree is whole and in GREEN for the first two, so the guard does not leave
+# early on an idle tree, and B's story is all that differs between them.
+H182_BT="$(h162_write "$H182_B/tests/a.test.ts")"
+h182_put "$H182_A" shipped; h182_put "$H182_B" zero
+h035_state "$H182_B" T-B GREEN
+h162_run "$H162_LIVE" "$H182_A" "$H182_BT"
+h162_refused "HARNESS-182 AC-4: B in GREEN with a zero-byte paths.conf: a Write to B's test is refused, naming B's file" "$H182_B/$H162_PC"
+h035_state "$H182_B" T-B ""
+h162_run "$H162_LIVE" "$H182_A" "$H182_BT"
+h162_silent "HARNESS-182 AC-4 control: B idle with a zero-byte paths.conf: the same Write goes ahead"
+h182_put "$H182_A" zero; h182_put "$H182_B" shipped
+h035_state "$H182_A" T-A ""; h035_state "$H182_B" T-B GREEN
+h162_run "$H162_LIVE" "$H182_A" "$H182_BT"
+h162_denied "HARNESS-182 AC-4 control: B's file whole, this tree idle with a zero-byte one: B's story denies the Write" T-B tests/a.test.ts
+
 summary "phase-guard"

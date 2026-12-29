@@ -1830,4 +1830,84 @@ left_pin "$(left_reading "$REPO_ROOT" "$LEFT_SINCE_GIT_BASH_CONF")" \
     END { print s }' "$H166_REAL")"
 rm -rf "${H163:?}" "${H163_W:?}"
 
+# ---------------------------------------------------------------------------
+# HARNESS-182 AC-5 (Contract C-4). doctor printed `ok` for a paths.conf that was
+# only there. A damaged one, which has no `test` rule or not the rule
+# `docs | **/*.md`, gets a BROKEN row and is counted; a whole one whose last rule
+# is another keeps its ok row, with a note, and is not.
+#
+# The fixture is HARNESS-162's shape: healthy, no settings.json, and one gate, so
+# doctor reaches its count. Only the fixture's own paths.conf is written.
+describe "HARNESS-182 AC-5: doctor says whether paths.conf is whole"
+
+H182="$(make_project_fixture)"
+trap 'rm -rf "$FIX" "$MFX" "$_h24" "${H163:?}" "${H163_W:?}" "${H182:?}"' EXIT
+write_conf "$H182" <<'EOF'
+gate     | unit | required | . | printf 'Tests  1 passed (1)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF
+H182_PC="$H182/.claude/harness/paths.conf"
+H182_LAST='docs | **/*.md'
+H182_F="$H182/.claude/state/h182"; mkdir -p "$H182_F"
+H182_OK='  ok       .claude/harness/paths.conf'
+H182_NOTE='               its last rule is not `docs | **/*.md`, so a cut among the rules below that one is not noticed: move that rule to the end'
+H182_BAD='  BROKEN   .claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+               until it does, the phase guard refuses every write while a story is active; restore it with
+               git checkout -- .claude/harness/paths.conf, or add the missing rule'
+
+# The files. A project that takes this suite may hold the rule higher up in its
+# own paths.conf; `shipped` is then that file with the rule moved last. UTF-16 is
+# what `>` writes in Windows PowerShell 5.1: a mark, then a NUL after each byte.
+h182_last() { awk '{ sub(/\r$/, "") } !/^[ \t]*(#|$)/ { l = $0 } END { print l }' "$1"; }
+tr -d '\r' < "$H182_PC" > "$H182_F/shipped"
+if [ "$(h182_last "$H182_F/shipped")" != "$H182_LAST" ]; then
+  { grep -vxF "$H182_LAST" "$H182_F/shipped"; printf '%s\n' "$H182_LAST"; } > "$H182_F/moved"
+  mv "$H182_F/moved" "$H182_F/shipped"
+fi
+: > "$H182_F/zero"
+head -c 300 "$H182_F/shipped" > "$H182_F/first300"
+printf "$(od -An -v -tu1 "$H182_F/shipped" | awk 'BEGIN { printf "\\377\\376" }
+  { for (i = 1; i <= NF; i++) printf "\\%03o\\000", $i }')" > "$H182_F/utf16"
+crlf_copy "$H182_F/shipped" "$H182_F/crlf"
+{ cat "$H182_F/shipped"; printf 'config | foo.cfg\n'; } > "$H182_F/appended"
+awk -v r="$H182_LAST" '$0 == r { next } /^[ \t]*test[ \t]*\|/ && !d { print r; d = 1 } { print }' \
+  "$H182_F/shipped" > "$H182_F/above"
+
+_n="$(wc -c < "$H182_F/shipped")"
+assert_eq "HARNESS-182 AC-5 premise: the sizes of the damaged files, and the last rule of each whole one" \
+  "0, 300, $((2 * _n + 2)) with $((_n)) NULs
+shipped [$H182_LAST]
+crlf [$H182_LAST]
+appended [config | foo.cfg]
+above, not [$H182_LAST], which it holds 1 time(s)" \
+  "$(($(wc -c < "$H182_F/zero"))), $(($(wc -c < "$H182_F/first300"))), $(($(wc -c < "$H182_F/utf16"))) with $(($(tr -cd '\000' < "$H182_F/utf16" | wc -c))) NULs
+shipped [$(h182_last "$H182_F/shipped")]
+crlf [$(h182_last "$H182_F/crlf")]
+appended [$(h182_last "$H182_F/appended")]
+above, $([ "$(h182_last "$H182_F/above")" = "$H182_LAST" ] || printf 'not ')[$H182_LAST], which it holds $(exact_lines "$H182_LAST" "$(cat "$H182_F/above")") time(s)"
+
+# h182_says <what> <file> <rows> <counted> <exit>   One run of doctor with that
+# file: everything between the last hook-file row and the phases.conf row, which
+# is paths.conf's place, then the count and the exit status.
+h182_says() {
+  cp "$H182_F/$2" "$H182_PC"
+  out="$( cd "$H182" && bash scripts/doctor.sh 2>&1 )"; rc=$?
+  assert_eq "HARNESS-182 AC-5: $1" "$3
+counted $4, exit $5" "$(awk '$0 == "  ok       .claude/harness/phases.conf" { if (on) done = 1; on = 0 }
+       on { print }
+       $0 == "  ok       .claude/hooks/lib.sh" { on = 1 }
+       END { if (!done) print "the hook-file and phases.conf rows were not both found" }' <<< "$out")
+counted $(exact_lines '1 thing(s) missing.' "$out"), exit $rc"
+}
+h182_says "zero bytes: the BROKEN row and its two lines, no ok row, counted, exit 1" zero "$H182_BAD" 1 1
+h182_says "the first 300 bytes: the BROKEN row and its two lines, no ok row, counted, exit 1" first300 "$H182_BAD" 1 1
+h182_says "as UTF-16: the BROKEN row and its two lines, no ok row, counted, exit 1" utf16 "$H182_BAD" 1 1
+h182_says "a rule appended below the last one: the ok row and the note, not counted, exit 0" appended "$H182_OK
+$H182_NOTE" 0 0
+h182_says "the last rule standing above the test rules: the ok row and the note, not counted, exit 0" above "$H182_OK
+$H182_NOTE" 0 0
+h182_says "control: the shipped file: the ok row, no note, exit 0" shipped "$H182_OK" 0 0
+h182_says "control: the shipped file with CRLF endings: the ok row, no note, exit 0" crlf "$H182_OK" 0 0
+rm -rf "${H182:?}"
+
 summary "doctor"

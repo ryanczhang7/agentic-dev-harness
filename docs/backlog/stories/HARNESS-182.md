@@ -4,8 +4,8 @@ title: An empty or cut-short paths.conf must not silently turn off the test free
 slug: an-empty-or-cut-short-paths-conf-must-no
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-182-an-empty-or-cut-short-paths-conf-must-no
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/phase-guard.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -214,6 +214,10 @@ would first be printed one refresh too late.
 | `sigpipe` 958, 970 | two rules, and 75,001 | damaged, read by `classify.sh` only |
 | `refresh` 44, 90 | one word | damaged, no guard or doctor runs on it |
 | `phase-guard`, `proven-tree`, `selftest-needed` | the file removed | the existing missing-file path |
+| `classify` 431, `attest` 389 | the shipped file with a rule put above its last one; a plain copy | whole |
+
+Amended in RED: the last row was missing. The other rows' line numbers and
+effects were checked against the tree and hold.
 
 **C-8. The tests (RED).** In `phase-guard.test.sh`, after HARNESS-162's block,
 in fixtures of this story's own, with its helpers (`h162_run`, `h162_refused`,
@@ -333,6 +337,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29): `lead-po` on `opus` by explicit override, at the user's request ("use opus"), a departure from the plan (`fable`). Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that is planned for RED, GREEN and GATES, so a wrong call in C-2 or C-3 is less likely to be caught by a different reader before DIFF-REVIEW. The request names this dispatch only; the DIFF-REVIEW, REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2 or C-3 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: open.
+- RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -354,28 +359,141 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All mechanical (C-9), at the level of the script: the live guard and doctor run
+on fixtures whose `paths.conf` is made from the shipped one by content.
+
+| Suite | Assertions | What they judge | Covers |
+|---|---|---|---|
+| `phase-guard` | 2 | what each made file holds, read by a parser of the test's own | premises |
+| `phase-guard` | 17 | eight damaged files, a Write and a Bash redirect to `tests/a.test.ts`; a Write to `src/a.ts` with zero bytes | AC-1 |
+| `phase-guard` | 18 | six whole files, the same two writes denied, a Write to `src/a.ts` silent | AC-2 |
+| `phase-guard` | 10 | five calls with a zero-byte file, `HARNESS_GUARD_NO_FASTPATH` unset and 1 | AC-3 |
+| `phase-guard` | 3 | a write into worktree B: refused by B's file, and the two controls | AC-4 |
+| `doctor` | 1 | sizes, NULs and last rules of the made files | premise |
+| `doctor` | 7 | the whole of `paths.conf`'s place in the output, the count and the exit status: three damaged files, two whole ones with another last rule, two controls | AC-5 |
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**Commands.** The first two are red now and must be green; the others are green
+and must stay so.
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh phase-guard
+    bash scripts/attest.sh -- bash scripts/selftest.sh doctor
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+**Records (RED, one tree, `c25faaeb`), Windows, local.** Logs are under
+`.claude/state/attest-logs/`.
+
+| Run | Exit | Counts | `last:` | Log |
+|---|---|---|---|---|
+| `phase-guard` | 1 | 576 passed, 18 failed | `1 of 1 harness suite(s) FAILED.` | `20261229T220737Z.310.log` |
+| `doctor` | 1 | 319 passed, 5 failed | `1 of 1 harness suite(s) FAILED.` | `20261229T221137Z.18799.log` |
+| `floors` | 0 | 9 passed, 0 failed | `1 harness suite(s) passed.` | `20261229T221344Z.26773.log` |
+| `gates.sh --fast` | 0 | 0 ran, 5 unconfigured | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20261229T221350Z.27150.log` |
+
+No gate is configured here, so the green `--fast` says nothing about the tests.
+Also run plainly on that tree: `sigpipe` 91, `grep-count` 38, `shipped-docs` 27,
+none failed.
+
+**The failures.** `phase-guard`, every one of them, by title (the text after the
+prefix `HARNESS-182 `):
+
+    AC-1: zero bytes: a Write to tests/a.test.ts is refused, naming the file
+    AC-1: zero bytes: a Bash redirect to tests/a.test.ts is refused, naming the file
+      (the same two for each of: the first 300 bytes; text that holds no rule;
+       cut just before the first test rule; cut after the second test rule;
+       cut inside the last rule; without its test rules; as UTF-16)
+    AC-1: zero bytes: a Write to src/a.ts, legal in GREEN, is refused too
+    AC-4: B in GREEN with a zero-byte paths.conf: a Write to B's test is refused, naming B's file
+
+One whole (the refusal's line cut here):
+
+    FAIL HARNESS-182 AC-1: zero bytes: a Write to tests/a.test.ts is refused, naming the file
+         expected: exit 2
+         stdout []
+         stderr [phase-guard: could not load .claude/harness/paths.conf, so this call was not judged and is refused. Do not retry it ...
+         ]
+         actual:   exit 0
+         stdout []
+         stderr []
+
+`doctor`, all five:
+
+    AC-5: zero bytes: the BROKEN row and its two lines, no ok row, counted, exit 1
+    AC-5: the first 300 bytes: the BROKEN row and its two lines, no ok row, counted, exit 1
+    AC-5: as UTF-16: the BROKEN row and its two lines, no ok row, counted, exit 1
+    AC-5: a rule appended below the last one: the ok row and the note, not counted, exit 0
+    AC-5: the last rule standing above the test rules: the ok row and the note, not counted, exit 0
+
+    FAIL HARNESS-182 AC-5: zero bytes: the BROKEN row and its two lines, no ok row, counted, exit 1
+         expected:   BROKEN   .claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+                        until it does, the phase guard refuses every write while a story is active; restore it with
+                        git checkout -- .claude/harness/paths.conf, or add the missing rule
+         counted 1, exit 1
+         actual:     ok       .claude/harness/paths.conf
+         counted 0, exit 0
+
+**Why this is the right failure.** The guard lets the write to a frozen test go
+ahead without a word, and doctor says `ok`: the defect in Context. For the files
+cut after the second `test` rule and inside the last rule the guard gives an
+ordinary denial instead (exit 0, the decision on stdout), as AC-1's *Today* says.
+Nothing older fails; the two `below the floor` lines are C-11's.
+
+**Files touched:** `.claude/tests/phase-guard.test.sh` (one block at the end),
+`.claude/tests/doctor.test.sh` (the same), `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh` (`phase-guard` 594, `doctor` 324), and this story.
+
+**What the tests pin.** Nothing is imported. The guard: exit status, stdout and
+stderr whole, with HARNESS-162's line, naming `.claude/harness/paths.conf` for
+this tree and `<B>/.claude/harness/paths.conf` for a linked one. Doctor: C-4's
+texts whole, with their leading spaces; `paths.conf`'s rows between the
+`.claude/hooks/lib.sh` row and the `.claude/harness/phases.conf` row; exactly one
+`1 thing(s) missing.` line or none; the exit status.
+
+**What they do not.** The function, its name and its place, subject to C-3; but
+DV-1 and DV-3 (b) need a line that is exactly `rules_whole() {` in each script,
+and DV-3 (a) the guard's line `load_state`. No test covers: the cost (`spawns`
+does); a missing file (HARNESS-162's tests); doctor's note when the last rule is
+spelled `docs|**/*.md`. AC-2 calls that the same rule, so no note is the
+consistent answer, but AC-5 does not ask for it.
+
+**What passed on arrival**, 32 of this story's 50 in `phase-guard` and 3 of 8 in
+`doctor`:
+
+- all 18 of AC-2, all 10 of AC-3, AC-4's two controls and AC-5's two controls.
+  They pin behaviour that must not change. DV-3 earns them.
+- the three premises. They judge the fixtures and not the scripts, so no
+  mutation of a script reaches them. The UTF-16 line of the first was seen red
+  while it was written, when the test's parser took a word with NULs for a rule.
+
+**Control values expected.** Claims until GATES measures them, but for the first
+row, which was run in RED on a scratch clone with C-3 and C-4 built:
+
+| Run | Expected |
+|---|---|
+| the contract built | `phase-guard: 594 passed, 0 failed`; `doctor: 324 passed, 0 failed` (both measured) |
+| DV-1 | of this story's, 18 fail: AC-1's 17 and AC-4's refusal. No control |
+| DV-3 (a) | of this story's, 31 fail: AC-2's 18, AC-3's 10, AC-4's 2 controls, and AC-4's refusal too, since the mutant names this tree's file and not B's. AC-1's 17 pass |
+| DV-3 (b) | of this story's, 4 fail: AC-5's 2 controls and its 2 note cases. The 3 damaged files pass |
+
+**DV-1, DV-2 and DV-3 are declined here.** GATES owns all three; none was run,
+and no mutation was made in RED.
+
+**For the implementer.**
+
+- C-7's list was checked against the tree. Every row holds; two callers were
+  missing (`classify` 431, `attest` 389), both whole, and a row was added.
+- C-3's and C-4's mechanisms hold as written: the clone above used C-3's function
+  and call word for word. `guard-equiv`, `spawns`, `settings` and `sigpipe` were
+  not run on it; C-12 has GREEN run them.
+- AC-4's idle control runs with this tree in GREEN. With both trees idle the
+  guard leaves at line 138 and the case would show nothing.
+- The suites ship to consumers, whose `paths.conf` may be in the older layout.
+  There the tests' `shipped` file is that file with the rule moved last; here it
+  is the shipped file unchanged.
+- Timings, local, Windows: `phase-guard` 238 s and `doctor` 126 s for the whole
+  suites; this story's blocks alone took about 16 s and 5 s. None from CI.
 
 ## Regressions
 

@@ -146,7 +146,7 @@ briefs 31
 ci-local 78
 classify 77
 dispatch 370
-doctor 316
+doctor 324
 floors 9
 gate-reminder 172
 gates 1256
@@ -157,7 +157,7 @@ lib 356
 mutate 330
 new-story 84
 phase 286
-phase-guard 544
+phase-guard 594
 plan 338
 policy 44
 procedure 830
