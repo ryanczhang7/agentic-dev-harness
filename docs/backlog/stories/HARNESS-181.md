@@ -4,8 +4,8 @@ title: check-boundaries.sh judges no deferred verification once it has said it c
 slug: check-boundaries-sh-judges-no-deferred-v
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-181-check-boundaries-sh-judges-no-deferred-v
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -335,6 +335,7 @@ name, below the table.
 - PLANNED (2026-12-29), first dispatch: `lead-po` (dispatched by `/plan-story`), planned on `fable`, Fable 5.2 as the orchestrator reports it; stopped on the account's Fable usage limit (HTTP 429) before writing anything. Nothing of it was used.
 - PLANNED (2026-12-29), second dispatch: `lead-po` on `opus` by explicit override, a departure from the plan. The user was asked and chose "Use Opus now" rather than wait for the limit to reset. Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the plan comes from the model planned for RED, GREEN and GATES, so a misreading of `dv_verdicts` is less likely to be caught by a second kind of reader before DIFF-REVIEW.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion or C-2 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: to be written at the close.
+- RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its three attested runs: all `fresh`, none run again.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-6).
 ## Out of scope
 
@@ -357,28 +358,146 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Suite level: each criterion is what one script prints and how it exits. Eight
+assertions in `boundaries`, every expected line read out of the suite's own
+helpers (`DV_OWNED`, `dv_done`, `dv_no_owner`, `dv_no_result`) or, for the split
+refusal, the line HARNESS-180 already pins. No existing assertion was changed.
+
+| AC | Assertion | In RED |
+|---|---|---|
+| AC-1 | `HARNESS-181 AC-1: a section that could not be split gets the split refusal and no verdict on any entry` | red |
+| AC-2 control | `HARNESS-181 AC-2 control: with the stand-in awk doing the splitter's work and exiting 0, both entries are judged and complete` | passes |
+| AC-2 (a) | `HARNESS-181 AC-2 (a): the splitter's awk writes every entry, prints every id and exits 2: the split refusal and nothing else` | red |
+| AC-2 (a) | `HARNESS-181 AC-2 (a): and that is what fails the run` | passes |
+| AC-2 (b) | `HARNESS-181 AC-2 (b): the splitter's awk writes and prints nothing and exits 2: the split refusal and nothing else` | red |
+| AC-2 (b) | `HARNESS-181 AC-2 (b): and that is what fails the run` | passes |
+| AC-3 | `HARNESS-181 AC-3: in a section that can be split, an entry with no owner and no result is refused for both, and the complete one for neither` | passes |
+| AC-3 | `HARNESS-181 AC-3: and that is what fails the run` | passes |
+
+AC-1 reads the run HARNESS-180's AC-3 already makes; the others add four runs.
+Floor (C-5): `boundaries` 811 -> 819, in `floors.conf` and `floors.test.sh`.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**RED (2026-12-29)** by `test-developer`, dispatched on `opus`, resolved Opus
+5.6 (`claude-opus-5-6`). No Contract block was amended: every mechanism C-2 to
+C-4 names was observed to hold.
+
+**Run the tests:**
+
+    bash scripts/selftest.sh boundaries
+    bash scripts/selftest.sh floors
+
+`boundaries` took 17 minutes here, `floors` 5 seconds.
+
+**The failures**, from the attested log. The 300 nines are shortened to
+`<300 nines>` and the two long FAIL lines are cut at `[...]`; the rest is
+verbatim.
+
+    FAIL HARNESS-181 AC-1: a section that could not be split gets the split refusal and no verdict on any entry
+         expected: FAIL  story T-1: could not split ## Deferred verifications into its entries
+         actual:   FAIL  story T-1: could not split ## Deferred verifications into its entries
+         FAIL  story T-1: ## Deferred verifications: DV-<300 nines> does not declare an owner. Write 'Owner: GATES' (or RED, GREEN, REVIEW) in that en [...]
+         FAIL  story T-1: ## Deferred verifications: DV-<300 nines> has no result and no waiver. What counts as a result is the shape, not the words:  [...]
+    FAIL HARNESS-181 AC-2 (a): the splitter's awk writes every entry, prints every id and exits 2: the split refusal and nothing else
+         expected: FAIL  story T-1: could not split ## Deferred verifications into its entries
+         actual:   FAIL  story T-1: could not split ## Deferred verifications into its entries
+         ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries a result or a waiver for each of its 2 entries
+    FAIL HARNESS-181 AC-2 (b): the splitter's awk writes and prints nothing and exits 2: the split refusal and nothing else
+         expected: FAIL  story T-1: could not split ## Deferred verifications into its entries
+         actual:   FAIL  story T-1: could not split ## Deferred verifications into its entries
+         ok    ## Deferred verifications names the phase that owns each entry
+         ok    ## Deferred verifications carries its result
+    boundaries: 816 passed, 3 failed
+    FAIL boundaries  did 816 units of work, below the floor of 819 in .claude/tests/floors.conf
+    assertion floors: 0 of 1 suite(s) met their declared floor.
+    1 of 1 harness suite(s) FAILED.
+
+**Why this is the right failure.** Each of the three expects one line, gets that
+line, and then gets the two lines the criterion says must not be there: two
+false refusals for AC-1, two `ok` lines for AC-2 (a) and (b). The stand-in `awk`
+did its work, since the split refusal is there in (a) and (b) and absent in the
+control. Nothing failed at a helper, a fixture or an exit status.
+
+**Attested runs**, all on one tree:
+
+    command:  bash scripts/selftest.sh boundaries
+    tree:     2256ba1cc5ad908c8987dc53b31a8c35010c76c4
+    exit:     1
+    duration: 1015s
+    last:     1 of 1 harness suite(s) FAILED.
+    log:      .claude/state/attest-logs/20261229T182614Z.1656.log
+
+    command:  bash scripts/selftest.sh floors
+    tree:     2256ba1cc5ad908c8987dc53b31a8c35010c76c4
+    exit:     0
+    duration: 5s
+    last:     1 harness suite(s) passed.
+    log:      .claude/state/attest-logs/20261229T182600Z.17899.log
+
+    command:  bash scripts/gates.sh --fast
+    tree:     2256ba1cc5ad908c8987dc53b31a8c35010c76c4
+    exit:     0
+    duration: 1s
+    last:     All required gates passed (0 ran, 5 unconfigured, 0 known).
+    log:      .claude/state/attest-logs/20261229T182606Z.18324.log
+
+
+`gates.sh --fast` is green because every gate here is unconfigured; it judges
+nothing in this story. Run once each, not attested, on the same tree: `sigpipe`
+91 passed, `grep-count` 38 passed, `shipped-docs` 27 passed, none failed.
+
+**Files touched**
+
+| File | What | AC |
+|---|---|---|
+| `.claude/tests/boundaries.test.sh` | eight assertions, `UNSPLIT`, `h181_run`; the comment over `unsplit_said` reworded (C-4) | AC-1, AC-2, AC-3 |
+| `.claude/tests/floors.conf` | `boundaries` 811 -> 819, and a paragraph | floor, C-5 |
+| `.claude/tests/floors.test.sh` | the same number in its table | floor, C-5 |
+
+**What the tests pin.** The lines of `bash scripts/check-boundaries.sh main` that
+hold `## Deferred verifications`, whole and in order, and the exit status with no
+other FAIL line beside it. The stand-in recognises the splitter's call by an
+argument `out=<path>/dv-<pid>`: rename that variable or that file in `lib.sh` and
+it no longer intercepts. `lib.sh` is not written by this story.
+
+**What they do not pin.** How block 3h stops: C-3's `dv=""; break` or anything
+else. `check-boundaries.sh` must keep its 1339 lines whatever is chosen, because
+`sigpipe.test.sh` line 579 holds `check-boundaries.sh:705`. Stderr is not
+pinned, so the "File name too long" lines may stay.
+
+**Passing on arrival: five.** The AC-2 control, the two AC-2 status assertions,
+and both of AC-3's. DV-2 is what earns them, and it is owned by GATES. **RED
+declines DV-1, DV-2 and DV-3**: none was run as the section words it, and no
+result is claimed for any. DV-1 and DV-3 need GREEN's change.
+
+**Control values, a claim until GATES measures them.** Taken in a scratch script
+outside the repository: the suite's preamble, HARNESS-180's block and this
+story's, over a fixture given a scratch copy of `check-boundaries.sh`.
+
+| Assertion | Today | With C-3 | With C-3 and DV-2's expression |
+|---|---|---|---|
+| AC-1, lines | 3 lines, red | 1 line, passes | no line, red |
+| AC-2 control, lines | the 2 `ok` lines, passes | the same, passes | no line, red |
+| AC-2 (a), lines | 3 lines, red | 1 line, passes | no line, red |
+| AC-2 (a), status | 1, passes | 1, passes | 0, red |
+| AC-2 (b), lines | 3 lines, red | 1 line, passes | no line, red |
+| AC-2 (b), status | 1, passes | 1, passes | 0, red |
+| AC-3, lines | the 2 refusals, passes | the same, passes | no line, red |
+| AC-3, status | 1, passes | 1, passes | 0, red |
+
+HARNESS-180's two assertions on the split pass in the first two columns.
+
+**For GREEN**
+
+- Expect `boundaries: 819 passed, 0 failed`. Until then `boundaries` passes 816
+  and sits 3 below its floor, so the runner's floor check complains too.
+- Lines were added to `boundaries.test.sh` from line 2597 on. No suite, script or
+  doc that is still live names a line of that file; `sigpipe`'s pinned numbers
+  are all in `scripts/` and none moved.
+- Editing any gated file voids the attested runs above; `docs/` does not count.
+- mawk was not run here. CI's Linux job is the first run on it.
 
 ## Regressions
 
