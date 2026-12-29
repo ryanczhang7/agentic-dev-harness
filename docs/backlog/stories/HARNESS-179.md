@@ -4,8 +4,8 @@ title: phase.sh closes a story whose deferred section has no entry to split what
 slug: phase-sh-closes-a-story-whose-deferred-s
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-179-phase-sh-closes-a-story-whose-deferred-s
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -879,3 +879,5 @@ and did not ask for (ii). (i) stands.
   mawk is still CI's to say.
 - GATES (2026-12-28): GREEN's full gate run stands, tree `4ea2c1fb6046`; not run again.
 - Self-test left to CI at GATES → REVIEW (2026-12-28): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- selftest-windows (2026-12-28): success on 5ceb6b9, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52427094961, 27m20s, `38 harness suite(s) passed.`
+- CI's other two jobs (2026-12-28), same head: `boundaries` 6s, `gates` 3m50s with `38 harness suite(s) passed.` on Linux, `phase` 284 and `boundaries` 805 among them.
