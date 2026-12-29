@@ -569,12 +569,12 @@ done
 # lines are inside it, and so whose they are, cannot be told.
 #
 # dv_verdicts (lib.sh) reads the section, for this block and for phase.sh when a
-# story is set to DONE. What is printed about each verdict is here.
+# story is set to DONE. What is printed about each verdict is here; after unsplit, nothing.
 dv="$(dv_verdicts "$sfile")"
 dv_owner_ok=1; dv_ok=1; dv_n=0
 while IFS=$'\t' read -r dv_kind id dv_owner dv_result dv_review; do
   case "$dv_kind" in
-    unsplit) problem "story $sid: could not split ## Deferred verifications into its entries" ;;
+    unsplit) problem "story $sid: could not split ## Deferred verifications into its entries"; dv=""; break ;;
     fence)
       problem "story $sid: ## Deferred verifications: a fence in the section is never closed, or another is opened inside it, so whose a line is cannot be told and no entry was judged. A fence is opened by a line that begins, indented or not, with three or more backticks or tildes, and closed by a later line of nothing but the same character, at least as many of them. A line that begins '## ' ends the section, inside a fence too: put a space in front of a pasted one. Close the fence; where the pasted text has fence lines of its own, put it in a longer fence."
       ;;

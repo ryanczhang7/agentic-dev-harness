@@ -5,7 +5,7 @@ slug: check-boundaries-sh-judges-no-deferred-v
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-181-check-boundaries-sh-judges-no-deferred-v
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -336,6 +336,7 @@ name, below the table.
 - PLANNED (2026-12-29), second dispatch: `lead-po` on `opus` by explicit override, a departure from the plan. The user was asked and chose "Use Opus now" rather than wait for the limit to reset. Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the plan comes from the model planned for RED, GREEN and GATES, so a misreading of `dv_verdicts` is less likely to be caught by a second kind of reader before DIFF-REVIEW.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion or C-2 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: to be written at the close.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its three attested runs: all `fresh`, none run again.
+- GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its three attested runs: all `fresh`, exit 0, none run again.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-6).
 ## Out of scope
 
@@ -539,10 +540,21 @@ HARNESS-180's two assertions on the split pass in the first two columns.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-29T19:03:33Z
+    commit: 9d0faf0 (working tree had uncommitted changes)
+    tree:   1f2c980201f84a1f35eeccff2a4b98867b375bad
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
