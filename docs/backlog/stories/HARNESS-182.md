@@ -4,8 +4,8 @@ title: An empty or cut-short paths.conf must not silently turn off the test free
 slug: an-empty-or-cut-short-paths-conf-must-no
 epic: 
 type: fix
-status: in-progress
-phase: RED
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-182-an-empty-or-cut-short-paths-conf-must-no
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/phase-guard.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -385,6 +385,7 @@ name, below the table.
 - DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict: to be written at the close.
 - RED, return for R-1 and R-2 (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its attested runs: all `fresh`, exit 0.
 - GREEN after the return (2026-12-29): no dispatch, a no-op; nothing outside the tests and this story differs from `e0fbf4f`.
+- DIFF-REVIEW rounds 2 and 3 (2026-12-29): `lead-po` on `opus`, the same override and the same success condition as round 1. Resolved Opus 5.6 (`claude-opus-5-6`).
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -605,7 +606,7 @@ already pass what was added. Everything above describes the first RED.
 
 ### R-1 (doctor's copy of the check)
 
-- **Adjudicated R-1:** `fable` planned, `opus` by explicit override at the user's choice (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 1
+- **Adjudicated R-1:** `opus` (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 1; planned on `fable`, run on `opus` by the user's override
 - What was missing: every damaged file in the doctor suite has also lost the
   docs rule, so nothing noticed doctor's copy of `rules_whole` losing its `test`
   half. No existing assertion is wrong; one is added.
@@ -632,7 +633,7 @@ already pass what was added. Everything above describes the first RED.
 
 ### R-2 (the end of the docs rule)
 
-- **Adjudicated R-2:** `fable` planned, `opus` by explicit override at the user's choice (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 2
+- **Adjudicated R-2:** `opus` (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 2; planned on `fable`, run on `opus` by the user's override
 - What was missing: no damaged file ends in a rule that only begins like
   `docs | **/*.md`, so nothing noticed the guard dropping the end of its
   pattern. No existing assertion is wrong; one damaged file is added to AC-1's
@@ -714,12 +715,77 @@ Neither Should-fix is a defect in the shipped code: I found no wrong answer on a
 
 Verdict: fix 1 and 2 first.
 
+### Round 2 (2026-12-29)
+
+**Reviewer:** `lead-po`, resolved to Opus 5.6 (`claude-opus-5-6`). The DIFF-REVIEW row plans `fable`; this was an explicit override, by the user's choice, because the Fable limit is reached. Read-only in the worktree. Every experiment ran in one clone of `270a69c` in a scratch folder, since deleted.
+
+What this change does: While a story is active, the phase guard refuses a write when the project's `paths.conf` has no `test` rule or has lost its rule `docs | **/*.md`, and `doctor.sh` calls such a file `BROKEN`. Since round 1, two gaps in the tests are closed. One new assertion says the check is the same text in both scripts. One new damaged file ends in `docs | **/*.mdx`. No production file changed after `e0fbf4f`.
+
+**What I ran**
+
+- **The commit check, `check-boundaries.sh`, in the clone**, with the current story file committed and its phase set to REVIEW. It fails twice. That is finding 1. Every other line I saw in the end of its output was `ok`, including unchanged criteria and the gate record matching the tree.
+- **The new damaged file, with real projects' files.** I ran the suite's own code that makes the files, its two premise assertions, and the shipped `rules_whole` on each file made.
+  - On Git Bash (gawk) I used all six `paths.conf` files on this machine: this repository's, clean_calendar's, and four in the older layout.
+  - On Ubuntu under WSL (bash 5.2) I used three of them, once with mawk and once with gawk.
+  - Both premises passed every time. All nine damaged files were judged damaged and all six whole ones whole.
+- **The function extraction behind the new doctor assertion.** `extract_fn` returns all 7 lines of `rules_whole`, down to its closing brace, from both scripts, and they are identical. mawk and gawk give the same text for doctor's copy. So the assertion compares whole functions, not a cut-off piece.
+- **The records.** The attest log agrees with the handoff: `phase-guard` 596 passed, `doctor` 325, `floors` 9, all exit 0 on tree `9bfd5802`. The `phase-guard` and `doctor` records are still `fresh`.
+
+**By reading**
+
+- **The new assertions can fail.** The pasted R-1 and R-2 mutations each turn red exactly the assertions they should. A function missing from both scripts reads `missing`, so it does not pass as "the same".
+- **The floors are right.** They are +1 and +2, in both files. The paragraph is accurate, including that the premise stays one assertion.
+- **AC-1 needs no amendment.** The new file is damaged by the criteria's own definition.
+- **The note that DV-1 would now fail 20 is right.** The old 18 plus R-2's two.
+- **The rest of the diff.** One more look at the scripts, README and `VERSION` found nothing round 1 missed.
+
+**Must fix**
+
+1. **The pull request would be refused, because the R-1 and R-2 records are not in the form the check reads** (`docs/backlog/stories/HARNESS-182.md`, `## Regressions`, the two `**Adjudicated` lines)
+   - **What this is:** Each return to RED needs a one-line record of which model judged it. `scripts/check-boundaries.sh` (block 3k) reads that line in CI.
+   - **Problem:** The check wants one model name followed directly by `(resolved <name>)`. Both lines say `` `fable` planned, `opus` by explicit override at the user's choice (resolved claude-opus-5-6) ``, so they are not read. The check printed `FAIL  story HARNESS-182: ## Regressions entry R-1 is new and has no adjudication record`, and the same for R-2.
+   - **Fix:** In `docs/backlog/stories/HARNESS-182.md`, replace the two lines with those below. I ran the check with them: both FAILs go, and it prints `ok    ## Regressions: every new entry carries an adjudication record`. It also prints a notice that the record names `opus` where `fable` was planned, `accepted`. `## Model guidance` already gives the reason, under DIFF-REVIEW round 1.
+
+         - **Adjudicated R-1:** `opus` (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 1; planned on `fable`, run on `opus` by the user's override
+         - **Adjudicated R-2:** `opus` (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 2; planned on `fable`, run on `opus` by the user's override
+
+   - **If we skip it:** The boundaries check in CI refuses the pull request.
+   - **Route:** GATES
+
+Finding 1 is in the story file only. No script or test needs a change. The recorded gate run still matched the tree after the story was edited in the clone. I found nothing to fix in the code or the tests.
+
+Not checked: macOS and bash 3.2 (by reading only; the added test lines use plain `awk -v`, `printf` and `[ ]`, with nothing newer than bash 3.2). Also not run: any whole suite, the pasted mutations again, and the live guard with the consumers' files (only its `rules_whole` function was run on them).
+
+Verdict: fix 1 first.
+
+### Round 3 (2026-12-29)
+
+**Reviewer:** `lead-po`, resolved to Opus 5.6 (`claude-opus-5-6`). The DIFF-REVIEW row plans `fable`; this was an explicit override, by the user's choice, because the Fable limit is reached. Read-only in the worktree. I ran git comparisons there, and `check-boundaries.sh` in one clone of `270a69c` in a scratch folder, since deleted.
+
+What this change does: Since round 2, the two `**Adjudicated` lines under `## Regressions` have been rewritten in the form the commit check reads, and bookkeeping lines were added to the story. No script or test changed.
+
+**What I checked**
+
+- **Nothing else changed.** `HEAD` is still `270a69c`, and `git status` lists only `docs/backlog/stories/HARNESS-182.md`. Since `e0fbf4f`, only four test-side files (`doctor.test.sh`, `floors.conf`, `floors.test.sh`, `phase-guard.test.sh`) and the story differ.
+- **Finding 1 of round 2 is fixed.** In the clone I committed the current story file with its phase set to REVIEW, and set `main` to the worktree's `origin/main` (`25bcaa1`). `bash scripts/check-boundaries.sh` exits 0 with no `FAIL`. It prints `ok    ## Regressions: every new entry carries an adjudication record`. Unchanged criteria, the gate record matching the tree and all three deferred verifications are `ok` too.
+- **Two notices remain, and they are expected.** For R-1 and R-2 it says the record names `opus` where `fable` is planned, `accepted`, and that `## Model guidance` should say why. It does, under DIFF-REVIEW round 1.
+- **The new story lines are true.**
+  - Both record lines match round 2's proposed text word for word.
+  - The gate record (commit `270a69c`, tree `2eeac5317663`, pass, 0 ran) agrees with the local gate stamp, which says it was a full run.
+  - "GREEN was a no-op" and "the scripts they judged are unchanged" hold: no production file differs from `e0fbf4f`.
+  - DV-1's "would now be 20" holds by counting: its recorded 18, plus the Write and Bash assertions R-2 added.
+  - The model line for rounds 2 and 3 is right for this round.
+
+Not checked: whether `main` on GitHub has moved past `25bcaa1` (I did not fetch from GitHub). By instruction, no suite was run and rounds 1 and 2 were not redone.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-29T23:19:49Z
-    commit: e0fbf4f (working tree had uncommitted changes)
+    run:    2026-12-29T23:26:04Z
+    commit: 270a69c
     tree:   2eeac53176637a8690f27c0867cbc08c6effa1bc
     result: pass (0 ran, 7 unconfigured, 0 known)
 
@@ -843,3 +909,5 @@ C-4's texts and C-5's bullet as written, `VERSION` 197. No departure.
 - Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash (17 of 38 suites).
 - Diff review round 1, findings 1 and 2 (RED): taken, R-1 and R-2. Finding 3 (GATES, nice to have): not taken, so nothing is carried to GREEN; it is F-2.
 - **F-2** (follow-up, proposal only). README's `git checkout -- .claude/harness/paths.conf` restores from the staging area; after a `git add` of the damaged file only `git checkout HEAD -- .claude/harness/paths.conf` brings the committed copy back.
+- After the return (2026-12-29): GREEN was a no-op, closed by a full gate run on tree 2eeac5317663, passed (0 ran). DV-1 to DV-3 stand: the scripts they judged are unchanged. DV-1's count was taken before R-2 added two AC-1 assertions; by reading it would now be 20.
+- Diff review round 2, finding 1 (GATES): the two `Adjudicated` lines under `## Regressions` were the orchestrator's own and not in the form block 3k reads; replaced word for word with the review's. The story file only, so no dispatch and no new gate run.
