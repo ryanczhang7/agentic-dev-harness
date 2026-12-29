@@ -953,6 +953,47 @@ h176_set D-12 DONE
 h176_moves "AC-4, 10: the same file in the way, and no section" D-12
 rm -f "$H176_ENV" "$H176_SCRATCH"
 
+# HARNESS-179, in the same fixture. Only an entry is written to the scratch path,
+# so what is in the way there stops no story that has none.
+describe "HARNESS-179 AC-1, AC-2, AC-4: only an entry that could not be written is a section that could not be split"
+
+H179_WHOLE='## Deferred verifications
+
+The control ran against the encoder. Owner: GATES.'
+rm -rf "${H176_SCRATCH:?}"; : > "$H176_SCRATCH"
+h176_story D-13 REVIEW "$H179_WHOLE"'
+
+    1 failed, 27 passed'
+h176_set D-13 DONE
+h176_moves "HARNESS-179 AC-1: a plain file at the scratch path, no entry heading, an owner and a block" D-13
+h176_story D-13 REVIEW "$H179_WHOLE"
+h176_set D-13 DONE
+h176_refused "HARNESS-179 AC-1 control: the same section without the block" D-13 "$H176_WHAT_WHOLE" "$H176_HOW_WHOLE"
+
+H179_OPEN='## Deferred verifications
+
+<!-- a comment that is never closed'
+h176_story D-14 REVIEW "$H179_OPEN"
+h176_set D-14 DONE
+h176_moves "HARNESS-179 AC-2: a plain file at the scratch path, and only a comment that is never closed" D-14
+rm -f "$H176_ENV" "$H176_SCRATCH"
+h176_story D-14 REVIEW "$H179_OPEN"
+h176_set D-14 DONE
+h176_moves "HARNESS-179 AC-2 control: the same section, nothing at the scratch path" D-14
+rm -f "$H176_ENV"
+
+# 300 digits make a file name longer than the 255 a file system takes, so DV-1 is
+# written and this one is not. The text is told whole: the id is not in it.
+h176_story D-15 REVIEW "$H176_DV1
+**DV-$(printf '%0300d' 0 | tr 0 9). A name too long to be a file.** Owner: GATES."
+h176_set D-15 DONE
+h176_refused "HARNESS-179 AC-4: an entry whose name is too long to be a file" D-15 "$H176_WHAT_SPLIT" "$H176_HOW_SPLIT"
+h176_story D-15 REVIEW "$H176_DV1
+**DV-2. A name short enough.** Owner: GATES.$H176_RESULT"
+h176_set D-15 DONE
+h176_moves "HARNESS-179 AC-4 control: the second entry headed DV-2, with a block" D-15
+rm -f "$H176_ENV"
+
 describe "HARNESS-176 AC-5: one reading, two callers"
 
 # h176_defs <file>   How often the file defines each name, and how many of its

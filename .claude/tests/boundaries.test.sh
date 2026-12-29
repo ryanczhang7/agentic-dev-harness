@@ -951,6 +951,26 @@ commit_all "T-1 review failing"
 run_boundaries
 refused "a recorded failure is still refused" "recorded gate result is 'fail"
 
+# HARNESS-179 AC-5. A record that says blocked and names no gate: the real one,
+# less its BLOCKED line. The line is counted whole, beside the exit status.
+unnamed_said() { # "exit <rc>, <n>" for the run just made
+  printf 'exit %s, %s' "$rc" "$(awk -v l="FAIL  story T-1: the record says blocked but no BLOCKED line names a gate. Re-run 'bash scripts/gates.sh'." \
+    '$0 == l { c++ } END { print c + 0 }' <<<"$out")"
+}
+story_blocked REVIEW <<'EOF'
+1. types is pending CI.
+EOF
+run_boundaries
+assert_eq "HARNESS-179 AC-5 control: the record as gates.sh wrote it exits 0 and is not told that no line names a gate" \
+  "exit 0, 0" "$(unnamed_said)"
+t1="$FIX/docs/backlog/stories/T-1.md"
+t1_blocked="$(awk '/^[[:space:]]+BLOCKED[[:space:]]/ { c++ } END { print c + 0 }' "$t1")"
+awk '!/^[[:space:]]+BLOCKED[[:space:]]/' "$t1" > "$FIX/.git/t1.new" && cp "$FIX/.git/t1.new" "$t1"
+commit_all "T-1 names no gate"
+run_boundaries
+assert_eq "HARNESS-179 AC-5: with its one BLOCKED line gone the record is refused, once, in those words" \
+  "1 line removed, exit 1, 1" "$t1_blocked line removed, $(unnamed_said)"
+
 
 # ---------------------------------------------------------------------------
 describe "a deferred verification is discharged or waived, never just filed"

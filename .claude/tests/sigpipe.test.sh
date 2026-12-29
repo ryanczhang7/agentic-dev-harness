@@ -1175,7 +1175,7 @@ assert_eq "AC-7 control: a 1.5 MB ## Gate results with the marker genuinely abse
   "1" "$(says "$(b7_run)" 'was not written by scripts/gates.sh')"
 
 # --- check-boundaries.sh:503, the required-gate PASS matcher ---
-# The marker is placed LAST here, deliberately: the 483 matcher above has to
+# The marker is placed LAST here, deliberately: the 429 matcher above has to
 # succeed before this one is reached at all, and a marker on the last line
 # leaves grep nothing to exit early on. The PASS line is first, which is the
 # earliest exit for THIS matcher - the one under test.

@@ -2067,7 +2067,7 @@ dv_verdicts() {
   [ -n "$shape" ] || return 0
 
   dir="$HARNESS_ROOT/.claude/state/check-boundaries"
-  mkdir -p "$dir" 2>/dev/null || { printf 'unsplit\n'; return 0; }
+  mkdir -p "$dir" 2>/dev/null
   dvf="$dir/dv-$$"
   # One awk: closed comments go first, from the whole section (an opener never closed
   # is text here, or it would hide the entries after it). Then the fences and the
