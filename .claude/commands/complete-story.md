@@ -142,8 +142,9 @@ approval between phases is exactly when they get quietly reordered:
 - **A required gate that reports `BLOCKED` (exit 3) is one of the reasons to
   stop and ask.** The environment would not let it start, so it has no verdict;
   do not retry it on a hunch, and do not treat it as a code defect. The path —
-  a PO decision recorded in the story, REVIEW with the gate *pending CI*, DONE
-  only once the PR's CI log for it is quoted — is in `/advance-story`.
+  a PO decision recorded in the story's `## Notes`, REVIEW with the gate
+  *pending CI*, DONE only once the PR's CI run for it is quoted there, on one
+  line carrying the gate id and the run URL — is in `/advance-story`.
 - **PLANNED → RED is a `lead-po` dispatch on the PLANNED row**, briefed with
   advance-story's checklist, not work you do inline. It cannot ask the user
   anything, so its questions come back to you and you put them to the user;

@@ -456,11 +456,11 @@ case "$ph:$story_type" in
               gate:REVIEW:pending:*)
                 ok "blocked gate '$g' is recorded as pending CI" ;;
               gate:REVIEW:*)
-                problem "story $sid: gate '$g' was BLOCKED - the environment would not launch it - and nothing in the story says so. Record the PO decision on one line naming the gate and 'pending CI': which gate, the log line quoted, and what makes this the environment rather than the code. See /advance-story, GATES." ;;
+                problem "story $sid: gate '$g' was BLOCKED - the environment would not launch it - and nothing in the story says so. Record the PO decision in ## Notes, on one line naming the gate and 'pending CI': which gate, the log line quoted, and what makes this the environment rather than the code. See /advance-story, GATES." ;;
               gate:DONE:*:run)
                 ok "blocked gate '$g' was verified on CI" ;;
               gate:DONE:*)
-                problem "story $sid: gate '$g' was BLOCKED locally and has not been verified on CI, so this story is not DONE. Quote the PR's CI run for it in the story - one line carrying the gate id and the run URL - or re-run the gates somewhere they are not blocked." ;;
+                problem "story $sid: gate '$g' was BLOCKED locally and has not been verified on CI, so this story is not DONE. Quote the PR's CI run for it in ## Notes - one line carrying the gate id and the run URL - or re-run the gates somewhere they are not blocked." ;;
             esac
           done <<< "$(blocked_gate_verdicts "$sfile")" ;;
         *) problem "story $sid: recorded gate result is '$res'" ;;
