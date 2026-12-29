@@ -206,7 +206,10 @@ run cannot tell whether one is.
   by hand, repair, and take the line out again. While it is there the
   phase lock is off.
 - `phase-guard: could not load ...`: the message names the file, in the tree
-  it belongs to. Restore that file; the rest is the same.
+  it belongs to. Restore that file; the rest is the same. A `paths.conf` that
+  is there but empty or cut short is refused with the same words, for writes
+  only and only while a story is active;
+  `git checkout -- .claude/harness/paths.conf` puts the committed copy back.
 
 The lock has its own regression suite, since it is the mechanism everything
 else rests on, and so do the gate machinery and the stack profiles - the

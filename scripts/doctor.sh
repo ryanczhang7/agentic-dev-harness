@@ -329,10 +329,42 @@ if [ "${CLAUDECODE:-}" = 1 ]; then
     missing=$((missing+1))
   fi
 fi
+# rules_whole <paths.conf>   0 when the file holds at least one `test` rule and
+# the rule `docs | **/*.md`; without either the guard refuses every write while a
+# story is active (HARNESS-182). The same function as in
+# .claude/hooks/phase-guard.sh, copied for the reason `trim` is. Change both, or
+# doctor says `ok` to a file the guard refuses.
+rules_whole() {
+  local s="" b=$'(^|\n)[ \t]*' e=$'[ \t\r]*(\n|$)' t d
+  { IFS= read -r -d '' s < "$1"; } 2>/dev/null
+  t="${b}test"$'[ \t]*\\|[ \t]*[^ \t\r\n]'
+  d="${b}docs"$'[ \t]*\\|[ \t]*\\*\\*/\\*\\.md'"$e"
+  [[ $s =~ $t ]] && [[ $s =~ $d ]]
+}
+# docs_rule_last <paths.conf>   0 when the last rule is `docs | **/*.md`, however
+# it is spaced. A rule is a line classify would read as one: not a comment, and
+# with a `|` in it.
+docs_rule_last() {
+  local line cat="" glob=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    trim "$line" line
+    case "$line" in '#'*) ;; *'|'*) field 1 "$line" cat; rest 2 "$line" glob ;; esac
+  done < "$1"
+  [ "$cat|$glob" = 'docs|**/*.md' ]
+}
 for f in paths.conf phases.conf models.conf procedure.md project.conf; do
-  [ -f "$ROOT/.claude/harness/$f" ] \
-    && printf '  ok       %s\n' ".claude/harness/$f" \
-    || { printf '  MISSING  %s\n' ".claude/harness/$f"; missing=$((missing+1)); }
+  if [ ! -f "$ROOT/.claude/harness/$f" ]; then
+    printf '  MISSING  %s\n' ".claude/harness/$f"; missing=$((missing+1))
+  elif [ "$f" = paths.conf ] && ! rules_whole "$ROOT/.claude/harness/$f"; then
+    printf '  BROKEN   %s is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`\n' ".claude/harness/$f"
+    printf '               until it does, the phase guard refuses every write while a story is active; restore it with\n'
+    printf '               git checkout -- .claude/harness/paths.conf, or add the missing rule\n'
+    missing=$((missing+1))
+  else
+    printf '  ok       %s\n' ".claude/harness/$f"
+    [ "$f" != paths.conf ] || docs_rule_last "$ROOT/.claude/harness/$f" \
+      || printf '               its last rule is not `docs | **/*.md`, so a cut among the rules below that one is not noticed: move that rule to the end\n'
+  fi
 done
 
 printf '\nProject toolchain (from project.conf)\n'
