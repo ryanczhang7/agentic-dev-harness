@@ -4,8 +4,8 @@ title: phase.sh closes a story whose deferred section has no entry to split what
 slug: phase-sh-closes-a-story-whose-deferred-s
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-179-phase-sh-closes-a-story-whose-deferred-s
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -328,6 +328,26 @@ The suite takes about three and a half minutes here. Expected: 2 failed,
 both named above, and no other. Paste the failing assertions and the
 restore line directly below this paragraph.
 
+**Result (GATES, 2026-12-28), as predicted: 2 failed, the two named, no other.** Restored.
+
+    === mutate: scripts/phase.sh (1 line(s) changed by the expression above) ===
+    176 -         break ;;
+    176 +         ;;
+    FAIL HARNESS-176 AC-4, 10: a plain file where the entries are written: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    expected: exit 1, 0 line(s) say D-12 -> DONE
+    error: D-12 cannot be set to DONE: ## Deferred verifications could not be split into its entries, so none was judged. Nothing was changed.
+    actual:   exit 1, 0 line(s) say D-12 -> DONE
+    error: D-12 cannot be set to DONE: ## Deferred verifications has no result and no waiver for DV-1. Nothing was changed.
+    FAIL HARNESS-176 HARNESS-179 AC-4: an entry whose name is too long to be a file: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    expected: exit 1, 0 line(s) say D-15 -> DONE
+    error: D-15 cannot be set to DONE: ## Deferred verifications could not be split into its entries, so none was judged. Nothing was changed.
+    actual:   exit 1, 0 line(s) say D-15 -> DONE
+    error: D-15 cannot be set to DONE: ## Deferred verifications has no result and no waiver for DV-<300 nines>. Nothing was changed.
+    phase: 282 passed, 2 failed
+    FAIL phase  did 282 units of work, below the floor of 284 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/scripts_phase.sh.20261229T012627Z.1909.bak) ===
+    176:         break ;;
+
 **DV-2. The arm earns AC-5.** With the `unnamed:*)` arm of block 3e made
 unreachable, AC-5's refusal **must** fail: the line is printed 0 times and
 `check-boundaries.sh` exits 0, so CI would merge a record that says blocked
@@ -340,6 +360,20 @@ the assertion. Expected: 1 failed, AC-5's refusal; its control stays green.
 Paste the failing assertion and the restore line directly below this
 paragraph.
 
+**Result (GATES, 2026-12-28), as predicted: 1 failed, AC-5's refusal; its control stayed green.**
+Run in a clone of `8e1a652` outside the worktree, beside DV-1 and DV-3; restored there.
+
+    === mutate: scripts/check-boundaries.sh (1 line(s) changed by s/^              unnamed:\*)$/              unnamedX:*)/) ===
+    454 -               unnamed:*)
+    454 +               unnamedX:*)
+    FAIL HARNESS-179 AC-5: with its one BLOCKED line gone the record is refused, once, in those words
+    expected: 1 line removed, exit 1, 1
+    actual:   1 line removed, exit 0, 0
+    boundaries: 804 passed, 1 failed
+    FAIL boundaries  did 804 units of work, below the floor of 805 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /c/Users/ryanc/AppData/Local/Temp/claude/s/034681211236/scratchpad/h179-dv2/.claude/state/mutations/scripts_check-boundaries.sh.20261229T012627Z.1979.bak) ===
+    454:               unnamed:*)
+
 **DV-3. The defect put back.** With the fallback C-2 removes back on its
 line in `dv_verdicts`, AC-1's close, the first assertion of AC-1's control
 and AC-2's close **must** fail, each answered "could not be split" again.
@@ -351,6 +385,29 @@ GATES writes the expression against the line GREEN left: one that appends
 `dv_verdicts` and changes nothing else. Expected: 3 failed, those three.
 Paste the failing assertions and the restore line directly below this
 paragraph.
+
+
+**Result (GATES, 2026-12-28), as predicted: 3 failed, those three.** The expression:
+`"s#^  mkdir -p \"[\$]dir\" 2>/dev/null\$#& || { printf 'unsplit\\\\n'; return 0; }#"` (shell-quoted). Restored.
+
+    === mutate: .claude/hooks/lib.sh (1 line(s) changed by the expression above) ===
+    2070 -   mkdir -p "$dir" 2>/dev/null
+    2070 +   mkdir -p "$dir" 2>/dev/null || { printf 'unsplit\n'; return 0; }
+    FAIL HARNESS-176 HARNESS-179 AC-1: a plain file at the scratch path, no entry heading, an owner and a block: it moves
+    expected: exit 0, first line [D-13 -> DONE], phase: DONE, 0 override line(s)
+    actual:   exit 1, first line [], phase: REVIEW, 0 override line(s)
+    FAIL HARNESS-176 HARNESS-179 AC-1 control: the same section without the block: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+    expected: exit 1, 0 line(s) say D-13 -> DONE
+    error: D-13 cannot be set to DONE: ## Deferred verifications has no result and no waiver. Nothing was changed.
+    actual:   exit 1, 0 line(s) say D-13 -> DONE
+    error: D-13 cannot be set to DONE: ## Deferred verifications could not be split into its entries, so none was judged. Nothing was changed.
+    FAIL HARNESS-176 HARNESS-179 AC-2: a plain file at the scratch path, and only a comment that is never closed: it moves
+    expected: exit 0, first line [D-14 -> DONE], phase: DONE, 0 override line(s)
+    actual:   exit 1, first line [], phase: REVIEW, 0 override line(s)
+    phase: 281 passed, 3 failed
+    FAIL phase  did 281 units of work, below the floor of 284 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against /d/agentic-dev-harness/.claude/state/mutations/.claude_hooks_lib.sh.20261229T013022Z.35640.bak) ===
+    2070:   mkdir -p "$dir" 2>/dev/null
 
 ## Amendments
 
@@ -414,6 +471,7 @@ name, below the table.
 - PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
 - RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 - GREEN (2026-12-28): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
+- DIFF-REVIEW (2026-12-28), round 1: `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override. Verdict: Ship.
 ## Out of scope
 
 - **`scripts/phase.sh` and `scripts/check-boundaries.sh`.** Neither is
@@ -576,6 +634,85 @@ row; amended there. Everything else measured as written.
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+## Diff review
+
+### Round 1
+
+
+Reviewer: `lead-po` on the DIFF-REVIEW row, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`); no override was stated in the dispatch. Diff read: `git diff 1a8e86c...HEAD` at `8e1a652`. No file in the worktree was changed, and no gates or selftest run was started there.
+
+What this change does: `dv_verdicts` (`.claude/hooks/lib.sh:2070`) no longer answers `unsplit` just because the scratch folder `.claude/state/check-boundaries` could not be made. A story whose `## Deferred verifications` has no entry to write there now closes, or is judged as a whole section, even with a plain file at that path. A story that has entries is still refused, because the awk that writes each entry to a file dies on the first one it cannot write. The rest is ten new assertions, their floors, a one-word comment fix and VERSION 194.
+
+**No findings.** Nothing to fix first.
+
+What I checked, with the cases I ran. All ran in my own clone at `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h179-review`, never in the worktree and never in `h179-dv2`.
+
+**The instrument.** `drv/mini.sh` in that folder is HARNESS-176's fixture and helpers (`phase.test.sh` 668-766), the frozen block 947-995 (the old AC-3 assertion plus all eight new `phase` assertions), then cases of my own run through the real `phase.sh set <id> DONE`. It ran four times:
+
+| Where | awk | uid | The 11 frozen assertions |
+|---|---|---|---|
+| Windows, Git Bash | gawk 5.4.1 | user | 11 passed, 0 failed |
+| WSL Ubuntu 24.04, fixture on ext4 `/tmp` | gawk 5.2.1 | 1000 | 11 passed, 0 failed |
+| the same | **mawk 1.3.4 20240123** | 1000 | 11 passed, 0 failed |
+| the same | **mawk 1.3.4** | **0 (root)** | 11 passed, 0 failed |
+
+This answers what the contract (C-2) left to CI:
+- mawk exits 2 on a file it cannot open, so the old AC-3 assertion holds under mawk.
+- The 300-digit id is refused on ext4 with the "could not be split" text.
+- Neither the plain-file fixture nor the 300-digit fixture depends on not being root.
+
+**Can a section with entries now get past the close when the scratch path is unusable? No, in every case I could build.** The fixture for these is DV-1 and DV-2 both carrying a pasted result, so the story closes when the folder is usable (case X6: exit 0, `X-28 -> DONE`).
+
+| Case | Result | Where measured |
+|---|---|---|
+| X1: plain file at the path | exit 1, "could not be split", 3 stderr lines, phase stays REVIEW | all four runs |
+| X3a: dangling symlink at the path | exit 1, "could not be split" | Linux, gawk and mawk, uid 1000 and 0 |
+| X4a: directory with mode 555 | exit 1, "could not be split" | Linux, uid 1000, gawk and mawk |
+| X5: plain file, `--force` | exit 0, the override warning on stdout, phase DONE | all four runs |
+| X3b / X4b: dangling symlink or 555 directory, section with no entry heading and a block | closes, as AC-1 intends | Linux |
+
+- **Symlink and read-only cases on Windows are not real.** `ln -s` made no link and `chmod 555` does not stop a write there, so those cases closed against a usable folder. As root on Linux, X4a also closes because root can write to a 555 directory. That case is unchanged by this diff: `mkdir -p` succeeds on an existing directory.
+- **The plain file is not disturbed.** After three runs the scratch path was still a plain file, so AC-1's control and AC-2 really do run with it in the way. DV-3's pasted result says the same.
+- **Why the diff opens no new route.** `mkdir -p` fails only when the path is not a directory, and then every open under it fails too. Every entry heading produces at least one write (`head[k]` is set only where `**DV-<digit>` matched, and the same line yields an id).
+- **Stale `dv-<pid>.*` files** need the directory to exist, which is the case the diff does not touch. A stale `dv-stale.DV-2` left in a usable directory changed nothing (X6).
+
+**What the per-entry readers do on a missing file.** Calling `dv_verdicts` directly with a plain file in the way, on both gawk (Windows) and mawk (Linux), prints:
+
+    unsplit
+    entry	DV-1	unowned	none	other
+
+- The four `< "$dvf.$id"` redirects fail, the reader never runs, and the entry reads as unowned with no result.
+- A missing or cut-short file can only remove evidence, never add it. So even an awk that did not die would leave the story refused, with the per-entry text.
+- The id is printed before the awk dies in both awks, and `unsplit` comes first. `deferred_check` stops at it (`break`, `scripts/phase.sh:176`), which DV-1 earns.
+
+**awk on failed writes, measured in WSL.**
+- A failed redirect (`print > "/nonexistent-dir/f"`): mawk exit 2, gawk exit 2, each after printing the earlier id.
+- A write to `/dev/full`: mawk exit 2, gawk exit 2. A full disk therefore ends in `unsplit`, not in a silent short file.
+
+**Stderr a user would now see: none.**
+- `deferred_check` discards `dv_verdicts`' stderr (`scripts/phase.sh:190`). Every refusal above had exactly the three expected stderr lines, and every close had none.
+- Called directly, the function does emit the awk error and four bash "No such file" lines (`lib.sh` 2121-2124).
+- The other caller, `check-boundaries.sh:573`, does not discard stderr but cannot reach the case: its line 32 exits when the folder cannot be made, and both scripts export `CLAUDE_PROJECT_DIR="$ROOT"` before sourcing `lib.sh`, so the two paths are the same.
+
+**The fence case does answer differently, and that is still a refusal.** Case X2 is a plain file in the way, an unclosed fence, and two entries.
+- Before (lib.sh at `1a8e86c`): `unsplit`.
+- After: `fence`, and `phase.sh` exits 1 with the fence text on all four runs.
+- The awk prints `FENCE` and exits before any write, so the unusable folder is never touched.
+- No assertion holds this text. I do not raise it as a missing test: the only way back to the old answer is the early return on line 2070, and AC-1 and AC-2 go red on that (DV-3).
+- Likewise, a section whose only `**DV-` line is inside a closed fence, with a plain file in the way, went from `unsplit` to `whole owned block`. That is the same judgement it gets with a usable folder.
+
+**Do the tests assert what their labels claim? Yes.**
+- **Counts.** `phase`: 1+2 (AC-1), 1+1 (AC-2), 2+1 (AC-4) = 8, matching 276 -> 284. `boundaries`: 2, matching 803 -> 805. Both floor files agree.
+- **Whole-text comparisons.** `h176_refused` compares stderr whole, so the 300-digit id cannot be in it. `h176_moves` checks the exit status, the first stdout line, the frontmatter phase and zero override lines.
+- **AC-4's precondition.** It runs with the scratch path as a directory, left by AC-2's control, as the criterion says.
+- **AC-5 (read only, not run; DV-2 owns the run).** The line is counted whole with awk `$0 ==`, beside the exit status. `$rc` and `$out` are the names `run_boundaries` sets. The removal count is asserted to be 1. The control is a twin that exits 0.
+- **Line addresses.** `lib.sh` is 2173 lines before and after, so no address moves. `sigpipe.test.sh:1178` now says 429, and `check-boundaries.sh:429` is the gate-marker matcher.
+- **Mentions of `unsplit`.** Outside `lib.sh`, only the two callers name it, plus two older stories that use the word for something else. No suite and no shipped doc describes the old behaviour.
+
+Not checked: macOS (BSD awk, APFS) for the old AC-3 assertion and the 300-digit name, which is CI's macOS job to say; and the `boundaries` suite with AC-5 in it, which DV-2 is running.
+
+Verdict: Ship.
 
 ## Gate results
 
@@ -740,3 +877,5 @@ and did not ask for (ii). (i) stands.
   `mkdir` does not end the function. On tree `552e5f2d8762`: `phase` 284, `lib` 356, `sigpipe` 91,
   `floors` 9, `boundaries` 805, all 0 failed; `gates.sh` exit 0 with 0 gates run (none configured).
   mawk is still CI's to say.
+- GATES (2026-12-28): GREEN's full gate run stands, tree `4ea2c1fb6046`; not run again.
+- Self-test left to CI at GATES → REVIEW (2026-12-28): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
