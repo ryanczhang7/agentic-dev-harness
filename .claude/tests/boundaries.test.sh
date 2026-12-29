@@ -2594,8 +2594,9 @@ dv_exit "AC-4: and this story still merges" 0
 describe "HARNESS-180 AC-3: a section that could not be split is refused, once, in those words"
 
 # An entry id too long to be a file name is what the splitter cannot write into
-# a scratch folder that exists. Only this line and the status are compared: what
-# follows the line differs with the awk that ran (the story's Contract, C-4).
+# a scratch folder that exists. unsplit_said counts this one line and reads the
+# status; HARNESS-181 AC-1, on the same run, compares every line of the section's.
+UNSPLIT="FAIL  story T-1: could not split ## Deferred verifications into its entries"
 unsplit_said() { # "exit <rc>, <n>" for the run just made
   printf 'exit %s, %s' "$rc" "$(awk -v l="FAIL  story T-1: could not split ## Deferred verifications into its entries" \
     '$0 == l { c++ } END { print c + 0 }' <<<"$out")"
@@ -2617,10 +2618,65 @@ unsplit_story "DV-$(printf '%0300d' 0 | tr 0 9). A name too long to be a file."
 run_boundaries
 assert_eq "HARNESS-180 AC-3: with a second entry whose name is too long to be a file, the story is refused in that one line" \
   "exit 1, 1" "$(unsplit_said)"
+# HARNESS-181 AC-1. The same run, every line of the section's: nothing is said of
+# an entry that could not be read, so neither is called unowned or unverified.
+dv_says "HARNESS-181 AC-1: a section that could not be split gets the split refusal and no verdict on any entry" "$UNSPLIT"
 unsplit_story "DV-2. A name short enough."
 run_boundaries
 assert_eq "HARNESS-180 AC-3 control: with the second entry named DV-2 the story merges and is not told so" \
   "exit 0, 0" "$(unsplit_said)"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-181: after a split that failed nothing is said of an entry, refused or ok"
+
+# AC-2. An `awk` first on PATH stands in for the splitter's call only, the one
+# with an argument out=<path>/dv-<pid>; every other call goes to the real awk,
+# whose path is taken before PATH changes. It lives in the fixture's .git, so no
+# commit holds it and the exit trap has it if the run is cut short.
+h181_real_awk="$(command -v awk)"
+h181_bin="$FIX/.git/h181-awk"
+h181_run() { # <works|idle> <status>   run_boundaries, the splitter's awk exiting <status>
+  local path0="$PATH" work="\"$h181_real_awk\" \"\$@\""
+  [ "$1" = works ] || work=":"
+  mkdir -p "$h181_bin"
+  cat > "$h181_bin/awk" <<AWK
+#!/usr/bin/env bash
+for a in "\$@"; do case "\$a" in out=*/dv-*)
+$work
+exit $2 ;; esac; done
+exec "$h181_real_awk" "\$@"
+AWK
+  chmod +x "$h181_bin/awk"
+  PATH="$h181_bin:$PATH"
+  run_boundaries
+  PATH="$path0"
+  rm -rf "$h181_bin"
+}
+unsplit_story "DV-2. A name short enough."
+h181_run works 0
+dv_says "HARNESS-181 AC-2 control: with the stand-in awk doing the splitter's work and exiting 0, both entries are judged and complete" \
+  "$DV_OWNED" "$(dv_done 2)"
+h181_run works 2
+dv_says "HARNESS-181 AC-2 (a): the splitter's awk writes every entry, prints every id and exits 2: the split refusal and nothing else" "$UNSPLIT"
+dv_exit "HARNESS-181 AC-2 (a): and that is what fails the run" 1
+h181_run idle 2
+dv_says "HARNESS-181 AC-2 (b): the splitter's awk writes and prints nothing and exits 2: the split refusal and nothing else" "$UNSPLIT"
+dv_exit "HARNESS-181 AC-2 (b): and that is what fails the run" 1
+
+# AC-3. The control for all of the above: a section that CAN be split is judged.
+story_on_branch spike <<'BODY'
+## Deferred verifications
+
+**DV-1. First.** RED cannot run this.
+
+**DV-2. Second.** Owner: GATES.
+
+    1 failed, 27 passed
+BODY
+run_boundaries
+dv_says "HARNESS-181 AC-3: in a section that can be split, an entry with no owner and no result is refused for both, and the complete one for neither" \
+  "$(dv_no_owner DV-1)" "$(dv_no_result DV-1)"
+dv_exit "HARNESS-181 AC-3: and that is what fails the run" 1
 
 # ---------------------------------------------------------------------------
 describe "machine-local state is never committed"
