@@ -5,7 +5,7 @@ slug: an-empty-or-cut-short-paths-conf-must-no
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: RED
 branch: story/HARNESS-182-an-empty-or-cut-short-paths-conf-must-no
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/phase-guard.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -260,6 +260,20 @@ control of AC-2, AC-3 or AC-4. RED cannot run it: the function does not exist
 yet. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/hooks/phase-guard.sh 's/^rules_whole() {$/rules_whole() { return 0/' -- bash scripts/selftest.sh phase-guard`
 
+*Result (GATES, 2026-12-29), in a clone since removed from use: passed.* Exactly
+the 18 predicted fail, AC-1's 17 and AC-4's refusal, and no control. The file was
+restored byte for byte; `mutate.sh --check` clean.
+
+      209 - rules_whole() {
+      209 + rules_whole() { return 0
+    phase-guard: 576 passed, 18 failed
+        FAIL HARNESS-182 AC-1: zero bytes: a Write to tests/a.test.ts is refused, naming the file
+        FAIL HARNESS-182 AC-1: zero bytes: a Bash redirect to tests/a.test.ts is refused, naming the file
+        (the same two for each of the other seven damaged files)
+        FAIL HARNESS-182 AC-1: zero bytes: a Write to src/a.ts, legal in GREEN, is refused too
+        FAIL HARNESS-182 AC-4: B in GREEN with a zero-byte paths.conf: a Write to B's test is refused, naming B's file
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
+
 **DV-2. A real line of the tree.** With the real `docs | **/*.md` line deleted
 from the clone's own `paths.conf` and a story in GREEN there, the clone's guard
 **must** refuse a Write to `tests/a.test.ts` with exit 2, and deny it with exit 0
@@ -268,6 +282,16 @@ when the line is back. It needs GREEN's change. **Owner: GATES.**
 Run at planning on the prototype: exit 2 with the line gone, the ordinary denial
 with it there.
 
+*Result (GATES, 2026-12-29), the shipped guard in a clone with this story in GREEN:
+passed.* Before and after the mutation: exit 0 and `"permissionDecision":"deny"`.
+With the line gone:
+
+      226 - docs | **/*.md
+    guard exit 2
+    stdout []
+    stderr [phase-guard: could not load .claude/harness/paths.conf, so this call was not judged and is refused. ...]
+    === mutate: command exited 2; restored (verified byte-for-byte ...)
+
 **DV-3. The controls earned.** (a) With the guard refusing every call that gets
 past `lib.sh`, every assertion of AC-2 and AC-3 and both controls of AC-4
 **must** fail. (b) With doctor's `rules_whole` answering no to everything,
@@ -275,6 +299,25 @@ AC-5's control **must** fail. Many older assertions fail with them; paste only
 this story's. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/hooks/phase-guard.sh 's/^load_state$/load_state; could_not_load .claude\/harness\/paths.conf/' -- bash scripts/selftest.sh phase-guard`
 `bash scripts/mutate.sh scripts/doctor.sh 's/^rules_whole() {$/rules_whole() { return 1/' -- bash scripts/selftest.sh doctor`
+
+*Result (GATES, 2026-12-29), in two clones: passed.* (a) 31 of this story's fail:
+AC-2's 18, AC-3's 10, AC-4's two controls, and AC-4's refusal as the handoff
+predicted (the mutant names this tree's file). (b) 4 fail: AC-5's two controls and
+its two note cases. The other failures are older assertions. Restored byte for
+byte; `mutate.sh --check` clean in both.
+
+    (a)  133 + load_state; could_not_load .claude/harness/paths.conf
+    phase-guard: 243 passed, 351 failed
+        FAIL HARNESS-182 AC-2: the shipped file: a Write to tests/a.test.ts is denied by the story
+        FAIL HARNESS-182 AC-3: NO_FASTPATH=1: a story in GREEN here: a Bash git status goes ahead
+        FAIL HARNESS-182 AC-4 control: B idle with a zero-byte paths.conf: the same Write goes ahead
+        (28 more of this story's: AC-2 17, AC-3 9, AC-4 2)
+    (b)  337 + rules_whole() { return 1
+    doctor: 218 passed, 106 failed
+        FAIL HARNESS-182 AC-5: a rule appended below the last one: the ok row and the note, not counted, exit 0
+        FAIL HARNESS-182 AC-5: the last rule standing above the test rules: the ok row and the note, not counted, exit 0
+        FAIL HARNESS-182 AC-5: control: the shipped file: the ok row, no note, exit 0
+        FAIL HARNESS-182 AC-5: control: the shipped file with CRLF endings: the ok row, no note, exit 0
 
 ## Amendments
 
@@ -339,6 +382,9 @@ name, below the table.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2 or C-3 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: open.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its five attested runs: all `fresh`, exit 0, none run again.
+- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict: to be written at the close.
+- RED, return for R-1 and R-2 (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its attested runs: all `fresh`, exit 0.
+- GREEN after the return (2026-12-29): no dispatch, a no-op; nothing outside the tests and this story differs from `e0fbf4f`.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -366,12 +412,13 @@ on fixtures whose `paths.conf` is made from the shipped one by content.
 | Suite | Assertions | What they judge | Covers |
 |---|---|---|---|
 | `phase-guard` | 2 | what each made file holds, read by a parser of the test's own | premises |
-| `phase-guard` | 17 | eight damaged files, a Write and a Bash redirect to `tests/a.test.ts`; a Write to `src/a.ts` with zero bytes | AC-1 |
+| `phase-guard` | 19 | nine damaged files (the ninth, whose last rule is `docs \| **/*.mdx`, added by R-2), a Write and a Bash redirect to `tests/a.test.ts`; a Write to `src/a.ts` with zero bytes | AC-1 |
 | `phase-guard` | 18 | six whole files, the same two writes denied, a Write to `src/a.ts` silent | AC-2 |
 | `phase-guard` | 10 | five calls with a zero-byte file, `HARNESS_GUARD_NO_FASTPATH` unset and 1 | AC-3 |
 | `phase-guard` | 3 | a write into worktree B: refused by B's file, and the two controls | AC-4 |
 | `doctor` | 1 | sizes, NULs and last rules of the made files | premise |
 | `doctor` | 7 | the whole of `paths.conf`'s place in the output, the count and the exit status: three damaged files, two whole ones with another last rule, two controls | AC-5 |
+| `doctor` | 1 | `rules_whole` is in the guard and in doctor, the same text (added by R-1), so the guard suite's kinds of damage hold for doctor's copy | AC-5 |
 
 ## Handoff: RED -> GREEN
 
@@ -496,6 +543,28 @@ and no mutation was made in RED.
 - Timings, local, Windows: `phase-guard` 238 s and `doctor` 126 s for the whole
   suites; this story's blocks alone took about 16 s and 5 s. None from CI.
 
+**Addendum, back in RED for R-1 and R-2 (2026-12-29). GREEN is a no-op.** The
+source, `README.md` and `VERSION` are as `e0fbf4f` left them; the shipped scripts
+already pass what was added. Everything above describes the first RED.
+
+- *Added:* `doctor.test.sh`, one assertion (R-1); `phase-guard.test.sh`, a ninth
+  damaged file, two assertions and a line in the premise (R-2). Floors, in
+  `floors.conf` and `floors.test.sh`: `doctor` 325, `phase-guard` 596.
+- *Newly pinned:* `rules_whole()` must stand in both scripts under that name and
+  be the same text, so a change to one is a change to both. This replaces "the
+  function, its name" under *What they do not*.
+- *They passed on arrival* and are earned by one mutation each, pasted under
+  R-1 and R-2. DV-1 now fails 20 and not 18: R-2's two are AC-1 assertions. That
+  is by reading; DV-1 was not run again.
+- *Records, one tree, `9bfd5802`, each exit 0, Windows, local:*
+
+| Run | Counts | `last:` | Log |
+|---|---|---|---|
+| `selftest.sh phase-guard` | 596 passed, 0 failed | `1 harness suite(s) passed.` | `20261229T231241Z.102183.log` |
+| `selftest.sh doctor` | 325 passed, 0 failed | `1 harness suite(s) passed.` | `20261229T231643Z.120084.log` |
+| `selftest.sh floors` | 9 passed, 0 failed | `1 harness suite(s) passed.` | `20261229T231943Z.128795.log` |
+| `gates.sh`, full | 0 ran, 7 unconfigured | `very record still matches the tree. Run it after committing, before the PR.` | `20261229T231948Z.129192.log` |
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -534,13 +603,124 @@ and no mutation was made in RED.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (doctor's copy of the check)
+
+- **Adjudicated R-1:** `fable` planned, `opus` by explicit override at the user's choice (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 1
+- What was missing: every damaged file in the doctor suite has also lost the
+  docs rule, so nothing noticed doctor's copy of `rules_whole` losing its `test`
+  half. No existing assertion is wrong; one is added.
+- How it was found: the diff review removed the `test` half from doctor's copy,
+  and the suite still passed, 324 of 324.
+- What it asserts now, in `doctor.test.sh`: `rules_whole()` is defined in
+  `.claude/hooks/phase-guard.sh` and in `scripts/doctor.sh`, and the two are
+  byte-identical. The answer names each part, so two missing copies read
+  `guard missing, doctor missing, same` and do not pass (checked by calling the
+  same expression on a script without the function).
+- What earns it (RED, 2026-12-29), one mutation in a clone: exactly this
+  assertion fails. `mutate.sh --check` clean after.
+
+      342 -   [[ $s =~ $t ]] && [[ $s =~ $d ]]
+      342 +   [[ $s =~ $d ]]
+        FAIL HARNESS-182 AC-5: rules_whole() is defined in phase-guard.sh and in doctor.sh, byte-identically
+             expected: guard defined, doctor defined, same
+             actual:   guard defined, doctor defined, differs
+    doctor: 324 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
+      342:   [[ $s =~ $t ]] && [[ $s =~ $d ]]
+
+- GREEN is a no-op: see the addendum to the handoff.
+
+### R-2 (the end of the docs rule)
+
+- **Adjudicated R-2:** `fable` planned, `opus` by explicit override at the user's choice (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 2
+- What was missing: no damaged file ends in a rule that only begins like
+  `docs | **/*.md`, so nothing noticed the guard dropping the end of its
+  pattern. No existing assertion is wrong; one damaged file is added to AC-1's
+  list, damaged by the criteria's own definition of whole, so no criterion moves.
+- How it was found: the diff review removed `$e` from the guard's docs pattern,
+  and the suite still passed, 594 of 594.
+- What it asserts now, in `phase-guard.test.sh`: with the shipped file's last
+  rule replaced by `docs | **/*.mdx`, a Write and a Bash redirect to
+  `tests/a.test.ts` are each refused, naming the file. The premise says what the
+  file holds: `all test rules, catch-all gone, last rule [docs | **/*.mdx]`.
+- What earns it (RED, 2026-12-29), one mutation in a clone: exactly these two
+  assertions fail. The mutated guard takes the file for whole and gives the
+  ordinary denial, since all its `test` rules are there. `mutate.sh --check`
+  clean after.
+
+      213 -   d="${b}docs"$'[ \t]*\\|[ \t]*\\*\\*/\\*\\.md'"$e"
+      213 +   d="${b}docs"$'[ \t]*\\|[ \t]*\\*\\*/\\*\\.md'
+        FAIL HARNESS-182 AC-1: with a longer glob in the last rule, docs | **/*.mdx: a Write to tests/a.test.ts is refused, naming the file
+        FAIL HARNESS-182 AC-1: with a longer glob in the last rule, docs | **/*.mdx: a Bash redirect to tests/a.test.ts is refused, naming the file
+             (each: expected exit 2 and the refusal; actual exit 0 and "permissionDecision":"deny")
+    phase-guard: 594 passed, 2 failed
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
+      213:   d="${b}docs"$'[ \t]*\\|[ \t]*\\*\\*/\\*\\.md'"$e"
+
+- GREEN is a no-op: see the addendum to the handoff.
+
+## Diff review
+
+### Round 1 (2026-12-29)
+
+**Reviewer:** `lead-po`, resolved to Opus 5.6 (`claude-opus-5-6`). The DIFF-REVIEW row plans `fable`; this was an explicit override, by the user's choice, because the Fable limit is reached. Read-only in the worktree. Every experiment ran in clones of `e0fbf4f` in a scratch folder, since deleted.
+
+What this change does: While a story is active, the phase guard now refuses a write when the project's `paths.conf` (the file that says which paths are tests) has no `test` rule or has lost its rule `docs | **/*.md`. Before, an empty or cut-short file made every test count as ordinary source, so it could be edited in GREEN with nothing said. `doctor.sh` now calls such a file `BROKEN`, and adds a note when the docs rule is not the last one.
+
+**What I ran**
+
+- **Rule check against the real reader.** I compared `rules_whole` with `classify_stdin` on 23 made files, on Git Bash (bash 5.3, gawk) and on Ubuntu under WSL (bash 5.2, once with gawk and once with mawk).
+  - Agreement was as expected for indented rules, tabs, trailing spaces, a BOM, CR-only endings, NULs at the end, Latin-1 bytes in comments, a trailing comment on the docs rule, and a `|` inside a glob.
+  - `rules_whole` is stricter in odd cases only: a NUL inside an early comment, a vertical tab after the last rule, the glob spelled `**/*.MD` or `**.md`, or a lone `test` rule sharing the first line with a BOM. Each of these fails closed, meaning the write is refused.
+  - `rules_whole` is looser when the `test` rules are present but their globs are wrong. The story's "Out of scope" leaves that out.
+  - The one platform difference was a file whose only `test` glob starts with an invalid UTF-8 byte: whole on Git Bash, damaged on Linux. This is not a realistic file.
+- **The live guard on a two-worktree fixture**, with 15 calls each on a whole and a zero-byte file, plus 6 aimed at the other worktree.
+  - The refusal reached the main shell (exit 2, empty stdout) from every write it had to judge: Write, two targets, an outside target followed by a test, `cd` pieces, a pipe into `tee`, and an own path mixed with worktree B's in both orders. For B it named B's file.
+  - Still allowed with a zero-byte file: `doctor.sh 2>&1 | tail`, a log redirected to `/tmp`, `git checkout`, `git restore`, `git -C B checkout`, and `mutate.sh` on its own FILE argument.
+  - Refused with a zero-byte file: writes to docs, to ignored paths, to `paths.conf` itself, and a `cp` over it. That is Q-2's answer.
+- **The suites with consumers' own `paths.conf`.** `phase-guard` passed 594 of 594 with fantasy-world-builder's file (older layout) and with clean_calendar's (new layout). `doctor` passed 324 of 324 with fantasy-world-builder's.
+- **Two mutations that are not among DV-1 to DV-3**, both through `mutate.sh` in clones and both restored. They are findings 1 and 2.
+- **Cost.** About 14 ms per judged target on Git Bash with other suites running, and under 1 ms on Linux. A 281 KB `paths.conf` takes 0.33 s on Git Bash. Load assumed: one developer's session and a `paths.conf` of about 10 KB.
+- **By reading.** `set -u` is safe, since every variable is set before use, and neither script uses `set -e`. The rewritten `if`/`elif` leaves the rows for the other four files as they were. No script parses doctor's `paths.conf` rows. The two copies of `rules_whole` are byte-identical today.
+
+**Should fix**
+
+1. **Nothing notices if doctor stops asking for a `test` rule** (`scripts/doctor.sh:337-343`, `.claude/tests/doctor.test.sh`)
+   - **What this is:** Doctor carries its own copy of the guard's `rules_whole`. Both comments say to change both copies, or doctor says `ok` to a file the guard refuses.
+   - **Problem:** All three damaged files in the doctor suite (zero bytes, 300 bytes, UTF-16) have also lost the docs rule, so the `test` half is never what decides. With that half removed (`[[ $s =~ $t ]] && [[ $s =~ $d ]]` became `[[ $s =~ $d ]]`), the suite still gave `doctor: 324 passed, 0 failed`. On a `paths.conf` with every `test` rule deleted, the shipped doctor prints `BROKEN` and the mutated one prints `ok`, while the guard refuses every write.
+   - **Fix:** In `.claude/tests/doctor.test.sh`, add one assertion that `rules_whole` is defined in both scripts and is byte-identical. `gates.test.sh:1680-1688` already does this for `trim`, `field` and `rest`. The guard suite's `notest` case then covers both copies. Raise doctor's floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`.
+   - **If we skip it:** A later edit to one copy passes every suite. A user locked out of all writes is sent to doctor, which says nothing is wrong.
+   - **Route:** RED
+
+2. **Nothing notices if the guard accepts a rule that only begins like the docs rule** (`.claude/hooks/phase-guard.sh:210-213`, `.claude/tests/phase-guard.test.sh`)
+   - **What this is:** The end part of the pattern (`$e`) makes the guard demand exactly `docs | **/*.md`, not a longer glob that starts the same way.
+   - **Problem:** With `$e` removed from the docs pattern, the suite still gave `phase-guard: 594 passed, 0 failed`. The case that matters is a project with its own rule `docs | **/*.mdx` above the last one, cut right after it. The shipped function calls that file damaged; the function without `$e` calls it whole.
+   - **Fix:** In `.claude/tests/phase-guard.test.sh`, add one damaged file to AC-1's list: the shipped file with its last rule replaced by `docs | **/*.mdx`. Raise the floor in `.claude/tests/floors.conf` and `.claude/tests/floors.test.sh`. With finding 1's assertion, this covers doctor's copy too.
+   - **If we skip it:** The end marker can be loosened by accident. A cut file in a project that uses `.mdx` would then count as whole, with no warning.
+   - **Route:** RED
+
+**Nice to have**
+
+3. **The README's repair command does not always bring back the committed copy** (`README.md:208-212`)
+   - **What this is:** The README says `git checkout -- .claude/harness/paths.conf` "puts the committed copy back".
+   - **Problem:** That command restores from the staging area, not from the last commit. I emptied the file, ran `git add` on it, then ran the command: exit 0, file still 0 bytes, next write still refused. `git checkout HEAD -- .claude/harness/paths.conf` restored all 9370 bytes.
+   - **Fix:** Write `git checkout HEAD -- .claude/harness/paths.conf` in `README.md`. No test pins that phrase. Doctor's text gives the same command, but it makes no claim about the committed copy, offers "or add the missing rule" as well, and is pinned by C-4 and the doctor suite, so it can stay. If the damage is itself committed, neither command helps, and adding the rule back is the way out.
+   - **If we skip it:** After a `git add -A`, a user follows the README, sees success, and is still refused.
+   - **Route:** GATES
+
+Not checked: macOS and bash 3.2 (by reading only: the pattern is held in a variable and the syntax is 3.2-safe; how macOS's own pattern matcher treats invalid UTF-8 bytes in a comment is unknown). Also not run: the full self-test, any suite on Linux, the suites with the other three consumers' files, and `doctor` with clean_calendar's.
+
+Neither Should-fix is a defect in the shipped code: I found no wrong answer on any realistic file. They come first because each leaves half of the story's central check unpinned in one script, and one short return to RED covers both.
+
+Verdict: fix 1 and 2 first.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-29T22:37:25Z
-    commit: 9a5f876 (working tree had uncommitted changes)
-    tree:   d40b4c2593d11c27b6b195a0ded6400799cc6242
+    run:    2026-12-29T23:19:49Z
+    commit: e0fbf4f (working tree had uncommitted changes)
+    tree:   2eeac53176637a8690f27c0867cbc08c6effa1bc
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -655,3 +835,11 @@ C-4's texts and C-5's bullet as written, `VERSION` 197. No departure.
   the two bodies are identical, and the guard keeps its line `load_state`, so
   the `sed` expressions of DV-1 and DV-3 have their lines to match.
 - *Not measured:* bash 3.2, macOS, Linux.
+
+**GATES record (2026-12-29).**
+
+- GATES (2026-12-29): GREEN's full gate run stands, tree d40b4c2593d1; not run again.
+- DV-1, DV-2 and DV-3 are the only mutations of this story; the handoff's one-assertion check is covered by them.
+- Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash (17 of 38 suites).
+- Diff review round 1, findings 1 and 2 (RED): taken, R-1 and R-2. Finding 3 (GATES, nice to have): not taken, so nothing is carried to GREEN; it is F-2.
+- **F-2** (follow-up, proposal only). README's `git checkout -- .claude/harness/paths.conf` restores from the staging area; after a `git add` of the damaged file only `git checkout HEAD -- .claude/harness/paths.conf` brings the committed copy back.

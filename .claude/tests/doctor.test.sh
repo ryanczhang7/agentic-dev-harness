@@ -1908,6 +1908,16 @@ h182_says "the last rule standing above the test rules: the ok row and the note,
 $H182_NOTE" 0 0
 h182_says "control: the shipped file: the ok row, no note, exit 0" shipped "$H182_OK" 0 0
 h182_says "control: the shipped file with CRLF endings: the ok row, no note, exit 0" crlf "$H182_OK" 0 0
+
+# The guard and doctor each carry rules_whole, and doctor cannot load the guard's.
+# The damaged files above all lack the docs rule, so they do not show doctor's copy losing
+# its `test` half; the guard's suite judges every kind of damage, and this makes
+# what it finds true of both copies. Absent from both is not "the same".
+_g="$(extract_fn "$REPO_ROOT/.claude/hooks/phase-guard.sh" rules_whole)"
+_d="$(extract_fn "$REPO_ROOT/scripts/doctor.sh" rules_whole)"
+assert_eq "HARNESS-182 AC-5: rules_whole() is defined in phase-guard.sh and in doctor.sh, byte-identically" \
+  "guard defined, doctor defined, same" \
+  "guard $([ -n "$_g" ] && printf defined || printf missing), doctor $([ -n "$_d" ] && printf defined || printf missing), $([ "$_g" = "$_d" ] && printf same || printf differs)"
 rm -rf "${H182:?}"
 
 summary "doctor"

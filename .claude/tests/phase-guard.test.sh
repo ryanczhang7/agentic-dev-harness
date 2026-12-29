@@ -2280,6 +2280,7 @@ h182_utf16() {
     END { for (i = 1; i < n; i++) print l[i]; printf "%s", l[n] }' shipped > ends
   _t="$(cat ends)"; printf '%s' "${_t%?}" > insidelast
   awk '!/^[ \t]*test[ \t]*\|/' shipped > notest
+  awk -v r="$H182_LAST" '$0 == r { print r "x"; next } { print }' shipped > longer
   h182_utf16 shipped > utf16
   crlf_copy shipped crlf
   { cat shipped; printf 'config | foo.cfg\n'; } > appended
@@ -2301,6 +2302,7 @@ h182_facts() {
   [ "$(tr -d '\r' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || printf ', CRs'
   case "$1" in
     zero|first300) printf ', %d bytes' "$(wc -c < "$f")" ;;
+    longer) printf ', last rule [%s]' "$(awk '!/^[ \t]*(#|$)/ { l = $0 } END { print l }' "$f")" ;;
     ends|insidelast) printf ', ends in [%s]' "$(awk '{ l = $0 } END { print l }' "$f")"
       [ -z "$(tail -c 1 "$f")" ] || printf ' and no newline' ;;
   esac
@@ -2320,7 +2322,8 @@ beforetest: 0 test rules, catch-all gone
 aftersecond: 2 test rules, catch-all gone
 insidelast: all test rules, catch-all gone, ends in [docs | **/*.m] and no newline
 notest: 0 test rules, catch-all last
-utf16: no rule, NULs" "$(for _n in zero first300 norule beforetest aftersecond insidelast notest utf16; do h182_facts "$_n"; done)"
+longer: all test rules, catch-all gone, last rule [docs | **/*.mdx]
+utf16: no rule, NULs" "$(for _n in zero first300 norule beforetest aftersecond insidelast notest longer utf16; do h182_facts "$_n"; done)"
 assert_eq "HARNESS-182 AC-2 premise: what each whole file holds" "shipped: all test rules, catch-all last
 crlf: all test rules, catch-all last, CRs
 ends: all test rules, catch-all last, ends in [docs | **/*.md] and no newline
@@ -2345,6 +2348,7 @@ beforetest|cut just before the first test rule
 aftersecond|cut after the second test rule
 insidelast|cut inside the last rule
 notest|without its test rules
+longer|with a longer glob in the last rule, docs | **/*.mdx
 utf16|as UTF-16
 EOF_KINDS
 h182_put "$H182_A" zero
