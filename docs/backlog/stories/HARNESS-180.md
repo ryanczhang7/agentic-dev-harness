@@ -5,7 +5,7 @@ slug: check-boundaries-sh-names-the-notes-sect
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-180-check-boundaries-sh-names-the-notes-sect
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/commands/complete-story.md, .claude/tests/boundaries.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -488,6 +488,7 @@ name, below the table.
 
 - PLANNED, `lead-po` (dispatched by `/plan-story`), 2026-12-28: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override was stated in the dispatch. The oracle partition is Contract C-10: all four criteria mechanical.
 - RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; dispatched with `opus` stated, as planned.
+- GREEN (2026-12-28): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; dispatched with `opus` stated, as planned.
 
 ## Out of scope
 
@@ -680,10 +681,21 @@ not run (C-4 says where to look if AC-3 fails on CI).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-29T06:39:55Z
+    commit: 5979213 (working tree had uncommitted changes)
+    tree:   5aa94652cbfd28e8065a4817388223248caf2dfe
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
