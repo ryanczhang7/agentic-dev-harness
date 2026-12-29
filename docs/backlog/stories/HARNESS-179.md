@@ -4,8 +4,8 @@ title: phase.sh closes a story whose deferred section has no entry to split what
 slug: phase-sh-closes-a-story-whose-deferred-s
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-179-phase-sh-closes-a-story-whose-deferred-s
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -283,7 +283,10 @@ exit statuses, whole lines, texts read out of the code (C-5). Nothing is
 oracle-free, and no metric is invented.
 
 **C-10. What passes on arrival, and what RED says about it.** AC-4's three
-assertions, AC-2's control and AC-5's two pass the first time they run. AC-2's
+assertions, AC-2's control, AC-5's two and the second assertion of AC-1's
+control (nothing changed) pass the first time they run. (Amended in RED,
+2026-12-28: that last one was left out; a refusal with the wrong text also
+changes nothing, so it is green before C-2.) AC-2's
 control is the twin of a close that is red in RED. AC-4's refusal and AC-5's
 refusal are tests of code that exists and are earned by DV-1 and DV-2. RED
 flags each in the handoff as passing on arrival, names the entry that earns
@@ -409,6 +412,7 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
+- RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; no override.
 ## Out of scope
 
 - **`scripts/phase.sh` and `scripts/check-boundaries.sh`.** Neither is
@@ -437,28 +441,102 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All of it is at the suites' own level: the real scripts, run in a throwaway
+project. Ten assertions, none existing changed or removed.
+
+| AC | Suite | Fixture | Assertions |
+|---|---|---|---|
+| AC-1 | `phase` | D-13, plain file at the scratch path, no entry heading, owner and block | closes: 1 (red) |
+| AC-1 control | `phase` | D-13 without the block | refused with the whole-section text: 1 (red); nothing changed: 1 |
+| AC-2 | `phase` | D-14, plain file, only a comment never closed | closes: 1 (red) |
+| AC-2 control | `phase` | D-14, nothing at the scratch path | closes: 1 |
+| AC-3 | `phase` | D-12, HARNESS-176's | none added; the older assertion is not edited |
+| AC-4 | `phase` | D-15, DV-1 good, second id of 300 nines | refused with the "could not be split" text: 1; nothing changed: 1 |
+| AC-4 control | `phase` | D-15, second entry DV-2 with a block | closes: 1 |
+| AC-5 control | `boundaries` | T-1, the record as `gates.sh` wrote it | exit 0, line printed 0 times: 1 |
+| AC-5 | `boundaries` | T-1, its one BLOCKED line removed | 1 line removed, exit 1, line printed once: 1 |
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**What GREEN must do.** C-2, one edit on one line, `.claude/hooks/lib.sh` 2070,
+in `dv_verdicts`: `mkdir -p "$dir" 2>/dev/null` with its `|| { ... }` gone and
+the file's line count unchanged. Then C-8's VERSION. Nothing else; the tests
+are frozen.
+
+**Command:** `bash scripts/selftest.sh phase` (and `boundaries`, already green).
+
+**The failure**, from `.claude/state/attest-logs/20261229T004213Z.1784.log`:
+
+```
+    FAIL HARNESS-176 HARNESS-179 AC-1: a plain file at the scratch path, no entry heading, an owner and a block: it moves
+         expected: exit 0, first line [D-13 -> DONE], phase: DONE, 0 override line(s)
+         actual:   exit 1, first line [], phase: REVIEW, 0 override line(s)
+    FAIL HARNESS-176 HARNESS-179 AC-1 control: the same section without the block: phase.sh set DONE refuses, exit 1 and C-3's three lines on stderr
+         expected: exit 1, 0 line(s) say D-13 -> DONE
+         error: D-13 cannot be set to DONE: ## Deferred verifications has no result and no waiver. Nothing was changed.
+         Paste the result as a block in that section, or write WAIVED with the reason. A block is a line that begins with three backticks or three tildes, or a line indented by exactly four spaces. A story that deferred nothing leaves the section empty. The story file is read as it is on disk, so nothing has to be committed first.
+         If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set D-13 DONE --force
+         actual:   exit 1, 0 line(s) say D-13 -> DONE
+         error: D-13 cannot be set to DONE: ## Deferred verifications could not be split into its entries, so none was judged. Nothing was changed.
+         The entries are written to .claude/state/check-boundaries while they are judged: check that it is a directory and can be written to. The story file is read as it is on disk, so nothing has to be committed first.
+         If closing the story anyway is a deliberate decision, record why in its ## Notes. The user may decide to go on:  bash scripts/phase.sh set D-13 DONE --force
+    FAIL HARNESS-176 HARNESS-179 AC-2: a plain file at the scratch path, and only a comment that is never closed: it moves
+         expected: exit 0, first line [D-14 -> DONE], phase: DONE, 0 override line(s)
+         actual:   exit 1, first line [], phase: REVIEW, 0 override line(s)
+phase: 281 passed, 3 failed
+FAIL phase  did 281 units of work, below the floor of 284 in .claude/tests/floors.conf
+```
+
+It is the right failure: each story is told "could not be split" when it has no
+entry to split. The labels begin `HARNESS-176 HARNESS-179` because HARNESS-176's
+helpers put their own number first (C-3).
+
+**Runs in RED**, Windows, Git Bash, local; all on tree `e3a97dad7b99`, each
+`fresh` by `attest.sh check`. Logs are under `.claude/state/attest-logs/`.
+
+| Command | Result | `last:` | Time | Log |
+|---|---|---|---|---|
+| `selftest.sh phase` | 281 passed, 3 failed | `1 of 1 harness suite(s) FAILED.` | 229s | `20261229T004213Z.1784.log` |
+| `selftest.sh boundaries` | 805 passed, 0 failed | `1 harness suite(s) passed.` | 862s | `20261229T004622Z.538.log` |
+| `selftest.sh floors` | 9 passed, 0 failed | `1 harness suite(s) passed.` | 4s | `20261229T010046Z.73483.log` |
+| `selftest.sh sigpipe` | 91 passed, 0 failed | `1 harness suite(s) passed.` | 127s | `20261229T010051Z.73859.log` |
+| `gates.sh --fast` | 0 ran, 5 unconfigured | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | 1s | `20261229T010258Z.82748.log` |
+
+The `--fast` pass says nothing about these tests: this repository configures no
+gate, so none ran.
+
+**C-2 holds.** In a scratch clone with these tests and C-2's edit: `phase: 284
+passed, 0 failed`, AC-3's older assertion among them. gawk only; mawk is still
+CI's to say (C-2).
+
+**C-2's caller list was checked against the tree** (`grep -rn dv_verdicts scripts
+.claude --include=*.sh`): two calls, `scripts/phase.sh` 190 and
+`scripts/check-boundaries.sh` 573, and line 32 of the second does exit first. No
+suite names `unsplit`.
+
+**Files touched:** `.claude/tests/phase.test.sh` (AC-1, AC-2, AC-4),
+`.claude/tests/boundaries.test.sh` (AC-5), `.claude/tests/sigpipe.test.sh` (C-6),
+`.claude/tests/floors.conf` and `.claude/tests/floors.test.sh` (C-7), this story.
+
+**What the tests pin:** command lines, exit statuses, whole texts and the
+story's phase. They do not pin what `dv_verdicts` prints for these sections,
+nor whether the scratch directory is made.
+
+**Passed on arrival: seven.** RED ran none of DV-1, DV-2 and DV-3 and claims
+none of them: they are GATES'.
+
+| Assertion | Expected, and measured in RED | Earned by |
+|---|---|---|
+| AC-4, refused with the "could not be split" text | exit 1, stderr whole | DV-1 |
+| AC-4, nothing changed | nothing | no entry: stays green under DV-1 |
+| AC-4 control, closes | exit 0, `phase: DONE` | no entry: AC-4's twin, says only the second entry differs |
+| AC-5, refused | 1 line removed, exit 1, 1 | DV-2 |
+| AC-5 control | exit 0, 0 | no entry: AC-5's twin, stays green under DV-2 |
+| AC-2 control, closes | exit 0, `phase: DONE` | no entry: twin of AC-2's close, which is red now |
+| AC-1 control, nothing changed | nothing | no entry: its text half is red now (DV-3 after GREEN) |
+
+**Differs from the contract:** C-10 counted six on arrival and left out the last
+row; amended there. Everything else measured as written.
 
 ## Regressions
 
@@ -640,3 +718,7 @@ the gitignored `.claude/state/`, so it was not put to the user as a question; th
 were told of it and may overrule it before the story leaves PLANNED.
 The user started the story on 2026-12-28 with `/complete-story` after being told,
 and did not ask for (ii). (i) stands.
+
+- RED checked by the orchestrator (2026-12-28): the diff was read; `attest.sh check` said `fresh`
+  for all five runs, on tree `e3a97dad7b99`; none was run again. The three failures in the
+  `phase` log are the three C-7 names, each answered "could not be split".
