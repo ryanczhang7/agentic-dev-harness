@@ -4,8 +4,8 @@ title: check-boundaries.sh names the Notes section in its two refusals for a BLO
 slug: check-boundaries-sh-names-the-notes-sect
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-180-check-boundaries-sh-names-the-notes-sect
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/commands/complete-story.md, .claude/tests/boundaries.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -781,6 +781,8 @@ Verdict: Ship.
 - GATES (2026-12-29): GREEN's full gate run stands, tree 5aa94652cbfd28e8065a4817388223248caf2dfe; not run again.
 - GATES (2026-12-29): DV-1 and DV-2 ran in two clones, since removed; `mutate.sh --check` clean in both and in the worktree.
 - Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- selftest-windows (2026-12-29): success on a459ecc, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52479817841, 30m11s, `18 harness suite(s) passed.` (18 of 38 selected)
+- Other jobs on a459ecc: `gates` success, run 52479817973, 2m47s, `38 harness suite(s) passed.` on Linux, `boundaries: 811 passed, 0 failed`, `phase: 286 passed, 0 failed`, so AC-3 holds there too; `boundaries` success, run 52479817964, 5s.
 
 **Start (2026-12-28), `/complete-story`.** The PLANNED dispatch is the one below,
 made by `/plan-story` on this tree (`456513c`), and was not made again.
