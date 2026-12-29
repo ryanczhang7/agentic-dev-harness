@@ -4,8 +4,8 @@ title: check-boundaries.sh judges no deferred verification once it has said it c
 slug: check-boundaries-sh-judges-no-deferred-v
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-181-check-boundaries-sh-judges-no-deferred-v
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -370,10 +370,10 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29), first dispatch: `lead-po` (dispatched by `/plan-story`), planned on `fable`, Fable 5.2 as the orchestrator reports it; stopped on the account's Fable usage limit (HTTP 429) before writing anything. Nothing of it was used.
 - PLANNED (2026-12-29), second dispatch: `lead-po` on `opus` by explicit override, a departure from the plan. The user was asked and chose "Use Opus now" rather than wait for the limit to reset. Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the plan comes from the model planned for RED, GREEN and GATES, so a misreading of `dv_verdicts` is less likely to be caught by a second kind of reader before DIFF-REVIEW.
-  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion or C-2 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: to be written at the close.
+  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion or C-2 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict (2026-12-29): holds. No amendment, no return to RED, and the one DIFF-REVIEW finding was a nice-to-have about a test file, not a criterion or C-2.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its three attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its three attested runs: all `fresh`, exit 0, none run again.
-- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict: to be written at the close.
+- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict (2026-12-29): holds. CI passed on e897c58 and the user merged PR 271 with no comment or review.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-6).
 ## Out of scope
 
@@ -723,3 +723,5 @@ blocks RED.
 - Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 - Diff review round 1: `Verdict: Ship.` Its one nice-to-have (the refusal text spelled twice in `boundaries.test.sh`, lines 2599 and 2601) was not taken: it would cost a return to RED and a new `boundaries` run, and changes no assertion. Listed as F-2.
 - **F-2 (proposal only).** `unsplit_said` could read `$UNSPLIT` instead of spelling the line again.
+- CI on `e897c58` (2026-12-29): `selftest-windows` pass, 29m7s, `17 harness suite(s) passed.`, 17 of 38 selected, `boundaries: 819 passed, 0 failed` (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52597928079).
+- CI on `e897c58`: `gates` pass, 3m47s, Linux, `38 harness suite(s) passed.` (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52597928072); `boundaries` pass, 6s (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52597928028).
