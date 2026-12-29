@@ -1,0 +1,642 @@
+---
+id: HARNESS-179
+title: phase.sh closes a story whose deferred section has no entry to split whatever the scratch path is, and three untested refusals of the closing checks are pinned
+slug: phase-sh-closes-a-story-whose-deferred-s
+epic: 
+type: fix
+status: todo
+phase: PLANNED
+branch: story/HARNESS-179-phase-sh-closes-a-story-whose-deferred-s
+depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
+touches: [.claude/hooks/lib.sh, .claude/tests/phase.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
+required_gates: []  # gate ids that are optional for the repo but binding for THIS story
+---
+
+## Context
+
+Two checks stand between a story and DONE: `bash scripts/phase.sh set <id>
+DONE` (HARNESS-176 for `## Deferred verifications`, HARNESS-177 for a gate
+left BLOCKED) and `scripts/check-boundaries.sh` on the pull request. Both
+stories shipped with a diff review that found a refusal no suite pins, and
+one that found a refusal given for the wrong reason. Each finding was declined
+for its own story and left as a follow-up. This story takes the four:
+
+| Finding | Where it was written | What it is |
+|---|---|---|
+| A | HARNESS-176 `## Diff review`, round 1, finding 1 | when the splitter of `## Deferred verifications` fails part-way, "could not be split" wins over the entries that did come out, and no test would notice if it stopped winning |
+| B | the same review, finding 2 | a section with no entry to split is refused as "could not be split" when the scratch path cannot be made, although nothing is written there for it |
+| C | the same review, finding 3 | a comment in `.claude/tests/sigpipe.test.sh` names a line number that moved |
+| D | HARNESS-177 `## Diff review`, round 1, finding 1, and its `## Notes`, F-3 | block 3e of `check-boundaries.sh` refuses a record that says `blocked` and names no gate, and no suite pins that line |
+
+B is the one change to production code, and the one part with a test that
+fails first. A and D are tests written against code that already does the
+right thing: they pass on arrival, so each is earned by one mutation
+(`rules.md`, "Non-negotiables" and "Mutation work per story"), named in
+`## Deferred verifications`. C is one word in a comment.
+
+All four were measured again on 2026-12-28 against main at `1a8e86c`
+(release 193), in two clones outside the repository; the numbers are in
+`## Notes`, "Measured". The line numbers in both reviews have moved since;
+the ones below are today's.
+
+No gate is configured in this repository, so no required gate can fail on
+this story. The suites that fail if its artifact breaks are `phase` (AC-1 to
+AC-4) and `boundaries` (AC-5); CI runs every suite on the pull request.
+No epic.
+
+## Acceptance criteria
+
+"The project" is a throwaway project made by the suites' own
+`make_project_fixture`, which copies the real `scripts/` and
+`.claude/hooks/` in. "The scratch path" is `.claude/state/check-boundaries`
+in that project. "Closes" means: exit status 0, the first line of stdout is
+`<id> -> DONE`, the story's frontmatter says `phase: DONE`, and no line of
+either stream begins `warning: --force overrides the deferred`. "Refused
+with <text>" means: exit status 1, stderr is exactly the three lines
+`phase.sh` prints for that text and nothing else, no line of stdout is
+`<id> -> DONE`, and the story file and `current-story.env` are byte for byte
+what they were. The texts are in the Contract, C-5.
+
+Clauses marked **[Q-1]** depend on the answer to the question in `## Notes`.
+
+- **AC-1** — **[Q-1]** Given the scratch path is a plain file, and a story at
+  REVIEW whose `## Deferred verifications` has no entry heading, one sentence
+  that names an owner, and a pasted block, when `bash scripts/phase.sh set
+  <id> DONE` runs, then the story closes.
+  *Control:* the same story without the block, the plain file still in the
+  way, is refused with the whole-section text ("has no result and no
+  waiver"), not with "could not be split". This shows the section was
+  judged and not skipped. Both halves fail today: each is answered "could not
+  be split".
+- **AC-2** — **[Q-1]** Given the scratch path is a plain file, and a story at
+  REVIEW whose `## Deferred verifications` holds only an HTML comment that is
+  never closed, when `bash scripts/phase.sh set <id> DONE` runs, then the
+  story closes.
+  *Control:* the same story in the project with nothing at the scratch path
+  closes too. That half passes today; it is what says the plain file is the
+  only difference.
+- **AC-3** — Given the scratch path is a plain file, and a story at REVIEW
+  whose `## Deferred verifications` has entries (HARNESS-176's first fixture:
+  `DV-1` with its result, `DV-2` with neither), when `bash scripts/phase.sh
+  set <id> DONE` runs, then it is still refused with the "could not be split"
+  text. The assertion that holds this today, `HARNESS-176 AC-4, 10: a plain
+  file where the entries are written`, is not edited and passes.
+  *Control:* DV-1 in `## Deferred verifications`: with the `break` out of
+  `deferred_check`, this assertion fails once AC-1's change is in.
+- **AC-4** — Given nothing at the scratch path, and a story at REVIEW whose
+  `## Deferred verifications` has `DV-1` with an owner and a pasted block and
+  a second entry headed `**DV-` followed by 300 nines, with an owner and no
+  block, when `bash scripts/phase.sh set <id> DONE` runs, then it is refused
+  with the "could not be split" text. Stderr is compared whole, so the entry
+  text and the 300-digit id are not in it.
+  *Control:* the same story with the second entry headed `**DV-2` and
+  carrying a block closes.
+- **AC-5** — Given a story at REVIEW on its own branch whose `## Gate
+  results` was written by `gates.sh` with one required gate BLOCKED, and
+  whose committed file then has the record's `BLOCKED` line removed and
+  nothing else changed, when `bash scripts/check-boundaries.sh main` runs,
+  then exactly one line of its output is, whole,
+  `FAIL  story T-1: the record says blocked but no BLOCKED line names a gate. Re-run 'bash scripts/gates.sh'.`
+  and the exit status is 1.
+  *Control:* the same story before the line is removed, with its one-line
+  "pending CI" decision: that line is printed 0 times and the exit status is
+  0.
+
+## Contract
+
+RED may amend any block here, in place, with a reason; GREEN builds what the
+amended block says.
+
+**Writes:** `.claude/hooks/lib.sh`, `.claude/tests/phase.test.sh`, `.claude/tests/boundaries.test.sh`, `.claude/tests/sigpipe.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/harness/VERSION`
+
+Not written: `scripts/phase.sh`, `scripts/check-boundaries.sh`. Every path
+above classifies as `harness` (`bash scripts/classify.sh <path>`), so the
+phase lock permits each in every phase; the split below is the role split,
+which nothing enforces but the agents.
+
+**C-1. Who writes what.**
+
+| Phase | Agent | Files |
+|---|---|---|
+| RED | test-developer | `phase.test.sh` (AC-1, AC-2, AC-4), `boundaries.test.sh` (AC-5), `sigpipe.test.sh` (C-6), `floors.conf` and `floors.test.sh` (C-7) |
+| GREEN | feature-developer | `lib.sh` (C-2), `VERSION` (C-8) |
+
+**C-2. The one production change (GREEN). [Q-1]** In `dv_verdicts`,
+`.claude/hooks/lib.sh` line 2070 today:
+
+    mkdir -p "$dir" 2>/dev/null || { printf 'unsplit\n'; return 0; }
+
+becomes
+
+    mkdir -p "$dir" 2>/dev/null
+
+- *What the number of lines means.* The edit stays on its line: `lib.sh` has
+  as many lines after as before, so no address another suite holds can move.
+  The function's header comment (line 2038, "the splitter could not run, or
+  its awk failed") stays true and is not changed.
+- *Why this is enough.* A failed `mkdir` is no longer a verdict by itself.
+  The splitter's awk writes one scratch file per entry; with an entry to
+  write and nowhere to put it, the redirect fails, awk exits non-zero, and
+  the line after it already prints `unsplit`. With no entry there is no
+  redirect and nothing fails, so the section is judged whole (AC-1) or gives
+  no line (AC-2).
+- *What changes in the output for AC-3's fixture.* Today: the one line
+  `unsplit`. After: `unsplit`, then one `entry` line per id the awk printed
+  before it died, each `unowned none other` because its file was never
+  written. `deferred_check` in `scripts/phase.sh` (lines 173 to 176) stops at
+  `unsplit` with `break`, so the user sees the same three lines. That `break`
+  is what AC-3 rests on from GREEN on, and DV-1 shows it.
+- *Callers.* `dv_verdicts` has two: `scripts/phase.sh` line 190 (stderr
+  discarded) and `scripts/check-boundaries.sh` line 573. The second cannot
+  reach this case: its own line 32 exits when the scratch directory cannot be
+  made. The signature does not change. No suite names `unsplit` (`grep -n
+  unsplit .claude/tests/*.sh` is empty).
+- *awk.* The redirect's failure was measured with gawk (Git Bash). mawk, CI's
+  awk on Linux, is expected to exit 2 on a file it cannot open and was not
+  run here. AC-3's existing assertion is what says so on CI. If it fails
+  there, the fix is not this deletion alone, and GREEN says so in the story
+  before changing anything else: the criteria fix the outcome, not this line.
+
+**C-3. Where each assertion goes, and why.**
+
+- *AC-1, AC-2, AC-4: `.claude/tests/phase.test.sh`*, after the block that
+  ends at line 954 (`rm -f "$H176_ENV" "$H176_SCRATCH"`) or in a describe of
+  their own after HARNESS-176's, in HARNESS-176's fixture `$H176`, with its
+  helpers: `h176_story`, `h176_set`, `h176_refused` (two assertions),
+  `h176_moves` (one). Those helpers put `HARNESS-176 ` in front of the label;
+  each new label carries `HARNESS-179 AC-<n>` after it, or RED writes thin
+  helpers of its own. The suite that owns `phase.sh set DONE` is the place a
+  reader of `deferred_check` looks.
+- *AC-5: `.claude/tests/boundaries.test.sh`*, in the describe "a BLOCKED gate
+  can reach REVIEW, but only with the decision written down" (line 865),
+  after its last case (line 952). HARNESS-177's review put it in
+  `phase.test.sh` only because that story's AC-5 forbade adding to
+  `boundaries.test.sh`; the constraint was that story's. Decided afresh: the
+  line is printed by `check-boundaries.sh`, every other line of block 3e is
+  pinned in that describe, and `story_blocked` (lines 877 to 900), the
+  fixture that makes a record with the real `gates.sh`, is there. The cost is
+  that the suite takes about 15 minutes, which DV-2 pays once.
+- *AC-3: no new assertion.* `phase.test.sh` lines 947 to 950 hold it. RED
+  leaves those lines as they are.
+
+**C-4. The fixtures.**
+
+- *AC-1.* `rm -rf` the scratch path and make it an empty plain file, as line
+  947 does. The section, with its heading:
+
+      ## Deferred verifications
+
+      The control ran against the encoder. Owner: GATES.
+
+          1 failed, 27 passed
+
+  The control's section is the same without the last line and the blank line
+  above it. `h176_story` appends a `## Regressions` holding a block and the
+  word WAIVED after every section, so a reading that ran past the section's
+  end would find a result for the control.
+- *AC-2.* The section is its heading, a blank line, and one line
+  `<!-- a comment that is never closed`. The plain file is in the way for the
+  criterion and removed for the control.
+- *AC-4.* The scratch path is absent or a directory. The section is
+  `$H176_DV1` (lines 749 to 755: `DV-1`, `Owner: GATES`, a four-space block)
+  followed by one line: `**DV-<300 nines>. A name too long to be a file.**
+  Owner: GATES.` The nines are generated (`printf '%0300d' 0 | tr 0 9`), not
+  typed. *What 300 means:* the splitter writes each entry to
+  `dv-<pid>.<id>`, and a file name longer than 255 bytes cannot be created
+  on NTFS, ext4 or APFS; 300 digits pass that with any pid. Measured on
+  Windows only; on Linux and macOS it is the same limit by documentation,
+  and CI's two other jobs are the evidence.
+  The control replaces that line with `**DV-2. A name short enough.** Owner:
+  GATES.` and a four-space block under it.
+- *AC-5.* A record `gates.sh` wrote, never one typed into the test (as
+  HARNESS-177's C-6): `story_blocked REVIEW` with a body of one line that
+  holds `types` and `pending CI`, then `run_boundaries` for the control.
+  Then remove the record's `BLOCKED` line from
+  `$FIX/docs/backlog/stories/T-1.md` (it begins with four spaces and
+  `BLOCKED`; the body line begins `1.`, so a pattern anchored at the start
+  of the line with leading whitespace removes one line; the test checks
+  that it removed exactly one), `commit_all`, `run_boundaries`. What
+  `gates.sh` wrote in the clone on 2026-12-28:
+
+          result: blocked (1 required gate(s) could not run; 2 ran, 0 unconfigured, 0 known)
+          BLOCKED      types (0s, exit 101, could not launch: could not execute process) -> .claude/state/gate-logs/types.log
+
+  The story file is not in the gate hash, so the record still matches the
+  tree after the line goes (`ok    gate record matches the working tree` was
+  printed in the clone), and the only `FAIL` line of the run is AC-5's.
+  REVIEW only: the arm is `unnamed:*`, with no phase in it, and the label of
+  the `case` around it (`REVIEW:*|DONE:*`) is held by the DONE cases already
+  in that describe.
+
+**C-5. The expected texts, read out of the code as it stands. Do not
+re-derive them.**
+
+- "Could not be split": `$H176_WHAT_SPLIT` and `$H176_HOW_SPLIT`,
+  `phase.test.sh` lines 711 and 712, which are `scripts/phase.sh` lines 174
+  and 175.
+- The whole-section text: `$H176_WHAT_WHOLE` and `$H176_HOW_WHOLE`, lines 707
+  and 708, which are `scripts/phase.sh` lines 187 and 188.
+- AC-5's line: `scripts/check-boundaries.sh` line 455, through `problem`,
+  which prints `FAIL`, two spaces, and the text. `story_blocked` names its
+  story `T-1`.
+- *Needles.* AC-5 is a whole line counted, never a substring: `refused` in
+  `boundaries.test.sh` matches a substring of a `FAIL` line, and `names a
+  gate` is in two other texts. Count lines equal to the text (an awk `$0 ==`
+  comparison, or `grep -cxF` with no fallback that prints;
+  `check-grep-count.sh` reads the suite). Exit status is asserted beside the
+  count, and the control gives it a twin that exits 0.
+
+**C-6. The comment (finding C). No criterion, because nothing can fail on
+it.** `.claude/tests/sigpipe.test.sh` line 1178 says `the 483 matcher above`;
+the heading it points at is line 1130, `# --- check-boundaries.sh:429, the
+gate-marker matcher ---`, and line 429 of `check-boundaries.sh` is that
+matcher today. RED changes `483` to `429`, one word, in RED because the file
+is a test. This story adds or removes no line of `check-boundaries.sh`, so
+429 stays right. `sigpipe` executes 91 assertions before and after.
+
+**C-7. Floors and pinned numbers.**
+
+- `phase` 276 -> 284 if RED writes the eight assertions C-3 implies (AC-1:
+  1 and 2; AC-2: 1 and 1; AC-4: 2 and 1). `boundaries` 803 -> 805 (AC-5: the
+  control and the refusal, one `assert_eq` each over "exit status, count").
+  The floor is the count RED measures executed, so RED writes its own
+  numbers if it writes more or fewer assertions, in both files:
+  `floors.conf` lines 42 and 57 with a paragraph at the end in the form of
+  HARNESS-177's (line 2266), and `floors.test.sh` lines 144 and 159.
+- Expected in RED: `phase: 281 passed, 3 failed` (AC-1's close, the first
+  assertion of AC-1's control, AC-2's close), so `phase` sits three below
+  its floor until GREEN. `boundaries: 805 passed, 0 failed`.
+- No address moves: `scripts/phase.sh` and `scripts/check-boundaries.sh` are
+  not written, and `lib.sh` keeps its line count (C-2). `sigpipe.test.sh`
+  holds `check-boundaries.sh` at 272, 429, 432, 468, 503 and 705; no suite holds a
+  line of `lib.sh` (`grep -rn 'lib\.sh:[0-9]' .claude/tests` finds only
+  `_lib.sh:1` in `shipped-docs.test.sh`).
+
+**C-8. VERSION.** `.claude/harness/VERSION` goes from `193 (2026-12-28)` to
+`194 (<the date of GREEN>)`, in GREEN. `check-boundaries.sh` does not ask
+for it on a story branch (block 3a-bis runs only when no story claims the
+branch); every story that changed a harness script has bumped it (releases
+188 to 193), and a vendored copy has no other date.
+
+**C-9. Oracle partition.** Every criterion is mechanical or settled: exact
+exit statuses, whole lines, texts read out of the code (C-5). Nothing is
+oracle-free, and no metric is invented.
+
+**C-10. What passes on arrival, and what RED says about it.** AC-4's three
+assertions, AC-2's control and AC-5's two pass the first time they run. AC-2's
+control is the twin of a close that is red in RED. AC-4's refusal and AC-5's
+refusal are tests of code that exists and are earned by DV-1 and DV-2. RED
+flags each in the handoff as passing on arrival, names the entry that earns
+it, and declines to claim the mutation as done. RED may run either mutation
+through `scripts/mutate.sh` to check its own needle; the record is GATES'.
+
+**C-11. What RED and GREEN run.** RED: `bash scripts/attest.sh -- bash
+scripts/selftest.sh phase`, the same for `boundaries` and `floors`, and `bash
+scripts/attest.sh -- bash scripts/gates.sh --fast`. GREEN: `phase` to 284
+passed, then what `bash scripts/selftest-needed.sh --suites` names for the
+diff (`lib.sh` is sourced by most suites, so expect `all`, and CI runs every
+suite whatever is selected), and the full `bash scripts/gates.sh`.
+
+## Deferred verifications
+
+Budget (`rules.md`, "Mutation work per story"): DV-1 and DV-2 are the one
+mutation each that the law owes a test written against code that already
+exists (AC-4's refusal, AC-5's refusal). DV-3 is the one "defect put back"
+for the central claim, AC-1. No rule over the tree is added or changed, so
+no probe against a real line of the tree is owed and `## Gate probes` is
+omitted. This paragraph is above the first entry on purpose. The section
+holds no fence and no line indented by four spaces until a result is pasted,
+and each result goes inside its own entry, below its own heading: block 3h
+judges each entry by itself on the pull request, and `phase.sh set
+HARNESS-179 DONE` reads them again at the close.
+
+**DV-1. The `break` earns AC-4, and AC-3 rests on it.** With the `break`
+taken out of the `unsplit` arm of `deferred_check`, AC-4's refusal **must**
+fail: the story is then refused for the 300-digit entry by name, which is
+the wrong text. On the tree GREEN leaves, the older assertion `HARNESS-176
+AC-4, 10: a plain file where the entries are written` **must** fail in the
+same run, because after C-2 its fixture gives `unsplit` and an entry. RED
+can run the first half and cannot run the second: before GREEN that
+fixture gives `unsplit` alone and the `break` is never reached (measured:
+see `## Notes`). **Owner: GATES.**
+`bash scripts/mutate.sh scripts/phase.sh 's/^        break ;;$/        ;;/' -- bash scripts/selftest.sh phase`
+`mutate.sh` exits 3 and runs nothing when an expression changes nothing.
+The suite takes about three and a half minutes here. Expected: 2 failed,
+both named above, and no other. Paste the failing assertions and the
+restore line directly below this paragraph.
+
+**DV-2. The arm earns AC-5.** With the `unnamed:*)` arm of block 3e made
+unreachable, AC-5's refusal **must** fail: the line is printed 0 times and
+`check-boundaries.sh` exits 0, so CI would merge a record that says blocked
+and names no gate. RED could run this; it is owned here because GATES is
+the step of the procedure that runs the entries, and so that the run is one
+the test's author did not make. **Owner: GATES.**
+`bash scripts/mutate.sh scripts/check-boundaries.sh 's/^              unnamed:\*)$/              unnamedX:*)/' -- bash scripts/selftest.sh boundaries`
+The suite takes about fifteen minutes here and no narrower command holds
+the assertion. Expected: 1 failed, AC-5's refusal; its control stays green.
+Paste the failing assertion and the restore line directly below this
+paragraph.
+
+**DV-3. The defect put back.** With the fallback C-2 removes back on its
+line in `dv_verdicts`, AC-1's close, the first assertion of AC-1's control
+and AC-2's close **must** fail, each answered "could not be split" again.
+RED cannot run this as a mutation: in RED that is what the function does,
+so there is nothing to put back. **Owner: GATES.**
+`bash scripts/mutate.sh .claude/hooks/lib.sh '<expression>' -- bash scripts/selftest.sh phase`
+GATES writes the expression against the line GREEN left: one that appends
+`|| { printf 'unsplit\n'; return 0; }` to the `mkdir -p "$dir"` line of
+`dv_verdicts` and changes nothing else. Expected: 3 failed, those three.
+Paste the failing assertions and the restore line directly below this
+paragraph.
+
+## Amendments
+
+<!-- Acceptance criteria are frozen once the story leaves PLANNED. If one turns
+     out to be wrong or unsatisfiable, stop, put it to the product owner, and
+     record the change here: which AC, what it said, what it says now, who
+     approved it and why. check-boundaries.sh fails a PR whose criteria differ
+     from their last committed PLANNED state (else the base branch) without an
+     entry here. Omit the section if unused.
+     Head each entry AM-<n> (`- **AM-1 (AC-2).** ...`), and give it its
+     adjudication record, a line of its own in this section, outside any
+     comment or fence - check-boundaries.sh refuses a new entry without one:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A claim that a criterion is wrong is also what an agent says when it
+     wants to stop failing, so it is judged by a fresh `fable` dispatch - a
+     `lead-po` on the ADJUDICATE row of models.conf, on different inputs, not
+     the claimant's code - and that dispatch writes the judgement and the
+     record line; the judgement is never the orchestrator's. An entry that
+     follows a diff-review or PR-feedback finding routed RED or AMEND was
+     judged by that review, so the orchestrator writes its record, naming the
+     round and finding (or the PR-feedback item) and the model the review was
+     planned on and resolved to:
+       - **Adjudicated AM-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Its being upheld does not replace the user's approval; both go in the
+     entry. A change
+     the user asked for unprompted is not a claim: `- **Adjudicated AM-<n>:**
+     requested by the user, <date>`. -->
+
+## Suppressions
+
+<!-- One line per suppression this story's GREEN or GATES deliberately added:
+     the path, the rule id in brackets, `approved by <who>`, and why that line
+     and not a fix. check-boundaries.sh refuses any lint, type, coverage or
+     mutation suppression a GREEN or GATES commit adds to source or config
+     unless one line here names it. Omit the section if unused. -->
+
+## Model guidance
+
+Planned by `bash scripts/plan.sh write HARNESS-179` from `.claude/harness/models.conf`.
+A PLAN, not a record: a session setting or an explicit override can beat both
+this and the agent's own `model:` field, and nothing here can see which won.
+The orchestrator still writes down the model each dispatch **resolved** to, by
+name, below the table.
+
+| Phase | Agent | Planned | Why |
+|---|---|---|---|
+| PLANNED | `lead-po` | `fable` | planning is the judgement phase - decomposition, the oracle partition, the contract - and planning is what fable is judged best at |
+| RED | `test-developer` | `opus` | writing the failing tests, the negative controls and the handoff is development work, and opus is judged the stronger model for it |
+| GREEN | `feature-developer` | `opus` | the failure mode of a weaker model here is reaching green by weakening a test, which is the one thing this harness exists to prevent |
+| GATES | `feature-developer` | `opus` | same risk as GREEN, and a gate failure is where "make it stop complaining" is most tempting |
+| DIFF-REVIEW | `lead-po` | `fable` | reading a whole diff for the defect no test was written for is judgement against the contract, and it is where a wrong call ships; a finding it labels goes back to GATES or RED, on opus |
+| REVIEW | `lead-po` | `fable` | reading review feedback against the contract is orchestration judgement, and a wrong call here ships; a fix it finds goes back to GATES or RED, on opus |
+| SCAFFOLD | `lead-po` | `opus` | source, tests and config in one indivisible derivation - code, with no failing test in front of any of it, so the stronger development model |
+| ADJUDICATE | `lead-po` | `fable` | a claim that an acceptance criterion, a threshold or a frozen test is wrong is judged against the contract by a fresh dispatch on different inputs, never by the orchestrator that wants the answer; needed in any phase, so it is last |
+
+**Resolved:**
+
+<!-- One line per dispatch, as it happened: phase, agent, the model that
+     actually ran, and — if a phase was planned for one model and ran on
+     another — what that changed. A choice with no verdict is folklore. -->
+- PLANNED (2026-12-28): `lead-po`, planned on `fable`, resolved Fable 5.2 (`claude-fable-5-2`), as the dispatch itself reports; no override.
+## Out of scope
+
+- **`scripts/phase.sh` and `scripts/check-boundaries.sh`.** Neither is
+  written. The `break` and the `unnamed:*)` arm are right as they stand; this
+  story pins them.
+- **Not making the scratch directory at all for a section with no entry.**
+  C-2 stops a failed `mkdir` from being a verdict; the directory is still
+  made when it can be. Whether it should not be made is Q-1's other answer.
+- **Block 3h's own line for a section that could not be split**
+  (`check-boundaries.sh` line 577, `could not split ## Deferred
+  verifications into its entries`). No suite pins it either; it is not one
+  of the four findings. Follow-up F-1.
+- **The same refusals at other phases, with `--force`, or for a `chore` or a
+  `spike`.** HARNESS-176 and HARNESS-177 hold those; nothing here changes
+  them.
+- **The refusal of AC-5 at DONE.** The arm has no phase in it (C-4).
+- **Earning the assertions of HARNESS-176 and HARNESS-177 that passed on
+  arrival.** That is `/audit-mutations`' work, not a story's.
+- **mawk on this machine.** Not installed; CI's Linux job is the evidence
+  (C-2).
+
+## Design notes
+
+<!-- Filled by the Lead Designer for user-facing stories: layout, states,
+     tokens, accessibility requirements. Omit for non-UI stories. -->
+
+## Test plan
+
+<!-- Filled by the Test Developer during RED: which tests, at which level,
+     and which AC each one covers. -->
+
+## Handoff: RED -> GREEN
+
+<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
+     to the Feature Developer, whose context is fresh. Must contain:
+       * the exact command that runs the new tests
+       * the failure output, and why it is the RIGHT failure
+       * every file touched, and which AC each test covers
+       * the EXPORT SHAPE the tests already pin: every module they import, the
+         exact exported names and signatures, and the types the assertions
+         destructure. Not a suggestion - a test already imports them, so a
+         wrong guess is a compile error. Say what the tests do NOT constrain
+         too, so it stays the implementer's choice.
+       * any test that passed on arrival, and the probe or negative control
+         that earns it
+       * the EXPECTED VALUE of every negative control, as a table: threshold,
+         candidate range, and the number the control measured. In RED the
+         suite fails at import, so no assertion in it has run - the controls
+         are claims until GREEN confirms them against the shipped module
+       * anything discovered that changes the approach -->
+
+## Regressions
+
+<!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
+     otherwise. A test that is wrong is never edited into passing, and the
+     return is not a footnote - it is the story failing to be one clean cycle,
+     and the next person needs to know why. One block per return, headed
+     R-<n> (`### R-1 (the count test)`), and carrying its adjudication
+     record - a line of its own, outside any comment or fence, written by
+     the fresh `fable` dispatch (a `lead-po` on the ADJUDICATE row of
+     models.conf) that judged the claim the test is wrong; the judgement is
+     never the orchestrator's. check-boundaries.sh refuses a new entry
+     without one:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, <what it reproduced>
+     A return that follows a diff-review or PR-feedback finding routed RED
+     or AMEND was judged by that review, so the orchestrator writes the
+     record, naming the round and finding (or the PR-feedback item) and the
+     model the review was planned on and resolved to:
+       - **Adjudicated R-<n>:** `fable` (resolved <name>), <date>, diff review round <r>, finding <f>
+     Then:
+       * which test, what it asserted, and what was wrong with it
+       * how the defect was found
+       * what it asserts now
+       * what earns it, since "watched it fail" cannot apply once the
+         implementation exists - the corrected assertion passes on its first
+         run and every run after, whether or not it asserts anything: either a
+         PROBE (mutate the specific behaviour the test pins, paste the red,
+         confirm the revert) or, where the defect was cost rather than
+         correctness, a BEFORE/AFTER measurement taken under the gate command -
+         not the plain test command, which is the faster one.
+         PASTE THE OUTPUT. check-boundaries.sh refuses a PR whose Regressions
+         or Gate probes section describes a failure without showing one.
+         A result counts only as a block: a line beginning with three
+         backticks or three tildes (a fence), or a line indented by exactly
+         four spaces. Prose does not count, nor inline code in backticks, nor
+         a tab, nor anything inside an HTML comment
+       * whether GREEN was a no-op, and the command output proving the source
+         was untouched and still passes -->
+
+## Gate results
+
+<!-- Written by scripts/gates.sh itself on every full run, stamped with the
+     commit and a hash of the code it ran against. Do not paste or edit it:
+     check-boundaries.sh refuses a PR whose recorded run does not match the
+     code being merged. -->
+
+## Gate probes
+
+<!-- REQUIRED if this story adds or changes a gate, its command, or its
+     evidence line. Omit the section entirely otherwise.
+     A gate that has never been observed to fail is not a gate: break the thing
+     it guards, run the gate, paste the failure, revert. A result counts
+     only as a block: a line beginning with three backticks or three tildes
+     (a fence), or a line indented by exactly four spaces. Prose does not
+     count, nor inline code in backticks, nor a tab, nor anything inside an
+     HTML comment. One block per gate:
+       * what was broken, and where
+       * the gate output proving it failed
+       * confirmation the probe was reverted -->
+
+## Scaffold inventory
+
+<!-- REQUIRED for a bootstrap or chore story that writes production code under
+     SCAFFOLD, where nothing forces a test to exist first, and for a spike that
+     commits its throwaway code. Omit otherwise.
+     One line per production file written, and for anything with behaviour
+     rather than configuration, the test that covers it:
+       src/core/palette.ts        - src/core/palette.test.ts
+       vite.config.ts             - configuration, no behaviour
+     check-boundaries.sh refuses the PR if any changed source file is not
+     named here. -->
+
+## Notes
+
+**PLANNED (2026-12-28), by `lead-po` on the PLANNED row: planned `fable`,
+resolved Fable 5.2 (`claude-fable-5-2`); no override was stated in the
+dispatch.** Planned against main at `1a8e86c` (release 193).
+
+**Q-1, open, for the user.** Finding B's title is "the scratch directory is
+made for sections that have nothing to split"; its Fix is to stop a failed
+`mkdir` from being a verdict. Those lead to different code.
+
+- (i), recommended, and what the clauses marked **[Q-1]** are written for:
+  the directory is still made when it can be, and a story with nothing to
+  split closes whether or not it could be. One clause deleted on one line
+  (C-2).
+- (ii): the directory is not made at all unless an entry is written. That
+  needs `dv_verdicts` to know there is an entry heading before `mkdir`, so
+  either a second pass over the section or the `mkdir` moved into the awk.
+  It adds one criterion (after closing a story whose section has no entry,
+  in a project with nothing at the scratch path, the path does not exist),
+  changes C-2, and `lib.sh` no longer keeps its line count, so C-7's last
+  point has to be checked again. AC-1 to AC-5 stand under either answer.
+
+Nothing a user sees differs between the two except an empty directory under
+the gitignored `.claude/state/`. The story can start under (i) and no
+criterion changes if the answer is (i).
+
+**PO decisions.**
+
+- **PO-1. One story.** Four findings, one cycle: one production line, ten
+  assertions in two suites, one word in a comment. Finding 2 was written to
+  be taken "only together with 1", because after it AC-3 rests on the
+  `break` that finding 1 pins.
+- **PO-2. Type `fix`.** AC-1 and AC-2 reproduce a wrong refusal and fail
+  first; a `fix` takes the ordinary path with a handoff. Not `chore`: there
+  is a behaviour change, and SCAFFOLD is not needed.
+- **PO-3. Finding B is in.** It has an outcome a test can demand first: the
+  same command, the same story, closed where today it is refused (measured
+  below).
+- **PO-4. Finding C is in, as C-6, with no criterion.** One word in a test
+  file's comment, in a file RED may write; a criterion for it would be an
+  assertion over a comment.
+- **PO-5. AC-5 goes in `boundaries.test.sh`** (C-3 has the reasons).
+- **PO-6. Who earns what passes on arrival.** The precedent followed for
+  the form is HARNESS-177: entries in `## Deferred verifications` owned by
+  GATES, the command in the entry, the result pasted inside the entry; it
+  passed block 3h on its pull request and the check at DONE. HARNESS-062, a
+  `chore` of eleven assertions against code that existed, had RED run one
+  mutant per criterion into `## Regressions` under "Not a return to RED".
+  That worked, and is not followed for the place: `## Regressions` is now
+  judged entry by entry with an adjudication record per `R-<n>` (block 3k),
+  which a story that never returned does not have, and the procedure's
+  GREEN -> GATES step 2 is what runs entries. DV-1 also has a half that
+  cannot run before GREEN.
+- **PO-7. `check-boundaries.sh` on this story's pull request.** Every path
+  written is `harness`, so block 3a counts 0 source and 0 test and passes
+  (the same line is in the clone's output below). `fix` needs `## Handoff`
+  filled (3f). `## Regressions` and `## Gate probes` stay empty unless the
+  story returns to RED, so 3g asks nothing. 3h asks an owner of each entry
+  now and a result by REVIEW.
+
+**Measured (2026-12-28, Windows, Git Bash, gawk), and how.** Two clones of
+`1a8e86c` under the session's scratch directory, `h179-plan/a` and
+`h179-plan/b`; nothing was run, set or committed in the repository. The
+prototypes are not the tests: RED writes its own from the Contract.
+
+- *`phase`, prototype.* The whole of `phase.test.sh` with nine prototype
+  assertions appended, in HARNESS-176's fixture with its helpers (AC-1: 1
+  and 2, AC-2: 1, AC-3's fixture again: 2, AC-4: 2 and 1; AC-2's control
+  was not prototyped).
+  - Unchanged code: 282 passed, 3 failed. The three: AC-1's close (exit 1),
+    AC-2's close (exit 1), the first assertion of AC-1's control ("could not
+    be split" where "has no result and no waiver" was expected).
+  - Unchanged code, the `break` out (DV-1's expression, through
+    `mutate.sh`): 281 passed, 4 failed. The fourth is AC-4's refusal, told
+    `has no result and no waiver for DV-999...`. None of the 276 older
+    assertions failed, which is finding A.
+  - C-2's edit made in the clone: 285 passed, 0 failed, the 276 older ones
+    among them.
+  - C-2's edit and the `break` out: 282 passed, 3 failed: `HARNESS-176
+    AC-4, 10: a plain file where the entries are written`, AC-4's refusal,
+    and the prototype's copy of AC-3's fixture. DV-1 expects the first two
+    of the real suite.
+  - `mutate.sh --check` clean after each.
+- *`boundaries`, an extract.* Lines 1 to 75 of `boundaries.test.sh` (the
+  fixture and helpers), `story_blocked` (877 to 900) and AC-5's two
+  assertions; not the suite, which was not run.
+  - Unchanged code: 2 passed. The second run's only `FAIL` line was AC-5's,
+    with `ok    source changes accompanied by test changes (0 source, 0
+    test)` and `ok    gate record matches the working tree` beside it.
+  - DV-2's expression through `mutate.sh`: 1 passed, 1 failed, `expected:
+    exit 1, 1`, `actual: exit 0, 0`; restored. Under that mutant the pull
+    request passes.
+- *Not measured.* mawk. The full `boundaries` suite with AC-5 in it. Linux
+  and macOS for the 300-digit name.
+
+**Follow-ups, proposals only.**
+
+- **F-1.** Block 3h's line for a section that could not be split
+  (`check-boundaries.sh` line 577) is pinned by no suite: `grep -n 'could
+  not split' .claude/tests/*.sh` is empty. AC-4's fixture reaches it on a
+  pull request. One fixture and one whole-line assertion in
+  `boundaries.test.sh`, earned by one mutation.
+
+**Q-1 settled by the orchestrator (2026-12-28): (i), as recommended.** The criteria
+stand under either answer and the only visible difference is an empty directory under
+the gitignored `.claude/state/`, so it was not put to the user as a question; they
+were told of it and may overrule it before the story leaves PLANNED.
+The user started the story on 2026-12-28 with `/complete-story` after being told,
+and did not ask for (ii). (i) stands.
