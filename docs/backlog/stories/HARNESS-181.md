@@ -4,8 +4,8 @@ title: check-boundaries.sh judges no deferred verification once it has said it c
 slug: check-boundaries-sh-judges-no-deferred-v
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-181-check-boundaries-sh-judges-no-deferred-v
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/tests/boundaries.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -254,6 +254,16 @@ there is nothing to take out, and what RED sees fail is today's code.
 Expected: `boundaries: 816 passed, 3 failed`. If GREEN built another mechanism,
 take that one out instead and say so.
 
+*Result (GATES, 2026-12-29), run by the orchestrator in a throwaway clone at
+`99563ff`: as predicted, those three and no other.*
+
+    mutate: scripts/check-boundaries.sh (1 line changed by s/; dv=""; break ;;$/ ;;/)
+    FAIL HARNESS-181 AC-1: a section that could not be split gets the split refusal and no verdict on any entry
+    FAIL HARNESS-181 AC-2 (a): the splitter's awk writes every entry, prints every id and exits 2: the split refusal and nothing else
+    FAIL HARNESS-181 AC-2 (b): the splitter's awk writes and prints nothing and exits 2: the split refusal and nothing else
+    boundaries: 816 passed, 3 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
+
 **DV-2. The reading itself taken away.** With block 3h given no verdicts at
 all, the five assertions that passed on arrival **must** fail: the two status
 assertions of AC-2, its control, and both of AC-3's. This is the wrong fix that
@@ -264,6 +274,20 @@ Expected: all eight of this story's assertions fail, and many of HARNESS-175's
 and HARNESS-180's with them; only the five named are the condition. Paste
 those, not the whole list.
 
+*Result (GATES, 2026-12-29), run by the orchestrator in a second clone at
+`99563ff`: as predicted. All eight of this story's assertions fail; the five
+the condition names are below. The other 58 failures are older assertions on
+the same section.*
+
+    mutate: scripts/check-boundaries.sh (1 line changed by s/^dv="$(dv_verdicts "$sfile")"$/dv=""/)
+    FAIL HARNESS-181 AC-2 control: with the stand-in awk doing the splitter's work and exiting 0, both entries are judged and complete
+    FAIL HARNESS-181 AC-2 (a): and that is what fails the run
+    FAIL HARNESS-181 AC-2 (b): and that is what fails the run
+    FAIL HARNESS-181 AC-3: in a section that can be split, an entry with no owner and no result is refused for both, and the complete one for neither
+    FAIL HARNESS-181 AC-3: and that is what fails the run
+    boundaries: 753 passed, 66 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
+
 **DV-3. A real story file.** On this story's own branch, with the heading of
 DV-2 in this file given a 300-digit number, `check-boundaries.sh` **must**
 print the split refusal for HARNESS-181 and no other line that holds
@@ -272,6 +296,18 @@ print the split refusal for HARNESS-181 and no other line that holds
 Other refusals may stand beside it while the story is unfinished; they are not
 the condition. The same probe on HARNESS-180's file was run at planning, in a
 clone: three such lines on today's script, one with C-3 in place (Notes).
+
+*Result (GATES, 2026-12-29), run by the orchestrator in a clone at `99563ff`:
+as predicted. One line of the output holds the section's name. The refusal of
+the phase is there because the commit said GREEN. The 300 nines and the paths
+are shortened.*
+
+    mutate: docs/backlog/stories/HARNESS-181.md (1 line changed by s/^\*\*DV-2\./**DV-<300 nines>./)
+    FAIL  story HARNESS-181 is in phase 'GREEN'; a PR should be opened from REVIEW or DONE
+    ok    ## Handoff is filled in
+    awk: fatal: cannot redirect to `.../check-boundaries/dv-1363.DV-<300 nines>
+    FAIL  story HARNESS-181: could not split ## Deferred verifications into its entries
+    mutate: command exited 1; restored (verified byte-for-byte)
 
 ## Amendments
 
@@ -337,6 +373,7 @@ name, below the table.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion or C-2 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: to be written at the close.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its three attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its three attested runs: all `fresh`, exit 0, none run again.
+- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict: to be written at the close.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-6).
 ## Out of scope
 
@@ -538,6 +575,50 @@ HARNESS-180's two assertions on the split pass in the first two columns.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1
+
+Resolved model: Opus 5.6 (`claude-opus-5-6`), by explicit override. The DIFF-REVIEW row plans `fable`. Reviewed `c24c239...99563ff`.
+
+What this change does: when the entries under `## Deferred verifications` cannot be separated, `check-boundaries.sh` now prints only that refusal and still exits 1. Before, it also printed verdicts, false refusals or false `ok` lines, about entries it had not read properly. The rest of the diff is eight assertions, the raised test floor and release 196.
+
+**Nice to have**
+
+1. **The same refusal text is written twice, three lines apart** (`.claude/tests/boundaries.test.sh:2599-2601`)
+   - **What this is:** `UNSPLIT` is the new variable that holds the refusal line. `unsplit_said`, just below it, is HARNESS-180's helper that counts that same line.
+   - **Problem:** The helper still spells the line out instead of using the variable. Rewording the refusal and updating only one copy leaves the other tests red until the second copy is found.
+   - **Fix:** In `unsplit_said`, write `-v l="$UNSPLIT"`, in `.claude/tests/boundaries.test.sh`. No assertion changes.
+   - **If we skip it:** Nothing breaks. It is one extra edit if the words ever change.
+   - **Route:** RED
+
+What was checked, with no finding:
+
+- **Nothing after `unsplit` is reachable.** All three places in `dv_verdicts` that print `unsplit` print it before any other record. So `break` leaves `dv_n` at 0 and the second loop is not entered. `dv=""` gives the third loop one empty line, which it skips. Both halves are needed: with `break` alone AC-2 (b) fails, and with `dv=""` alone AC-1 and AC-2 (a) fail (run on mawk).
+- **No refusal is hidden in a run that exits 0.** `problem` sets `fail=1` before the `break`. The loop reads a here-string, so it is not a subshell and the value survives to `exit $fail`. An omission hidden by the stop is in a run that is already refused.
+- **Nothing later reads the variables.** Every use of `dv`, `dv_n`, `dv_ok` and `dv_owner_ok` in the script is between lines 573 and 625.
+- **C-2 holds, checked against `lib.sh` and by running `dv_verdicts` under mawk.**
+  - With a 300-digit second entry that had an owner and a result, it was reported `unowned none`, and an unowned DV-3 below it was missing altogether.
+  - With the scratch path replaced by a plain file, a complete DV-1 came back `unowned none`.
+  - C-2 is slightly too broad in one respect: a single entry's "has a result" would still be true from a file cut short. The script prints no such per-entry line, so the conclusion stands: no refusal and no `ok` line after `unsplit` can be relied on.
+- **The tests hold the criteria.** The assertions compare every line of the section, whole and in order, plus the exit status. With the defect put back, exactly AC-1, AC-2 (a) and AC-2 (b) went red, on both gawk and mawk.
+- **The stand-in `awk`.** `-v out=` appears once in `scripts/` and `.claude/hooks/`, on the splitter's call, so only that call is intercepted. After the block, `PATH` resolves to the real `awk`, the stand-in directory is gone, the fixture's `git status` is clean and no scratch files are left. A run cut short is covered by the exit trap, because the stand-in is inside `$FIX/.git`.
+- **Comments and docs.** Line 572 and the reworded test comment match what the script does. The `lib.sh` header ("what could still be read follows it") is still true of that function. `phase.sh` already stops at `unsplit`. The other mentions of the failed split are in earlier stories' files. `check-boundaries.sh` still has 1339 lines.
+
+How it was run: the suite's preamble with only the HARNESS-180 AC-3 and HARNESS-181 blocks (10 assertions), in a copy outside the worktree.
+
+| Where | awk | Result |
+|---|---|---|
+| Git Bash on Windows | its own `/usr/bin/awk` | 10 passed |
+| WSL Ubuntu 24.04, bash 5.2.21 | gawk | 10 passed |
+| WSL Ubuntu 24.04, bash 5.2.21 | mawk 1.3.4 20240123 | 10 passed |
+
+WSL was stopped and I started it for this. The copy is deleted, and nothing was written in the worktree.
+
+Not checked: bash 3.2 and macOS's own `awk` were not run; reading the new lines found nothing bash 3.2 lacks. The whole `boundaries` suite and the other suites were not run, as instructed.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -635,3 +716,10 @@ blocks RED.
   callers to list.
 - Q-1 and Q-2 were reported to the user with the assumed answers on
   2026-12-29; the user started the story without objecting, so both stand.
+
+**Orchestrator's record, GATES (2026-12-29).**
+
+- GATES (2026-12-29): GREEN's full gate run stands, tree 1f2c980201f84a1f35eeccff2a4b98867b375bad; not run again.
+- Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- Diff review round 1: `Verdict: Ship.` Its one nice-to-have (the refusal text spelled twice in `boundaries.test.sh`, lines 2599 and 2601) was not taken: it would cost a return to RED and a new `boundaries` run, and changes no assertion. Listed as F-2.
+- **F-2 (proposal only).** `unsplit_said` could read `$UNSPLIT` instead of spelling the line again.
