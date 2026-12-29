@@ -4,8 +4,8 @@ title: An empty or cut-short paths.conf must not silently turn off the test free
 slug: an-empty-or-cut-short-paths-conf-must-no
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-182-an-empty-or-cut-short-paths-conf-must-no
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/phase-guard.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/phase-guard.test.sh, .claude/tests/doctor.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -379,10 +379,10 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29): `lead-po` on `opus` by explicit override, at the user's request ("use opus"), a departure from the plan (`fable`). Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that is planned for RED, GREEN and GATES, so a wrong call in C-2 or C-3 is less likely to be caught by a different reader before DIFF-REVIEW. The request names this dispatch only; the DIFF-REVIEW, REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
-  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2 or C-3 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict: open.
+  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2 or C-3 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict (2026-12-29): holds, narrowly. No amendment, and no finding against a criterion, C-2 or C-3. The return to RED (R-1, R-2) was for missing tests, but the kinds of damage AC-1 and AC-5 list had the same two gaps, and finding 3 was against the wording of C-5.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its five attested runs: all `fresh`, exit 0, none run again.
-- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict: to be written at the close.
+- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit was reached and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`). What it changes: plan, code and review all come from one model. Success condition: it holds if CI and the user's review of the pull request find no defect in the change; one found there counts against it. Verdict (2026-12-29): holds. CI passed on a0bf79a and the user merged PR 272 with no comment or review.
 - RED, return for R-1 and R-2 (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its attested runs: all `fresh`, exit 0.
 - GREEN after the return (2026-12-29): no dispatch, a no-op; nothing outside the tests and this story differs from `e0fbf4f`.
 - DIFF-REVIEW rounds 2 and 3 (2026-12-29): `lead-po` on `opus`, the same override and the same success condition as round 1. Resolved Opus 5.6 (`claude-opus-5-6`).
@@ -911,3 +911,5 @@ C-4's texts and C-5's bullet as written, `VERSION` 197. No departure.
 - **F-2** (follow-up, proposal only). README's `git checkout -- .claude/harness/paths.conf` restores from the staging area; after a `git add` of the damaged file only `git checkout HEAD -- .claude/harness/paths.conf` brings the committed copy back.
 - After the return (2026-12-29): GREEN was a no-op, closed by a full gate run on tree 2eeac5317663, passed (0 ran). DV-1 to DV-3 stand: the scripts they judged are unchanged. DV-1's count was taken before R-2 added two AC-1 assertions; by reading it would now be 20.
 - Diff review round 2, finding 1 (GATES): the two `Adjudicated` lines under `## Regressions` were the orchestrator's own and not in the form block 3k reads; replaced word for word with the review's. The story file only, so no dispatch and no new gate run.
+- CI on `a0bf79a` (2026-12-29): `selftest-windows` pass, 19m42s, `17 harness suite(s) passed.`, 17 of 38 selected, `phase-guard: 596 passed, 0 failed`, `doctor: 325 passed, 0 failed` (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52637107689).
+- CI on `a0bf79a`: `gates` pass, 2m27s, Linux, `38 harness suite(s) passed.` (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52637107535); `boundaries` pass, 7s (https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52637107589).
