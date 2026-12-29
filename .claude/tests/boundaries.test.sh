@@ -899,6 +899,16 @@ CONF
   commit_all "T-1 $phase"
 }
 
+# HARNESS-180 AC-1, AC-2. The two refusals name the section to write in. Each
+# text is typed here from the story's Contract, C-2, and compared whole: the old
+# and the new wording share every word `refused` is given below.
+blocked_said() { # <whole line> ; "exit <rc>, <n> FAIL line(s), <n> whole" for the run just made
+  printf 'exit %s, %s' "$rc" "$(awk -v l="$1" \
+    '/^FAIL  / { f++ } $0 == l { c++ } END { printf "%d FAIL line(s), %d whole", f, c }' <<<"$out")"
+}
+H180_REVIEW="FAIL  story T-1: gate 'types' was BLOCKED - the environment would not launch it - and nothing in the story says so. Record the PO decision in ## Notes, on one line naming the gate and 'pending CI': which gate, the log line quoted, and what makes this the environment rather than the code. See /advance-story, GATES."
+H180_DONE="FAIL  story T-1: gate 'types' was BLOCKED locally and has not been verified on CI, so this story is not DONE. Quote the PR's CI run for it in ## Notes - one line carrying the gate id and the run URL - or re-run the gates somewhere they are not blocked."
+
 story_blocked REVIEW <<'EOF'
 1. PO decision: the `types` gate is BLOCKED here, not failing - Smart App Control
    refuses the locally built binary by reputation (os error 4551), the branch does
@@ -913,12 +923,16 @@ assert_contains "and the gate is named as pending CI" "types" "$out"
 # status at all, so `check-boundaries.sh` could have exited 1 through every case
 # here without a single assertion noticing.
 assert_eq "and it is not refused" 0 "$rc"
+assert_eq "HARNESS-180 AC-1 control: with the decision recorded in ## Notes the run exits 0 and refuses nothing" \
+  "exit 0, 0 FAIL line(s), 0 whole" "$(blocked_said "$H180_REVIEW")"
 
 story_blocked REVIEW <<'EOF'
 Ran the gates. One of them did not work on this machine.
 EOF
 run_boundaries
 refused "a blocked gate with nothing written down is refused" "pending CI"
+assert_eq "HARNESS-180 AC-1: at REVIEW the one refusal says the PO decision is recorded in ## Notes, in those words" \
+  "exit 1, 1 FAIL line(s), 1 whole" "$(blocked_said "$H180_REVIEW")"
 
 story_blocked DONE <<'EOF'
 1. PO decision: types is BLOCKED locally by Smart App Control. Marking it
@@ -926,6 +940,8 @@ story_blocked DONE <<'EOF'
 EOF
 run_boundaries
 refused "DONE needs more than pending: it needs the CI run" "has not been verified on CI"
+assert_eq "HARNESS-180 AC-2: at DONE the one refusal says the CI run is quoted in ## Notes, in those words" \
+  "exit 1, 1 FAIL line(s), 1 whole" "$(blocked_said "$H180_DONE")"
 
 story_blocked DONE <<'EOF'
 1. PO decision: types was BLOCKED locally by Smart App Control (os error 4551).
@@ -934,6 +950,8 @@ EOF
 run_boundaries
 assert_contains "DONE with the CI run quoted is accepted" "ok    blocked gate 'types' was verified on CI" "$out"
 assert_eq "and DONE with the CI run quoted exits 0, so CI would merge it" 0 "$rc"
+assert_eq "HARNESS-180 AC-2 control: with the CI run quoted in ## Notes the run exits 0 and refuses nothing" \
+  "exit 0, 0 FAIL line(s), 0 whole" "$(blocked_said "$H180_DONE")"
 
 # The distinction has to cut both ways: an ordinary failure is still refused.
 story_blocked REVIEW <<'EOF'
@@ -2571,6 +2589,38 @@ run_boundaries
 assert_eq "AC-4: another story's entry with no result refuses nothing on this branch" \
   "" "$(grep -F '## Deferred verifications' <<< "$out" | grep '^FAIL')"
 dv_exit "AC-4: and this story still merges" 0
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-180 AC-3: a section that could not be split is refused, once, in those words"
+
+# An entry id too long to be a file name is what the splitter cannot write into
+# a scratch folder that exists. Only this line and the status are compared: what
+# follows the line differs with the awk that ran (the story's Contract, C-4).
+unsplit_said() { # "exit <rc>, <n>" for the run just made
+  printf 'exit %s, %s' "$rc" "$(awk -v l="FAIL  story T-1: could not split ## Deferred verifications into its entries" \
+    '$0 == l { c++ } END { print c + 0 }' <<<"$out")"
+}
+unsplit_story() { # <the second entry's heading, less its two asterisks>
+  story_on_branch spike <<BODY
+## Deferred verifications
+
+**DV-1. First.** Owner: GATES.
+
+    1 failed, 27 passed
+
+**$1** Owner: GATES.
+
+    1 failed, 27 passed
+BODY
+}
+unsplit_story "DV-$(printf '%0300d' 0 | tr 0 9). A name too long to be a file."
+run_boundaries
+assert_eq "HARNESS-180 AC-3: with a second entry whose name is too long to be a file, the story is refused in that one line" \
+  "exit 1, 1" "$(unsplit_said)"
+unsplit_story "DV-2. A name short enough."
+run_boundaries
+assert_eq "HARNESS-180 AC-3 control: with the second entry named DV-2 the story merges and is not told so" \
+  "exit 0, 0" "$(unsplit_said)"
 
 # ---------------------------------------------------------------------------
 describe "machine-local state is never committed"

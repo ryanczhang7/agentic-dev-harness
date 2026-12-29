@@ -4,8 +4,8 @@ title: check-boundaries.sh names the Notes section in its two refusals for a BLO
 slug: check-boundaries-sh-names-the-notes-sect
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-180-check-boundaries-sh-names-the-notes-sect
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/commands/complete-story.md, .claude/tests/boundaries.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -487,6 +487,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 
 - PLANNED, `lead-po` (dispatched by `/plan-story`), 2026-12-28: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override was stated in the dispatch. The oracle partition is Contract C-10: all four criteria mechanical.
+- RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; dispatched with `opus` stated, as planned.
 
 ## Out of scope
 
@@ -529,28 +530,115 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Suite level throughout: each criterion is what a script prints and exits with,
+or what a shipped file says. Eight assertions, every value read out of C-2 to
+C-5; no existing assertion was edited and no `gates.sh` fixture was added.
+
+| AC | Suite | Assertion | In RED |
+|---|---|---|---|
+| AC-1 | `boundaries` | `HARNESS-180 AC-1: at REVIEW the one refusal says the PO decision is recorded in ## Notes, in those words` | red |
+| AC-1 | `boundaries` | `HARNESS-180 AC-1 control: with the decision recorded in ## Notes the run exits 0 and refuses nothing` | passes |
+| AC-2 | `boundaries` | `HARNESS-180 AC-2: at DONE the one refusal says the CI run is quoted in ## Notes, in those words` | red |
+| AC-2 | `boundaries` | `HARNESS-180 AC-2 control: with the CI run quoted in ## Notes the run exits 0 and refuses nothing` | passes |
+| AC-3 | `boundaries` | `HARNESS-180 AC-3: with a second entry whose name is too long to be a file, the story is refused in that one line` | passes |
+| AC-3 | `boundaries` | `HARNESS-180 AC-3 control: with the second entry named DV-2 the story merges and is not told so` | passes |
+| AC-4 | `phase` | `HARNESS-180 AC-4: the bullet on a BLOCKED gate holds C-3's text once, whole` | red |
+| AC-4 | `phase` | `HARNESS-180 AC-4: complete-story.md no longer sends anyone to a CI log` | red |
+
+Floors (C-7): `boundaries` 805 -> 811, `phase` 284 -> 286, in `floors.conf`
+and `floors.test.sh`.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**RED (2026-12-28)** by `test-developer`, resolved Opus 5.6
+(`claude-opus-5-6`). The dispatch did not say whether that is an override.
+No Contract block was amended.
+
+**Run the tests** (about 16 and 12 minutes here):
+
+    bash scripts/selftest.sh boundaries
+    bash scripts/selftest.sh phase
+
+**The failures**, verbatim from the attested logs:
+
+    FAIL HARNESS-180 AC-1: at REVIEW the one refusal says the PO decision is recorded in ## Notes, in those words
+         expected: exit 1, 1 FAIL line(s), 1 whole
+         actual:   exit 1, 1 FAIL line(s), 0 whole
+    FAIL HARNESS-180 AC-2: at DONE the one refusal says the CI run is quoted in ## Notes, in those words
+         expected: exit 1, 1 FAIL line(s), 1 whole
+         actual:   exit 1, 1 FAIL line(s), 0 whole
+    boundaries: 809 passed, 2 failed
+
+    FAIL HARNESS-180 AC-4: the bullet on a BLOCKED gate holds C-3's text once, whole
+         expected: 1
+         actual:   0
+    FAIL HARNESS-180 AC-4: complete-story.md no longer sends anyone to a CI log
+         expected: 0
+         actual:   1
+    phase: 284 passed, 2 failed
+
+*Why they are the right failures.* The status and the count of FAIL lines are
+already as expected; only the text differs. The one FAIL line of each run,
+printed in a scratch clone, is the old text of C-2: `... Record the PO decision
+on one line naming ...` and `... Quote the PR's CI run for it in the story - one
+line ...`. Each suite also reports itself two below its floor, as C-7 expects.
+
+**Attested runs**, all on tree `81dd715ede83a9e93fc4dbb9be91d06012d87583`, logs
+under `.claude/state/attest-logs/`, one at a time in this worktree:
+
+| Command | Exit | `last:` | Log |
+|---|---|---|---|
+| `bash scripts/selftest.sh boundaries` | 1 | `1 of 1 harness suite(s) FAILED.` | `20261229T044508Z.10590.log` |
+| `bash scripts/selftest.sh phase` | 1 | `1 of 1 harness suite(s) FAILED.` | `20261229T050103Z.86174.log` |
+| `bash scripts/selftest.sh floors` | 0 | `1 harness suite(s) passed.` | `20261229T051307Z.111478.log` |
+| `bash scripts/gates.sh --fast` | 0 | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20261229T051326Z.112370.log` |
+
+`gates.sh --fast` ran no gate (none is configured here), so its exit 0 says
+nothing about these tests. Also run, not attested: `check-sigpipe.sh` and
+`check-grep-count.sh` (0 findings each), and the three other suites
+`selftest-needed.sh --suites` selects because they scan the changed suites:
+`sigpipe` 91, `grep-count` 38, `shipped-docs` 27, all passed.
+
+**Passed on arrival, and what earns each.**
+
+- AC-3's refusal: code that exists. DV-2 earns it; that record is GATES'.
+- AC-3's control, and the controls of AC-1 and AC-2: each is the twin of a
+  refusal in the same helper, and shows the fixture is refused for its one
+  difference. None is mutated by this story.
+
+| Control | Expected | Measured in RED |
+|---|---|---|
+| AC-1, decision recorded | `exit 0, 0 FAIL line(s), 0 whole` | the same |
+| AC-2, run quoted | `exit 0, 0 FAIL line(s), 0 whole` | the same |
+| AC-3, second entry `DV-2` | `exit 0, 0` | the same |
+
+No suite failed at import, so every assertion has executed.
+
+**Declined: DV-1 and DV-2.** Neither is claimed as done; both stay with GATES.
+What RED did was a check of its own needles in a scratch clone outside the
+repository, with C-2 and C-3 built there and only the affected describes of
+`boundaries` run: 16 passed, 0 failed, and the whole of `phase` 286 passed, 0
+failed. With DV-1's edit, only AC-1's refusal failed (`exit 1, 1 FAIL line(s),
+0 whole`). With DV-2's, only AC-3's refusal failed (`exit 1, 0`: gawk, so the
+status stays 1 as DV-2 predicts). Not run there: the whole `boundaries` suite.
+
+**What GREEN does.** C-2 (one phrase on each of lines 459 and 463 of
+`scripts/check-boundaries.sh`, still 1339 lines), C-3 (the sentence in
+`.claude/commands/complete-story.md`, 197 -> 198 lines), C-8 (`VERSION` to 195).
+Then `boundaries: 811 passed, 0 failed` and `phase: 286 passed, 0 failed`, what
+`selftest-needed.sh --suites` names, and the full `gates.sh`.
+
+**What the tests pin.** Output text and exit status only: no function, no
+export, no signature changes, so there are no callers to list. Free: where the
+lines of the `complete-story.md` sentence break. The words, the em dashes and
+the backticks are fixed.
+
+**Files touched:** `.claude/tests/boundaries.test.sh` (AC-1 to AC-3),
+`.claude/tests/phase.test.sh` (AC-4), `.claude/tests/floors.conf`,
+`.claude/tests/floors.test.sh`, and this story.
+
+**Discovered.** Nothing that changes the approach. mawk and macOS's `awk` were
+not run (C-4 says where to look if AC-3 fails on CI).
 
 ## Regressions
 

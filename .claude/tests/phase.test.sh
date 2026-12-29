@@ -1345,4 +1345,14 @@ h177_text .claude/skills/quality-gates/SKILL.md "quality-gates's SKILL.md" \
   'path exists rather than a waiver, and `phase.sh set <id> DONE` enforces it.' \
   'and `check-boundaries.sh` enforces it.'
 
+describe "HARNESS-180 AC-4: complete-story.md says what is quoted at DONE, and where"
+
+# The bullet on a BLOCKED gate, up to the next bullet. The text is typed from
+# the story's Contract, C-3.
+H180_CMD="$REPO_ROOT/.claude/commands/complete-story.md"
+H180_NEW='The path — a PO decision recorded in the story'"'"'s `## Notes`, REVIEW with the gate *pending CI*, DONE only once the PR'"'"'s CI run for it is quoted there, on one line carrying the gate id and the run URL — is in `/advance-story`.'
+assert_eq "HARNESS-180 AC-4: the bullet on a BLOCKED gate holds C-3's text once, whole" 1 \
+  "$(awk 'index($0, "- **") == 1 { on = (index($0, "- **A required gate that reports `BLOCKED` (exit 3)") == 1) } on' "$H180_CMD" | h176_times "$H180_NEW")"
+assert_eq "HARNESS-180 AC-4: complete-story.md no longer sends anyone to a CI log" 0 "$(h176_times 'CI log' < "$H180_CMD")"
+
 summary "phase"
