@@ -4,8 +4,8 @@ title: check-boundaries.sh names the Notes section in its two refusals for a BLO
 slug: check-boundaries-sh-names-the-notes-sect
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-180-check-boundaries-sh-names-the-notes-sect
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, .claude/commands/complete-story.md, .claude/tests/boundaries.test.sh, .claude/tests/phase.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION] # files this story expects to write; `plan.sh conflicts` reads it
@@ -414,6 +414,16 @@ below its floor and says so. AC-2 is not mutated: it is the same change to
 the next arm, and it was watched red in RED. Paste the failing assertion, the
 suite's last line and the restore line directly below this paragraph.
 
+Ran at GATES (2026-12-29) by the orchestrator, in a clone of `4657202` so that
+the diff review could read an unmutated worktree. As predicted: 1 failed, no other.
+
+    FAIL HARNESS-180 AC-1: at REVIEW the one refusal says the PO decision is recorded in ## Notes, in those words
+         expected: exit 1, 1 FAIL line(s), 1 whole
+         actual:   exit 1, 1 FAIL line(s), 0 whole
+    boundaries: 810 passed, 1 failed
+    FAIL boundaries  did 810 units of work, below the floor of 811 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_check-boundaries.sh.20261229T064053Z.1819.bak) ===
+
 **DV-2. The `unsplit` arm earns AC-3.** With the arm's label changed so that
 no verdict matches it, AC-3's refusal **must** fail: the line is then printed
 zero times. This is the reachability half; a change to the words would fail
@@ -425,6 +435,16 @@ under the mutant, because of the two lines C-4 describes, so the count is what
 goes red; say which was seen. AC-3's control is not expected to fail. Paste
 the failing assertion, the suite's last line and the restore line directly
 below this paragraph.
+
+Ran at GATES (2026-12-29) by the orchestrator, in a second clone of `4657202`,
+beside DV-1. As predicted: 1 failed, no other; the status stayed 1 (gawk).
+
+    FAIL HARNESS-180 AC-3: with a second entry whose name is too long to be a file, the story is refused in that one line
+         expected: exit 1, 1
+         actual:   exit 1, 0
+    boundaries: 810 passed, 1 failed
+    FAIL boundaries  did 810 units of work, below the floor of 811 in .claude/tests/floors.conf
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_check-boundaries.sh.20261229T064053Z.1889.bak) ===
 
 ## Amendments
 
@@ -489,6 +509,9 @@ name, below the table.
 - PLANNED, `lead-po` (dispatched by `/plan-story`), 2026-12-28: planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). No override was stated in the dispatch. The oracle partition is Contract C-10: all four criteria mechanical.
 - RED (2026-12-28): `test-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; dispatched with `opus` stated, as planned.
 - GREEN (2026-12-28): `feature-developer`, planned on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports; dispatched with `opus` stated, as planned.
+- DIFF-REVIEW (2026-12-29), round 1, first dispatch: `lead-po`, planned on `fable`; stopped on the account's Fable usage limit (HTTP 429) before returning a report. Nothing of it was used.
+- DIFF-REVIEW (2026-12-29), round 1, second dispatch: `lead-po` on `opus` by explicit override, a departure from the plan. The user chose it in chat on 2026-12-29 rather than wait for the limit to reset (2026-12-30). What it changes: the reviewer is the model that wrote the code. It holds if CI and the user's reading of the PR find no defect this review missed; a defect found there that the diff shows counts against it.
+  Resolved Opus 5.6 (`claude-opus-5-6`), as the dispatch itself reports. Verdict: Ship.
 
 ## Out of scope
 
@@ -679,6 +702,36 @@ not run (C-4 says where to look if AC-3 fails on CI).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1
+
+**Diff review, round 1, HARNESS-180.** Ran on Opus 5.6 (`claude-opus-5-6`). The DIFF-REVIEW row plans `fable`; this was an explicit override, chosen by the user on 2026-12-29 because the Fable limit was reached. Reviewed `git diff 456513c...HEAD` at head `4657202`.
+
+What this change does: two refusals of `scripts/check-boundaries.sh`, for a gate the machine would not start, now say to write the decision (at REVIEW) and the CI run (at DONE) in `## Notes`. One sentence of `.claude/commands/complete-story.md` now says the same. Six new assertions in the `boundaries` suite and two in `phase` pin those texts whole, and also pin the existing refusal for a `## Deferred verifications` section that could not be split.
+
+No findings.
+
+What was checked:
+
+- **The advice works.** `blocked_gate_verdicts` (`.claude/hooks/lib.sh:2154`) greps the whole story file, one line at a time, for the gate id with `pending CI`, or the gate id with a URL. A line written in `## Notes` as either message asks is therefore accepted. The controls show this through the real `gates.sh` record.
+- **The other descriptions agree.** These all name `## Notes` and the same one-line shapes:
+  - `procedure.md`, steps 2 to 4 of the BLOCKED list
+  - `quality-gates/SKILL.md`, steps 3 to 5
+  - the closing text of `gates.sh`
+  - `pending_ci_check` in `phase.sh`
+  - `gate-reminder.sh`
+
+  `README.md:328` is a summary that names no section and contradicts nothing.
+- **Nothing connected moved.** Only message text changed: no arm, exit status or signature. `check-boundaries.sh` still has 1339 lines, so the line numbers `sigpipe.test.sh` holds still fit. `check-sigpipe.sh` and `check-grep-count.sh` report 0 findings.
+- **The assertions can fail, for the right reason.** I ran only the BLOCKED describe's first four runs and the new AC-3 describe, in a scratch clone: 13 passed, 0 failed. With the old phrase put back on line 463 (AC-2, which neither DV-1 nor DV-2 mutates), only AC-2's refusal failed (`0 whole`). AC-3's control differs from its fixture only in the second heading and exits 0, so the long name is what causes the refusal. AC-3's exit status alone would prove little, because two other FAIL lines also set it under gawk; the count of the whole line is what discriminates.
+- **Portability.** The same 13 assertions pass on Linux too (WSL Ubuntu 24.04, bash 5.2.21, gawk 5.2.1). The `awk -v` values hold no backslash, so awk rewrites nothing in them. The em dashes are in AC-4's needle only, which goes through the environment and a fixed-string `index`. By reading, I found nothing in the quoting or the here-strings that bash 3.2 should refuse.
+- **The attested runs match each other.** `boundaries` 811/0, `phase` 286/0 and `floors` 9/0 are all recorded with exit 0 on one tree, `58985ab8`.
+
+Not checked: mawk, macOS's awk and bash 3.2 were not run, as none is on this machine. HARNESS-179's test of the same 300-digit name through the same splitter is in `phase`, and PR 269's `gates` check on `ubuntu-latest` passed; I did not read that log to confirm `phase` ran there. I ran no whole suite, and neither DV-1 nor DV-2, as instructed. Fourteen of the 18 suites `selftest-needed.sh --suites` selects have no result that I looked at on the GREEN tree (I saw results for `boundaries`, `phase` and `floors`, and ran the `sigpipe` and `grep-count` scanners but not their suites); the PR's CI covers them.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -724,6 +777,10 @@ not run (C-4 says where to look if AC-3 fails on CI).
      named here. -->
 
 ## Notes
+
+- GATES (2026-12-29): GREEN's full gate run stands, tree 5aa94652cbfd28e8065a4817388223248caf2dfe; not run again.
+- GATES (2026-12-29): DV-1 and DV-2 ran in two clones, since removed; `mutate.sh --check` clean in both and in the worktree.
+- Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 
 **Start (2026-12-28), `/complete-story`.** The PLANNED dispatch is the one below,
 made by `/plan-story` on this tree (`456513c`), and was not made again.
