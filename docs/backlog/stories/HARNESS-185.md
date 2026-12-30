@@ -4,8 +4,8 @@ title: classify.sh, check-boundaries.sh, gates.sh and plan.sh refuse a damaged p
 slug: classify-sh-check-boundaries-sh-gates-sh
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-185-classify-sh-check-boundaries-sh-gates-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/classify.sh, scripts/check-boundaries.sh, scripts/gates.sh, scripts/plan.sh, scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/gates.test.sh, .claude/tests/plan.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -413,6 +413,7 @@ name, below the table.
 - PLANNED (2026-12-30): `lead-po` on `opus`, a departure from the plan (`fable`): the user asked for it for this story, "use opus 5.6". Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that writes and tests the code, so a wrong call in C-2, C-3 or C-4 is less likely to be caught by a different reader.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3, C-4 or C-5 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Each dispatch is recorded below.
+- RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its nine attested runs: all `fresh`, none run again; the 87 failures in the logs are the ones the handoff names.
 - Oracle partition, for the RED brief: all six criteria mechanical (Contract C-9).
 ## Out of scope
 
@@ -436,28 +437,188 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All at integration level: each script runs whole, as a person or a workflow runs
+it. 111 new assertions, in one block at the end of each of six suites. The status
+stands in one value with stdout (or with the last line), because each alone can be
+right for another reason: `check-boundaries.sh` exits 1 here for want of a gate
+record too, and `--list harness` has an empty stdout today.
+
+| Criterion | Suite | Cases | Assertions |
+|---|---|---|---|
+| AC-1 | `classify` | seven kinds with five paths; zero bytes with paths on stdin, `--only source PATH`, `--list harness`, and started from a folder that holds a whole file | 11 x 2 = 22 |
+| AC-5 | `classify` | the shipped file, CRLF, docs rule above the `test` rules | 3 x 2 = 6 |
+| AC-2 | `boundaries` | four kinds: exit 1, empty stderr and the last line; that it is the run's one `FAIL` line | 4 x 2 = 8 |
+| AC-3 | `gates` | four kinds, `--fast`, `--gate unit`: exit and stdout; stderr; the marker; the story and `last-gate-run` | 6 x 4 = 24 |
+| AC-3 | `gates` | `--list` and `--audit`, zero bytes against a whole file | 2 x 2 = 4 |
+| AC-4 | `plan` | `models`, `<id>`, `write` with four kinds: exit, stdout and the story; stderr | 12 x 2 = 24 |
+| AC-4 | `plan` | `next`, zero bytes against a whole file | 2 |
+| AC-6 | `sigpipe`, `grep-count` | `lib.sh` missing; not valid bash: exit and stdout; last line of stderr | 4 each |
+| premises | all six | what the made files hold; with a whole file the commit is named, the run is recorded, `--list` and `--audit` name the gate, RED is on its `unenforced` row, `next` names a command; the second `lib.sh` is not valid bash | 2, 2, 4, 3, 1, 1 |
+
+*Which half of the check decides alone.* `notest` holds the docs rule and every
+`manifest` rule but no `test` rule; `nomanifest`, and in `classify` also
+`insidelast`, holds every `test` rule but not the docs rule. A premise in each
+suite shows it.
+
+*The files* are made from the project's own `paths.conf` by content, in the older
+layout: the `manifest` rules directly below the last `test` rule, the docs rule
+last. AC-5's first two are the real file, not rearranged.
+
+*Two additions to the criteria, both from the Contract.* The start from another
+folder pins `$HARNESS_DIR` (HARNESS-184's R-1). The one `FAIL` line pins C-4's
+"then it stops".
+
+*Existing tests changed (C-6), none weakened:* the four pinned lines in `sigpipe`;
+its two `paths.conf` fixtures, now whole; one premise in `selftest-needed`.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**1. Commands.** One at a time: `selftest.sh` takes this worktree's run lock, and a
+second run is refused.
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh classify
+    bash scripts/attest.sh -- bash scripts/selftest.sh boundaries
+    bash scripts/attest.sh -- bash scripts/selftest.sh gates
+    bash scripts/attest.sh -- bash scripts/selftest.sh plan
+    bash scripts/attest.sh -- bash scripts/selftest.sh sigpipe
+    bash scripts/attest.sh -- bash scripts/selftest.sh grep-count
+    bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+
+**2. The runs, all on tree `0bf6997f4fec88608e19fc2aee0ed9c8119acb25`,** Windows,
+local, with another run beside most of them. Logs are under
+`.claude/state/attest-logs/`.
+
+| Run | Now | GREEN must reach | `exit:`, `duration:` | `last:` | Log |
+|---|---|---|---|---|---|
+| classify | 85 passed, 22 failed | 107, 0 | 1, 30s | `1 of 1 harness suite(s) FAILED.` | `20261230T211606Z.1055.log` |
+| boundaries | 821 passed, 8 failed | 829, 0 | 1, 992s | `1 of 1 harness suite(s) FAILED.` | `20261230T213722Z.53187.log` |
+| gates | 1264 passed, 24 failed | 1288, 0 | 1, 443s | `1 of 1 harness suite(s) FAILED.` | `20261230T215356Z.165604.log` |
+| plan | 343 passed, 24 failed | 367, 0 | 1, 596s | `1 of 1 harness suite(s) FAILED.` | `20261230T220120Z.227184.log` |
+| sigpipe | 136 passed, 5 failed | 141, 0 | 1, 152s | `1 of 1 harness suite(s) FAILED.` | `20261230T221118Z.296370.log` |
+| grep-count | 84 passed, 4 failed | 88, 0 | 1, 124s | `1 of 1 harness suite(s) FAILED.` | `20261230T211637Z.4331.log` |
+| selftest-needed | 2053 passed, 0 failed | 2053, 0 | 0, 1118s | `1 harness suite(s) passed.` | `20261230T211843Z.11080.log` |
+| floors | 9 passed, 0 failed | 9, 0 | 0, 5s | `1 harness suite(s) passed.` | `20261230T211559Z.407.log` |
+| `gates.sh --fast` | nothing to run, every gate is unconfigured | | 0, 1s | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20261230T221350Z.305831.log` |
+
+The third column is measured, not guessed: the same nine test files on a scratch
+clone with C-2 built gave exactly those numbers, and `lib` 356 and `shipped-docs`
+27, 0 failed. The six suites that fail also say they are below their floor, which is
+expected until GREEN.
+
+**The failures are the right ones.** 86 of the 87 are AC-1 to AC-4 and AC-6, and no
+script fails for another reason: each runs and answers from the damaged file, or,
+for the guards, dies of the unbound variable. The 87th is the older assertion on the
+pinned lines, which now names where the lines will be.
+
+    FAIL HARNESS-185 AC-1: cut before the first manifest rule: exit 1, and stdout whole
+         expected: exit 1
+         <end>
+         actual:   exit 0
+         harness	scripts/x.sh
+         test	tests/a.test.ts
+         docs	docs/x.md
+         source	package.json
+         source	src/a.ts
+         <end>
+    FAIL HARNESS-185 AC-1: cut before the first manifest rule: stderr, whole
+         expected: classify: cannot classify: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+         <end>
+         actual:   <end>
+    FAIL HARNESS-185 AC-2: cut before the first manifest rule: exit 1, nothing on stderr, and the last line gives the reason
+         expected: exit 1, stderr [], last line:
+         FAIL  cannot judge the diff: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+         actual:   exit 1, stderr [], last line:
+         ok    ## Handoff is filled in
+    FAIL HARNESS-185 AC-3: zero bytes: the gate's command has not run
+         expected: not run
+         actual:   ran
+    FAIL HARNESS-185 AC-3: zero bytes: the story file and last-gate-run are unchanged
+         expected: story as before, last-gate-run as before
+         actual:   story changed, last-gate-run changed
+    FAIL HARNESS-185 AC-4: the file missing, plan.sh write H185: exit 2, the story file unchanged, and nothing on stdout
+         expected: exit 2, story as before
+         <end>
+         actual:   exit 0, story changed
+         wrote the model plan into docs/backlog/stories/H185.md
+         <end>
+    FAIL HARNESS-185 AC-6: lib.sh missing: exit 2, and nothing on stdout
+         expected: exit 2
+         <end>
+         actual:   exit 1
+         <end>
+    FAIL HARNESS-185 AC-6: lib.sh missing: the last line on stderr
+         expected: check-grep-count: cannot judge: cannot load .claude/hooks/lib.sh
+         actual:   scripts/check-grep-count.sh: line 325: HARNESS_DIR: unbound variable
+    FAIL C-5 freshness: all twelve status-discarded lines are still where this suite says they are
+         actual:   12 lines,
+           scripts/check-boundaries.sh:439 no longer holds [res=$(printf] - it holds: ...
+
+**3. Files.** `.claude/tests/`: `classify`, `boundaries`, `gates`, `plan`, `sigpipe`,
+`grep-count` and `selftest-needed` `.test.sh`, `floors.conf`, `floors.test.sh`. New
+floors: 107, 829, 1288, 367, 141, 88; `selftest-needed` stays 2053. In this story
+`## Test plan` and this section. **No Contract block was amended.**
+
+**4. What the tests fix.**
+
+- the four refusal texts and the guards' line, byte for byte, one newline at the
+  end; the exit codes of C-3; stdout empty, except for `check-boundaries.sh`, whose
+  line is on stdout, is its last and its one `FAIL` line, with stderr empty;
+- the file that counts is the script's own tree's, wherever it is started;
+- `gates.sh` refuses before the gate, the story and `last-gate-run`;
+- **the number of lines:** seven above the pinned lines in `check-boundaries.sh` and
+  in `gates.sh` (439, 475, 712, 956; `gates.sh` 103 does not move).
+
+*Not fixed by a test:* the spelling of the checks (DV-1's and DV-3's `sed` need it as
+in C-2); that `--help` and a wrong option still print the usage (C-4); the header
+texts of C-3 and C-7; `VERSION`.
+
+**5. C-6 checked against the tree.** Every row holds as written: the callers in
+`scripts/`, `.claude/hooks/` and `.github/`, the pinned lines, and every suite that
+writes a `paths.conf` of its own. One more was looked at and is unaffected:
+`proven-tree.test.sh` 503 puts a rule in front of the shipped file, which stays
+whole. In `gates.sh` and `plan.sh` the lines printed by `--help` stand above the
+additions.
+
+**6. Passed on arrival: 25 of the 111, and three changed ones.**
+
+| Assertions | What earns them |
+|---|---|
+| AC-5, 6 | DV-3 (a) |
+| AC-3 `--list` and `--audit`, 4 | DV-3 (b) |
+| AC-4 `next`, 2 | DV-3 (c) |
+| premises, 13 | they judge the test's own files, or what the scripts do today with a whole file |
+| `selftest-needed`, "misfiles scripts/x.sh as source" | seen by RED: the same expression answers `source` with the file missing and `harness` with it in place |
+| `sigpipe`, the two whole fixtures | their pairs: `aaaa` known, `qqqq` unknown, both on the prototype |
+
+**7. Expected values.** **DV-1, DV-2 and DV-3 are declined here: GATES owns them, and
+all need GREEN's lines.** RED ran no mutation. The totals below are worked out from
+the assertions and are claims until measured. The last three rows are not owed; they
+say which assertion holds each of C-2's three calls in `plan.sh`.
+
+| Mutation | Must fail | Total |
+|---|---|---|
+| DV-1 | AC-2, all 8 | `boundaries` 821 passed, 8 failed |
+| DV-2 | no suite: exit 1, AC-2's line last | |
+| DV-3 (a) | AC-5's 6, and older assertions that need an answer (not counted) | |
+| DV-3 (b) | `--list` and `--audit` with zero bytes, 4 | `gates` 1284 passed, 4 failed |
+| DV-3 (c) | `next` with zero bytes, 2 | `plan` 365 passed, 2 failed |
+| `need_rules` out of `cmd_models` | `models`, 4 kinds, 8 | `plan` 359 passed, 8 failed |
+| `need_rules` out of `cmd_both` | `plan.sh H185`, 4 kinds, exit and stdout, 4 | `plan` 363 passed, 4 failed |
+| `need_rules` out of `cmd_write` | `write`, 4 kinds, exit, stdout and story, 4 | `plan` 363 passed, 4 failed |
+
+**8. For the implementer.**
+
+- *Consumer projects.* The new blocks of `classify`, `boundaries`, `gates` and `plan`
+  were run on the prototype with the `paths.conf` of clean_calendar,
+  fantasy-world-builder, manga-translator and trump-crime-family: all pass. A fifth
+  copy on this machine, manhwa-cropper, is older than `VERSION` and has no `manifest`
+  category; there 23 of the 101 fail. It holds neither these scripts' suites in
+  this form nor a category the criteria ask for, so nothing was changed for it.
+- Both guards over the tree with the new tests, on the prototype: 0 findings.
+- Not run: bash 3.2, mawk, BSD tools, macOS, Linux. The blocks were written for them
+  by reading.
+- Model: `test-developer` on `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
 
 ## Regressions
 

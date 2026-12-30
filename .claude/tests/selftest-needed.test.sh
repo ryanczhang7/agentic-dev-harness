@@ -384,8 +384,9 @@ put scripts/x.sh '#!/usr/bin/env bash'; commit_all "add x"
 rm -f "$d/.claude/harness/paths.conf"
 assert_eq "precondition: the fixture's .claude/harness/paths.conf is gone" \
   "gone" "$([ -e "$d/.claude/harness/paths.conf" ] && printf present || printf gone)"
-assert_eq "precondition: without it, the fixture's classify.sh misfiles scripts/x.sh as source" \
-  "source" "$(cd "$d" && bash scripts/classify.sh scripts/x.sh 2>/dev/null | awk -F'\t' '{ print $1 }')"
+# Asked of the fixture's lib.sh: classify.sh itself refuses without the file (HARNESS-185).
+assert_eq "precondition: without it, the fixture's classifier misfiles scripts/x.sh as source" \
+  "source" "$( export CLAUDE_PROJECT_DIR="$d"; . "$d/.claude/hooks/lib.sh"; cd "$d" && printf 'scripts/x.sh\n' | classify_stdin | awk -F'\t' '{ print $1 }' )"
 for where in root subdir; do
   cwd="$d"; [ "$where" = subdir ] && cwd="$d/$SUBDIR"
   gf_run "$cwd"

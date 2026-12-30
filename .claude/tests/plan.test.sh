@@ -2950,4 +2950,123 @@ help_out="$( cd "$FIX" && bash scripts/plan.sh --help 2>&1 )"
 assert_eq "plan.sh --help lists the after subcommand" "1" \
   "$(grep -cE '^  bash scripts/plan\.sh after( |$)' <<<"$help_out")"
 
+# ---------------------------------------------------------------------------
+# HARNESS-185. An `unenforced` row fires when every path a story writes is one the
+# lock does not freeze, and paths.conf says which those are. With its rules gone
+# every path is `source`, so RED was planned on the wrong model with no word why.
+# plan.sh now refuses to plan models by a damaged file; `next` never asks.
+#
+# EACH HALF DECIDES ALONE ONCE: `notest` still holds the docs rule, `nomanifest`
+# every `test` rule. With those two the plan was right today and is refused all
+# the same: one definition of damaged for every reader.
+#
+# The files are made from this repository's own by what its lines say, never by
+# number. `moved` is its file in the older layout: the `manifest` rules directly
+# below the last `test` rule, the docs rule last. A project that takes this suite
+# may hold them in either order, and in this order the cut before `manifest`
+# leaves every `test` rule standing.
+H185_WHY='.claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
+H185_F="$FIX/.git/h185"   # goes with the fixture, and git does not look there
+h185_make() {
+  mkdir -p "$H185_F" && (
+    cd "$H185_F" || exit 1
+    tr -d '\r' < "$REPO_ROOT/.claude/harness/paths.conf" > whole
+    awk '{ k = $0; gsub(/[ \t]/, "", k) }
+      k == "docs|**/*.md" { next }
+      /^[ \t]*manifest[ \t]*\|/ { m = m $0 "\n"; next }
+      { l[++n] = $0 } /^[ \t]*test[ \t]*\|/ { t = n }
+      END { for (i = 1; i <= n; i++) { print l[i]; if (i == t) printf "%s", m }
+            print "docs | **/*.md" }' whole > moved
+    : > zero
+    awk '!/^[ \t]*test[ \t]*\|/' moved > notest
+    awk '/^[ \t]*manifest[ \t]*\|/ { exit } { print }' moved > nomanifest
+  )
+}
+# h185_facts <name>...   How many of `moved`'s rules each file still holds, by a
+# parser of the test's own.
+h185_facts() {
+  local n
+  for n in "$@"; do
+    printf '%s: %s\n' "$n" "$(LC_ALL=C awk -F'|' '
+      function w(k) { return (!c[k] ? "no " : c[k] == a[k] ? "every " : "some ") k }
+      FNR == 1 { part++ }
+      /^[ \t]*(#|$)/ || NF < 2 { next }
+      { k = $1; g = $2; gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", g) }
+      part == 1 { a[k]++; next }
+      { c[k]++; if (k == "docs" && g == "**/*.md") d = 1 }
+      END { printf "%s, %s, docs rule %s", w("test"), w("manifest"), (d ? "there" : "gone") }' \
+      "$H185_F/moved" "$H185_F/$n")"
+  done
+}
+# h185_put <name, or missing> <root>   Puts that file in place as <root>'s
+# paths.conf, and says so loudly if it could not.
+h185_put() {
+  local to="$2/.claude/harness/paths.conf"
+  rm -f "$to"
+  if [ "$1" = missing ]; then [ ! -e "$to" ]
+  else cp "$H185_F/$1" "$to" && cmp -s "$H185_F/$1" "$to"; fi \
+    || _bad "HARNESS-185 premise: the $1 paths.conf is in place" "it is not, at $to"
+}
+H185_FACTS='zero: no test, no manifest, docs rule gone
+notest: no test, every manifest, docs rule there
+nomanifest: every test, no manifest, docs rule gone'
+h185_make
+fresh
+story_with H185 feature PLANNED 2 <<'EOF_STORY'
+CONTRACT:**Writes:** `scripts/plan.sh`, `docs/notes.md`
+EOF_STORY
+H185_S="$FIX/docs/backlog/stories/H185.md"
+cp "$H185_S" "$H185_F/story"
+# h185_run <file, or missing> [plan args...]   From the story as made. $rc, stdout
+# and stderr in the files out and err, and whether the story changed in $h185_st.
+h185_run() {
+  h185_put "$1" "$FIX"; shift
+  cp "$H185_F/story" "$H185_S"
+  ( cd "$FIX" && bash scripts/plan.sh "$@" ) > "$H185_F/out" 2> "$H185_F/err" < /dev/null
+  rc=$?
+  if cmp -s "$H185_F/story" "$H185_S"; then h185_st="story as before"; else h185_st="story changed"; fi
+}
+
+describe "HARNESS-185 premise: the made files, and a story the unenforced row fires for"
+
+assert_eq "HARNESS-185 premise: the damaged files, each short of the docs rule or of every test rule" \
+  "$H185_FACTS" "$(h185_facts zero notest nomanifest)"
+h185_run moved models H185
+assert_eq "HARNESS-185 premise: with a whole paths.conf RED is on the model of its unenforced row" \
+  "exit 0
+RED	test-developer	opus	the lock freezes none of the paths this story names, so the contract is the only enforcement there is" \
+  "exit $rc
+$(awk -F'\t' '$1 == "RED"' "$H185_F/out")"
+
+describe "HARNESS-185 AC-4: with a damaged paths.conf plan.sh refuses to plan models, and says why"
+
+while IFS='|' read -r _n _what; do
+  for _cmd in "models H185" "H185" "write H185"; do
+    h185_run "$_n" $_cmd
+    assert_eq "HARNESS-185 AC-4: $_what, plan.sh $_cmd: exit 2, the story file unchanged, and nothing on stdout" \
+      "exit 2, story as before
+<end>" "exit $rc, $h185_st
+$(cat "$H185_F/out"; printf '<end>')"
+    assert_eq "HARNESS-185 AC-4: $_what, plan.sh $_cmd: stderr, whole" "plan: cannot plan the models: $H185_WHY
+<end>" "$(cat "$H185_F/err"; printf '<end>')"
+  done
+done <<'EOF_KINDS'
+missing|the file missing
+zero|zero bytes
+notest|without its test rules
+nomanifest|cut before the first manifest rule
+EOF_KINDS
+
+h185_run moved next H185
+cp "$H185_F/out" "$H185_F/out.whole"; cp "$H185_F/err" "$H185_F/err.whole"; h185_rc=$rc
+assert_eq "HARNESS-185 premise: with a whole paths.conf next names a command and exits 0" \
+  "exit 0, complete-story" "exit $rc, $(cut -f1 "$H185_F/out")"
+h185_run zero next H185
+assert_eq "HARNESS-185 AC-4: zero bytes, plan.sh next: exit and stdout as with a whole file" \
+  "exit $h185_rc
+$(cat "$H185_F/out.whole"; printf '<end>')" "exit $rc
+$(cat "$H185_F/out"; printf '<end>')"
+assert_eq "HARNESS-185 AC-4: zero bytes, plan.sh next: stderr as with a whole file" \
+  "$(cat "$H185_F/err.whole"; printf '<end>')" "$(cat "$H185_F/err"; printf '<end>')"
+
 summary "plan"

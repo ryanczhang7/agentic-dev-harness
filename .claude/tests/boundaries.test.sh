@@ -5615,6 +5615,119 @@ assert_eq "HARNESS-130 AC-6: and that run exits non-zero" \
   non-zero "$([ "$rc" -ne 0 ] && printf non-zero || printf '%s' "$rc")"
 rm -rf "$H130F"
 
+# ---------------------------------------------------------------------------
+# HARNESS-185. Every check on the diff asks what a path is, and paths.conf
+# answers. With its `manifest` rules cut off, a RED commit that adds a production
+# dependency was not named, and the diff was called `ok`. A damaged file - no
+# `test` rule, or not the rule `docs | **/*.md` - now ends the run with one line.
+#
+# EACH HALF DECIDES ALONE ONCE: `notest` still holds the docs rule, `nomanifest`
+# every `test` rule. The damage is in the checkout, beside the commit. This
+# fixture's run fails for want of a gate record too, so the status alone would
+# say nothing: it stands in one value with the last line.
+#
+# The files are made from this repository's own by what its lines say, never by
+# number. `moved` is its file in the older layout: the `manifest` rules directly
+# below the last `test` rule, the docs rule last. A project that takes this suite
+# may hold them in either order, and in this order the cut before `manifest`
+# leaves every `test` rule standing.
+H185_WHY='.claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
+H185_F="$FIX/.git/h185"   # goes with the fixture, and git does not look there
+h185_make() {
+  mkdir -p "$H185_F" && (
+    cd "$H185_F" || exit 1
+    tr -d '\r' < "$REPO_ROOT/.claude/harness/paths.conf" > whole
+    awk '{ k = $0; gsub(/[ \t]/, "", k) }
+      k == "docs|**/*.md" { next }
+      /^[ \t]*manifest[ \t]*\|/ { m = m $0 "\n"; next }
+      { l[++n] = $0 } /^[ \t]*test[ \t]*\|/ { t = n }
+      END { for (i = 1; i <= n; i++) { print l[i]; if (i == t) printf "%s", m }
+            print "docs | **/*.md" }' whole > moved
+    : > zero
+    awk '!/^[ \t]*test[ \t]*\|/' moved > notest
+    awk '/^[ \t]*manifest[ \t]*\|/ { exit } { print }' moved > nomanifest
+  )
+}
+# h185_facts <name>...   How many of `moved`'s rules each file still holds, by a
+# parser of the test's own.
+h185_facts() {
+  local n
+  for n in "$@"; do
+    printf '%s: %s\n' "$n" "$(LC_ALL=C awk -F'|' '
+      function w(k) { return (!c[k] ? "no " : c[k] == a[k] ? "every " : "some ") k }
+      FNR == 1 { part++ }
+      /^[ \t]*(#|$)/ || NF < 2 { next }
+      { k = $1; g = $2; gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", g) }
+      part == 1 { a[k]++; next }
+      { c[k]++; if (k == "docs" && g == "**/*.md") d = 1 }
+      END { printf "%s, %s, docs rule %s", w("test"), w("manifest"), (d ? "there" : "gone") }' \
+      "$H185_F/moved" "$H185_F/$n")"
+  done
+}
+# h185_put <name, or missing> <root>   Puts that file in place as <root>'s
+# paths.conf, and says so loudly if it could not.
+h185_put() {
+  local to="$2/.claude/harness/paths.conf"
+  rm -f "$to"
+  if [ "$1" = missing ]; then [ ! -e "$to" ]
+  else cp "$H185_F/$1" "$to" && cmp -s "$H185_F/$1" "$to"; fi \
+    || _bad "HARNESS-185 premise: the $1 paths.conf is in place" "it is not, at $to"
+}
+H185_FACTS='zero: no test, no manifest, docs rule gone
+notest: no test, every manifest, docs rule there
+nomanifest: every test, no manifest, docs rule gone'
+h185_make
+# h185_run <file, or missing>   Stdout in $out, stderr in $err, status in $rc.
+h185_run() {
+  h185_put "$1" "$FIX"
+  ( cd "$FIX" && GITHUB_HEAD_REF= PR_HEAD_SHA= bash scripts/check-boundaries.sh main ) \
+    > "$H185_F/out" 2> "$H185_F/err" < /dev/null
+  rc=$?
+  out="$(cat "$H185_F/out")"; err="$(cat "$H185_F/err")"
+}
+
+describe "HARNESS-185 premise: the made files, and a commit the check refuses"
+
+assert_eq "HARNESS-185 premise: the damaged files, each short of the docs rule or of every test rule" \
+  "$H185_FACTS" "$(h185_facts zero notest nomanifest)"
+git -C "$FIX" checkout -q -f main 2>/dev/null
+printf '{\n  "name": "fixture",\n  "dependencies": {\n    "left-pad": "1.0.0"\n  },\n  "devDependencies": {\n  }\n}\n' > "$FIX/package.json"
+commit_all "HARNESS-185: one production dependency"
+manifest_story RED package.json '{
+  "name": "fixture",
+  "dependencies": {
+    "left-pad": "1.0.0",
+    "right-pad": "1.0.0"
+  },
+  "devDependencies": {
+  }
+}
+'
+H185_SHA="$(git -C "$FIX" rev-parse --short HEAD~1)"
+h185_run moved
+assert_eq "HARNESS-185 premise: with a whole paths.conf the run exits 1 and names the commit that added the dependency, once" \
+  "exit 1, 1 line" "exit $rc, $(awk -v s="FAIL  story T-1: commit $H185_SHA changed 'package.json' outside the test-dependency block" \
+    'index($0, s) == 1 { n++ } END { print n + 0 }' <<< "$out") line"
+
+describe "HARNESS-185 AC-2: with a damaged paths.conf the run stops at the diff, and says why"
+
+while IFS='|' read -r _n _what; do
+  h185_run "$_n"
+  assert_eq "HARNESS-185 AC-2: $_what: exit 1, nothing on stderr, and the last line gives the reason" \
+    "exit 1, stderr [], last line:
+FAIL  cannot judge the diff: $H185_WHY" \
+    "exit $rc, stderr [$err], last line:
+$(awk '{ l = $0 } END { print l }' "$H185_F/out")"
+  assert_eq "HARNESS-185 AC-2: $_what: that is the run's one FAIL line, so nothing was judged by wrong categories" \
+    "FAIL  cannot judge the diff: $H185_WHY" "$(awk '/^FAIL/' "$H185_F/out")"
+done <<'EOF_KINDS'
+missing|the file missing
+zero|zero bytes
+notest|without its test rules
+nomanifest|cut before the first manifest rule
+EOF_KINDS
+git -C "$FIX" checkout -q -f main 2>/dev/null
+
 assert_eq "HARNESS-107 AC-4: the exit trap in force at the end of the suite removes every temp path the suite makes" \
   "trap -- 'rm -rf \"\$FIX\" \"\${KB:-}\" \"\${K_NS_COPY:-}\" \"\${K_DECOY:-}\" \"\${H130F:-}\"' EXIT" "$(trap -p EXIT)"
 
