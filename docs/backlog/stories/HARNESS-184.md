@@ -5,7 +5,7 @@ slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -343,6 +343,9 @@ name, below the table.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Not run yet; each dispatch records what it resolved to.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its four attested runs: all `fresh`, exit 0, none run again.
+- DIFF-REVIEW round 1 (2026-12-30): `lead-po` on `opus` by the user's request, planned on `fable`; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship, with one Should fix taken as R-1.
+  Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught.
+- RED, return R-1 (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). Four attested runs `fresh`, exit 0. R-1 was adjudicated by the diff review, which ran on `opus` at the user's request.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-8).
 
 ## Out of scope
@@ -365,12 +368,12 @@ name, below the table.
 
 All at integration level: each guard runs whole, as a person or a workflow runs
 it, in a small repository made once per suite. The same block stands at the end of
-`sigpipe.test.sh` and of `grep-count.test.sh`, 42 assertions in each. What differs
+`sigpipe.test.sh` and of `grep-count.test.sh`, 45 assertions in each. What differs
 is the guard's name, the script with the finding, and the finding and census lines.
 
 | Criterion | Cases (per suite) | Assertions |
 |---|---|---|
-| AC-1 | the seven damaged files with no argument; zero bytes with `scripts/probes` | 8 x 3 = 24 |
+| AC-1 | the seven damaged files with no argument; zero bytes with `scripts/probes`; `afterharness`, the guard called by absolute path from a folder that holds a whole file (R-1) | 9 x 3 = 27 |
 | AC-2 | the whole file without `harness` rules, no argument | 3 |
 | AC-3 | shipped, CRLF, docs rule above the `test` rules, no argument; `.claude/harness` as argument, a folder with no shell file | 4 x 3 = 12 |
 | premises | what each damaged and each whole file holds; the file on disk in every run | 3 |
@@ -387,6 +390,7 @@ stderr, line ends included, from two files.
 | `rules_whole`, not the count | `afterharness` (1 file scanned today); `zero` with an argument | `some harness, docs rule gone` |
 | the count, not `rules_whole` | `noharness` | `no harness, all test, docs rule last` |
 | `$#` | `.claude/harness` as argument | 0 files, exit 0 |
+| the guard's own tree's file, not the caller's | `afterharness`, started elsewhere (R-1) | the mutation in R-1: read from there, the guard answers `scanned 1`, exit 0 |
 
 *Consumer projects.* The files are made from the project's own `paths.conf` by
 content, with the docs rule moved last. The premise does not say which `test` rules
@@ -395,6 +399,15 @@ R-1. `sigpipe.test.sh` 544 and `grep-count.test.sh` 288, the failure detail, dro
 only the census line now.
 
 ## Handoff: RED -> GREEN
+
+*Note, 2026-12-30, after R-1.* This section records the first RED. R-1 added one
+case, 3 assertions, to each suite, so three things below no longer hold: the
+totals to reach are now `sigpipe` 136 and `grep-count` 83 (`floors` stays 9); the
+floors are 136 and 83; the new block is 45 assertions, 18 of them passed on
+arrival, the 3 new ones earned under `## Regressions`. The recorded runs, and the
+DV totals in 6, are of the suites before R-1. By the assertions, not run: DV-1
+would now fail 20 per suite, the 3 new ones among them, and DV-3 the same 54 and
+39, with 3 more passes.
 
 **1. Commands.** One at a time in this worktree:
 
@@ -556,6 +569,120 @@ which are 41 and 26 older ones, 15 of the new block in each, and one
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (the guard reads its own tree's paths.conf)
+
+- **Adjudicated R-1:** `opus` (resolved claude-opus-5-6), 2026-12-30, diff review round 1, finding 1; planned on `fable`, run on `opus` by the user's override
+- **What was wrong:** a case is missing, no assertion is wrong. Every case starts the guard from its tree's root, where `$HARNESS_DIR/paths.conf` and the relative `.claude/harness/paths.conf` name one file, so no test fails when the guard reads the caller's file instead of its own.
+- **How it was found:** by the diff review, which made that replacement in both guards and saw both whole suites stay green. The shipped code is right; no criterion, C-2, C-3 or C-4 is in question.
+- **What it should assert:** a guard started by absolute path from another folder that holds a whole `.claude/harness/paths.conf`, while its own is cut after the first `harness` rule, gives AC-1's answer.
+- **What the test asserts now:** the case the line above asks for, one per suite and 3 assertions each: `h184_case "AC-1: cut after the first harness rule, started from a folder with a whole one"`. Exit 2, stdout empty, stderr AC-1's line. `h184_case` takes an optional start folder, `H184_FROM`; unset, it runs as before, so no older case changed. Floors: `sigpipe` 133 -> 136, `grep-count` 80 -> 83.
+- **What earns it:** one mutation per guard, each in its own clone with these tests committed there. Exactly the 3 new assertions fail and every older one passes. The mutated guard scans 1 file and answers "clean", so it did find a whole file in the folder it was started from; no premise is needed for that. Both restored byte for byte, `mutate.sh --check` clean.
+
+    === mutate: scripts/check-sigpipe.sh (1 line(s) changed by s|^rules_whole "\$HARNESS_DIR/|rules_whole ".claude/harness/|) ===
+      368 - rules_whole "$HARNESS_DIR/paths.conf" \
+      368 + rules_whole ".claude/harness/paths.conf" \
+    FAIL HARNESS-184 AC-1: cut after the first harness rule, started from a folder with a whole one: exits 2
+         expected: 2
+         actual:   0
+    FAIL HARNESS-184 AC-1: cut after the first harness rule, started from a folder with a whole one: stdout, whole
+         expected: <end>
+         actual:   check-sigpipe: scanned 1 shell file(s), 0 with pipefail, 0 finding(s)
+         <end>
+    FAIL HARNESS-184 AC-1: cut after the first harness rule, started from a folder with a whole one: stderr, whole
+         expected: check-sigpipe: cannot judge: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+         <end>
+         actual:   <end>
+    sigpipe: 133 passed, 3 failed
+    === mutate: command exited 1; restored (verified byte-for-byte ...) ===
+
+    === mutate: scripts/check-grep-count.sh (1 line(s) changed by s|^rules_whole "\$HARNESS_DIR/|rules_whole ".claude/harness/|) ===
+      325 - rules_whole "$HARNESS_DIR/paths.conf" \
+      325 + rules_whole ".claude/harness/paths.conf" \
+    FAIL HARNESS-184 AC-1: cut after the first harness rule, started from a folder with a whole one: exits 2
+         expected: 2
+         actual:   0
+    FAIL HARNESS-184 AC-1: cut after the first harness rule, started from a folder with a whole one: stdout, whole
+         expected: <end>
+         actual:   check-grep-count: scanned 1 shell file(s), 0 finding(s)
+         <end>
+    FAIL HARNESS-184 AC-1: cut after the first harness rule, started from a folder with a whole one: stderr, whole
+         expected: check-grep-count: cannot judge: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+         <end>
+         actual:   <end>
+    grep-count: 80 passed, 3 failed
+    === mutate: command exited 1; restored (verified byte-for-byte ...) ===
+
+- **Consumer project:** the block alone, in a clone holding fantasy-world-builder's `paths.conf`: 45 passed, 0 failed, in both suites.
+- **Source:** untouched by this return, so GREEN has nothing to build. Model: `test-developer` on `opus`, resolved Opus 5.6 (`claude-opus-5-6`). The whole suites on the unchanged guards, Windows, local:
+
+    tree 761da1ab2ef80c21d7feb2cecd88178a921e074c, every exit 0
+    sigpipe: 136 passed, 0 failed      134s  last: 1 harness suite(s) passed.  .claude/state/attest-logs/20261230T072222Z.10558.log
+    grep-count: 83 passed, 0 failed     50s  last: 1 harness suite(s) passed.  .claude/state/attest-logs/20261230T072437Z.24971.log
+    floors: 9 passed, 0 failed           4s  last: 1 harness suite(s) passed.  .claude/state/attest-logs/20261230T072528Z.28883.log
+    gates.sh --fast                      1s  last: All required gates passed (0 ran, 5 unconfigured, 0 known).  .claude/state/attest-logs/20261230T072534Z.29262.log
+
+## Diff review
+
+### Round 1 (2026-12-30)
+
+**Reviewer:** `lead-po` on `opus`, by explicit override of the `fable` row (the user asked for Opus 5.6). Resolved Opus 5.6 (`claude-opus-5-6`).
+
+**Reviewed:** the whole diff against `origin/main`. Scripts and tests are as of `611e8a4`; `a9934fe`, committed during the review, changes only the story file. I also read `lib.sh` (`rules_whole`, `harness_shell_files`, `classify_stdin`), `classify.sh`, `selftest.sh --ci`, the relevant parts of `refresh-harness.sh`, the `boundaries.yml` steps of fantasy-world-builder and manga-translator, and every mention of the two guards outside `docs/`.
+
+What this change does: The two tree guards now stop with exit 2 and one line on stderr when `paths.conf` is damaged, or when they are run with no argument and find no file at all. Before, both cases printed "0 findings" and exited 0. With a whole file they answer as before.
+
+**What I ran** (clones only, under `C:\Users\ryanc\AppData\Local\Temp\claude\s\034681211236\scratchpad\h184-review\`):
+
+- *Whole suites on Linux* (WSL Ubuntu, bash 5.2.21): `grep-count` 80 passed and `sigpipe` 133 passed, 0 failed, on this branch with both gawk 5.2.1 and mawk 1.3.4.
+- *Whole suites in the consumers:* four clones, each refreshed with the real `refresh-harness.sh` and keeping its own `paths.conf`. All gave 80 and 133 passed, 0 failed: clean_calendar and trump-crime-family with gawk, fantasy-world-builder and manga-translator with mawk. `floors` gave 9 passed in the two where I ran it, clean_calendar and fantasy-world-builder. So the pinned census of 4 files, 3 with pipefail, holds in all four.
+- *Both real guards on those four refreshed trees* (Git Bash): 70, 77, 71 and 70 files scanned, 0 findings, exit 0. Neither new check stops a consumer.
+- *Call styles, both guards, in a small repository:* all of these report the finding and exit 1:
+  - from another directory, from `scripts/`, through `../`, and in a linked worktree;
+  - with `CLAUDE_PROJECT_DIR`, `HARNESS_DIR` or `HARNESS_ROOT` pointing elsewhere;
+  - under `bash -e`, `-eu`, `--posix`, `-O extglob`, `-O nocasematch`, `POSIXLY_CORRECT` and `sh`;
+  - with `--`, and with two arguments of which one matches nothing.
+
+  The fixed path in the message is true in each: the guard always reads its own tree's file.
+- *A tree git cannot list:* a bad `GIT_DIR` and a `safe.directory` refusal (both guards), and a copy without `.git` (`check-grep-count.sh`), give exit 2 with the second message. A shallow clone, also with a sparse checkout that keeps `scripts` and `.claude`, still reports its finding (`check-sigpipe.sh`). I found no case where 0 files with no argument was a right answer.
+- *A `lib.sh` from before release 198 beside the new guard:* exit 2. Stderr first says `rules_whole: command not found`, then blames `paths.conf`. It refuses, which is the safe side. A completed refresh cannot leave this state, and one interrupted after the hooks were copied leaves the harmless opposite, so it is not a finding.
+- *Callers:* `selftest.sh --ci` and both workflows read only zero or not zero. Nothing outside the two guards' own suites parses the census. The stubs in `selftest.test.sh` are unaffected.
+
+**Should fix**
+
+1. **No test checks that the guard reads its own tree's `paths.conf`** (`.claude/tests/sigpipe.test.sh`, `.claude/tests/grep-count.test.sh`, `h184_case`)
+   - **What this is:** The new check reads `$HARNESS_DIR/paths.conf`, the file of the tree the guard stands in. Every test starts the guard from that tree's root, where the relative path `.claude/harness/paths.conf` names the same file.
+   - **Problem:** I replaced `$HARNESS_DIR/` with `.claude/harness/` in both guards and both whole suites stayed green (80 and 133 passed). With that change, a guard whose own `paths.conf` is cut after the first `harness` rule, started from another repository with a whole file, answers `scanned 1 shell file(s) ... 0 finding(s)`, exit 0. The shipped code answers correctly there, exit 2.
+   - **Fix:** In each suite add one case that runs the guard by absolute path, with the `afterharness` file, from another folder that holds a whole `.claude/harness/paths.conf`, and expects AC-1's answer. Paths: `.claude/tests/sigpipe.test.sh`, `.claude/tests/grep-count.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`. Earn it with the replacement above.
+   - **If we skip it:** Nothing is wrong today, and every caller I found starts from the root. A later edit to that line could bring the silent pass back for a run from elsewhere, with every test green.
+   - **Route:** RED
+
+**Nice to have**
+
+2. **Without `lib.sh` the guards exit 1, which their header calls "a finding"** (`scripts/check-sigpipe.sh:93`, `scripts/check-grep-count.sh:97`)
+   - **What this is:** The line that loads the shared functions. The new header says 1 is a finding and 2 is "could not judge".
+   - **Problem:** With `.claude/hooks/lib.sh` missing, both guards print `HARNESS_DIR: unbound variable` and exit 1. `CDPATH=.` in the environment gives the same result, through a wrong root path. This is already better than before: release 198 without `lib.sh` printed "0 findings" and exited 0.
+   - **Fix:** Move `cannot` above the load and end that line with `|| cannot 'cannot load .claude/hooks/lib.sh'`, in `scripts/check-sigpipe.sh` and `scripts/check-grep-count.sh`. `classify.sh` already guards its load this way.
+   - **If we skip it:** The step still fails, as it should. Only the status and the wording are less clear.
+   - **Route:** GATES
+
+3. **With an argument, a tree git cannot list still passes** (`scripts/check-sigpipe.sh:375`, `scripts/check-grep-count.sh:332`)
+   - **What this is:** The count check applies only when no argument is given, because a folder without harness scripts may rightly give 0 (AC-3).
+   - **Problem:** `check-sigpipe.sh scripts` in a tree git refuses to read (`safe.directory`) prints `scanned 0 shell file(s) ... 0 finding(s)`, exit 0. So do a mistyped folder (`scripst`), an empty argument and `--help`. This was so before the change, and the contract keeps it on purpose. Of these, C-3 does not mention the git case.
+   - **Fix:** One sentence in both headers, `scripts/check-sigpipe.sh` and `scripts/check-grep-count.sh`: with an argument, 0 files can also mean a mistyped path or a tree git cannot list. AC-3 stays as it is.
+   - **If we skip it:** Only a person who passes a path by hand can be misled. No workflow or script does; only the suites pass one.
+   - **Route:** GATES
+
+**Records:** I found no false statement in the comments, the headers or the story. The line numbers in the GREEN record match, DV-1 to DV-3 now carry their results, and the test block is the same in both suites apart from the guard's name, its sample line and its expected output.
+
+Not checked: bash 3.2, macOS and BSD tools were judged by reading only, and I saw nothing there that would break; there was no real CI run and no full self-test; the consumer suites ran on Linux, not on Git Bash; the consumers were taken at their currently checked-out story branches, not their `main`.
+
+Verdict: Ship.
+
+**Outcome, orchestrator (2026-12-30).** Finding 1 is taken as routed: return R-1.
+Findings 2 and 3, both Nice to have, are declined here and stand in `## Notes`
+as F-1 and F-2: neither lets a wrong answer through where a workflow or script
+runs the guards.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -658,6 +785,9 @@ Contract, and every mechanism it names held.
 
 **GATES record (2026-12-30).**
 
-- GATES (2026-12-30): GREEN's full gate run stands, tree e558b3deb251; not run again.
-- DV-1, DV-2 and DV-3 all done, each with exactly the result the handoff predicts. They are the only mutations of this story.
+- GATES (2026-12-30): GREEN's full gate run stands, tree e558b3deb251; not run again. After R-1 the full run was made again: see `## Gate results`.
+- DV-1, DV-2 and DV-3 all done, each with exactly the result the handoff predicts. With the two of R-1, one per guard, they are the only mutations of this story.
 - Self-test left to CI at GATES → REVIEW (2026-12-30): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- F-1, a proposal only (diff review round 1, finding 2): with `lib.sh` missing both guards exit 1, which their header calls a finding, and print `HARNESS_DIR: unbound variable`. `cannot` above the load would make it exit 2 with a reason.
+- F-2, a proposal only (finding 3): with a path argument, a mistyped folder or a tree git cannot list still answers `scanned 0`, exit 0. AC-3 keeps 0 legal there; one sentence in both headers would say so.
+- Return R-1 (2026-12-30): GREEN was a no-op, checked by the orchestrator: no production file moved, and `sigpipe` (136) and `grep-count` (83) pass in the attested runs on this tree. No feature-developer was dispatched.

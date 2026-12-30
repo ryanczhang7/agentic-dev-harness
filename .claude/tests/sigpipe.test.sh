@@ -1447,13 +1447,15 @@ h184_facts() {
 # One run of the guard with that file in place. Stdout and stderr apart and
 # whole, line ends included; `<end>` stands after the last byte of each.
 # H184_READ gains a name when the file was another one after the run.
+# With H184_FROM set, the run starts in that folder, the guard by absolute path.
 H184_READ=""
+H184_FROM=""
 h184_case() {
   local what="HARNESS-184 $1" n="$2" rc="$3" out="$4" err="$5" got
   shift 5
   rm -f "$H184_D/$H184_PC"
   [ "$n" = missing ] || cp "$H184_F/$n" "$H184_D/$H184_PC"
-  ( cd "$H184_D" && bash "scripts/$H184_G.sh" "$@" ) > "$H184_W/out" 2> "$H184_W/err" < /dev/null
+  ( cd "${H184_FROM:-$H184_D}" && bash "${H184_FROM:+$H184_D/}scripts/$H184_G.sh" "$@" ) > "$H184_W/out" 2> "$H184_W/err" < /dev/null
   got=$?
   assert_eq "$what: exits $rc" "$rc" "$got"
   assert_eq "$what: stdout, whole" "$out<end>" "$(cat "$H184_W/out"; printf '<end>')"
@@ -1495,6 +1497,13 @@ notest|without its test rules
 insidelast|cut inside its last rule
 EOF_KINDS
 h184_case "AC-1: zero bytes, the script's folder as argument" zero 2 "" "$H184_WHY" scripts/probes
+# The caller's folder holds a whole file under the same relative path, and the
+# guard must judge by its own tree's. Read from there, it would answer "clean".
+H184_FROM="$H184_W/elsewhere"
+mkdir -p "$H184_FROM/${H184_PC%/*}"
+cp "$H184_F/shipped" "$H184_FROM/$H184_PC"
+h184_case "AC-1: cut after the first harness rule, started from a folder with a whole one" afterharness 2 "" "$H184_WHY"
+H184_FROM=""
 
 describe "HARNESS-184 AC-2: a whole paths.conf without any harness rule: a scan of nothing is refused"
 
