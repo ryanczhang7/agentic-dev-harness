@@ -273,6 +273,13 @@ if [ -n "$SKIPS" ]; then
   done <<< "$SKIPS"
 fi
 
+# The recorded tree hash and the `covers` check read every path by category
+# (HARNESS-185). --list and --audit read neither.
+if [ "$LIST" = 0 ] && [ "$AUDIT" = 0 ]; then
+  rules_whole "$HARNESS_DIR/paths.conf" \
+    || { printf 'gates: refusing to run. %s\n' '.claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`' >&2; exit 2; }
+fi
+
 # IS THE TREE THE CODE? (HARNESS-030) Everything below judges the working tree
 # and records the verdict as evidence. mutate.sh puts its file back on every path
 # it can still run code on, but a kill is a path where it cannot, and a failed

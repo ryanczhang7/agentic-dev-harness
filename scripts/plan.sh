@@ -31,6 +31,12 @@ STORIES="$ROOT/docs/backlog/stories"
 
 die() { printf 'plan: %s\n' "$1" >&2; exit 2; }
 
+# need_rules   Before anything that asks what a path is (HARNESS-185).
+need_rules() {
+  rules_whole "$HARNESS_DIR/paths.conf" \
+    || die 'cannot plan the models: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
+}
+
 story_file() {
   local f="$STORIES/$1.md"
   [ -f "$f" ] || die "no story at docs/backlog/stories/$1.md"
@@ -189,6 +195,7 @@ contract_unenforced() { # <file>
 
 cmd_models() {
   local file id; id="$1"; file="$(story_file "$id")" || exit $?
+  need_rules
   local type contract_has=0 unenforced=0
   type="$(frontmatter_value "$file" type)"; [ -n "$type" ] || type=feature
   section "$file" "Contract" | has_content && contract_has=1
@@ -348,6 +355,7 @@ cmd_next() {
 cmd_both() {
   local id="$1" nxt cmd why
   nxt="$(cmd_next "$id")" || exit $?
+  need_rules
   cmd="$(printf '%s' "$nxt" | cut -f1)"; why="$(printf '%s' "$nxt" | cut -f2-)"
   printf 'Story %s\n\n' "$id"
   case "$cmd" in
@@ -410,6 +418,7 @@ cmd_both() {
 cmd_write() {
   local id="$1" file
   file="$(story_file "$id")" || exit $?
+  need_rules
 
   local tmp="$ROOT/.claude/state/plan-write.$$.md"
   mkdir -p "$ROOT/.claude/state"

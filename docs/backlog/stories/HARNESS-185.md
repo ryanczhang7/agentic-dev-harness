@@ -5,7 +5,7 @@ slug: classify-sh-check-boundaries-sh-gates-sh
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-185-classify-sh-check-boundaries-sh-gates-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/classify.sh, scripts/check-boundaries.sh, scripts/gates.sh, scripts/plan.sh, scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/gates.test.sh, .claude/tests/plan.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -414,6 +414,7 @@ name, below the table.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3, C-4 or C-5 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Each dispatch is recorded below.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its nine attested runs: all `fresh`, none run again; the 87 failures in the logs are the ones the handoff names.
+- GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its eleven attested runs: all `fresh`, exit 0, none run again.
 - Oracle partition, for the RED brief: all six criteria mechanical (Contract C-9).
 ## Out of scope
 
@@ -660,10 +661,21 @@ say which assertion holds each of C-2's three calls in `plan.sh`.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-30T23:09:16Z
+    commit: 428c7b8 (working tree had uncommitted changes)
+    tree:   2f647a7a499b1b8e47c38ebe67fe965841ca6726
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -742,3 +754,38 @@ the recommended answer; an answer the other way changes the criteria before RED.
 
 All three were put to the user in chat (2026-12-30) with what they mean; the user
 started the story without changing any, so all three stand as assumed.
+
+**GREEN record (2026-12-30).** C-2, C-3, C-7 and the `VERSION` line (`200
+(2026-12-30)`) were built as written, in the seven files of C-1; no difference from
+C-2. `git diff --numstat`: `gates.sh` 7/0, `check-boundaries.sh` 7/0,
+`classify.sh` 8/0, `plan.sh` 9/0, each guard 4/2, `VERSION` 1/1. C-7's sentence and
+the `EXIT STATUS` paragraph are only wrapped to the header's width.
+
+All runs through `scripts/attest.sh`, one at a time, on tree
+`560b0102bc014c050d213d9fe699a4319b9938dc`; logs under `.claude/state/attest-logs/`.
+
+| Run | Passed, failed | `exit:`, `duration:` | Log |
+|---|---|---|---|
+| classify | 107, 0 | 0, 27s | `20261230T222050Z.1622.log` |
+| grep-count | 88, 0 | 0, 56s | `20261230T222118Z.3315.log` |
+| floors | 9, 0 | 0, 4s | `20261230T222215Z.7229.log` |
+| sigpipe | 141, 0 | 0, 157s | `20261230T222221Z.7604.log` |
+| plan | 367, 0 | 0, 476s | `20261230T222459Z.17058.log` |
+| gates | 1288, 0 | 0, 419s | `20261230T223255Z.51923.log` |
+| boundaries | 829, 0 | 0, 970s | `20261230T223956Z.82531.log` |
+| selftest-needed | 2053, 0 | 0, 408s | `20261230T225607Z.137791.log` |
+| phase | 286, 0 | 0, 268s | `20261230T230256Z.158473.log` |
+| refresh | 226, 0 | 0, 108s | `20261230T230726Z.176932.log` |
+| full `gates.sh` | 0 ran, 7 unconfigured | 0, 1s | `20261230T230915Z.182831.log` |
+
+*By hand, in a throwaway clone, against a clone of the RED commit:* on a zero-byte
+`paths.conf`, `classify.sh --help` and `classify.sh --bogus` print the same bytes as
+before, exit 2; `gates.sh -h` (68 lines) and `plan.sh --help` (6 lines) print the
+same bytes as before, exit 0, with the whole file. Both guards over the real tree:
+70 files, 0 findings. This branch against `main` with the real `paths.conf` cut at
+its first `manifest` rule, missing, and empty: exit 1, AC-2's line last.
+
+*Not checked:* DV-1 to DV-3 (GATES owns them), bash 3.2, macOS, Linux, CI, and the
+suites not in the table. The full gate run ran no gate, since none is configured
+here: the suites above are the evidence, not that pass.
+Model: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
