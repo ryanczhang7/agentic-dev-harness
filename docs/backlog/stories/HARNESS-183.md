@@ -5,7 +5,7 @@ slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -438,6 +438,9 @@ name, below the table.
 - DIFF-REVIEW is planned to run on `opus` too, by the same choice of the user's and against the table's `fable`. Not run yet: the orchestrator records the dispatch, its resolved model and its success condition here when it runs. The REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its seven attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its seven attested runs: all `fresh`, exit 0, none run again.
+- DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by the user's override, planned on `fable`; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: fix 1 first.
+  Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught.
+- RED, return R-1 (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). Both attested runs `fresh`, exit 0.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -670,6 +673,126 @@ measured failures, since that mutation puts the same defect back.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+### R-1 (what the cut-before-manifest file holds)
+
+- **Adjudicated R-1:** `opus` (resolved claude-opus-5-6), 2026-12-29, diff review round 1, finding 1; planned on `fable`, run on `opus` by the user's override
+- **What was wrong:** the AC-2 premise "what each damaged file holds" in `proven-tree.test.sh` expects the file cut before its first `manifest` rule to hold `all test` rules. That is true only where no `test` rule stands below the `manifest` rules; fantasy-world-builder has five there and manga-translator one, so the suite fails in both on their next refresh (C-8).
+- **How it was found:** by the diff review, running the suite with each project's own `paths.conf`. The orchestrator read both files and confirmed a `test` rule below the first `manifest` rule in each. The scripts are right; no criterion, C-2, C-3 or C-4 is in question.
+- **What it should assert:** for that one file, that no `manifest` rule and at least one `test` rule is left.
+- **What it asserts now:** `beforemanifest: no manifest, at least one test, docs rule gone, cut at [manifest]`. `h183_facts` gets the file's name and says `at least one test` for that file when a `test` rule is left, `no test` when none is. The other seven files' expected texts are unchanged, and so are the 249 assertions and the floor. Test Developer on `opus`, resolved Opus 5.6 (`claude-opus-5-6`), 2026-12-29. All runs below: Windows, Git Bash, local, each in its own clone.
+- **Before the edit,** the suite as committed at `a80648e`, with fantasy-world-builder's `paths.conf` in place:
+
+    FAIL HARNESS-183 AC-2 premise: what each damaged file holds
+         expected: zero: no manifest, no test, docs rule gone, 0 bytes
+         beforemanifest: no manifest, all test, docs rule gone, cut at [manifest]
+         utf16: no manifest, no test, docs rule gone, NULs
+         notest: all manifest, no test, docs rule last
+         insidelast: all manifest, all test, docs rule gone, ends in [docs | **/*.m] and no newline
+         actual:   zero: no manifest, no test, docs rule gone, 0 bytes
+         beforemanifest: no manifest, some test, docs rule gone, cut at [manifest]
+         utf16: no manifest, no test, docs rule gone, NULs
+         notest: all manifest, no test, docs rule last
+         insidelast: all manifest, all test, docs rule gone, ends in [docs | **/*.m] and no newline
+    proven-tree: 248 passed, 1 failed
+
+- **After the edit:** the shipped file, fantasy-world-builder's and manga-translator's, the same answer from each:
+
+    shipped
+    proven-tree: 249 passed, 0 failed
+    assertion floors: all 1 suite(s) met their declared floor (249 assertions executed, 249 declared).
+    fantasy-world-builder
+    proven-tree: 249 passed, 0 failed
+    assertion floors: all 1 suite(s) met their declared floor (249 assertions executed, 249 declared).
+    manga-translator
+    proven-tree: 249 passed, 0 failed
+    assertion floors: all 1 suite(s) met their declared floor (249 assertions executed, 249 declared).
+
+- **Probe:** one mutation of the shipped `paths.conf` that moves every `test` rule below the last `manifest` rule, so the cut file holds none. This assertion fails and no other: the rules still classify the same paths the same way, and the cut file is refused for its missing docs rule either way.
+
+    bash scripts/mutate.sh .claude/harness/paths.conf '/^test |/{H;d;}; /^manifest | Cargo\.lock/G' -- bash scripts/selftest.sh proven-tree
+
+    FAIL HARNESS-183 AC-2 premise: what each damaged file holds
+         expected: zero: no manifest, no test, docs rule gone, 0 bytes
+         beforemanifest: no manifest, at least one test, docs rule gone, cut at [manifest]
+         utf16: no manifest, no test, docs rule gone, NULs
+         notest: all manifest, no test, docs rule last
+         insidelast: all manifest, all test, docs rule gone, ends in [docs | **/*.m] and no newline
+         actual:   zero: no manifest, no test, docs rule gone, 0 bytes
+         beforemanifest: no manifest, no test, docs rule gone, cut at [manifest]
+         utf16: no manifest, no test, docs rule gone, NULs
+         notest: all manifest, no test, docs rule last
+         insidelast: all manifest, all test, docs rule gone, ends in [docs | **/*.m] and no newline
+    proven-tree: 248 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against <clone>/.claude/state/mutations/.claude_harness_paths.conf.20261230T041539Z.659.bak) ===
+
+- **GREEN is a no-op:** the only file changed outside this story is `.claude/tests/proven-tree.test.sh`.
+
+## Diff review
+
+### Round 1 (2026-12-29)
+
+**Model:** `lead-po` on `opus` by explicit override (the row plans `fable`); resolved Opus 5.6 (`claude-opus-5-6`). Reviewed 2026-12-29: `git diff origin/main` at `a80648e`, base `8fdfd7f`, plus the uncommitted note in the story.
+
+What this change does: `selftest-needed.sh` and `proven-tree.sh` now treat a `paths.conf` that is empty or cut short like a missing one. They run everything and say why, instead of answering `skip` or `proven`. The check (`rules_whole`) moves from the phase guard to `lib.sh` so all three share it. Doctor and the README now give a restore command that works when the damaged copy is staged.
+
+**What I ran.** All of it was in clones outside the worktree, deleted since.
+
+- *Linux (WSL, bash 5.2), once with gawk and once with mawk, 0 failed:* `proven-tree` 249, `settings` 116, `doctor` 328, `selftest-needed` 2107, `phase-guard` 598.
+- *Consumers' own rules:* `proven-tree`, `selftest-needed` and `doctor` with the real `paths.conf` of clean_calendar, fantasy-world-builder, manga-translator and trump-crime-family (gawk). Two runs failed; see finding 1.
+- *Git Bash, by hand:*
+  - `selftest-needed.sh` in all four modes with a whole file and with a `lib.sh` from release 197. With a zero-byte file, and with a directory in the file's place, no option only. The zero-byte case also under `bash -e` and `-eu -o pipefail`. Each answered in the safe direction, exit status as in C-3.
+  - `rules_whole` on a whole file with a Latin-1 byte in a comment: still whole.
+- *`selftest.sh --ci` and `--changed`* on a branch that commits a zero-byte `paths.conf`, with one stub suite. Both ran every suite, and the backticks and `|` in the reason printed unchanged. With release 197's script, `--ci` skipped the suites and exited 0, so the defect is real and closed.
+- *The guard from 197 with the new `lib.sh`:* a docs write is allowed as before.
+- *The restore command:*
+
+| Where | Result |
+|---|---|
+| root, damage staged | restores 9370 bytes |
+| linked worktree, damage staged | restores 9370 bytes |
+| subdirectory | git says the path matches nothing; the old command has the same limit, since the path is relative to the root |
+| repository with no commit yet | `invalid reference: HEAD`; doctor's "or add the missing rule" is the way out there |
+
+**Read, nothing found:**
+
+- *Callers.* `selftest.sh`, both workflows, `procedure.md`, `complete-story.md`. None parses the reason. `--floors` exit 1 means "go straight on" in the procedure, and the `--changed` run then judges every suite, so nothing is lost.
+- *Which file is read.* `RULES` and `classify_stdin` both take `HARNESS_DIR` as `lib.sh` sets it, so they read the same file.
+- *A refresh.* It replaces the whole hooks folder before the scripts and refuses mid-story, so it does not leave a mixed set behind by itself.
+- *Comments, headers and records.* I found no false statement except the one finding 1 names.
+
+**Must fix**
+
+1. **A new test fails in two of the projects that take this suite** (`.claude/tests/proven-tree.test.sh:714-719`, "HARNESS-183 AC-2 premise: what each damaged file holds")
+   - **What this is:** A check on the test's own made-up files. It expects the `paths.conf` cut before its first `manifest` rule to hold `all test` rules.
+   - **Problem:** That is true only when no `test` rule stands below the `manifest` rules. fantasy-world-builder (`test | stryker.config.*`, line 238) and manga-translator (`test | fixtures/**`, line 222) added theirs below. Moving the docs rule last does not change that. With either real file the suite gives `248 passed, 1 failed`:
+
+             expected: beforemanifest: no manifest, all test, docs rule gone, cut at [manifest]
+             actual:   beforemanifest: no manifest, some test, docs rule gone, cut at [manifest]
+
+     The script is right and every AC-2 and AC-3 answer passes there. Only this premise is wrong. C-8 asks for these suites to hold in consumers with the older layout.
+   - **Fix:** In `.claude/tests/proven-tree.test.sh`, have the premise ask of that one file only that a `test` rule is left, which is all the case needs. I tried it as three changed lines: pass the file's name to the awk in `h183_facts`, print `a test rule` for `beforemanifest` when `c["test"]` is not 0, and expect that text. Result: 249 passed, 0 failed with the shipped file and with both projects' files. The assertion count, and so the floor, does not change. The run above is the failure that shows the assertion can go red. Rerun the suite with those two files after the change.
+   - **If we skip it:** The next refresh of either project turns its CI red, because both run the full `selftest.sh` in `boundaries.yml`. The failure names a file that is not damaged.
+   - **Route:** RED
+
+**Nice to have**
+
+2. **With an older `lib.sh`, the refusal blames the wrong file** (`.claude/hooks/phase-guard.sh:138,211`)
+   - **What this is:** The guard's check that `lib.sh` loaded. It asks for `story_section` only, and now also needs `rules_whole` from that file.
+   - **Problem:** With release 197's `lib.sh` beside the new guard, every write in a story is refused with `could not load .claude/harness/paths.conf`, while doctor prints `ok` for both files. A refresh overwrites a project's own `lib.sh` fix, so a project that puts its old copy back lands here. It fails closed. `rules_whole: command not found` on stderr is the only true clue.
+   - **Fix:** In `.claude/hooks/phase-guard.sh`, ask for both names in that check: `declare -F story_section rules_whole`. Bash returns 1 when either is missing (checked on Git Bash's bash). The message then names `lib.sh`. The two scripts give the same wrong reason in that state, but they still answer `run` or `full`.
+   - **If we skip it:** Someone in that state repairs a file that is not broken. Nothing unsafe is allowed.
+   - **Route:** GATES
+
+For the orchestrator, if finding 1 goes back to RED, the record line to paste under `## Regressions`:
+
+- **Adjudicated R-1:** `opus` (resolved Opus 5.6), 2026-12-29, diff review round 1, finding 1.
+
+Finding 1 is a test-portability slip and does not say that a criterion, C-2, C-3 or C-4 is wrong, so it does not count against the PLANNED row's success condition.
+
+Not checked: bash 3.2 and macOS (by reading only, nothing found); a real push run or pull request on GitHub; an actual refresh of a consumer (I swapped in its `paths.conf` only); mawk with the consumers' files; the other suites, which CI runs. DV-1 to DV-3 were read, not repeated.
+
+Verdict: fix 1 first.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -822,4 +945,6 @@ are left to CI. Not checked: bash 3.2, macOS, Linux. F-3's stale comment in
 
 - GATES (2026-12-29): GREEN's full gate run stands, tree 6a1ef8a0ec91; not run again.
 - DV-1, DV-2 and DV-3 all done, each with exactly the failures the handoff predicts. They are the only mutations of this story.
-- Then: `selftest-needed.sh --where`, the diff review on `opus` (the user's choice, `## Model guidance`), and the pull request.
+- Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash (`--suites` answers all: lib.sh is read by every suite).
+- Return R-1 (2026-12-29): GREEN was a no-op, checked by the orchestrator: no production file moved and `proven-tree` passes, 249, in the attested run on this tree. No feature-developer was dispatched. The full gate run below `## Gate results` is the one made in GATES after it.
+- F-4, a proposal only (diff review round 1, finding 2, Nice to have, not taken here): with a `lib.sh` older than release 198 beside the new guard, a write is refused, as it should be, but the message blames `paths.conf`; asking `declare -F story_section rules_whole` in the guard's load check would name `lib.sh`.

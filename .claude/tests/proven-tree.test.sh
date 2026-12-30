@@ -678,11 +678,12 @@ H183_ROOT="$(cd "$H183_D" && pwd)"
 )
 # h183_facts <name>   What that file holds beside the shipped one, read by a
 # parser of the test's own: which of its rules, where the docs rule stands, and
-# what its bytes and its end are like.
+# what its bytes and its end are like. Of the file cut before its first `manifest`
+# rule it says only that a `test` rule is left: a project may hold more below it.
 h183_facts() {
   local f="$H183_F/$1"
-  printf '%s: %s' "$1" "$(LC_ALL=C awk -F'|' '
-    function w(k) { return (!c[k] ? "no " : c[k] == a[k] ? "all " : "some ") k }
+  printf '%s: %s' "$1" "$(LC_ALL=C awk -F'|' -v n="$1" '
+    function w(k) { return (!c[k] ? "no " : k == "test" && n == "beforemanifest" ? "at least one " : c[k] == a[k] ? "all " : "some ") k }
     FNR == 1 { part++ }
     { sub(/\r$/, "") } /^[ \t]*(#|$)/ || NF < 2 { next }
     { k = $1; g = $2; gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", g); if (k !~ /^[a-z]+$/) next }
@@ -712,7 +713,7 @@ h183_pt() {
 describe "HARNESS-183 premise: what the damaged and the whole files hold"
 
 assert_eq "HARNESS-183 AC-2 premise: what each damaged file holds" "zero: no manifest, no test, docs rule gone, 0 bytes
-beforemanifest: no manifest, all test, docs rule gone, cut at [manifest]
+beforemanifest: no manifest, at least one test, docs rule gone, cut at [manifest]
 utf16: no manifest, no test, docs rule gone, NULs
 notest: all manifest, no test, docs rule last
 insidelast: all manifest, all test, docs rule gone, ends in [docs | **/*.m] and no newline" \
