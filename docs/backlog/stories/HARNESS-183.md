@@ -4,8 +4,8 @@ title: selftest-needed.sh and proven-tree.sh must not trust a damaged paths.conf
 slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -435,12 +435,13 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit holds until 2026-12-30, 3am Chicago, and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that is planned for RED, GREEN and GATES, so a wrong call in C-2, C-3 or C-4 is less likely to be caught by a different reader.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
-- DIFF-REVIEW is planned to run on `opus` too, by the same choice of the user's and against the table's `fable`. Not run yet: the orchestrator records the dispatch, its resolved model and its success condition here when it runs. The REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
+- DIFF-REVIEW is planned to run on `opus` too, by the same choice of the user's and against the table's `fable`. Its two rounds are recorded below. The REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its seven attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its seven attested runs: all `fresh`, exit 0, none run again.
 - DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by the user's override, planned on `fable`; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: fix 1 first.
   Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught.
 - RED, return R-1 (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). Both attested runs `fresh`, exit 0.
+- DIFF-REVIEW round 2 (2026-12-29): `lead-po` on `opus`, the same override; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -793,6 +794,46 @@ Not checked: bash 3.2 and macOS (by reading only, nothing found); a real push ru
 
 Verdict: fix 1 first.
 
+### Round 2 (2026-12-29)
+
+**Model:** `lead-po` on `opus` by explicit override (the row plans `fable`); resolved Opus 5.6 (`claude-opus-5-6`). Reviewed 2026-12-29: the fix, `git diff a80648e HEAD` at `74bd4a8`, plus the two uncommitted lines in the story's Notes. Then `git diff origin/main` once more, base `8fdfd7f`.
+
+What this change does: `selftest-needed.sh` and `proven-tree.sh` treat an empty or cut `paths.conf` like a missing one, and the restore command works when the damage is staged. The fix since round 1 changes one test premise. For the file cut before its first `manifest` rule, `h183_facts` now says `at least one test`, so a project may keep `test` rules below its `manifest` rules. No production file moved.
+
+**What I ran.** All in clones outside the worktree, deleted since.
+
+- *Linux (WSL, bash 5.2) with mawk 1.3.4 as `awk`, at `74bd4a8`, each project's own `paths.conf` swapped in, 0 failed:*
+
+| `paths.conf` of | `proven-tree` | `doctor` | `selftest-needed` | `settings` |
+|---|---|---|---|---|
+| this repository | 249 | round 1 | round 1 | round 1 |
+| fantasy-world-builder | 249 | 328 | 2107 | not run |
+| manga-translator | 249 | 328 | 2107 | not run |
+| clean_calendar | 249 | 328 | 2107 | 116 |
+| trump-crime-family | 249 | 328 | 2107 | not run |
+
+  This closes round 1's gap, mawk with the consumers' files, for these three suites. `settings` does not depend on that file.
+- *Does `h183_facts` still tell a wrong fixture from a right one?* I took the function out of the committed suite and gave it wrong files (Git Bash, with the shipped rules and fantasy-world-builder's).
+  - *The file cut before `manifest`, six wrong versions:* one `manifest` rule kept; cut one line early; cut before the first `test` rule; only the first `test` rule left; nothing cut; docs rule kept. Each gives a line different from the expected one. "No manifest" plus "cut at [manifest]" fixes the place of the cut, so the looser word hides no wrong cut.
+  - *The other files, seven wrong versions:* `notest` with one `test` rule left; `insidelast` with a newline, and with nothing cut; `zero` with one byte; `utf16` and `crlf` not converted; `above` with a `test` rule missing and the docs rule last. Each differs too.
+  - `shipped` is the reference the others are compared with, so it can only be wrong in where its docs rule stands, which its line states.
+- *`check-boundaries.sh`* in a clone holding the story as it is now, with the phase set to REVIEW: exit 0. The R-1 record is accepted, the pasted output is found, and the gate record matches tree `10db4220cf02`. It prints one note, that R-1 names `opus` where the table plans `fable`; `## Model guidance` gives the reason.
+- *`attest.sh check -- bash scripts/selftest.sh proven-tree`* in the worktree: `fresh`, exit 0.
+
+**Read, nothing to fix:**
+
+- *The same assumption in the other new tests.* `selftest-needed.test.sh` has a like premise, `beforeharness: no harness, no test`. It needs every `test` rule to stand below the first `harness` rule, which is true in all six `paths.conf` files on this machine. The `doctor` cases state sizes and the last rule only. The new `phase-guard` cases use a zero-byte file. `settings` reads the README.
+- *R-1.* The counts are right: five `test` rules below the first `manifest` rule in fantasy-world-builder, one in manga-translator. So are the changed text, the 249 assertions and the unchanged floor. I did not repeat the probe.
+- *Notes.* F-4 and the GATES record are true. One line in `## Model guidance` is out of date: "DIFF-REVIEW is planned to run on `opus` too ... Not run yet". The round 1 line below it supersedes it, and nothing reads it.
+- *bash 3.2, by reading.* The fix adds one `-v` argument and one balanced condition inside the awk text. No new shell construct.
+- *The whole diff again.* Nothing beyond round 1. I agree with leaving round 1's finding 2 as F-4: it fails closed.
+
+**Not a finding, for whoever refreshes manhwa-cropper.** Its `paths.conf` has no `manifest` rule and calls `package.json` `config`. `proven-tree` fails there, 18 of 249 at this commit, but it already failed at `8fdfd7f`, 4 of 202, so this story did not cause it. With `manifest | package.json` added above its first `config` rule, all 249 pass.
+
+Not checked: bash 3.2 and macOS (by reading only); a real push run or pull request on GitHub; an actual refresh of a consumer (I swapped in its `paths.conf` only); the fix on Git Bash with the consumers' files (R-1 records two of the four); the suites left to CI. DV-1 to DV-3 and R-1's probe were read, not repeated.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -943,8 +984,8 @@ are left to CI. Not checked: bash 3.2, macOS, Linux. F-3's stale comment in
 
 **GATES record (2026-12-29).**
 
-- GATES (2026-12-29): GREEN's full gate run stands, tree 6a1ef8a0ec91; not run again.
-- DV-1, DV-2 and DV-3 all done, each with exactly the failures the handoff predicts. They are the only mutations of this story.
+- GATES (2026-12-29): GREEN's full gate run stands, tree 6a1ef8a0ec91; not run again. After R-1 the full run was made again: tree 10db4220cf02, pass.
+- DV-1, DV-2 and DV-3 all done, each with exactly the failures the handoff predicts. With the one probe of R-1 they are the only mutations of this story.
 - Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash (`--suites` answers all: lib.sh is read by every suite).
 - Return R-1 (2026-12-29): GREEN was a no-op, checked by the orchestrator: no production file moved and `proven-tree` passes, 249, in the attested run on this tree. No feature-developer was dispatched. The full gate run below `## Gate results` is the one made in GATES after it.
 - F-4, a proposal only (diff review round 1, finding 2, Nice to have, not taken here): with a `lib.sh` older than release 198 beside the new guard, a write is refused, as it should be, but the message blames `paths.conf`; asking `declare -F story_section rules_whole` in the guard's load check would name `lib.sh`.
