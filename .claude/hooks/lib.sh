@@ -1427,6 +1427,23 @@ glob_matches() {
     }'
 }
 
+# rules_whole <paths.conf>   0 when the file holds at least one `test` rule and
+# the rule `docs | **/*.md`, which stands last: a file cut short in that layout
+# has lost it, and with rules gone every path is `source`, so a test is writable
+# in GREEN (HARNESS-182) and CI skips work it owes (HARNESS-183). Builtins only.
+# `read -d ''` stops at the first NUL, so a UTF-16 file, which classify cannot
+# read either, is not whole. A cut among rules a project keeps BELOW the docs
+# rule is not seen; doctor.sh says so. It stands above classify_stdin and
+# story_section, the names its callers ask for to take this file as loaded. The
+# same function as in scripts/doctor.sh, which cannot load this file: change both.
+rules_whole() {
+  local s="" b=$'(^|\n)[ \t]*' e=$'[ \t\r]*(\n|$)' t d
+  { IFS= read -r -d '' s < "$1"; } 2>/dev/null
+  t="${b}test"$'[ \t]*\\|[ \t]*[^ \t\r\n]'
+  d="${b}docs"$'[ \t]*\\|[ \t]*\\*\\*/\\*\\.md'"$e"
+  [[ $s =~ $t ]] && [[ $s =~ $d ]]
+}
+
 classify_stdin() {
   PATHS_CONF="$HARNESS_DIR/paths.conf" awk "$_G2R_AWK"'
     BEGIN {

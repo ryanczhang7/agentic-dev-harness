@@ -146,7 +146,7 @@ briefs 31
 ci-local 78
 classify 77
 dispatch 370
-doctor 325
+doctor 328
 floors 9
 gate-reminder 172
 gates 1256
@@ -157,12 +157,12 @@ lib 356
 mutate 330
 new-story 84
 phase 286
-phase-guard 596
+phase-guard 598
 plan 338
 policy 44
 procedure 830
 profiles 132
-proven-tree 202
+proven-tree 249
 refresh 226
 reporting 53
 rules-trim 261
@@ -170,8 +170,8 @@ run-lock 230
 run-queue 1048
 security-audit 52
 selftest 538
-selftest-needed 1927
-settings 111
+selftest-needed 2053
+settings 116
 shipped-docs 27
 sigpipe 91
 spawns 211

@@ -30,7 +30,8 @@
 # so no name is C-quoted: not a non-ASCII one, and not `"`, `\` or a tab
 # (HARNESS-078). `lib.sh` is probe-loaded in a subshell first, so a
 # library that will not load answers `run` and its error reaches stderr, and a
-# missing `paths.conf` or a failing classify step answers `run` too (HARNESS-077).
+# missing or damaged `paths.conf` or a failing classify step answers `run` too
+# (HARNESS-077, HARNESS-183).
 # Known limit: a name holding a newline still splits into two paths that name
 # no file, and is misread.
 #
@@ -191,6 +192,8 @@ declare -F classify_stdin >/dev/null || fallback "$LIB defines no classify_stdin
 # here would be wrong by construction. On disk, not the index.
 RULES="${HARNESS_DIR:-$SELF_ROOT/.claude/harness}/paths.conf"
 [ -r "$RULES" ] || fallback "cannot classify the changed paths: no $RULES"
+rules_whole "$RULES" \
+  || fallback "cannot classify the changed paths: $RULES is empty, cut short or unreadable: it must hold a \`test\` rule and the rule \`docs | **/*.md\`"
 
 base="${1-}"
 if [ -z "$base" ]; then

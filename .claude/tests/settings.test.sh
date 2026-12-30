@@ -975,6 +975,43 @@ assert_eq "HARNESS-162 AC-6 control: a CLAUDE.md of 11301 bytes is over it, and 
   "CLAUDE.md is 11301 bytes, over 11300" "$(claude_size "$FIX/h162.md")"
 
 # ---------------------------------------------------------------------------
+describe "HARNESS-183 AC-5: README.md's restore command restores a damaged paths.conf that is staged"
+
+# The command without HEAD copies the staging area back, so a damaged file that
+# was also staged stayed damaged. The paragraph must give the command doctor
+# prints and no longer the other one. It is read as HARNESS-162's pin above reads
+# it, joined onto one line, and against this story's id for the same reason.
+H183_SINCE="HARNESS-183"
+H183_NEEDS='`git checkout HEAD -- .claude/harness/paths.conf` puts the committed copy back. If the damaged copy was itself committed, name the last good commit in place of `HEAD`.'
+H183_OLD='git checkout -- .claude/harness/paths.conf'
+# readme_restore <file>   One line per disagreement with C-5, each beginning with
+# the document's name.
+readme_restore() {
+  local t; t="$(part_of "$1" para "$H162_OPENER")"
+  case "$t" in *[!\ ]*) ;; *) printf 'README.md has no paragraph opened by %s\n' "$H162_OPENER"; return 0 ;; esac
+  lacks README.md "$t" "$H183_NEEDS"
+  case "$t" in *"$H183_OLD"*) printf 'README.md still gives: %s\n' "$H183_OLD" ;; esac
+}
+left_pin "$(left_reading "$REPO_ROOT" "$H183_SINCE")" "HARNESS-183 AC-5: README.md's paragraph on a guard that cannot run restores paths.conf from HEAD, and no longer from the staging area" \
+  "" "$(readme_restore "$REPO_ROOT/README.md" 2>/dev/null)"
+
+# Controls, on a README of this suite's own.
+H183_TEXT='- A `paths.conf` that is there but empty or cut short is refused with the
+  same words, for writes only and only while a story is active;
+  `git checkout HEAD -- .claude/harness/paths.conf` puts the committed copy
+  back. If the damaged copy was itself committed, name the last good commit
+  in place of `HEAD`.'
+h183_readme() { printf '## The phase lock\n\n%s\n\n%s\n\n## Elsewhere\n\n%s\n' "$H162_OPENER The lock is a hook." "$1" "${2-}" > "$FIX/h183.md"; readme_restore "$FIX/h183.md"; }
+assert_eq "HARNESS-183 AC-5 control: a README with C-5's text, wrapped inside the sentence, produces nothing" "" "$(h183_readme "$H183_TEXT")"
+assert_eq "HARNESS-183 AC-5 control: the same text without HEAD in the command lacks the one and still gives the other" \
+  "README.md does not hold: $H183_NEEDS
+README.md still gives: $H183_OLD" "$(h183_readme "${H183_TEXT/checkout HEAD --/checkout --}")"
+assert_eq "HARNESS-183 AC-5 control: both commands side by side: the old one is named" \
+  "README.md still gives: $H183_OLD" "$(h183_readme "$H183_TEXT Or \`$H183_OLD\`.")"
+assert_eq "HARNESS-183 AC-5 control: the sentence under the next heading is not in the paragraph" \
+  "README.md does not hold: $H183_NEEDS" "$(h183_readme '- The guard.' "$H183_TEXT")"
+
+# ---------------------------------------------------------------------------
 describe "HARNESS-163 AC-5: the state README says what the guard's stamp is"
 
 # The stamp is not in .claude/state/, so it has no table row (Contract C-9): the

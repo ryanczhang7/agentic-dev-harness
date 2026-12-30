@@ -1853,7 +1853,7 @@ H182_OK='  ok       .claude/harness/paths.conf'
 H182_NOTE='               its last rule is not `docs | **/*.md`, so a cut among the rules below that one is not noticed: move that rule to the end'
 H182_BAD='  BROKEN   .claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
                until it does, the phase guard refuses every write while a story is active; restore it with
-               git checkout -- .claude/harness/paths.conf, or add the missing rule'
+               git checkout HEAD -- .claude/harness/paths.conf, or add the missing rule'
 
 # The files. A project that takes this suite may hold the rule higher up in its
 # own paths.conf; `shipped` is then that file with the rule moved last. UTF-16 is
@@ -1909,15 +1909,49 @@ $H182_NOTE" 0 0
 h182_says "control: the shipped file: the ok row, no note, exit 0" shipped "$H182_OK" 0 0
 h182_says "control: the shipped file with CRLF endings: the ok row, no note, exit 0" crlf "$H182_OK" 0 0
 
-# The guard and doctor each carry rules_whole, and doctor cannot load the guard's.
-# The damaged files above all lack the docs rule, so they do not show doctor's copy losing
-# its `test` half; the guard's suite judges every kind of damage, and this makes
-# what it finds true of both copies. Absent from both is not "the same".
-_g="$(extract_fn "$REPO_ROOT/.claude/hooks/phase-guard.sh" rules_whole)"
+# HARNESS-183 AC-5. The command doctor prints restored from the staging area, so
+# a damaged copy that was also staged stayed damaged. The command is cut out of
+# doctor's own BROKEN row and run as printed, in the fixture, which has a commit.
+describe "HARNESS-183 AC-5: the restore command in doctor's BROKEN row restores a damaged file that is staged"
+
+git -C "$H182" config core.autocrlf false
+git -C "$H182" show HEAD:.claude/harness/paths.conf > "$H182_F/committed"
+# h183_damage   A zero-byte paths.conf, on disk and staged.
+h183_damage() { : > "$H182_PC"; git -C "$H182" add .claude/harness/paths.conf; }
+# h183_after <command>   What the file is once that command has run on the
+# damage. Only a `git checkout` is run, and only in the fixture.
+h183_after() {
+  local rc
+  h183_damage
+  case "$1" in 'git checkout '*) ;; *) printf 'no git checkout command: [%s]' "$1"; return 0 ;; esac
+  ( cd "$H182" && bash -c "$1" ) >/dev/null 2>&1; rc=$?
+  if cmp -s "$H182_F/committed" "$H182_PC"; then printf 'exit %s, the committed bytes' "$rc"
+  else printf 'exit %s, %d bytes, not the committed ones' "$rc" "$(wc -c < "$H182_PC")"; fi
+}
+h183_damage
+out="$( cd "$H182" && bash scripts/doctor.sh 2>&1 )"
+H183_CMD="$(awk 'index($0, "  BROKEN   .claude/harness/paths.conf ") == 1 { on = 1; next }
+  on && !/^               / { exit }
+  on && (k = index($0, "git checkout ")) { s = substr($0, k); sub(/, or add .*/, "", s); print s; exit }' <<< "$out")"
+assert_eq "HARNESS-183 AC-5 premise: the damaged file is 0 bytes on disk and staged, and the committed one holds rules" \
+  "0 on disk, 0 staged, the committed one holds the docs rule 1 time(s)" \
+  "$(($(wc -c < "$H182_PC"))) on disk, $(git -C "$H182" cat-file -s :.claude/harness/paths.conf) staged, the committed one holds the docs rule $(exact_lines "$H182_LAST" "$(tr -d '\r' < "$H182_F/committed")") time(s)"
+assert_eq "HARNESS-183 AC-5: the command in the BROKEN row, run as printed, leaves the committed bytes" \
+  "exit 0, the committed bytes" "$(h183_after "$H183_CMD")"
+assert_eq "HARNESS-183 AC-5 control: the same command without HEAD leaves the file damaged" \
+  "exit 0, 0 bytes, not the committed ones" "$(h183_after "${H183_CMD/checkout HEAD --/checkout --}")"
+
+# lib.sh and doctor each carry rules_whole, and doctor cannot load lib.sh. The
+# damaged files above all lack the docs rule, so they do not show doctor's copy
+# losing its `test` half; the guard's suite judges every kind of damage, and this
+# makes what it finds true of both copies. Absent from both is not "the same", and
+# a third copy, in the guard, would be one nobody compares (HARNESS-183 AC-4).
+_l="$(extract_fn "$REPO_ROOT/.claude/hooks/lib.sh" rules_whole)"
 _d="$(extract_fn "$REPO_ROOT/scripts/doctor.sh" rules_whole)"
-assert_eq "HARNESS-182 AC-5: rules_whole() is defined in phase-guard.sh and in doctor.sh, byte-identically" \
-  "guard defined, doctor defined, same" \
-  "guard $([ -n "$_g" ] && printf defined || printf missing), doctor $([ -n "$_d" ] && printf defined || printf missing), $([ "$_g" = "$_d" ] && printf same || printf differs)"
+_g="$(extract_fn "$REPO_ROOT/.claude/hooks/phase-guard.sh" rules_whole)"
+assert_eq "HARNESS-183 AC-4: rules_whole() is defined in lib.sh and in doctor.sh, byte-identically, and not in phase-guard.sh" \
+  "lib defined, doctor defined, same, guard has none" \
+  "lib $([ -n "$_l" ] && printf defined || printf missing), doctor $([ -n "$_d" ] && printf defined || printf missing), $([ "$_l" = "$_d" ] && printf same || printf differs), guard has $([ -n "$_g" ] && printf 'one too' || printf none)"
 rm -rf "${H182:?}"
 
 summary "doctor"
