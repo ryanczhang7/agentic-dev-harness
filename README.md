@@ -209,7 +209,9 @@ run cannot tell whether one is.
   it belongs to. Restore that file; the rest is the same. A `paths.conf` that
   is there but empty or cut short is refused with the same words, for writes
   only and only while a story is active;
-  `git checkout -- .claude/harness/paths.conf` puts the committed copy back.
+  `git checkout HEAD -- .claude/harness/paths.conf` puts the committed copy
+  back. If the damaged copy was itself committed, name the last good commit
+  in place of `HEAD`.
 
 The lock has its own regression suite, since it is the mechanism everything
 else rests on, and so do the gate machinery and the stack profiles - the

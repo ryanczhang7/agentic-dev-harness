@@ -332,7 +332,7 @@ fi
 # rules_whole <paths.conf>   0 when the file holds at least one `test` rule and
 # the rule `docs | **/*.md`; without either the guard refuses every write while a
 # story is active (HARNESS-182). The same function as in
-# .claude/hooks/phase-guard.sh, copied for the reason `trim` is. Change both, or
+# .claude/hooks/lib.sh, copied for the reason `trim` is. Change both, or
 # doctor says `ok` to a file the guard refuses.
 rules_whole() {
   local s="" b=$'(^|\n)[ \t]*' e=$'[ \t\r]*(\n|$)' t d
@@ -358,7 +358,7 @@ for f in paths.conf phases.conf models.conf procedure.md project.conf; do
   elif [ "$f" = paths.conf ] && ! rules_whole "$ROOT/.claude/harness/$f"; then
     printf '  BROKEN   %s is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`\n' ".claude/harness/$f"
     printf '               until it does, the phase guard refuses every write while a story is active; restore it with\n'
-    printf '               git checkout -- .claude/harness/paths.conf, or add the missing rule\n'
+    printf '               git checkout HEAD -- .claude/harness/paths.conf, or add the missing rule\n'
     missing=$((missing+1))
   else
     printf '  ok       %s\n' ".claude/harness/$f"

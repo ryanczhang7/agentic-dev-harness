@@ -5,7 +5,7 @@ slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -379,6 +379,7 @@ name, below the table.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
 - DIFF-REVIEW is planned to run on `opus` too, by the same choice of the user's and against the table's `fable`. Not run yet: the orchestrator records the dispatch, its resolved model and its success condition here when it runs. The REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its seven attested runs: all `fresh`, none run again.
+- GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its seven attested runs: all `fresh`, exit 0, none run again.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -613,10 +614,21 @@ measured failures, since that mutation puts the same defect back.
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-30T03:10:47Z
+    commit: e832e44 (working tree had uncommitted changes)
+    tree:   6a1ef8a0ec91e80b5c9d9cde16508b07c73e2ea0
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -708,3 +720,42 @@ started the story without changing either, so both stand as assumed.
 - **F-3. A stale comment.** `phase-guard.sh` says `story_section` is the last
   function `lib.sh` defines. Several stand below it now. The guard does not use
   them, so nothing is wrong but the comment.
+
+**GREEN record (2026-12-29).** Built as C-2, C-3 and C-5 say, first in a scratch
+clone, then live with `lib.sh` before `phase-guard.sh`. `rules_whole` is at
+`lib.sh` 1439, directly above `classify_stdin`; the calls are at
+`selftest-needed.sh` 195 and `proven-tree.sh` 140; doctor's third line is 361;
+the README sentence starts at 212; `VERSION` is `198 (2026-12-29)`. No contract
+block failed to hold. Two wordings are GREEN's own: the function's comment in
+`lib.sh` also says why it stands there and names this story, and the
+`selftest-needed.sh` header wraps to one more line, naming HARNESS-183.
+
+Attested on the closing tree, one after another, all `exit: 0`, `status: ok`,
+tree `127695a0f6542889e984ace6c25a8a6fd85de842` before and after:
+
+| Run | Answer | `duration:` | Log in `.claude/state/attest-logs/` |
+|---|---|---|---|
+| settings | 116 passed, 0 failed | 13s | `20261230T025750Z.384.log` |
+| proven-tree | 249 passed, 0 failed | 48s | `20261230T025803Z.1453.log` |
+| doctor | 328 passed, 0 failed | 117s | `20261230T025857Z.2115.log` |
+| phase-guard | 598 passed, 0 failed | 208s | `20261230T030055Z.19133.log` |
+| floors | 9 passed, 0 failed | 4s | `20261230T030424Z.53561.log` |
+| selftest-needed | 2053 passed, 0 failed | 377s | `20261230T030429Z.54355.log` |
+| `gates.sh`, full | pass: 0 ran, 7 unconfigured | 1s | `20261230T031046Z.94138.log` |
+
+Run plain, not attested, in the clone, one at a time beside the runs above; every
+tracked file under `.claude/` and `scripts/`, and the README, was byte-identical
+to the live one (`cmp`) before and after: `lib` 356 (34s), `spawns` 211 (47s),
+`guard-equiv` 453 (333s), `sigpipe` 91 (122s), `grep-count` 38 (42s),
+`shipped-docs` 27 (9s); 0 failed in each.
+
+Tried by hand in the clone: a zero-byte file through all four modes of
+`selftest-needed.sh`, and one cut before the first `harness` rule through no
+option, give C-3's answers; doctor prints the new command; the guard refuses a
+Write with the zero-byte file, and with the file restored allows a script and
+denies a test in GREEN.
+
+The handoff's controls pass, as parts of the totals above. That they can fail is
+not shown yet: DV-1 to DV-3 were not run and belong to GATES. The other suites
+are left to CI. Not checked: bash 3.2, macOS, Linux. F-3's stale comment in
+`phase-guard.sh` is untouched.

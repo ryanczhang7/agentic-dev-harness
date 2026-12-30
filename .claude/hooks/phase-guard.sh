@@ -199,21 +199,6 @@ check_path() {
   judge_path "$raw" "$role"
 }
 
-# rules_whole <paths.conf>   0 when the file holds at least one `test` rule and
-# the rule `docs | **/*.md`, which stands last: a file cut short in that layout
-# has lost it, and with rules gone a test is `source`, writable in GREEN
-# (HARNESS-182). Builtins only. `read -d ''` stops at the first NUL, so a UTF-16
-# file, which classify cannot read either, is not whole. A cut among rules a
-# project keeps BELOW the docs rule is not seen; doctor.sh says so. The same
-# function as in scripts/doctor.sh, which cannot load this file: change both.
-rules_whole() {
-  local s="" b=$'(^|\n)[ \t]*' e=$'[ \t\r]*(\n|$)' t d
-  { IFS= read -r -d '' s < "$1"; } 2>/dev/null
-  t="${b}test"$'[ \t]*\\|[ \t]*[^ \t\r\n]'
-  d="${b}docs"$'[ \t]*\\|[ \t]*\\*\\*/\\*\\.md'"$e"
-  [[ $s =~ $t ]] && [[ $s =~ $d ]]
-}
-
 # judge_path <path> [role]   Classifies one path against the CURRENT root and
 # denies it if the current phase forbids that category.
 judge_path() {
