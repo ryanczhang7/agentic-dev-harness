@@ -151,7 +151,7 @@ floors 9
 gate-reminder 172
 gates 1256
 guard-equiv 453
-grep-count 38
+grep-count 83
 host-load 72
 lib 356
 mutate 330
@@ -173,7 +173,7 @@ selftest 538
 selftest-needed 2053
 settings 116
 shipped-docs 27
-sigpipe 91
+sigpipe 136
 spawns 211
 story 103
 tidy 206

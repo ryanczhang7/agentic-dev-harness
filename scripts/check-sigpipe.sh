@@ -76,6 +76,12 @@
 # filtered to `*.sh`. It is not a private tree walk on purpose (.claude/agents/test-developer.md, "A test
 # that needs this answer asks for it"): classify enumerates through git, so a file
 # written five minutes ago and never committed is still scanned.
+#
+# EXIT STATUS. 0 no finding, 1 a finding, 2 could not judge (HARNESS-184): the
+# reason on stderr and no census line. Two checks, because a damaged paths.conf
+# can leave a partial scan, and a whole one without `harness` rules leaves none.
+# With no argument this script is itself in the population, so 0 files is never
+# a clean tree; with one it can be, for a folder that holds no harness script.
 
 set -uo pipefail
 
@@ -358,11 +364,16 @@ has_line() {
 # --- 1. enumerate, through classify.sh -----------------------------------------
 # harness_shell_files (lib.sh) - shared with check-grep-count.sh so the two
 # guards cannot disagree about what the population is.
+cannot() { printf 'check-sigpipe: cannot judge: %s\n' "$1" >&2; exit 2; }
+rules_whole "$HARNESS_DIR/paths.conf" \
+  || cannot '.claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
 FILES=()
 while IFS= read -r p; do
   [ -n "$p" ] || continue
   FILES+=("$p")
 done <<< "$(harness_shell_files "$@")"
+[ "$#" -gt 0 ] || [ "${#FILES[@]}" -gt 0 ] \
+  || cannot 'no harness shell file found, not even this script: look at the `harness` rules in .claude/harness/paths.conf, and at whether git can list this tree'
 
 SCANNED=${#FILES[@]}
 
