@@ -4,8 +4,8 @@ title: check-sigpipe.sh and check-grep-count.sh must not pass over 0 files when 
 slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -340,12 +340,13 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29): `lead-po` on `opus`, a departure from the plan (`fable`): the user asked for it for this story, "use opus 5.6". Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that writes and tests the code, so a wrong call in C-2 or C-3 is less likely to be caught by a different reader.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
-- DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Not run yet; each dispatch records what it resolved to.
+- DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Each dispatch is recorded below.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its four attested runs: all `fresh`, exit 0, none run again.
 - DIFF-REVIEW round 1 (2026-12-30): `lead-po` on `opus` by the user's request, planned on `fable`; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship, with one Should fix taken as R-1.
   Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught.
 - RED, return R-1 (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). Four attested runs `fresh`, exit 0. R-1 was adjudicated by the diff review, which ran on `opus` at the user's request.
+- DIFF-REVIEW round 2 (2026-12-30): `lead-po` on `opus`, the same request; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-8).
 
 ## Out of scope
@@ -682,6 +683,41 @@ Verdict: Ship.
 Findings 2 and 3, both Nice to have, are declined here and stand in `## Notes`
 as F-1 and F-2: neither lets a wrong answer through where a workflow or script
 runs the guards.
+
+### Round 2 (2026-12-30)
+
+**Reviewer:** `lead-po` on `opus`, by explicit override of the `fable` row (the user's request). Resolved Opus 5.6 (`claude-opus-5-6`).
+
+**Reviewed:** `git diff a9934fe HEAD` at `4ec9bd8` (the R-1 case, the floors, the story), plus one look over the script and test parts of `git diff origin/main`. No production file moved in this round.
+
+What this change does: Each of the two suites gains one case. It starts the guard by absolute path from a folder that holds a whole `paths.conf`, while the guard's own is cut after the first `harness` rule, and expects AC-1's refusal. The helper `h184_case` takes an optional start folder for this, and the floors rise by 3 each.
+
+**What I ran** (clones only, in `h184-review2`, now deleted; the worktree is clean and at the same commit):
+
+- *Linux* (WSL Ubuntu, bash 5.2.21):
+  - The HARNESS-184 block alone gives 45 passed, 0 failed in both suites, with gawk 5.2.1 and with mawk 1.3.4.
+  - The whole `grep-count` suite gives 83 passed, 0 failed with both.
+  - The whole `sigpipe` suite gives 136 passed, 0 failed with gawk.
+- *Older cases:* with `H184_FROM` empty, both expansions reduce to the old command, `cd "$H184_D" && bash "scripts/..."`. The variable is set empty before the first case and again after the new one. An `H184_FROM=/` inherited from the environment changes nothing (45 passed).
+- *`TMPDIR` with a space:* 45 passed in both blocks.
+- *`TMPDIR` as a relative path:* the new case fails 2 of its 3 assertions, because the guard's path is then relative to the wrong folder. It is the only case in the block that does. The suites already cannot run that way: in the whole runs, 23 older assertions of `grep-count` and 37 of `sigpipe` fail too. So it breaks no setup that worked, and I do not count it as a finding.
+- *`CDPATH`:*
+  - `CDPATH=.` and `CDPATH=.:/tmp` fail 34 of the block's 45 assertions (`grep-count` block). Of those, 32 are in older cases or premises and 2 in the new one. This is the guard's own load problem, already recorded as F-1.
+  - `CDPATH=/` passes whole.
+- *`check-boundaries.sh`:* in a clone with the story's phase set to `REVIEW` and committed, exit 0 and no failure. The gate record matches the tree (`7acb55d34e6c`), and the R-1 adjudication record is accepted. It prints one note, that the record names `opus` where the policy plans `fable`; `## Model guidance` already gives the reason.
+
+**Records:** I found nothing false.
+
+- *Counts:* the Test plan adds up, 27 + 3 + 12 + 3 = 45. The floors match the measured 136 and 83, and `floors.test.sh` carries the same numbers.
+- *R-1:* its three whole-suite logs exist and show the totals it quotes (136, 83, 9).
+- *Handoff:* the older totals, 133, 80 and 42, remain only as dated records of the earlier runs, and the new note says so. By reading, its two estimates are right. DV-1 would fail 17 + 3 = 20, because without the check the guard scans one file and answers clean. DV-3 adds only passes, because the new case expects the refusal.
+- *Notes:* F-1 and F-2 state findings 2 and 3 of round 1 correctly.
+
+No findings, in the added case or in the look over the rest.
+
+Not checked: bash 3.2 and macOS by reading only (the two new expansions, `${x:-y}` and `${x:+y/}` inside quotes, are old, plain forms and I saw nothing there that would break); whole `sigpipe` with mawk this round, only its new block; the fantasy-world-builder run quoted in R-1; real CI and the full self-test. R-1's mutations and the deferred verifications were not repeated, as asked.
+
+Verdict: Ship.
 
 ## Gate results
 
