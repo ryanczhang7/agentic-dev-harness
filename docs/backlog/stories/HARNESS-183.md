@@ -5,7 +5,7 @@ slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -300,6 +300,21 @@ fail, and no AC-3 control. RED cannot run it: the calls do not exist yet.
 `bash scripts/mutate.sh scripts/selftest-needed.sh 's/^rules_whole "\$RULES"/true/' -- bash scripts/selftest.sh selftest-needed`
 `bash scripts/mutate.sh scripts/proven-tree.sh 's/^rules_whole "\$RULES"/true/' -- bash scripts/selftest.sh proven-tree`
 
+*Result (b) (GATES, 2026-12-29), in a clone: passed.* Exactly the 11 predicted
+fail, all AC-2, and no AC-3 control. Restored byte for byte; `mutate.sh --check`
+clean.
+
+      140 - rules_whole "$RULES" \
+      140 + true \
+    proven-tree: 238 passed, 11 failed
+        FAIL HARNESS-183 AC-2: zero bytes: prints exactly the one line
+        FAIL HARNESS-183 AC-2: zero bytes: GITHUB_OUTPUT holds exactly what it should
+        FAIL HARNESS-183 AC-2: zero bytes: the gh calls are exactly these
+        (the same three for the cut before the first manifest rule and for UTF-16)
+        FAIL HARNESS-183 AC-2: without its test rules: prints exactly the one line
+        FAIL HARNESS-183 AC-2: cut inside its last rule: prints exactly the one line
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
+
 **DV-2. A real line of the tree.** In a clone whose only change against `main`
 is one line added to `scripts/task.sh`, with the real `paths.conf` cut from its
 first `harness` line on, the shipped `selftest-needed.sh` **must** answer `run`
@@ -308,6 +323,15 @@ with the reason and exit 0. It needs GREEN's change. **Owner: GATES.**
 Run at planning: release 197 answers `skip`, exit 1; the prototype answers `run`
 with the reason, exit 0.
 
+*Result (GATES, 2026-12-29), the shipped script in a clone: passed.* With the
+whole file: `run — 1 harness path(s) changed ...: scripts/task.sh`. With the
+rules cut away, exit 0 and:
+
+    === mutate: .claude/harness/paths.conf (133 line(s) changed by /^harness | \.claude\/\*\*$/,$d) ===
+      96 - harness | .claude/**
+    selftest-needed: run — cannot compute the diff: cannot classify the changed paths: <clone>/.claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`; defaulting to run
+    === mutate: command exited 0; restored (verified byte-for-byte ...)
+
 **DV-3. The controls earned.** (a) With `lib.sh`'s `rules_whole` answering no to
 everything, every AC-3 assertion that reads the answer **must** fail in both
 suites. (b) With the guard refusing every call that gets past `lib.sh`, AC-5's
@@ -315,6 +339,26 @@ two guard assertions **must** fail. Many older assertions fail with them; paste
 only this story's. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/hooks/lib.sh 's/^rules_whole() {$/rules_whole() { return 1/' -- bash scripts/selftest.sh proven-tree selftest-needed`
 `bash scripts/mutate.sh .claude/hooks/phase-guard.sh 's/^load_state$/load_state; could_not_load .claude\/harness\/paths.conf/' -- bash scripts/selftest.sh phase-guard`
+
+*Result (GATES, 2026-12-29), in two clones: passed.* This story's failures are
+the handoff's: (a) `proven-tree` 12 of AC-3; `selftest-needed` 18 of AC-3 and the
+premise on what each mode answers; none of AC-1 or AC-2. (b) AC-5's two. Restored
+byte for byte; `mutate.sh --check` clean in both.
+
+    (a)  1439 + rules_whole() { return 1
+    proven-tree: 186 passed, 63 failed
+        FAIL HARNESS-183 AC-3: the shipped file: the package.json merge is full, a manifest: prints exactly the one line
+        FAIL HARNESS-183 AC-3: the shipped file: the source-only merge is proven: prints exactly the one line
+        (12 in all: these, GITHUB_OUTPUT and the gh calls, for each of the three whole files)
+    selftest-needed: 1163 passed, 890 failed
+        FAIL HARNESS-183 AC-3: the shipped file: a harness change answers its ordinary run line [from root]: the first line is exactly the pinned line
+        FAIL HARNESS-183 AC-3: the shipped file: a source-only change answers its ordinary skip line [from root]: exits 1
+        (18 in all, and the premise)
+    (b)  133 + load_state; could_not_load .claude/harness/paths.conf
+    phase-guard: 245 passed, 353 failed
+        FAIL HARNESS-183 AC-5: NO_FASTPATH unset: a story in GREEN here: the git checkout from HEAD that restores the file goes ahead
+        FAIL HARNESS-183 AC-5: NO_FASTPATH=1: a story in GREEN here: the git checkout from HEAD that restores the file goes ahead
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
 
 ## Amendments
 
@@ -759,3 +803,9 @@ The handoff's controls pass, as parts of the totals above. That they can fail is
 not shown yet: DV-1 to DV-3 were not run and belong to GATES. The other suites
 are left to CI. Not checked: bash 3.2, macOS, Linux. F-3's stale comment in
 `phase-guard.sh` is untouched.
+
+**GATES record (2026-12-29).**
+
+- GATES (2026-12-29): GREEN's full gate run stands, tree 6a1ef8a0ec91; not run again.
+- DV-1 (b), DV-2, DV-3 (a) and (b) done. **DV-1 (a), `selftest-needed`, has no result yet**: its run was still going when the user asked to restart the machine. If it did not finish, run it again in a fresh clone, alone (about 6 minutes; it took nearly 30 beside other suites). Expected: 2013 passed, 40 failed.
+- Then: `selftest-needed.sh --where`, the diff review on `opus` (the user's choice, `## Model guidance`), and the pull request.
