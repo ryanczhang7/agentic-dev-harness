@@ -5,7 +5,7 @@ slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -299,6 +299,7 @@ name, below the table.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Not run yet; each dispatch records what it resolved to.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
+- GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its four attested runs: all `fresh`, exit 0, none run again.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-8).
 
 ## Out of scope
@@ -514,10 +515,21 @@ which are 41 and 26 older ones, 15 of the new block in each, and one
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-30T06:36:52Z
+    commit: 5327e8f (working tree had uncommitted changes)
+    tree:   e558b3deb25131e822874d72a02eed50110dfbc2
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -582,3 +594,21 @@ because its `cd` failed. It made a branch `t`, added a line to seven tracked fil
 (those in `touches:`) and at once restored them with `git checkout HEAD -- .`.
 `t` had no commit and is deleted; the tree matches `3e89f66`, plus this story.
 
+
+**GREEN record (2026-12-30).** C-2 is built as written: `check-sigpipe.sh`
+367-369 and 375-376, `check-grep-count.sh` 324-326 and 332-333; the `EXIT STATUS`
+paragraph is at 80 and 84; `VERSION` is `199 (2026-12-30)`. No departure from the
+Contract, and every mechanism it names held.
+
+- *Runs, all on tree `667ee5751e41057df9fd092f7bc4329cb4852af4`, exit 0:* `sigpipe`
+  133 passed, 0 failed, 333 s; `grep-count` 80 and 0, 127 s; `floors` 9 and 0,
+  11 s; `gates.sh` 3 s, 0 gates ran because all are unconfigured here.
+- *The real tree:* both guards scan 70 files, 0 findings, exit 0, about 73 s each.
+- *By hand, in a small repository in scratch, both guards:* whole, CRLF, a folder
+  with no shell file, cut before and after the first `harness` rule, no `harness`
+  rule, no `test` rule, UTF-16, zero bytes with and without an argument, missing,
+  and `.git` moved away. All answer as AC-1 to AC-3 and C-3 say.
+- *DV-1's `sed`* changes exactly its two lines in each guard, read through a pipe;
+  no mutation was run.
+- *Not run:* bash 3.2, macOS, Linux, and the suites C-11 leaves to CI.
+- Model: `feature-developer`, resolved Opus 5.6 (`claude-opus-5-6`).
