@@ -4,8 +4,8 @@ title: check-sigpipe.sh and check-grep-count.sh must not pass over 0 files when 
 slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -298,6 +298,7 @@ name, below the table.
 - PLANNED (2026-12-29): `lead-po` on `opus`, a departure from the plan (`fable`): the user asked for it for this story, "use opus 5.6". Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that writes and tests the code, so a wrong call in C-2 or C-3 is less likely to be caught by a different reader.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Not run yet; each dispatch records what it resolved to.
+- RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-8).
 
 ## Out of scope
@@ -318,28 +319,160 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All at integration level: each guard runs whole, as a person or a workflow runs
+it, in a small repository made once per suite. The same block stands at the end of
+`sigpipe.test.sh` and of `grep-count.test.sh`, 42 assertions in each. What differs
+is the guard's name, the script with the finding, and the finding and census lines.
+
+| Criterion | Cases (per suite) | Assertions |
+|---|---|---|
+| AC-1 | the seven damaged files with no argument; zero bytes with `scripts/probes` | 8 x 3 = 24 |
+| AC-2 | the whole file without `harness` rules, no argument | 3 |
+| AC-3 | shipped, CRLF, docs rule above the `test` rules, no argument; `.claude/harness` as argument, a folder with no shell file | 4 x 3 = 12 |
+| premises | what each damaged and each whole file holds; the file on disk in every run | 3 |
+
+The three of a case are the exit status, the whole of stdout and the whole of
+stderr, line ends included, from two files.
+
+*Which case decides each condition alone,* as C-6 asks:
+
+| Condition | Case | What the premise shows |
+|---|---|---|
+| a `test` rule | `notest` | `all harness, no test, docs rule last` |
+| the docs rule | `insidelast` | `all harness, all test, docs rule gone, ends in [docs \| **/*.m]` |
+| `rules_whole`, not the count | `afterharness` (1 file scanned today); `zero` with an argument | `some harness, docs rule gone` |
+| the count, not `rules_whole` | `noharness` | `no harness, all test, docs rule last` |
+| `$#` | `.claude/harness` as argument | 0 files, exit 0 |
+
+*Consumer projects.* The files are made from the project's own `paths.conf` by
+content, with the docs rule moved last. The premise does not say which `test` rules
+are left in the two files cut at a `harness` rule: that is rule order, HARNESS-183's
+R-1. `sigpipe.test.sh` 544 and `grep-count.test.sh` 288, the failure detail, drop
+only the census line now.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**1. Commands.** One at a time in this worktree:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh sigpipe
+    bash scripts/attest.sh -- bash scripts/selftest.sh grep-count
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+
+GREEN must reach `sigpipe: 133 passed, 0 failed`, `grep-count: 80 passed, 0
+failed` and `floors: 9 passed, 0 failed`.
+
+**2. The failures, and why they are the right ones.** One tree
+(`bc4a4b52bbf585e6e917537a1589b3421483e61b`), Windows, local, other runs beside:
+
+| Run | Answer | `exit:`, `duration:` | `last:` | Log |
+|---|---|---|---|---|
+| sigpipe | 106 passed, 27 failed | 1, 401s | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261230T061240Z.816.log` |
+| grep-count | 53 passed, 27 failed | 1, 167s | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261230T061924Z.18002.log` |
+| floors | 9 passed, 0 failed | 0, 11s | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261230T062215Z.25352.log` |
+| `gates.sh --fast` | nothing to run, every gate is unconfigured | 0, 2s | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261230T062229Z.25728.log` |
+
+The 27 are the same in both suites: AC-1's 24 and AC-2's 3, no older assertion.
+Every guard runs; it answers "clean", or judges a file it must refuse. Both suites
+also say they are 27 below their floor, which is expected until GREEN.
+
+    FAIL HARNESS-184 AC-1: cut after the first harness rule: exits 2
+         expected: 2
+         actual:   0
+    FAIL HARNESS-184 AC-1: cut after the first harness rule: stdout, whole
+         expected: <end>
+         actual:   check-sigpipe: scanned 1 shell file(s), 0 with pipefail, 0 finding(s)
+         <end>
+    FAIL HARNESS-184 AC-1: cut after the first harness rule: stderr, whole
+         expected: check-sigpipe: cannot judge: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+         <end>
+         actual:   <end>
+    FAIL HARNESS-184 AC-1: without its test rules: stdout, whole
+         expected: <end>
+         actual:   scripts/probes/bad.sh:3: pipeline into an early-exit reader under pipefail; the writer can be killed by SIGPIPE and 141 becomes the status this line is judged by
+         check-sigpipe: scanned 4 shell file(s), 3 with pipefail, 1 finding(s)
+         <end>
+    FAIL HARNESS-184 AC-2: no harness rule: stderr, whole
+         expected: check-sigpipe: cannot judge: no harness shell file found, not even this script: look at the `harness` rules in .claude/harness/paths.conf, and at whether git can list this tree
+         <end>
+         actual:   <end>
+
+**Satisfiable.** With C-2 built in a scratch clone: `sigpipe` 133 passed,
+`grep-count` 80 passed, `floors` 9, `shipped-docs` 27 and `lib` 356, 0 failed.
+After that run RED put `LC_ALL=C` before four `tr` calls in the premises; the
+new block of each suite was run again on the prototype, 42 of 42 each.
+
+**Consumer projects.** The new block of both suites on the prototype, with the
+`paths.conf` of fantasy-world-builder, manga-translator, clean_calendar and
+trump-crime-family in turn: 42 passed, 0 failed, all eight times. The other parts
+of the suites were not run with those files.
+
+**3. Files.** `.claude/tests/`: `sigpipe.test.sh` (the block at the end; the needle
+at 544), `grep-count.test.sh` (the block at the end; the needle at 288),
+`floors.conf` (133, 80, a paragraph), `floors.test.sh` (133, 80). In this story:
+`## Test plan` and this section. No Contract block was amended; every mechanism
+it names that RED used held.
+
+**4. What the tests fix.** Called as `bash scripts/check-sigpipe.sh [PATHSPEC]` and
+`bash scripts/check-grep-count.sh [PATHSPEC]`:
+
+- both messages, byte for byte with one newline at the end, on stderr, with
+  nothing on stdout; exit 2;
+- the check on the file comes before any scan and also with an argument; the
+  check on the count only without one;
+- on a whole file: today's finding and census lines, an empty stderr, and exit 1
+  or 0.
+
+*Not fixed by a test, but by the contract:* that the two checks begin a line and
+are spelled as in C-2 (DV-1's `sed` needs it); the header paragraph (C-5);
+`VERSION`. The suites count 4 files and, for `check-sigpipe`, 3 with pipefail in
+the small tree: a `set -o pipefail` added to `lib.sh` would move that number.
+
+**5. Passed on arrival, 15 per suite.**
+
+| Assertions | What earns them |
+|---|---|
+| AC-3, 12 | DV-3 (all 12), and DV-1 for the 3 of the folder with no shell file |
+| premises, 3 | they read the test's own files, not the guards |
+
+The needle in each failure detail is not an assertion. It was seen to work: with
+the clone's own `paths.conf` cut at `harness | scripts/**`, the prototype's
+suites print the reason:
+
+    FAIL AC-4: and the finding count in that census is zero
+         expected: 0 findings
+         actual:   <no census line>
+         check-grep-count: cannot judge: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+
+**6. Expected values.** DV-1, DV-2 and DV-3 are **declined here**: GATES owns all
+three, and all need GREEN's change. RED ran no mutation. These totals are
+predictions, worked out from the assertions:
+
+| Control | Must fail | Total |
+|---|---|---|
+| DV-1 (a) `sigpipe` | 17: AC-1 14, AC-3's folder 3 | 116 passed, 17 failed |
+| DV-1 (b) `grep-count` | the same 17 | 63 passed, 17 failed |
+| DV-2 | no suite: stdout empty, stderr AC-1's line for `check-grep-count`, exit 2 | |
+| DV-3 `sigpipe` | 54: 41 older ones that need the guard to report, AC-2's stderr, AC-3's 12 | 79 passed, 54 failed |
+| DV-3 `grep-count` | 39: 26 older ones, AC-2's stderr, AC-3's 12 | 41 passed, 39 failed |
+
+*DV-1's 14 of AC-1.* Missing, zero bytes, cut before the first `harness` rule,
+UTF-16, and zero bytes with an argument are still refused with exit 2 by the count,
+so only stderr fails: 5. The other three files are scanned, so all three
+assertions fail: 9. AC-2 and AC-3's three whole files pass.
+
+*DV-3's 41 and 26* were counted from the assertions and agree with the run on the
+damaged clone in 5, where every guard call is refused too: 57 and 41 failures,
+which are 41 and 26 older ones, 15 of the new block in each, and one
+`check-boundaries` case in `sigpipe` that the damage itself breaks.
+
+**7. For the implementer.**
+
+- *Cost.* The block takes about 30 s per suite today and 20 s once GREEN lands,
+  measured alone. Most of it is reading `lib.sh` in the whole-tree scans.
+- Not run: bash 3.2, mawk, BSD tools, macOS, Linux. The block was written for them
+  by reading.
+- Both guards over both suites: 2 files, 0 findings.
+- Model: `test-developer` on `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
 
 ## Regressions
 
