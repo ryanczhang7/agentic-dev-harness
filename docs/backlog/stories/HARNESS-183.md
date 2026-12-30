@@ -4,8 +4,8 @@ title: selftest-needed.sh and proven-tree.sh must not trust a damaged paths.conf
 slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -378,6 +378,7 @@ name, below the table.
 - PLANNED (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit holds until 2026-12-30, 3am Chicago, and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that is planned for RED, GREEN and GATES, so a wrong call in C-2, C-3 or C-4 is less likely to be caught by a different reader.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
 - DIFF-REVIEW is planned to run on `opus` too, by the same choice of the user's and against the table's `fable`. Not run yet: the orchestrator records the dispatch, its resolved model and its success condition here when it runs. The REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
+- RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its seven attested runs: all `fresh`, none run again.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
 
 ## Out of scope
@@ -397,28 +398,180 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+All five criteria are mechanical (C-9), so every answer is compared whole. All
+new cases drive the shipped scripts, or the shipped guard, in throwaway
+repositories. No case touches the live `paths.conf`, guard, `lib.sh` or doctor.
+
+| Suite | Added | Covers |
+|---|---|---|
+| `selftest-needed` | 126 | AC-1: six damaged files, no option, from the root and from `src/` (48); `--suites`, `--where`, `--floors` with a zero-byte file (24). AC-3: three whole files, a harness change and a source-only one (48), and the file each was judged by (3). Premises (3) |
+| `proven-tree` | 47 | AC-2: five damaged files (20). AC-3: three whole files, the `package.json` merge and the source-only one (24). Premises (3) |
+| `doctor` | 3 | AC-5: premise, the printed command run, the control without `HEAD`. Two existing assertions changed as C-6 says: `H182_BAD`'s third line (read by three cases), and where `rules_whole()` is defined (AC-4) |
+| `settings` | 5 | AC-5: the README's sentence (1), its controls (4) |
+| `phase-guard` | 2 | AC-5: the guard lets the command run, `HARNESS_GUARD_NO_FASTPATH` unset and 1 |
+| `floors` | 0 | the five new floors, a second time |
+
+- *Each half of the check decides alone.* "without its test rules" still holds the
+  docs rule; "cut inside its last rule" still holds every `test` rule. The premise
+  assertions say so, read by a parser of the tests' own. AC-1 and AC-2 have both.
+- *The three other modes have something else to say.* In the AC-1 checkout, with
+  the whole file, `--suites` prints `alpha`, `floors`, `--where` says `ci` and
+  `--floors` prints `alpha`, `floors`. One premise assertion pins that.
+- AC-4's second half, no `phase-guard` assertion changed or removed, is read from
+  the diff: that file only gained three lines.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**Read first: the order of two edits.** The guard being edited is the live one.
+Add `rules_whole` to `.claude/hooks/lib.sh` **first**, then take it out of
+`.claude/hooks/phase-guard.sh`. The other way round the guard finds no
+`rules_whole` and refuses every write, the repair included (C-2).
+
+**1. Commands.** One at a time in this worktree:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh selftest-needed
+    bash scripts/attest.sh -- bash scripts/selftest.sh proven-tree
+    bash scripts/attest.sh -- bash scripts/selftest.sh doctor
+    bash scripts/attest.sh -- bash scripts/selftest.sh settings
+    bash scripts/attest.sh -- bash scripts/selftest.sh phase-guard
+    bash scripts/attest.sh -- bash scripts/selftest.sh floors
+
+**2. The failures, and why they are the right ones.** One tree, one after
+another, Windows, local:
+
+| Run | Answer | `exit:`, `duration:` | `last:` | Log |
+|---|---|---|---|---|
+| selftest-needed | 2013 passed, 40 failed | 1, 393s | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261230T024507Z.114189.log` |
+| proven-tree | 238 passed, 11 failed | 1, 55s | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261230T023755Z.80299.log` |
+| doctor | 323 passed, 5 failed | 1, 133s | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261230T023852Z.83708.log` |
+| settings | 115 passed, 1 failed | 1, 14s | `1 of 1 harness suite(s) FAILED.` | `.claude/state/attest-logs/20261230T023740Z.79228.log` |
+| phase-guard | 598 passed, 0 failed | 0, 239s | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261230T024107Z.91708.log` |
+| floors | 9 passed, 0 failed | 0, 5s | `1 harness suite(s) passed.` | `.claude/state/attest-logs/20261230T023734Z.78842.log` |
+| `gates.sh --fast` | nothing to run | 0, 1s | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `.claude/state/attest-logs/20261230T025141Z.140282.log` |
+
+57 failures: the 40, 11, 1 and 5 below, and no older assertion among them but
+the three HARNESS-182 doctor cases that C-6 changes. Each suite below its floor
+says so, which is expected until GREEN: the floor counts passes.
+
+- *`selftest-needed`, 40, all AC-1.* No script fails to load; the answer is the
+  wrong one: `skip`, a `run` line that does not mention the file, or the mode's
+  ordinary answer.
+
+      FAIL HARNESS-183 AC-1: cut just before the first harness rule [from root]: exits 0
+           expected: 0
+           actual:   1
+      FAIL HARNESS-183 AC-1: cut just before the first harness rule [from root]: the first line is exactly the pinned line
+           expected: selftest-needed: run — cannot compute the diff: cannot classify the changed paths: <fixture>/.claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`; defaulting to run
+           actual:   selftest-needed: skip — no harness path among 3 changed path(s) against main (merge-base cb3cba0); the full self-test still runs in CI: on the PR, or on its schedule where the workflow uses --ci
+      FAIL HARNESS-183 AC-1: without its test rules [from root]: the first line is exactly the pinned line
+           expected: (the same line)
+           actual:   selftest-needed: run — 3 harness path(s) changed against main (merge-base cb3cba0): .claude/harness/paths.conf, .claude/tests/floors.conf, scripts/x.sh
+      FAIL HARNESS-183 AC-1: zero bytes: --suites answers all, giving the reason [from root]: stdout is exactly the pinned list
+           expected: all
+           actual:
+      FAIL HARNESS-183 AC-1: zero bytes: --where answers local, giving the reason [from root]: the first line is exactly the pinned line
+           expected: selftest-where: local — cannot compute the diff: cannot classify the changed paths: <fixture>/.claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`; defaulting to local
+           actual:   selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+      FAIL HARNESS-183 AC-1: zero bytes: --floors cannot compare, giving the reason [from root]: stdout is exactly the pinned list
+           expected:
+           actual:   alpha
+           floors
+
+- *`proven-tree`, 11, all AC-2.* `proven` for three files (3 assertions each:
+  the line, `GITHUB_OUTPUT`, the `gh` calls), another reason for two (1 each).
+
+      FAIL HARNESS-183 AC-2: zero bytes: prints exactly the one line
+           expected: proven-tree: full — cannot classify the changed paths: <fixture>/.claude/harness/paths.conf is empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+           actual:   proven-tree: proven — tree <T>, pull_request run 4242
+      FAIL HARNESS-183 AC-2: without its test rules: prints exactly the one line
+           expected: (the same line)
+           actual:   proven-tree: full — always-full path package.json: a manifest
+
+- *`settings`, 1, AC-5.*
+
+      FAIL HARNESS-183 AC-5: README.md's paragraph on a guard that cannot run restores paths.conf from HEAD, and no longer from the staging area
+           expected:
+           actual:   README.md does not hold: `git checkout HEAD -- .claude/harness/paths.conf` puts the committed copy back. If the damaged copy was itself committed, name the last good commit in place of `HEAD`.
+           README.md still gives: git checkout -- .claude/harness/paths.conf
+
+- *`doctor`, 5: AC-5, AC-4, and the three `HARNESS-182 AC-5` cases that print
+  the BROKEN row* (zero bytes, the first 300 bytes, UTF-16), which differ from
+  what doctor prints in the word `HEAD` alone.
+
+      FAIL HARNESS-183 AC-5: the command in the BROKEN row, run as printed, leaves the committed bytes
+           expected: exit 0, the committed bytes
+           actual:   exit 0, 0 bytes, not the committed ones
+      FAIL HARNESS-183 AC-4: rules_whole() is defined in lib.sh and in doctor.sh, byte-identically, and not in phase-guard.sh
+           expected: lib defined, doctor defined, same, guard has none
+           actual:   lib missing, doctor defined, differs, guard has one too
+
+**Satisfiable.** In a scratch clone with C-2, C-3 and C-5 built, this story's
+blocks were run on their own: `selftest-needed` 126 of 126, `proven-tree` 47 of
+47, `doctor`'s HARNESS-182 and 183 blocks 12 of 12, and the whole `settings`
+suite 116 of 116. `phase-guard` was not run there.
+
+**3. Files.** `.claude/tests/`: `selftest-needed.test.sh`, `proven-tree.test.sh`,
+`doctor.test.sh`, `settings.test.sh`, `phase-guard.test.sh`, `floors.conf`,
+`floors.test.sh`. What covers which AC is in `## Test plan`. In this story: that
+section and this one. No contract block was amended.
+
+**4. What the tests fix.**
+
+- `selftest-needed.sh`: C-3's table and reason, whole, with an **empty stderr**
+  for no option and `--where`, and stderr of exactly one line for the other two.
+- `proven-tree.sh check`: the line, `proven=false`, no `gh` call, exit 0. Its
+  stderr is not looked at.
+- `rules_whole() {...}` in `lib.sh` and `doctor.sh`, the same bytes from the name
+  to the closing brace, and no such function in `phase-guard.sh`.
+- Doctor's third line and the README's sentence, both as C-5 words them (the
+  README's line breaks are free).
+
+*Not fixed by a test, but by the contract:* where in `lib.sh` the function stands
+(above `classify_stdin`, C-2); the comments and headers; that each call begins a
+line (DV-1's `sed` needs it) and that the definition's first line is exactly
+`rules_whole() {` (DV-3 needs it); `VERSION`. *A trap:* the word `floor` in what
+is added to `lib.sh` breaks an older `selftest-needed` case (C-2).
+
+**5. Passed on arrival.**
+
+| Assertions | What earns them |
+|---|---|
+| AC-3 in both suites: 48 and 24 | DV-3 (a) |
+| `phase-guard`: AC-5's two | DV-3 (b) |
+| `doctor`: AC-5's control without `HEAD` | nothing in this repository: it judges git (C-10). It shows the 0-byte outcome the main case must not have |
+| `settings`: four controls | each is the check on a text of the suite's own; three of the four must name a fault, and do |
+| premises: 3 + 3, 3, 1 | they read fixtures, not scripts |
+| AC-1: 32 of 72 | parts of an answer that is already right, each beside a failing part of the same run: one line of stdout, empty stderr, exit 0 for the two files answered `run` |
+| AC-2: 9 of 20 | the same: exit 0 for all five; `proven=false` and no `gh` call for the two files answered `full` |
+
+**6. Expected values.** DV-1, DV-2 and DV-3 are **declined here**: GATES owns all
+three, and DV-1 and DV-2 need GREEN's change. No mutation was run in RED. The
+numbers are worked out from the assertions, except DV-1's, which are RED's own
+measured failures, since that mutation puts the same defect back.
+
+| Control | This story's assertions that must fail | that must not |
+|---|---|---|
+| DV-1 (a) `selftest-needed` | the 40 above: `2013 passed, 40 failed` | the 51 of AC-3 |
+| DV-1 (b) `proven-tree` | the 11 above: `238 passed, 11 failed` | the 24 of AC-3 |
+| DV-2 | no suite: stdout is AC-1's one line with `<clone>/.claude/harness/paths.conf` as the path, exit 0 | `skip`, exit 1 |
+| DV-3 (a) `selftest-needed` | 18 of AC-3: the line in all 12 runs, and exit 1 in the 6 source-only ones; also the premise on what each mode answers | AC-1's 72 |
+| DV-3 (a) `proven-tree` | 12 of AC-3: the line, `GITHUB_OUTPUT` and the calls in the 3 source-only runs, the line in the 3 `package.json` ones | AC-2's 20. In a `package.json` run `proven=false` and no call are right either way |
+| DV-3 (b) `phase-guard` | AC-5's 2: `exit 2` and the refusal naming `.claude/harness/paths.conf`, in place of `exit 0` and nothing | |
+
+**7. For the implementer.**
+
+- C-6's list of callers and pins was checked against the tree with `git grep` for
+  `rules_whole` and for `checkout -- `: nothing is missing from it. Its fixture
+  list holds too: no other suite gives these two scripts a `paths.conf` that is
+  not whole.
+- `selftest-needed.test.sh` counts whole mentions of six paths in its own source.
+  RED tripped that once (`floors.test.sh` spelled whole in the new fixture; 41
+  failures in place of 40) and builds it from `$H131_FT` now. Every run above is
+  from after that correction.
+- `gates.sh --fast` passes with nothing run: every gate is unconfigured here, so
+  the suites are the evidence.
+- `sigpipe`, `grep-count` and `shipped-docs`, run plain because they judge test
+  files: 91, 38 and 27 passed, 0 failed.
 
 ## Regressions
 

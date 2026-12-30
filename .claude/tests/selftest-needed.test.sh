@@ -2825,4 +2825,155 @@ done
 assert_eq "C-1: the script's header has the line \`#   bash scripts/selftest-needed.sh --where [base-ref]\`, once" 1 \
   "$(snh_count '#   bash scripts/selftest-needed.sh --where [base-ref]')"
 
+# ===========================================================================
+# HARNESS-183. The script asked only whether paths.conf can be read. With its
+# rules gone every path is `source`, so a branch that emptied the file was
+# answered `skip`. A damaged file - no `test` rule, or not the rule
+# `docs | **/*.md` - now answers as a missing one does, in every mode.
+#
+# THE ORACLE (C-9) is mechanical: the answers are C-3's, whole, from the root and
+# from src/, with the exit status and the whole of stderr.
+#
+# ONE CHECKOUT in which every mode has a different answer to give: its diff adds
+# scripts/x.sh, which a stub suite names, and moves a floor, and `--where` would
+# say `ci`. The premise shows those answers with the whole file; without it a
+# mode that failed for a reason of its own would look right here.
+#
+# EACH HALF DECIDES ALONE ONCE. Without its `test` rules the file still holds the
+# docs rule; cut inside the last rule it still holds every `test` rule.
+H183_PC=".claude/harness/paths.conf"
+H183_LAST='docs | **/*.md'
+new_fixture; H183_D="$d"; SN="$d/scripts/selftest-needed.sh"
+H183_F="$WORK/h183"; mkdir -p "$H183_F"
+gitc config core.autocrlf false   # the CRLF file is committed as it is
+
+# The files, made from the fixture's own copy by what its lines say, never by
+# number. A project that takes this suite may hold the rule higher up; `shipped`
+# is then its file with the rule moved last. UTF-16 is what `>` writes in Windows
+# PowerShell 5.1: a mark, then a NUL after each byte.
+(
+  cd "$H183_F" || exit 1
+  tr -d '\r' < "$d/$H183_PC" > shipped
+  if [ "$(awk '!/^[ \t]*(#|$)/ { l = $0 } END { print l }' shipped)" != "$H183_LAST" ]; then
+    { grep -vxF "$H183_LAST" shipped; printf '%s\n' "$H183_LAST"; } > moved; mv moved shipped
+  fi
+  : > zero
+  head -c 300 shipped > first300
+  awk '/^[ \t]*harness[ \t]*\|/ { exit } { print }' shipped > beforeharness
+  printf "$(od -An -v -tu1 shipped | awk 'BEGIN { printf "\\377\\376" }
+    { for (i = 1; i <= NF; i++) printf "\\%03o\\000", $i }')" > utf16
+  awk '!/^[ \t]*test[ \t]*\|/' shipped > notest
+  _t="$(awk '{ l[NR] = $0 } !/^[ \t]*(#|$)/ { n = NR } END { for (i = 1; i <= n; i++) print l[i] }' shipped)"
+  printf '%s' "${_t%?}" > insidelast
+  crlf_copy shipped crlf
+  awk -v r="$H183_LAST" '$0 == r { next } /^[ \t]*test[ \t]*\|/ && !d { print r; d = 1 } { print }' shipped > above
+)
+# h183_facts <name>   What that file holds beside the shipped one, read by a
+# parser of the test's own: which of its rules, where the docs rule stands, and
+# what its bytes and its end are like.
+h183_facts() {
+  local f="$H183_F/$1"
+  printf '%s: %s' "$1" "$(LC_ALL=C awk -F'|' '
+    function w(k) { return (!c[k] ? "no " : c[k] == a[k] ? "all " : "some ") k }
+    FNR == 1 { part++ }
+    { sub(/\r$/, "") } /^[ \t]*(#|$)/ || NF < 2 { next }
+    { k = $1; g = $2; gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", g); if (k !~ /^[a-z]+$/) next }
+    part == 1 { a[k]++; next }
+    { c[k]++; last = (k == "docs" && g == "**/*.md"); if (last) seen = 1 }
+    END { printf "%s, %s, docs rule %s", w("harness"), w("test"), (!seen ? "gone" : last ? "last" : "not last") }' "$H183_F/shipped" "$f")"
+  [ "$(tr -d '\000' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || printf ', NULs'
+  [ "$(tr -d '\r' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || printf ', CRs'
+  case "$1" in
+    zero|first300) printf ', %d bytes' "$(wc -c < "$f")" ;;
+    beforeharness) printf ', cut at [%s]' "$(awk -v n="$(awk 'END { print NR }' "$f")" 'NR == n + 1 { sub(/[ \t]*\|.*/, ""); print }' "$H183_F/shipped")" ;;
+    insidelast) printf ', ends in [%s]' "$(awk '{ l = $0 } END { print l }' "$f")"
+      [ -z "$(tail -c 1 "$f")" ] || printf ' and no newline' ;;
+  esac
+  printf '\n'
+}
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-183 premise: what the damaged and the whole files hold, and what each mode answers with a whole one"
+
+assert_eq "HARNESS-183 AC-1 premise: what each damaged file holds" "zero: no harness, no test, docs rule gone, 0 bytes
+first300: no harness, no test, docs rule gone, 300 bytes
+beforeharness: no harness, no test, docs rule gone, cut at [harness]
+utf16: no harness, no test, docs rule gone, NULs
+notest: all harness, no test, docs rule last
+insidelast: all harness, all test, docs rule gone, ends in [docs | **/*.m] and no newline" \
+  "$(for _n in zero first300 beforeharness utf16 notest insidelast; do h183_facts "$_n"; done)"
+assert_eq "HARNESS-183 AC-3 premise: what each whole file holds" "shipped: all harness, all test, docs rule last
+crlf: all harness, all test, docs rule last, CRs
+above: all harness, all test, docs rule not last" \
+  "$(for _n in shipped crlf above; do h183_facts "$_n"; done)"
+
+h167_stub "$d"; h167_says 0 "$H167_OK"
+put "$H167_WF" 'on: pull_request'; put "$H167_CF" 'bash 5.3.15'
+put .claude/tests/alpha.test.sh '# runs scripts/x.sh'
+put "$H131_FT" "# reads $H115_F"
+fl_write "$H115_F" 'floor | alpha | 3'
+cp "$H183_F/shipped" "$d/$H183_PC"
+commit_all "a whole paths.conf"; story_branch
+put scripts/x.sh; fl_write "$H115_F" 'floor | alpha | 5'; commit_all "x and a floor"
+
+h183_whole=""
+for _m in "" --suites --where --floors; do
+  es_run "$d" $_m   # split on purpose: no option is no argument
+  h183_whole="$h183_whole${_m:-no option}: exit $RC, ${OUTS//$'\n'/, }
+"
+done
+assert_eq "HARNESS-183 AC-1 premise: with the whole file no mode gives the answer it must give with a damaged one, but the exit status of three" \
+  "no option: exit 0, selftest-needed: run $D 2 harness path(s) changed against main (merge-base $(short main)): $H115_F, scripts/x.sh
+--suites: exit 0, alpha, floors
+--where: exit 1, $H167_CI
+--floors: exit 0, alpha, floors
+" "$h183_whole"
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-183 AC-1: with a damaged paths.conf a harness change answers run, and says why"
+
+H183_WHY="cannot classify the changed paths: $d/$H183_PC is empty, cut short or unreadable: it must hold a \`test\` rule and the rule \`docs | **/*.md\`"
+while IFS='|' read -r _n _what; do
+  cp "$H183_F/$_n" "$d/$H183_PC"
+  expect "HARNESS-183 AC-1: $_what" 0 \
+    "selftest-needed: run $D cannot compute the diff: $H183_WHY; defaulting to run" yes
+done <<'EOF_KINDS'
+first300|the first 300 bytes
+beforeharness|cut just before the first harness rule
+utf16|as UTF-16
+notest|without its test rules
+insidelast|cut inside its last rule
+zero|zero bytes
+EOF_KINDS
+expect_suites "HARNESS-183 AC-1: zero bytes: --suites answers all, giving the reason" 0 \
+  "all" whole "$SUITES_FB_PRE$H183_WHY$SUITES_FB_SUF" --suites
+expect "HARNESS-183 AC-1: zero bytes: --where answers local, giving the reason" 0 \
+  "$(h167_cannot "$H183_WHY")" yes --where
+expect_suites "HARNESS-183 AC-1: zero bytes: --floors cannot compare, giving the reason" 1 \
+  "" whole "${H149_PRE}cannot compare: $H183_WHY" --floors
+h167_clean
+
+# ---------------------------------------------------------------------------
+describe "HARNESS-183 AC-3 control: with a whole paths.conf the answers are the ordinary ones"
+
+# Each file is committed on main first, so it is not itself a changed path.
+while IFS='|' read -r _n _what; do
+  h167_on main
+  cp "$H183_F/$_n" "$d/$H183_PC"; commit_all "$_what"
+  gitc checkout -q -B story/T-1-fixture >/dev/null 2>&1
+  put scripts/x.sh
+  expect "HARNESS-183 AC-3: $_what: a harness change answers its ordinary run line" 0 \
+    "selftest-needed: run $D 1 harness path(s) changed against main (merge-base $(short main)): scripts/x.sh" yes
+  rm -f "$d/scripts/x.sh"; put src/app.ts 'export const a = 1'
+  expect "HARNESS-183 AC-3: $_what: a source-only change answers its ordinary skip line" 1 \
+    "selftest-needed: skip $D no harness path among 1 changed path(s) against main (merge-base $(short main))$CI_TAIL" yes
+  rm -f "$d/src/app.ts"
+  assert_eq "HARNESS-183 AC-3 premise: $_what: the file in the checkout was that one, byte for byte" same \
+    "$(cmp -s "$H183_F/$_n" "$d/$H183_PC" && printf same || printf differs)"
+done <<'EOF_KINDS'
+shipped|the shipped file
+crlf|the shipped file with CRLF endings
+above|with the docs rule standing above the test rules
+EOF_KINDS
+
 summary "selftest-needed"

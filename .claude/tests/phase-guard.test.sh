@@ -2394,6 +2394,9 @@ for _v in "" 1; do
   h162_silent "HARNESS-182 AC-3: $_how: a story in GREEN here: a Bash git status goes ahead"
   h162_run "$H162_LIVE" "$H182_A" "$(h162_bash "git checkout -- $H162_PC")"
   h162_silent "HARNESS-182 AC-3: $_how: a story in GREEN here: the git checkout that restores the file goes ahead"
+  # The command doctor and the README give: from HEAD, so a staged damaged copy is restored too.
+  h162_run "$H162_LIVE" "$H182_A" "$(h162_bash "git checkout HEAD -- $H162_PC")"
+  h162_silent "HARNESS-183 AC-5: $_how: a story in GREEN here: the git checkout from HEAD that restores the file goes ahead"
   h162_run "$H162_LIVE" "$H182_A" "$(h162_write "$H182_D/outside.txt")"
   h162_silent "HARNESS-182 AC-3: $_how: a story in GREEN here: a Write outside the repository goes ahead"
 done
