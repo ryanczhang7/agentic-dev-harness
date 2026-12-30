@@ -5,7 +5,7 @@ slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GATES
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -687,9 +687,9 @@ runs the guards.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-30T06:36:52Z
-    commit: 5327e8f (working tree had uncommitted changes)
-    tree:   e558b3deb25131e822874d72a02eed50110dfbc2
+    run:    2026-12-30T07:26:20Z
+    commit: 25546d2
+    tree:   7acb55d34e6c96b66c7693bbec931208afd13740
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
