@@ -4,8 +4,8 @@ title: check-sigpipe.sh and check-grep-count.sh must not pass over 0 files when 
 slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -339,12 +339,12 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29): `lead-po` on `opus`, a departure from the plan (`fable`): the user asked for it for this story, "use opus 5.6". Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that writes and tests the code, so a wrong call in C-2 or C-3 is less likely to be caught by a different reader.
-  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
+  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict at the close (2026-12-30): holds; no amendment, and the one return to RED (R-1) added a missing test case, not a fix to the Contract.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Each dispatch is recorded below.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its four attested runs: all `fresh`, none run again.
 - GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its four attested runs: all `fresh`, exit 0, none run again.
 - DIFF-REVIEW round 1 (2026-12-30): `lead-po` on `opus` by the user's request, planned on `fable`; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship, with one Should fix taken as R-1.
-  Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught.
+  Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught. Verdict at the close (2026-12-30): holds; all three CI checks passed first time and the merge turned up nothing.
 - RED, return R-1 (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). Four attested runs `fresh`, exit 0. R-1 was adjudicated by the diff review, which ran on `opus` at the user's request.
 - DIFF-REVIEW round 2 (2026-12-30): `lead-po` on `opus`, the same request; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship.
 - Oracle partition, for the RED brief: all three criteria mechanical (Contract C-8).
@@ -827,3 +827,6 @@ Contract, and every mechanism it names held.
 - F-1, a proposal only (diff review round 1, finding 2): with `lib.sh` missing both guards exit 1, which their header calls a finding, and print `HARNESS_DIR: unbound variable`. `cannot` above the load would make it exit 2 with a reason.
 - F-2, a proposal only (finding 3): with a path argument, a mistyped folder or a tree git cannot list still answers `scanned 0`, exit 0. AC-3 keeps 0 legal there; one sentence in both headers would say so.
 - Return R-1 (2026-12-30): GREEN was a no-op, checked by the orchestrator: no production file moved, and `sigpipe` (136) and `grep-count` (83) pass in the attested runs on this tree. No feature-developer was dispatched.
+- selftest-windows (2026-12-30): success on 771782f86a3307656ccd0640eb6b40f8ce7b994d, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52703553794, 6m29s, 10 harness suite(s) passed.
+- gates (2026-12-30): success on the same commit, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52703553615, 2m23s, 38 harness suite(s) passed. boundaries: success, 5s, run 52703553820.
+- Merged by the user as PR 274, ea8ae3f9589e (2026-12-30T19:37:05Z).
