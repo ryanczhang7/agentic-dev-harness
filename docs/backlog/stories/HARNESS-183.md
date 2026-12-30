@@ -4,8 +4,8 @@ title: selftest-needed.sh and proven-tree.sh must not trust a damaged paths.conf
 slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -434,12 +434,12 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-29): `lead-po` on `opus` by explicit override, a departure from the plan (`fable`): the account's Fable limit holds until 2026-12-30, 3am Chicago, and the user, asked, chose Opus. Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that is planned for RED, GREEN and GATES, so a wrong call in C-2, C-3 or C-4 is less likely to be caught by a different reader.
-  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
+  Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3 or C-4 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way. Verdict at the close (2026-12-29): holds; no amendment, and the one return to RED (R-1) was a slip in a test, not in the Contract.
 - DIFF-REVIEW is planned to run on `opus` too, by the same choice of the user's and against the table's `fable`. Its two rounds are recorded below. The REVIEW and ADJUDICATE rows stay on `fable` unless the user says otherwise.
 - RED (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its seven attested runs: all `fresh`, none run again.
 - GREEN (2026-12-29): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its seven attested runs: all `fresh`, exit 0, none run again.
 - DIFF-REVIEW round 1 (2026-12-29): `lead-po` on `opus` by the user's override, planned on `fable`; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: fix 1 first.
-  Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught.
+  Success condition for the row: it holds if CI and the merge turn up no defect in this diff that a review should have caught. Verdict at the close (2026-12-29): holds; all three CI checks passed first time and the merge turned up nothing.
 - RED, return R-1 (2026-12-29): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). Both attested runs `fresh`, exit 0.
 - DIFF-REVIEW round 2 (2026-12-29): `lead-po` on `opus`, the same override; resolved Opus 5.6 (`claude-opus-5-6`). Verdict: Ship.
 - Oracle partition, for the RED brief: all five criteria mechanical (Contract C-9).
@@ -989,3 +989,6 @@ are left to CI. Not checked: bash 3.2, macOS, Linux. F-3's stale comment in
 - Self-test left to CI at GATES → REVIEW (2026-12-29): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash (`--suites` answers all: lib.sh is read by every suite).
 - Return R-1 (2026-12-29): GREEN was a no-op, checked by the orchestrator: no production file moved and `proven-tree` passes, 249, in the attested run on this tree. No feature-developer was dispatched. The full gate run below `## Gate results` is the one made in GATES after it.
 - F-4, a proposal only (diff review round 1, finding 2, Nice to have, not taken here): with a `lib.sh` older than release 198 beside the new guard, a write is refused, as it should be, but the message blames `paths.conf`; asking `declare -F story_section rules_whole` in the guard's load check would name `lib.sh`.
+- selftest-windows (2026-12-29): success on 60403a07b22ffe332acac8df1d6fb1128aa02d7e, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52678954849, 29m41s, 38 harness suite(s) passed.
+- gates (2026-12-29): success on the same commit, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52678954844, 3m19s, 38 harness suite(s) passed. boundaries: success, 5s, run 52678954768.
+- Merged by the user as PR 273, 468816263d79 (2026-12-30T04:56:55Z).
