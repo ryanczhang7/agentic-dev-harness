@@ -5,7 +5,7 @@ slug: selftest-needed-sh-and-proven-tree-sh-mu
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GATES
 branch: story/HARNESS-183-selftest-needed-sh-and-proven-tree-sh-mu
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/hooks/lib.sh, .claude/hooks/phase-guard.sh, scripts/selftest-needed.sh, scripts/proven-tree.sh, scripts/doctor.sh, README.md, .claude/harness/VERSION, .claude/tests/selftest-needed.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/doctor.test.sh, .claude/tests/settings.test.sh, .claude/tests/phase-guard.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -797,9 +797,9 @@ Verdict: fix 1 first.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2026-12-30T03:10:47Z
-    commit: e832e44 (working tree had uncommitted changes)
-    tree:   6a1ef8a0ec91e80b5c9d9cde16508b07c73e2ea0
+    run:    2026-12-30T04:19:57Z
+    commit: 64a0372
+    tree:   10db4220cf02e52f04d04ac5285424799a635292
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
