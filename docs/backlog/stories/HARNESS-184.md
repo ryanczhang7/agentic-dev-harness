@@ -5,7 +5,7 @@ slug: check-sigpipe-sh-and-check-grep-count-sh
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-184-check-sigpipe-sh-and-check-grep-count-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh] # files this story expects to write; `plan.sh conflicts` reads it
@@ -223,6 +223,25 @@ still pass. RED cannot run it: the lines do not exist yet. **Owner: GATES.**
 `bash scripts/mutate.sh scripts/check-sigpipe.sh 's/^rules_whole "\$HARNESS_DIR/true "$HARNESS_DIR/; s/^\[ "\$#" -gt 0 \] || //' -- bash scripts/selftest.sh sigpipe`
 `bash scripts/mutate.sh scripts/check-grep-count.sh 's/^rules_whole "\$HARNESS_DIR/true "$HARNESS_DIR/; s/^\[ "\$#" -gt 0 \] || //' -- bash scripts/selftest.sh grep-count`
 
+*Result (GATES, 2026-12-30), in two clones: passed.* Both totals and the 17
+failures in each are the handoff's: AC-1's 14, among them all eight on the
+message, and the 3 of AC-3's folder. AC-2, AC-3's three whole files and every
+older assertion pass. Restored byte for byte; `mutate.sh --check` clean in both.
+
+    (a)  368 + true "$HARNESS_DIR/paths.conf" \
+         375 + [ "${#FILES[@]}" -gt 0 ] \
+    sigpipe: 116 passed, 17 failed
+    (b)  325 + true "$HARNESS_DIR/paths.conf" \
+         332 + [ "${#FILES[@]}" -gt 0 ] \
+    grep-count: 63 passed, 17 failed
+        FAIL HARNESS-184 AC-1: zero bytes: stderr, whole
+        FAIL HARNESS-184 AC-1: cut after the first harness rule: exits 2
+        FAIL HARNESS-184 AC-1: cut after the first harness rule: stdout, whole
+        FAIL HARNESS-184 AC-1: cut after the first harness rule: stderr, whole
+        FAIL HARNESS-184 AC-3: a folder with no harness shell file as argument: exits 0
+        (the same 17 in both)
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
+
 **DV-2. A real line of the tree.** With the real `paths.conf` cut from its
 `harness | scripts/**` line on, the shipped `check-grep-count.sh` **must** exit 2
 with AC-1's message. It needs GREEN's change. **Owner: GATES.**
@@ -231,10 +250,34 @@ Run at planning: release 198 on a file cut at that place answers `scanned 45
 shell file(s), 0 finding(s)`, exit 0. The prototype of `check-sigpipe.sh` answers
 the message, exit 2.
 
+*Result (GATES, 2026-12-30), the shipped script in a clone: passed.* Exit 2,
+stdout empty, AC-1's message. Restored byte for byte; `mutate.sh --check` clean.
+The command was wrapped to show the two streams apart.
+
+    === mutate: .claude/harness/paths.conf (132 line(s) changed by /^harness | scripts\/\*\*$/,$d) ===
+      97 - harness | scripts/**
+    exit 2; stdout []; stderr [check-grep-count: cannot judge: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`]
+    === mutate: command exited 2; restored (verified byte-for-byte ...)
+
 **DV-3. The controls earned.** With `lib.sh`'s `rules_whole` answering no to
 everything, every AC-3 assertion on output or status **must** fail, in both
 suites. RED cannot run it: no guard asks yet. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/hooks/lib.sh 's/^rules_whole() {$/rules_whole() { return 1/' -- bash scripts/selftest.sh sigpipe grep-count`
+
+*Result (GATES, 2026-12-30), in two clones, one per suite: passed.* All 12 AC-3
+assertions fail in both, with AC-2's stderr and the older ones the handoff counts,
+41 and 26. Restored byte for byte; `mutate.sh --check` clean in both.
+
+      1439 + rules_whole() { return 1
+    sigpipe: 79 passed, 54 failed
+    grep-count: 41 passed, 39 failed
+        FAIL HARNESS-184 AC-3: the shipped file: exits 1
+        FAIL HARNESS-184 AC-3: the shipped file: stdout, whole
+        FAIL HARNESS-184 AC-3: the shipped file with CRLF endings: stdout, whole
+        FAIL HARNESS-184 AC-3: with the docs rule standing above the test rules: stderr, whole
+        FAIL HARNESS-184 AC-3: a folder with no harness shell file as argument: exits 0
+        (12 of AC-3 in all, the same in both)
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
 
 ## Amendments
 
@@ -612,3 +655,9 @@ Contract, and every mechanism it names held.
   no mutation was run.
 - *Not run:* bash 3.2, macOS, Linux, and the suites C-11 leaves to CI.
 - Model: `feature-developer`, resolved Opus 5.6 (`claude-opus-5-6`).
+
+**GATES record (2026-12-30).**
+
+- GATES (2026-12-30): GREEN's full gate run stands, tree e558b3deb251; not run again.
+- DV-1, DV-2 and DV-3 all done, each with exactly the result the handoff predicts. They are the only mutations of this story.
+- Self-test left to CI at GATES → REVIEW (2026-12-30): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
