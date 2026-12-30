@@ -300,6 +300,20 @@ fail, and no AC-3 control. RED cannot run it: the calls do not exist yet.
 `bash scripts/mutate.sh scripts/selftest-needed.sh 's/^rules_whole "\$RULES"/true/' -- bash scripts/selftest.sh selftest-needed`
 `bash scripts/mutate.sh scripts/proven-tree.sh 's/^rules_whole "\$RULES"/true/' -- bash scripts/selftest.sh proven-tree`
 
+*Result (a) (GATES, 2026-12-29), in a clone: passed.* Exactly the 40 predicted
+fail, all AC-1, and no AC-3 control. Restored byte for byte; `mutate.sh --check`
+clean.
+
+      195 - rules_whole "$RULES" \
+      195 + true \
+    selftest-needed: 2013 passed, 40 failed
+        FAIL HARNESS-183 AC-1: zero bytes [from root]: exits 0
+        FAIL HARNESS-183 AC-1: zero bytes [from root]: the first line is exactly the pinned line
+        FAIL HARNESS-183 AC-1: without its test rules [from root]: the first line is exactly the pinned line
+        FAIL HARNESS-183 AC-1: cut inside its last rule [from root]: the first line is exactly the pinned line
+        (36 more: every damaged file, from the root and from src/, and --suites, --where and --floors)
+    === mutate: command exited 1; restored (verified byte-for-byte ...)
+
 *Result (b) (GATES, 2026-12-29), in a clone: passed.* Exactly the 11 predicted
 fail, all AC-2, and no AC-3 control. Restored byte for byte; `mutate.sh --check`
 clean.
@@ -807,5 +821,5 @@ are left to CI. Not checked: bash 3.2, macOS, Linux. F-3's stale comment in
 **GATES record (2026-12-29).**
 
 - GATES (2026-12-29): GREEN's full gate run stands, tree 6a1ef8a0ec91; not run again.
-- DV-1 (b), DV-2, DV-3 (a) and (b) done. **DV-1 (a), `selftest-needed`, has no result yet**: its run was still going when the user asked to restart the machine. If it did not finish, run it again in a fresh clone, alone (about 6 minutes; it took nearly 30 beside other suites). Expected: 2013 passed, 40 failed.
+- DV-1, DV-2 and DV-3 all done, each with exactly the failures the handoff predicts. They are the only mutations of this story.
 - Then: `selftest-needed.sh --where`, the diff review on `opus` (the user's choice, `## Model guidance`), and the pull request.
