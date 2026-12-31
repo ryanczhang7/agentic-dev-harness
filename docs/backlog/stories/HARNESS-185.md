@@ -4,8 +4,8 @@ title: classify.sh, check-boundaries.sh, gates.sh and plan.sh refuse a damaged p
 slug: classify-sh-check-boundaries-sh-gates-sh
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-185-classify-sh-check-boundaries-sh-gates-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/classify.sh, scripts/check-boundaries.sh, scripts/gates.sh, scripts/plan.sh, scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/gates.test.sh, .claude/tests/plan.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -472,11 +472,13 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-30): `lead-po` on `opus`, a departure from the plan (`fable`): the user asked for it for this story, "use opus 5.6". Resolved Opus 5.6 (`claude-opus-5-6`), as this dispatch itself reports. What it changes: the contract comes from the same model that writes and tests the code, so a wrong call in C-2, C-3 or C-4 is less likely to be caught by a different reader.
   Success condition: it holds if the story closes with no entry in `## Amendments`, no return to RED caused by the Contract, and no DIFF-REVIEW finding that a criterion, C-2, C-3, C-4 or C-5 is wrong; any one of those counts against it. RED's own amendments of the Contract do not count either way.
+  Verdict at the close (2026-12-31): does not hold, narrowly. No amendment and no return to RED, but diff review round 1, finding 1, says C-4 put the `gates.sh` check on the wrong side of the mutation check. Nice-to-have: `gates.sh` still refuses, and loses only the restore command.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Each dispatch is recorded below.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its nine attested runs: all `fresh`, none run again; the 87 failures in the logs are the ones the handoff names.
 - GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its eleven attested runs: all `fresh`, exit 0, none run again.
 - DIFF-REVIEW round 1 (2026-12-31): `lead-po`, planned `fable`, run on `opus` by the user's request; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. `Verdict: Ship.`, two Nice-to-have findings.
   Success condition: it holds if CI on the pull request and the user's reading of it turn up no defect in this diff that the review did not name; one that does counts against it.
+  Verdict at the close (2026-12-31): holds; all three CI checks passed first time and the merge turned up nothing.
 - Oracle partition, for the RED brief: all six criteria mechanical (Contract C-9).
 ## Out of scope
 
@@ -922,3 +924,6 @@ Model: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`
 - GATES (2026-12-31): DV-1 to DV-3 run by the orchestrator in two throwaway clones of `eec9eb6`; every count is the predicted one. DV-3 (c), `plan` 365 passed and 2 failed, and (b), 1284 and 4, also stand for the handoff's mutation table. No dispatch was needed in this phase, so no model is recorded for it.
 - Self-test left to CI at GATES → REVIEW (2026-12-31): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
 - Diff review round 1, acted on by the orchestrator: both findings are Nice-to-have, so listed and not fixed here. F-1 was checked by reading `gates.sh`: the `paths.conf` check does stand above the mutation check. It says C-4's "before the mutation check" is the worse order, so for PLANNED's success condition it is to be weighed at the close.
+- selftest-windows (2026-12-31): success on e80401e, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52885924129, 20m53s, `33 harness suite(s) passed.`
+- gates (2026-12-31): success on e80401e, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52885924153, 2m26s, Linux, `38 harness suite(s) passed.` boundaries: success, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/52885924175.
+- Merged (2026-12-31T06:45:59Z): PR 275 as 2895cfc0df1f, no comments or reviews. CI timings: `selftest-windows` 20m53s of its 150-minute limit; `gates` 2m26s.
