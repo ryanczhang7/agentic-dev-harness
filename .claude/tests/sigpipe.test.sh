@@ -574,14 +574,14 @@ describe "C-5: the twelve status-discarded lines in this tree are excluded by th
 # is vacuous, and vacuous is the failure mode this whole story is about: if the
 # line no longer holds the shape, this fails as a stale fixture rather than
 # reporting the guard correct.
-DISCARDED='scripts/check-boundaries.sh:432:res=$(printf
-scripts/check-boundaries.sh:468:rec=$(printf
-scripts/check-boundaries.sh:705:ph_at="$(git show
+DISCARDED='scripts/check-boundaries.sh:439:res=$(printf
+scripts/check-boundaries.sh:475:rec=$(printf
+scripts/check-boundaries.sh:712:ph_at="$(git show
 scripts/ci-local.sh:219:dirty="$(git status
 scripts/doctor.sh:159:v="$(grep
 scripts/doctor.sh:139:BOOTSTRAPPED="$(grep
 scripts/gates.sh:103:BOOTSTRAPPED="$(grep
-scripts/gates.sh:949:why="could not launch: $(
+scripts/gates.sh:956:why="could not launch: $(
 scripts/refresh-harness.sh:134:ph="$(sed
 scripts/refresh-harness.sh:135:sid="$(sed
 scripts/refresh-harness.sh:147:upstream_version="$(grep
@@ -953,9 +953,14 @@ describe "AC-7: scripts/classify.sh - a valid category is still recognised at 1.
 C7="$(make_project_fixture)"
 classify_only() { ( cd "$C7" && bash scripts/classify.sh --only "$1" first/x 2>&1 ); }
 
+# Both files end in the two rules that make a paths.conf whole: classify.sh refuses
+# a damaged one (HARNESS-185), and a refusal does not say "unknown category", so the
+# two assertions that a known category is not called unknown would pass for nothing.
 # Small first, so the large-input assertions cannot be the first thing that has
 # ever run through this path.
-printf 'aaaa | first/**\nzzzz | other/**\n' > "$C7/.claude/harness/paths.conf"
+C7_WHOLE='test | t/**
+docs | **/*.md'
+printf 'aaaa | first/**\nzzzz | other/**\n%s\n' "$C7_WHOLE" > "$C7/.claude/harness/paths.conf"
 assert_eq "AC-7 small: a category that exists is not called unknown" \
   "0" "$(says "$(classify_only aaaa)" 'unknown category')"
 assert_eq "AC-7 small control: a category that does not exist is called unknown" \
@@ -968,6 +973,7 @@ awk 'BEGIN { printf "aaaa | first/**\n"
     s = ""; n = i
     for (j = 0; j < 9; j++) { s = sprintf("%c", 98 + (n % 25)) s; n = int(n / 25) }
     printf "z%s | other/**\n", s } }' > "$C7/.claude/harness/paths.conf"
+printf '%s\n' "$C7_WHOLE" >> "$C7/.claude/harness/paths.conf"
 big_enough "AC-7: the classify.sh fixture streams at least 1.5 MB of categories" \
   "$C7/.claude/harness/paths.conf"
 
@@ -1526,6 +1532,33 @@ h184_case "AC-3: a folder with no harness shell file as argument" shipped 0 "$H1
 
 assert_eq "HARNESS-184 premise: in every run above the file on disk was the one the case names" "" "$H184_READ"
 rm -rf "$H184_W"
+
+# ---------------------------------------------------------------------------
+# HARNESS-185 AC-6. Without lib.sh the guard ran on and died of an unbound
+# variable with exit 1, which its header calls a finding. Now 2, with the reason.
+# The folder holds only the guard and the lib.sh of the case. Bash prints a line
+# of its own first, with a path in it, so only stderr's last line is compared.
+describe "HARNESS-185 AC-6: without a lib.sh that loads the guard cannot judge, and says so"
+
+H185_D="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
+mkdir -p "$H185_D/scripts" "$H185_D/.claude/hooks"
+cp "$REPO_ROOT/scripts/check-sigpipe.sh" "$H185_D/scripts/"
+h185_guard() { # <what>
+  local got
+  ( cd "$H185_D" && bash scripts/check-sigpipe.sh ) > "$H185_D/out" 2> "$H185_D/err" < /dev/null
+  got=$?
+  assert_eq "HARNESS-185 AC-6: $1: exit 2, and nothing on stdout" "exit 2
+<end>" "exit $got
+$(cat "$H185_D/out"; printf '<end>')"
+  assert_eq "HARNESS-185 AC-6: $1: the last line on stderr" \
+    "check-sigpipe: cannot judge: cannot load .claude/hooks/lib.sh" "$(awk '{ l = $0 } END { print l }' "$H185_D/err")"
+}
+h185_guard "lib.sh missing"
+printf 'if then (\n' > "$H185_D/.claude/hooks/lib.sh"
+assert_eq "HARNESS-185 premise: the second lib.sh is not valid bash" "refused" \
+  "$(bash -n "$H185_D/.claude/hooks/lib.sh" 2>/dev/null && printf valid || printf refused)"
+h185_guard "lib.sh not valid bash"
+rm -rf "$H185_D"
 
 rm -rf "$FIX" "$FIX2" "$C7" "$G7" "$B7" "$AC7"
 summary "sigpipe"

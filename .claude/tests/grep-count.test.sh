@@ -547,5 +547,32 @@ h184_case "AC-3: a folder with no harness shell file as argument" shipped 0 "$H1
 assert_eq "HARNESS-184 premise: in every run above the file on disk was the one the case names" "" "$H184_READ"
 rm -rf "$H184_W"
 
+# ---------------------------------------------------------------------------
+# HARNESS-185 AC-6. Without lib.sh the guard ran on and died of an unbound
+# variable with exit 1, which its header calls a finding. Now 2, with the reason.
+# The folder holds only the guard and the lib.sh of the case. Bash prints a line
+# of its own first, with a path in it, so only stderr's last line is compared.
+describe "HARNESS-185 AC-6: without a lib.sh that loads the guard cannot judge, and says so"
+
+H185_D="$(mktemp -d 2>/dev/null || mktemp -d -t harness.XXXXXX)"
+mkdir -p "$H185_D/scripts" "$H185_D/.claude/hooks"
+cp "$REPO_ROOT/scripts/check-grep-count.sh" "$H185_D/scripts/"
+h185_guard() { # <what>
+  local got
+  ( cd "$H185_D" && bash scripts/check-grep-count.sh ) > "$H185_D/out" 2> "$H185_D/err" < /dev/null
+  got=$?
+  assert_eq "HARNESS-185 AC-6: $1: exit 2, and nothing on stdout" "exit 2
+<end>" "exit $got
+$(cat "$H185_D/out"; printf '<end>')"
+  assert_eq "HARNESS-185 AC-6: $1: the last line on stderr" \
+    "check-grep-count: cannot judge: cannot load .claude/hooks/lib.sh" "$(awk '{ l = $0 } END { print l }' "$H185_D/err")"
+}
+h185_guard "lib.sh missing"
+printf 'if then (\n' > "$H185_D/.claude/hooks/lib.sh"
+assert_eq "HARNESS-185 premise: the second lib.sh is not valid bash" "refused" \
+  "$(bash -n "$H185_D/.claude/hooks/lib.sh" 2>/dev/null && printf valid || printf refused)"
+h185_guard "lib.sh not valid bash"
+rm -rf "$H185_D"
+
 rm -rf "$FIX" "$AC2"
 summary "grep-count"

@@ -86,6 +86,8 @@
 # can leave a partial scan, and a whole one without `harness` rules leaves none.
 # With no argument this script is itself in the population, so 0 files is never
 # a clean tree; with one it can be, for a folder that holds no harness script.
+# It is then also the answer for a mistyped folder or a tree git cannot list:
+# with an argument, read the census line.
 
 set -uo pipefail
 
@@ -94,7 +96,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # masked_lines, harness_shell_files. CLAUDE_PROJECT_DIR is what lib.sh resolves
 # against; check-boundaries.sh and check-sigpipe.sh set it the same way.
 export CLAUDE_PROJECT_DIR="$ROOT"
-. "$ROOT/.claude/hooks/lib.sh"
+cannot() { printf 'check-grep-count: cannot judge: %s\n' "$1" >&2; exit 2; }
+. "$ROOT/.claude/hooks/lib.sh" || cannot 'cannot load .claude/hooks/lib.sh'
 
 NL='
 '
@@ -321,7 +324,6 @@ analyze() { # <abs path>   The report for one file, on stdout.
 }
 
 # --- enumerate, through classify.sh --------------------------------------------
-cannot() { printf 'check-grep-count: cannot judge: %s\n' "$1" >&2; exit 2; }
 rules_whole "$HARNESS_DIR/paths.conf" \
   || cannot '.claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
 FILES=()

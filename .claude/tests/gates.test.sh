@@ -5243,4 +5243,141 @@ out="$(g137 --help)"
 assert_eq "AC-8 (d): --help prints a usage line for --separately and names repeated-by" "1 yes" \
   "$(count_re '^#   bash scripts/gates\.sh --separately +[^ ]' "$out") $(case "$out" in *'`repeated-by`'*) printf yes ;; *) printf no ;; esac)"
 
+# ---------------------------------------------------------------------------
+# HARNESS-185. A full run is recorded against a hash of the files that count as
+# code, and paths.conf says which those are. With a damaged one the gates ran, the
+# run was recorded as a pass, and the hash matched nothing once the file was
+# repaired. gates.sh now refuses, exit 2, before anything runs.
+#
+# EACH HALF DECIDES ALONE ONCE: `notest` still holds the docs rule, `nomanifest`
+# every `test` rule. The gate writes a marker, so "has not run" is seen.
+#
+# The files are made from this repository's own by what its lines say, never by
+# number. `moved` is its file in the older layout: the `manifest` rules directly
+# below the last `test` rule, the docs rule last. A project that takes this suite
+# may hold them in either order, and in this order the cut before `manifest`
+# leaves every `test` rule standing.
+H185_WHY='.claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
+H185_F="$FIX/.git/h185"   # goes with the fixture, and git does not look there
+h185_make() {
+  mkdir -p "$H185_F" && (
+    cd "$H185_F" || exit 1
+    tr -d '\r' < "$REPO_ROOT/.claude/harness/paths.conf" > whole
+    awk '{ k = $0; gsub(/[ \t]/, "", k) }
+      k == "docs|**/*.md" { next }
+      /^[ \t]*manifest[ \t]*\|/ { m = m $0 "\n"; next }
+      { l[++n] = $0 } /^[ \t]*test[ \t]*\|/ { t = n }
+      END { for (i = 1; i <= n; i++) { print l[i]; if (i == t) printf "%s", m }
+            print "docs | **/*.md" }' whole > moved
+    : > zero
+    awk '!/^[ \t]*test[ \t]*\|/' moved > notest
+    awk '/^[ \t]*manifest[ \t]*\|/ { exit } { print }' moved > nomanifest
+  )
+}
+# h185_facts <name>...   How many of `moved`'s rules each file still holds, by a
+# parser of the test's own.
+h185_facts() {
+  local n
+  for n in "$@"; do
+    printf '%s: %s\n' "$n" "$(LC_ALL=C awk -F'|' '
+      function w(k) { return (!c[k] ? "no " : c[k] == a[k] ? "every " : "some ") k }
+      FNR == 1 { part++ }
+      /^[ \t]*(#|$)/ || NF < 2 { next }
+      { k = $1; g = $2; gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", g) }
+      part == 1 { a[k]++; next }
+      { c[k]++; if (k == "docs" && g == "**/*.md") d = 1 }
+      END { printf "%s, %s, docs rule %s", w("test"), w("manifest"), (d ? "there" : "gone") }' \
+      "$H185_F/moved" "$H185_F/$n")"
+  done
+}
+# h185_put <name, or missing> <root>   Puts that file in place as <root>'s
+# paths.conf, and says so loudly if it could not.
+h185_put() {
+  local to="$2/.claude/harness/paths.conf"
+  rm -f "$to"
+  if [ "$1" = missing ]; then [ ! -e "$to" ]
+  else cp "$H185_F/$1" "$to" && cmp -s "$H185_F/$1" "$to"; fi \
+    || _bad "HARNESS-185 premise: the $1 paths.conf is in place" "it is not, at $to"
+}
+H185_FACTS='zero: no test, no manifest, docs rule gone
+notest: no test, every manifest, docs rule there
+nomanifest: every test, no manifest, docs rule gone'
+h185_make
+H185="$(make_project_fixture)"
+H185_S="$H185/docs/backlog/stories/T-1.md"
+H185_L="$H185/.claude/state/last-gate-run"
+H185_M="$H185/.claude/state/h185-ran"
+write_conf "$H185" <<'EOF_CONF'
+gate     | unit | required | . | printf ran > .claude/state/h185-ran; printf 'Tests  47 passed (47)\n'
+evidence | unit | Tests +[1-9][0-9]* passed
+EOF_CONF
+story "$H185" T-1 GATES </dev/null
+h185_put moved "$H185"
+git -C "$H185" checkout -q -b story/T-1-fixture 2>/dev/null
+git -C "$H185" add -A >/dev/null 2>&1
+git -C "$H185" -c user.email=t@t -c user.name=t commit -qm "a marker gate and T-1" >/dev/null 2>&1
+set_phase "$H185" GATES
+cp "$H185_S" "$H185_F/story"
+printf 'RESULT=h185-before\n' > "$H185_F/stamp"
+# h185_run <file, or missing> [gates args...]   One run from a known state: no
+# marker, the story as committed, a stamp no real run writes. $rc, and stdout and
+# stderr in the files out and err.
+h185_run() {
+  h185_put "$1" "$H185"; shift
+  rm -f "$H185_M"
+  cp "$H185_F/story" "$H185_S"; cp "$H185_F/stamp" "$H185_L"
+  ( cd "$H185" && bash scripts/gates.sh "$@" ) > "$H185_F/out" 2> "$H185_F/err" < /dev/null
+  rc=$?
+}
+h185_ran() { if [ -e "$H185_M" ]; then printf 'ran'; else printf 'not run'; fi; }
+h185_files() {
+  if cmp -s "$H185_F/story" "$H185_S"; then printf 'story as before'; else printf 'story changed'; fi
+  if cmp -s "$H185_F/stamp" "$H185_L"; then printf ', last-gate-run as before'; else printf ', last-gate-run changed'; fi
+}
+
+describe "HARNESS-185 premise: the made files, and a run that is recorded"
+
+assert_eq "HARNESS-185 premise: the damaged files, each short of the docs rule or of every test rule" \
+  "$H185_FACTS" "$(h185_facts zero notest nomanifest)"
+h185_run moved
+assert_eq "HARNESS-185 premise: with a whole paths.conf the gate runs, passes and is recorded in the story and in last-gate-run" \
+  "exit 0, ran, story changed, last-gate-run changed" "exit $rc, $(h185_ran), $(h185_files)"
+
+describe "HARNESS-185 AC-3: with a damaged paths.conf gates.sh refuses to run, and says why"
+
+while IFS='|' read -r _n _args _what; do
+  h185_run "$_n" $_args
+  assert_eq "HARNESS-185 AC-3: $_what: exit 2, and nothing on stdout" "exit 2
+<end>" "exit $rc
+$(cat "$H185_F/out"; printf '<end>')"
+  assert_eq "HARNESS-185 AC-3: $_what: stderr, whole" "gates: refusing to run. $H185_WHY
+<end>" "$(cat "$H185_F/err"; printf '<end>')"
+  assert_eq "HARNESS-185 AC-3: $_what: the gate's command has not run" "not run" "$(h185_ran)"
+  assert_eq "HARNESS-185 AC-3: $_what: the story file and last-gate-run are unchanged" \
+    "story as before, last-gate-run as before" "$(h185_files)"
+done <<'EOF_KINDS'
+missing||the file missing
+zero||zero bytes
+notest||without its test rules
+nomanifest||cut before the first manifest rule
+zero|--fast|zero bytes, --fast
+zero|--gate unit|zero bytes, --gate unit
+EOF_KINDS
+
+# --list and --audit read the manifest, never a path's category.
+for _a in --list --audit; do
+  h185_run moved "$_a"
+  cp "$H185_F/out" "$H185_F/out.whole"; cp "$H185_F/err" "$H185_F/err.whole"; h185_rc=$rc
+  assert_eq "HARNESS-185 premise: with a whole paths.conf $_a exits 0 and names the gate" "exit 0, named" \
+    "exit $rc, $(awk '/unit/ { h = 1 } END { print (h ? "named" : "not named") }' "$H185_F/out")"
+  h185_run zero "$_a"
+  assert_eq "HARNESS-185 AC-3: zero bytes, $_a: exit and stdout as with a whole file" \
+    "exit $h185_rc
+$(cat "$H185_F/out.whole"; printf '<end>')" "exit $rc
+$(cat "$H185_F/out"; printf '<end>')"
+  assert_eq "HARNESS-185 AC-3: zero bytes, $_a: stderr as with a whole file" \
+    "$(cat "$H185_F/err.whole"; printf '<end>')" "$(cat "$H185_F/err"; printf '<end>')"
+done
+rm -rf "$H185"
+
 summary "gates"

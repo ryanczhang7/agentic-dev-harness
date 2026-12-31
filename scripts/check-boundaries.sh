@@ -196,6 +196,13 @@ if ! git rev-parse --verify "$BASE" >/dev/null 2>&1; then
   exit $fail
 fi
 
+# Everything below reads the diff by category: with the `manifest` rules cut
+# off, 3i finds nothing to check and says nothing (HARNESS-185).
+if ! rules_whole "$HARNESS_DIR/paths.conf"; then
+  problem 'cannot judge the diff: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`'
+  exit $fail
+fi
+
 changed=$(git diff --name-only "$BASE"...HEAD 2>/dev/null || true)
 classified=$(printf '%s\n' "$changed" | classify_stdin)
 src_files=$(printf '%s\n' "$classified" | awk -F'\t' '$1 == "source" { print $2 }')
