@@ -5,7 +5,7 @@ slug: the-harness-s-own-suites-pass-in-a-set-u
 epic: 
 type: fix
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-186-the-harness-s-own-suites-pass-in-a-set-u
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -326,6 +326,7 @@ name, below the table.
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-31): `lead-po` on `fable`, as planned; resolved Fable 5.2 (`claude-fable-5-2`), as its report says. The orchestrator read the Contract and the deferred verifications; no question it returned blocks the build.
 - RED (2026-12-31): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the test diff and checked both attested runs: `fresh`, not run again; the 41 failures in the log name the two missing functions.
+- GREEN (2026-12-31): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the diff (the witness shares no reader with `left_reading`) and checked both attested runs: `fresh`, exit 0, not run again.
 
 ## Out of scope
 
@@ -517,10 +518,21 @@ this story. Still GREEN's: `_lib.sh` (C-1, C-2, C-8) and `VERSION` (C-7).
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2026-12-31T19:59:33Z
+    commit: 200c333 (working tree had uncommitted changes)
+    tree:   3f9aa065718d7ef54f22bda551462b1c496e5749
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -557,3 +569,22 @@ this story. Still GREEN's: `_lib.sh` (C-1, C-2, C-8) and `VERSION` (C-7).
   `floors.conf`, so a pin that did not execute on a set-up tree would fail there
   by count.
 
+- GREEN, 2026-12-31: built by a `feature-developer` dispatch, resolved Opus 5.6
+  (`claude-opus-5-6`). `_lib.sh` holds C-1, C-2 and C-8, `VERSION` is 201. The
+  handoff's expected values are confirmed against these functions, on tree
+  `c17ce9ecd03bf308fabda552957669d496fe13f2`, exit 0 in 303 s, log
+  `20261231T195425Z.4535.log`:
+
+      lib: 398 passed, 0 failed
+      floors: 9 passed, 0 failed
+      rules-trim: 261 passed, 0 failed
+
+  AC-4's control (`left_pin` on the tree whose story is gone) measures `1 0`, as
+  RED recorded. RED's fault table was not rerun; DV-1 to DV-4 are GATES'.
+  `gates.sh` exited 0 with every gate unconfigured: no evidence about the code.
+- GREEN decisions. A malformed id prints nothing and exits 0. The witness stops at
+  the first numbered story file at or above the id instead of computing the
+  highest: "the highest is at or above" and "any is" are the same statement. It
+  reads `project.conf` with bash's `read`, so it starts no process and shares no
+  code with `left_reading`'s awk. A directory named like a story file does not
+  count, as in `left_reading`.
