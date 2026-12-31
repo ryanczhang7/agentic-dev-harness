@@ -4,8 +4,8 @@ title: The harness's own suites pass in a set-up project
 slug: the-harness-s-own-suites-pass-in-a-set-u
 epic: 
 type: fix
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-186-the-harness-s-own-suites-pass-in-a-set-u
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -361,6 +361,7 @@ name, below the table.
 - RED (2026-12-31): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the test diff and checked both attested runs: `fresh`, not run again; the 41 failures in the log name the two missing functions.
 - GREEN (2026-12-31): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the diff (the witness shares no reader with `left_reading`) and checked both attested runs: `fresh`, exit 0, not run again.
 - DIFF-REVIEW round 1 (2026-12-31): `lead-po` on `fable`, as planned; resolved Fable 5.2 (`claude-fable-5-2`), as its report says. `Verdict: Ship.`; one Should-fix and one Nice-to-have, both declined with a reason.
+  Verdict at the close (2026-12-31): the review's `Ship` holds; all three CI checks passed first time and the merge turned up nothing.
 
 ## Out of scope
 
@@ -668,3 +669,5 @@ Verdict: Ship.
   count, as in `left_reading`.
 - GATES (2026-12-31): GREEN's full gate run stands, tree 3f9aa065718d7ef54f22bda551462b1c496e5749; not run again.
 - Self-test left to CI at GATES → REVIEW (2026-12-31): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- selftest-windows (2026-12-31): success on 0b61c81, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/53038027216/job/164230344810, 26m23s, 38 harness suite(s) passed.
+- PR 277 merged 2026-12-31.
