@@ -5,7 +5,7 @@ slug: classify-sh-check-boundaries-sh-gates-sh
 epic: 
 type: fix
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-185-classify-sh-check-boundaries-sh-gates-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/classify.sh, scripts/check-boundaries.sh, scripts/gates.sh, scripts/plan.sh, scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/gates.test.sh, .claude/tests/plan.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -331,12 +331,40 @@ suite may. RED cannot run it: the line does not exist yet. The other three scrip
 are seen in this state by RED itself. **Owner: GATES.**
 `bash scripts/mutate.sh scripts/check-boundaries.sh 's/rules_whole "\$HARNESS_DIR\/paths.conf"/true/' -- bash scripts/selftest.sh boundaries`
 
+**Result (GATES, 2026-12-31): caught, as predicted.** Clone of `eec9eb6`. All 8 of
+AC-2's assertions failed, two for each of the four kinds, and no older one.
+The mutated script judged the diff by wrong categories, as release 199 did. Restored.
+
+    === mutate: scripts/check-boundaries.sh (1 line(s) changed by s/rules_whole "\$HARNESS_DIR\/paths.conf"/true/) ===
+      201 - if ! rules_whole "$HARNESS_DIR/paths.conf"; then
+      201 + if ! true; then
+    FAIL HARNESS-185 AC-2: the file missing: exit 1, nothing on stderr, and the last line gives the reason
+    FAIL HARNESS-185 AC-2: the file missing: that is the run's one FAIL line, so nothing was judged by wrong categories
+    FAIL HARNESS-185 AC-2: zero bytes: exit 1, nothing on stderr, and the last line gives the reason
+    FAIL HARNESS-185 AC-2: zero bytes: that is the run's one FAIL line, so nothing was judged by wrong categories
+    FAIL HARNESS-185 AC-2: without its test rules: exit 1, nothing on stderr, and the last line gives the reason
+    FAIL HARNESS-185 AC-2: without its test rules: that is the run's one FAIL line, so nothing was judged by wrong categories
+    FAIL HARNESS-185 AC-2: cut before the first manifest rule: exit 1, nothing on stderr, and the last line gives the reason
+    FAIL HARNESS-185 AC-2: cut before the first manifest rule: that is the run's one FAIL line, so nothing was judged by wrong categories
+    boundaries: 821 passed, 8 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_check-boundaries.sh.20261231T013956Z.600.bak) ===
+
 **DV-2. A real line of the tree.** With the real `paths.conf` cut from its first
 `manifest` rule on, the shipped `check-boundaries.sh` **must** exit 1 with AC-2's
 line last. It needs GREEN's change. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/harness/paths.conf '/^manifest  *|/,$d' -- bash scripts/check-boundaries.sh main`
 Run at planning. Release 199 answers `ok    source changes accompanied by test
 changes (0 source, 0 test)`, exit 0; the prototype of C-2 answers AC-2's line, exit 1.
+
+**Result (GATES, 2026-12-31): as predicted.** Same clone; exit 1, AC-2's line last.
+Restored.
+
+    === mutate: .claude/harness/paths.conf (31 line(s) changed by /^manifest  *|/,$d) ===
+    === mutate: running bash scripts/check-boundaries.sh main ===
+    ok    story files validated
+    ok    harness state not tracked
+    FAIL  cannot judge the diff: .claude/harness/paths.conf is missing, empty, cut short or unreadable: it must hold a `test` rule and the rule `docs | **/*.md`
+    === mutate: command exited 1; restored (verified byte-for-byte against .../.claude_harness_paths.conf.20261231T013941Z.2044.bak) ===
 
 **DV-3. What passes on arrival.** Three mutations, each against its one suite, each
 of which **must** turn red the assertions it names and nothing else of this
@@ -350,6 +378,38 @@ story's that passed on arrival. RED cannot run them: the lines do not exist yet.
 `bash scripts/mutate.sh scripts/plan.sh 's/^cmd_next() {$/cmd_next() { need_rules;/' -- bash scripts/selftest.sh plan`
 At planning all five expressions were seen to change the one line they should on the
 prototype; the suites were not run under them.
+
+**Result (GATES, 2026-12-31): all three caught.** A second clone of `eec9eb6`. (b) and
+(c) give the handoff's totals. In (a), of this story's assertions only AC-5's 6
+failed; the other 59 failures are older assertions that need an answer. Each file
+restored; `mutate.sh --check` clean in both clones and in the working tree.
+
+    (a) 76 - rules_whole "$HARNESS_DIR/paths.conf" \
+        76 + false \
+    FAIL HARNESS-185 AC-5: the shipped file: exit 0, and stdout whole
+    FAIL HARNESS-185 AC-5: the shipped file: stderr, whole
+    FAIL HARNESS-185 AC-5: the shipped file with CRLF endings: exit 0, and stdout whole
+    FAIL HARNESS-185 AC-5: the shipped file with CRLF endings: stderr, whole
+    FAIL HARNESS-185 AC-5: with the docs rule standing above the test rules: exit 0, and stdout whole
+    FAIL HARNESS-185 AC-5: with the docs rule standing above the test rules: stderr, whole
+    classify: 42 passed, 65 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_classify.sh.20261231T013957Z.674.bak) ===
+
+    (b) 278 - if [ "$LIST" = 0 ] && [ "$AUDIT" = 0 ]; then
+        278 + if true; then
+    FAIL HARNESS-185 AC-3: zero bytes, --list: exit and stdout as with a whole file
+    FAIL HARNESS-185 AC-3: zero bytes, --list: stderr as with a whole file
+    FAIL HARNESS-185 AC-3: zero bytes, --audit: exit and stdout as with a whole file
+    FAIL HARNESS-185 AC-3: zero bytes, --audit: stderr as with a whole file
+    gates: 1284 passed, 4 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_gates.sh.20261231T014014Z.2760.bak) ===
+
+    (c) 260 - cmd_next() {
+        260 + cmd_next() { need_rules;
+    FAIL HARNESS-185 AC-4: zero bytes, plan.sh next: exit and stdout as with a whole file
+    FAIL HARNESS-185 AC-4: zero bytes, plan.sh next: stderr as with a whole file
+    plan: 365 passed, 2 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against .../scripts_plan.sh.20261231T014713Z.59428.bak) ===
 
 ## Amendments
 
@@ -789,3 +849,6 @@ its first `manifest` rule, missing, and empty: exit 1, AC-2's line last.
 suites not in the table. The full gate run ran no gate, since none is configured
 here: the suites above are the evidence, not that pass.
 Model: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
+
+- GATES (2026-12-31): GREEN's full gate run stands, tree 560b0102bc01 (gate stamp `TREE=` 2f647a7a499b); not run again.
+- GATES (2026-12-31): DV-1 to DV-3 run by the orchestrator in two throwaway clones of `eec9eb6`; every count is the predicted one. DV-3 (c), `plan` 365 passed and 2 failed, and (b), 1284 and 4, also stand for the handoff's mutation table. No dispatch was needed in this phase, so no model is recorded for it.
