@@ -4,8 +4,8 @@ title: The harness's own suites pass in a set-up project
 slug: the-harness-s-own-suites-pass-in-a-set-u
 epic: 
 type: fix
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-186-the-harness-s-own-suites-pass-in-a-set-u
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -174,6 +174,15 @@ word is, with stdout and stderr read together on the no-file row. Plus AC-4's
 texts on the fourth row (`expected: HARNESS-900 template`, `actual:
 HARNESS-900 adopted`) and AC-4's control (`left_pin adopted ...` gives `1 0`).
 
+*Amended in RED, 2026-12-31, two additions.* (1) One more tree: not set up,
+`HARNESS-200.md` and `HARNESS-1000.md`, asked for HARNESS-900: witness `template`,
+reading `adopted`, pin `1 1`. Without it a witness that takes the last file listed,
+not the highest number, passes every row. (2) With `left_reading` redefined to
+answer `adopted`, the witness of a set-up tree is still `bootstrapped`: C-1's "must
+not call `left_reading`" had no row. For the malformed ids the constant is the same
+id, so only the missing word can fail the pin. The texts are pinned for the
+HARNESS-901 constant too, as AC-4 asks.
+
 **C-5. Floors.** `rules-trim` stays 261 in `floors.conf` and in the COUNTS table
 of `floors.test.sh`. `lib` rises from 356 by the number of assertions C-4 adds;
 RED measures it and writes the same number in both files in the same commit,
@@ -316,6 +325,8 @@ name, below the table.
      actually ran, and — if a phase was planned for one model and ran on
      another — what that changed. A choice with no verdict is folklore. -->
 - PLANNED (2026-12-31): `lead-po` on `fable`, as planned; resolved Fable 5.2 (`claude-fable-5-2`), as its report says. The orchestrator read the Contract and the deferred verifications; no question it returned blocks the build.
+- RED (2026-12-31): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the test diff and checked both attested runs: `fresh`, not run again; the 41 failures in the log name the two missing functions.
+
 ## Out of scope
 
 - **A guard for the class** (a shipped suite asserting over `$REPO_ROOT` what is
@@ -352,28 +363,119 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+One suite, `.claude/tests/lib.test.sh`, on trees it builds with `h145_tree`: the
+functions are shell functions in `_lib.sh`, so that is the cheapest level. 42
+assertions, plus one call in `rules-trim.test.sh`.
+
+| Criterion | Assertions in `lib` | What they pin |
+|---|---|---|
+| AC-1 | 4 | two set-up trees: witness, exit status and reading; the pin's `1 0` |
+| AC-2 | 10 | five trees holding no story numbered at or above the constant's, the same two each |
+| AC-3 | 2 | the tree with the constant's story, the same two |
+| AC-4 | 11 | three trees where the story is gone and a later one is there (6); the constant differs from the pinned id (2); the failing pin's whole output on both kinds (2); the control, a pin made with `left_pin` (1) |
+| AC-5 | 10 | the ten spellings: both words in one assertion, with the witness's exit status and its stderr |
+| C-1 | 5 | malformed ids `HARNESS-` and `HARNESS-9x` (4); the witness does not go through `left_reading` (1) |
+| AC-6 | none | declined, see the handoff. `rules-trim`'s one call is the template half only |
+
+`h186_words` and `h186_pin` first ask whether the function exists and answer with a
+sentence if not, so no row can pass by comparing two empty strings.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**1. Commands.** One after the other:
+
+    bash scripts/attest.sh -- bash scripts/selftest.sh lib rules-trim floors
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+**2. The runs,** both on tree `1eb6a34aa6abcc0cc40e28840d00a6014e9aa603`, Windows,
+local. Logs are under `.claude/state/attest-logs/`.
+
+| Run | `exit:` | `last:` | Log |
+|---|---|---|---|
+| the three suites | 1 (142 s) | `2 of 3 harness suite(s) FAILED.` | `20261231T194610Z.163909.log` |
+| `gates.sh --fast` | 0 (1 s) | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20261231T194833Z.170591.log` |
+
+`gates.sh --fast` ran nothing: every gate here is unconfigured. It is no evidence.
+
+| Suite | Now | GREEN must reach |
+|---|---|---|
+| lib | 357 passed, 41 failed | 398, 0 |
+| rules-trim | 260 passed, 0 failed, below its floor | 261, 0 |
+| floors | 9 passed, 0 failed | 9, 0 |
+
+**3. The failures,** from the first log. All 41 in `lib` are of these two kinds, and
+each says which function is missing:
+
+    FAIL HARNESS-186 AC-1: set up, no story file: the witness, its exit status, and the reading
+         expected: bootstrapped exit 0 | bootstrapped
+         actual:   left_witness is not defined in _lib.sh
+    FAIL HARNESS-186 AC-1: set up, no story file: the pin's assertions, executed and failed
+         expected: 1 0
+         actual:   left_since_pin is not defined in _lib.sh
+    FAIL HARNESS-186 AC-4: HARNESS-900 gone and HARNESS-901 there: the pin prints its title, then template against adopted
+         expected: FAIL the title
+         expected: HARNESS-900 template
+         actual:   HARNESS-900 adopted
+         actual:   left_since_pin is not defined in _lib.sh
+    FAIL HARNESS-186 AC-5: no project.conf: the witness prints template and nothing else, exits 0, and the reading is the same word
+         expected: template exit 0 | template
+         actual:   left_witness is not defined in _lib.sh
+    lib: 357 passed, 41 failed
+    FAIL lib  did 357 units of work, below the floor of 398 in .claude/tests/floors.conf
+    rules-trim: 260 passed, 0 failed
+    FAIL rules-trim  did 260 units of work, below the floor of 261 in .claude/tests/floors.conf
+    /d/agentic-dev-harness/.claude/tests/rules-trim.test.sh: line 2598: left_since_pin: command not found
+
+In `rules-trim` the call names a function that does not exist, so its assertion does
+not run and nothing is printed as FAIL; the floor is what goes red, as C-5 says.
+
+**4. What the tests pin.** `_lib.sh` must define, as shell functions:
+
+- `left_witness <root> <story id>`: C-1. The word with no newline, nothing else on
+  stdout or stderr, exit 0. For a malformed id, nothing on either.
+- `left_since_pin <what> <root> <constant value> <pinned id>`: C-2, in that argument
+  order. A failing pin prints exactly `FAIL <what>`, `expected: <pinned id>
+  <witness>`, `actual:   <constant value> <reading>` (indent ignored).
+
+Not constrained: helper names, how `BOOTSTRAPPED` is read (awk, sed or `read`), how
+the numbers are compared, and the exit status for a malformed id. C-1's ban on
+sharing the reader is tested only as "does not call `left_reading`"; a third function
+that both call would pass the tests and still break C-1.
+
+**5. Passed on arrival: one,** AC-4's control (`left_pin` on the tree whose story is
+gone gives `1 0`). It uses only functions HARNESS-145 built and is right to pass: it
+shows the fix this criterion refuses. With `adopted` taken out of `left_pin`'s
+stand-down, in the scratch copy, it fails.
+
+**6. Expected values, measured** on a scratch copy of `0ad3f85` with these four
+files and a prototype of C-1 and C-2: `lib: 398 passed, 0 failed`, `rules-trim: 261
+passed, 0 failed`. GREEN confirms them against its own functions. Each fault below was
+put into that prototype and `lib`'s HARNESS-145 and HARNESS-186 blocks were run (66
+assertions, 0 failing without a fault):
+
+| Fault | Failed | Which |
+|---|---|---|
+| the witness in the pin replaced by `template` (DV-2) | 7 | the pin rows of AC-1 (2) and AC-2 (5); none of AC-3 |
+| the pin made with `left_pin` | 8 | AC-4's pin rows and texts (6), malformed-id pins (2) |
+| the pin compares words without the ids | 2 | the two texts |
+| no `10#` | 3 | the HARNESS-089 rows (2) and the HARNESS-099 witness |
+| the last file listed instead of the highest | 2 | the HARNESS-1000 rows |
+| `BOOTSTRAPPED` taken from `left_reading` | 1 | the independence row |
+| a malformed id answers `adopted` | 3 | the malformed-id rows |
+| `left_pin` judges `adopted` | 2 | AC-4's control, and HARNESS-145's own row |
+
+So DV-2 on the whole suite should read `lib: 391 passed, 7 failed`.
+
+**7. Declined.** AC-6 has no suite: DV-1 and DV-4 own it, at GATES. The 261 above is
+this repository's tree with a prototype, not evidence for a set-up or an adopted
+tree. DV-1 to DV-4 were not run; the first row of the table is a rehearsal of DV-2.
+
+**8. Files touched:** `.claude/tests/lib.test.sh`, `.claude/tests/rules-trim.test.sh`
+(the one call and its title), `.claude/tests/floors.conf` (`lib` 356 -> 398 and a
+history line), `.claude/tests/floors.test.sh` (the same number, three places), and
+this story. Still GREEN's: `_lib.sh` (C-1, C-2, C-8) and `VERSION` (C-7).
+
+**9. Contract amended:** C-4, two additions, marked there. No criterion touched.
 
 ## Regressions
 
