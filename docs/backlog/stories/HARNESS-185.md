@@ -4,8 +4,8 @@ title: classify.sh, check-boundaries.sh, gates.sh and plan.sh refuse a damaged p
 slug: classify-sh-check-boundaries-sh-gates-sh
 epic: 
 type: fix
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-185-classify-sh-check-boundaries-sh-gates-sh
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/classify.sh, scripts/check-boundaries.sh, scripts/gates.sh, scripts/plan.sh, scripts/check-sigpipe.sh, scripts/check-grep-count.sh, .claude/harness/VERSION, .claude/tests/classify.test.sh, .claude/tests/boundaries.test.sh, .claude/tests/gates.test.sh, .claude/tests/plan.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/grep-count.test.sh, .claude/tests/selftest-needed.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
@@ -475,6 +475,8 @@ name, below the table.
 - DIFF-REVIEW, REVIEW and ADJUDICATE are to run on `opus` too, by the same request, which names this story, against the table's `fable`. Each dispatch is recorded below.
 - RED (2026-12-30): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the test diff and checked its nine attested runs: all `fresh`, none run again; the 87 failures in the logs are the ones the handoff names.
 - GREEN (2026-12-30): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`). The orchestrator read the diff and checked its eleven attested runs: all `fresh`, exit 0, none run again.
+- DIFF-REVIEW round 1 (2026-12-31): `lead-po`, planned `fable`, run on `opus` by the user's request; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. `Verdict: Ship.`, two Nice-to-have findings.
+  Success condition: it holds if CI on the pull request and the user's reading of it turn up no defect in this diff that the review did not name; one that does counts against it.
 - Oracle partition, for the RED brief: all six criteria mechanical (Contract C-9).
 ## Out of scope
 
@@ -719,6 +721,72 @@ say which assertion holds each of C-2's three calls in `plan.sh`.
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+### Round 1 (2026-12-31)
+
+Reviewer: fresh `lead-po` on the DIFF-REVIEW row, planned `fable`, run on `opus` at the user's request. Resolved: Opus 5.6 (`claude-opus-5-6`). Reviewed `main...HEAD`, 39a6df1 to f157eb0.
+
+What this change does: `paths.conf` is the file that says which category every path has. When it is missing or damaged, `classify.sh`, `check-boundaries.sh`, `gates.sh` and `plan.sh` (the parts that plan models) now stop with one clear message instead of answering from it. The two tree guards say `cannot judge`, exit 2, when `lib.sh` does not load, and their headers now explain exit 0 on a mistyped folder.
+
+I found no Must fix and no Should fix. The two items below are small, and neither lets a wrong answer through.
+
+**Nice to have**
+
+1. **After a killed mutation of `paths.conf`, `gates.sh` no longer says how to undo it** (`scripts/gates.sh:276-281`, above the mutation check at 283-303)
+   - **What this is:** `mutate.sh` changes a file for one test run and then puts it back. If it is killed, a backup and a marker stay behind, and `gates.sh` used to print the exact command that restores the file.
+   - **Problem:** The new check runs before that one. I killed `mutate.sh .claude/harness/paths.conf '1,$d'` with `kill -9` in a clone. Release 199's `gates.sh` named the file, the backup and the `cp` command. The new one prints only `gates: refusing to run. .claude/harness/paths.conf is missing, empty, cut short or unreadable ...`. Both exit 2 and run nothing. DV-2 of this story is exactly such a mutation.
+   - **Fix:** Move the seven-line block below the mutation check, in `scripts/gates.sh`. No line is added, and the pinned lines 103 and 956 stay where they are. AC-3 still holds, because its fixture has no stranded mutation. Contract C-4 says "before the mutation check", so that sentence would need changing with it.
+   - **If we skip it:** Someone may restore the file from git first, and only the next run points to the backup. The backup is not lost, and `mutate.sh --check` still shows it.
+   - **Route:** GATES
+
+2. **A zero-byte `lib.sh` still gives the old answer in the two guards** (`scripts/check-sigpipe.sh:96`, `scripts/check-grep-count.sh:100`)
+   - **What this is:** The new `|| cannot ...` fires only when loading `lib.sh` fails.
+   - **Problem:** An empty file loads without error. Both guards then end in `HARNESS_DIR: unbound variable`, exit 1, which their header calls a finding. I measured this in a folder that held only the scripts and an empty `lib.sh`. AC-6 asks only for "missing" and "not valid bash", so no criterion is broken.
+   - **Fix:** Add one line after the load in `scripts/check-sigpipe.sh` and `scripts/check-grep-count.sh`: `declare -F rules_whole >/dev/null || cannot 'cannot load .claude/hooks/lib.sh'`. `proven-tree.sh` and `selftest-needed.sh` already test for a function this way. In `check-sigpipe.sh`, check whether a pinned line moves.
+   - **If we skip it:** The run still fails, so nothing passes wrongly. Only the exit code and the message mislead.
+   - **Route:** GATES
+
+**What I checked, and how**
+
+- *Callers.* I searched `scripts/`, `.claude/hooks/` and `.github/` for everything that runs the four scripts, and read the callers that use their output or exit code.
+  - `harness_shell_files` throws away the stderr of `classify.sh`, but both of its callers have already refused by then.
+  - Only `cmd_models`, `cmd_both` and `cmd_write` in `plan.sh` ask for categories, and all three are covered outside a pipe.
+- *Commands that must keep working.* With `paths.conf` emptied through `mutate.sh`, these print byte for byte the same stdout as with a whole file, exit 0: `phase.sh board`, `plan.sh after`, `plan.sh conflicts`, `plan.sh waves` and `ci-local.sh --dry-run`. `check-sigpipe.sh` refuses, exit 2.
+- *Header texts.* A mistyped folder given to `check-sigpipe.sh` prints `scanned 0`, exit 0, before and after the change, as the new header says. I read the other new comments against the code and found none that is wrong.
+- *Consumer projects.* `rules_whole` calls the `paths.conf` of all five projects on this machine whole, `manhwa-cropper` included, so none is newly refused.
+- *Linux, which had not been run.* I ran the six changed script suites whole, on WSL Ubuntu 24.04 (bash 5.2.21, gawk):
+
+| Suite | Passed | Failed |
+|---|---|---|
+| `classify` | 107 | 0 |
+| `grep-count` | 88 | 0 |
+| `plan` | 367 | 0 |
+| `gates` | 1297 | 0 |
+| `sigpipe` | 141 | 0 |
+| `boundaries` | 829 | 0 |
+
+- *Suites not listed as run on this tree.* I ran 12 that can be affected by these scripts, in a clone on Windows. All passed with 0 failed:
+
+| Suite | Passed | Suite | Passed |
+|---|---|---|---|
+| `rules-trim` | 261 | `run-lock` | 230 |
+| `procedure` | 830 | `story` | 103 |
+| `proven-tree` | 249 | `shipped-docs` | 27 |
+| `security-audit` | 52 | `reporting` | 53 |
+| `policy` | 44 | `settings` | 116 |
+| `ci-local` | 78 | `profiles` | 132 |
+
+- *The tests.* I read all the new assertions. Exit code, stdout and stderr are compared whole, or the last line where bash adds its own. Each half of the check decides alone in a named case, and each damaged file is checked as a premise. I found none that can pass for the wrong reason.
+- *Looked at and not a finding.* `classify.sh` does not set `CLAUDE_PROJECT_DIR` itself, so if that variable names another folder, it judges and answers by that folder's `paths.conf`. It did so before this change too, and no caller in the repository runs it that way.
+- *Load assumed.* One developer machine and one CI run per pull request. The new check starts no extra process.
+
+Two of my own runs do not count, and I replaced both. The first suite loop shared a clone with the damaged-file probe, so I stopped it and reran it in a clone of its own. The first Linux loop ran no suite because of a quoting mistake, and I reran it from a script file. I changed nothing in the worktree. The clones are still in `C:/Users/ryanc/AppData/Local/Temp/claude/s/034681211236/scratchpad/h185-review`.
+
+Not checked: macOS, bash 3.2, mawk and BSD tools, a real CI run, and these suites the diff can affect: `attest`, `dispatch`, `doctor`, `gate-reminder`, `host-load`, `lib`, `mutate`, `phase-guard`, `run-queue`, `selftest`, `worktree`. I took DV-1 to DV-3 and the other recorded Windows suite results as reported.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -852,3 +920,5 @@ Model: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`
 
 - GATES (2026-12-31): GREEN's full gate run stands, tree 560b0102bc01 (gate stamp `TREE=` 2f647a7a499b); not run again.
 - GATES (2026-12-31): DV-1 to DV-3 run by the orchestrator in two throwaway clones of `eec9eb6`; every count is the predicted one. DV-3 (c), `plan` 365 passed and 2 failed, and (b), 1284 and 4, also stand for the handoff's mutation table. No dispatch was needed in this phase, so no model is recorded for it.
+- Self-test left to CI at GATES → REVIEW (2026-12-31): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- Diff review round 1, acted on by the orchestrator: both findings are Nice-to-have, so listed and not fixed here. F-1 was checked by reading `gates.sh`: the `paths.conf` check does stand above the mutation check. It says C-4's "before the mutation check" is the worse order, so for PLANNED's success condition it is to be weighed at the close.
