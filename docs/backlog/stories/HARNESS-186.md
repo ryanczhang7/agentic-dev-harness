@@ -4,8 +4,8 @@ title: The harness's own suites pass in a set-up project
 slug: the-harness-s-own-suites-pass-in-a-set-u
 epic: 
 type: fix
-status: in-progress
-phase: GREEN
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-186-the-harness-s-own-suites-pass-in-a-set-u
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [.claude/tests/_lib.sh, .claude/tests/lib.test.sh, .claude/tests/rules-trim.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/harness/VERSION]
@@ -244,12 +244,32 @@ fails with the three lines quoted in Context. RED cannot run it: the two
 functions do not exist. It waits in the machine queue like any full run.
 **Owner: GATES.**
 
+**Result (GATES, 2026-12-31), as predicted:** a scratch clone of clean_calendar's refresh branch (8e45e2b) with the six files of the GREEN commit laid in, `SELFTEST_JOBS=4 bash scripts/selftest.sh`. No `FAIL` line.
+
+    gates: 1288 passed, 0 failed
+    lib: 398 passed, 0 failed
+    rules-trim: 261 passed, 0 failed
+    assertion floors: all 38 suite(s) met their declared floor (12757 assertions executed, 12746 declared).
+    38 harness suite(s) passed.
+    exit 0
+
 **DV-2. The defect put back.** With the witness in the pin replaced by the
 literal word, which is release 200's assertion, AC-1's and AC-2's rows **must**
 fail in `lib` (`1 1` where `1 0` is expected) and AC-3's must not. RED cannot run
 it: there is no pin to mutate. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/tests/_lib.sh '<the left_witness call inside left_since_pin, replaced by: template>' -- bash .claude/tests/lib.test.sh`
 (the expression is written against the line GREEN wrote, and recorded here).
+
+**Result (GATES, 2026-12-31), as predicted:** in a throwaway clone of the GREEN commit, with the expression `s/\$(left_witness "\$2" "\$4")/template/`. Seven pin rows red, AC-1 (2) and AC-2 (5), none of AC-3; file restored.
+
+    FAIL HARNESS-186 AC-1: set up, no story file: the pin's assertions, executed and failed
+         expected: 1 0
+         actual:   1 1
+    FAIL HARNESS-186 AC-2: not set up, no stories directory: the pin's assertions, executed and failed
+         expected: 1 0
+         actual:   1 1
+    lib: 391 passed, 7 failed
+    === mutate: command exited 1; restored (verified byte-for-byte ...) ===
 
 **DV-3. A real line of the tree.** With the real constant pointed at a story this
 repository does not hold, so that this tree reads `adopted` and every CLAUDE.md
@@ -259,11 +279,24 @@ adopted`. A pin made through `left_pin` would pass here. It needs GREEN's
 functions. **Owner: GATES.**
 `bash scripts/mutate.sh .claude/tests/_lib.sh 's/^LEFT_SINCE_CLAUDE_MD="HARNESS-154"/LEFT_SINCE_CLAUDE_MD="HARNESS-999"/' -- bash .claude/tests/rules-trim.test.sh`
 
+**Result (GATES, 2026-12-31), as predicted:** same clone, the command above. The pin and nothing else; file restored, `mutate.sh --check` clean.
+
+    FAIL AC-7, C-7: LEFT_SINCE_CLAUDE_MD is HARNESS-154, and this tree reads by it what its project.conf and story files say it should
+         expected: HARNESS-154 template
+         actual:   HARNESS-999 adopted
+    rules-trim: 260 passed, 1 failed
+    === mutate: command exited 1; restored (verified byte-for-byte ...) ===
+
 **DV-4. An adopted tree.** In a copy of the story's tree with every file under
 `docs/backlog/stories/` removed, `bash .claude/tests/rules-trim.test.sh` **must**
 print `rules-trim: 261 passed, 0 failed`. RED cannot run it for the same reason
 as DV-1. One suite, not a full run: the other 37 on such a tree are out of scope.
 **Owner: GATES.**
+
+**Result (GATES, 2026-12-31), as predicted:** a second clone of the GREEN commit, no story file left in it.
+
+    rules-trim: 261 passed, 0 failed
+    exit 0
 
 ## Amendments
 
@@ -327,6 +360,7 @@ name, below the table.
 - PLANNED (2026-12-31): `lead-po` on `fable`, as planned; resolved Fable 5.2 (`claude-fable-5-2`), as its report says. The orchestrator read the Contract and the deferred verifications; no question it returned blocks the build.
 - RED (2026-12-31): `test-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the test diff and checked both attested runs: `fresh`, not run again; the 41 failures in the log name the two missing functions.
 - GREEN (2026-12-31): `feature-developer` on `opus`, as planned; resolved Opus 5.6 (`claude-opus-5-6`), as its report says. The orchestrator read the diff (the witness shares no reader with `left_reading`) and checked both attested runs: `fresh`, exit 0, not run again.
+- DIFF-REVIEW round 1 (2026-12-31): `lead-po` on `fable`, as planned; resolved Fable 5.2 (`claude-fable-5-2`), as its report says. `Verdict: Ship.`; one Should-fix and one Nice-to-have, both declined with a reason.
 
 ## Out of scope
 
@@ -516,6 +550,50 @@ this story. Still GREEN's: `_lib.sh` (C-1, C-2, C-8) and `VERSION` (C-7).
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
 
+## Diff review
+
+**Diff review, round 1** (2026-12-31, `git diff origin/main...HEAD` at `b805b99`)
+
+What this change does: The one assertion in `rules-trim` that compared this tree's reading with the literal word `template` is now `left_since_pin`. It compares `left_reading` (by the constant) with a new second reader, `left_witness` (by the id written at the call), so it passes in a set-up project and in an adopted copy, and still fails when the constant's story file is gone while a later one remains. `lib` gains 42 assertions for the two new functions, its floor goes from 356 to 398, and `VERSION` goes to 201.
+
+What I checked: I read the diff and `left_reading`, `left_pin`, `left_drop`, `assert_eq`, `h145_tree`, line 103-105 of `scripts/gates.sh`, and the shell options every suite sets. Then, in a clone of `b805b99`, I ran the two readers side by side over about 60 trees and settings.
+
+- **`project.conf` spellings:** no trailing newline, tab and CRLF padding, `yes # comment`, `"yes"`, a BOM, an empty file, an empty value followed by `yes`, a backslash before the line, a NUL, a no-break space, CR-only endings, a directory in place of the file, and a missing root.
+- **Roots and ids:** spaces and `[ ] *` in the root, a trailing slash, a relative root, a multi-hyphen prefix, a prefix that is the start of another, and a directory named `HARNESS-200.md`.
+- **Shell settings:** `nullglob`, `nocaseglob`, `dotglob`, `extglob`, `set -e`, `IFS` set to `-` and to `/`, and a Turkish locale.
+
+The two readers gave the same word in every one of those, except where the tree was built to hold a later story without the constant's own, which is the failure the pin exists for. Three settings make the pin fail loudly rather than go blind:
+
+- `failglob`, on a tree with no matching story file: the witness prints the shell's `no match` error and no word.
+- `set -f`: the witness says `adopted` of this tree.
+- `nocasematch`: a `bootstrapped=yes` line would be read by the witness and not by `left_reading`.
+
+No suite sets any of the three where the pin runs. `spawns.test.sh` sets `nocasematch` and restores it.
+
+**Should fix:**
+
+1. **The first id check in `left_witness` has no test that fails when it is removed** (`.claude/tests/_lib.sh:693`)
+   - **What this is:** The line `case "$2" in ?*-*) ;; *) return 0 ;; esac`, which makes the witness print nothing for an id with no prefix, as Contract C-1 says.
+   - **Problem:** The two malformed ids the tests use, `HARNESS-` and `HARNESS-9x`, are both stopped by the next line. With line 693 deleted through `scripts/mutate.sh`, `bash .claude/tests/lib.test.sh` printed `lib: 398 passed, 0 failed`. With the line gone, the id `900` gives the witness `adopted`, and a pin given `900 900` on this tree passes as `900 adopted` on both sides. With the line, the same pin fails with `expected: 900 ` and `actual:   900 adopted`.
+   - **Fix:** Add `900` (digits, no prefix) to the malformed-id loop in `.claude/tests/lib.test.sh`, on a tree that is not set up. That is two assertions, so `lib` goes from 398 to 400 in `.claude/tests/floors.conf` and in the three places of `.claude/tests/floors.test.sh`. Earn it with the mutation above.
+   - **If we skip it:** Someone tidying the two `case` lines into one can drop the prefix check with the suite still green. A later `left_since_pin` call written with a bare number would then pass without checking anything.
+   - **Route:** RED
+   - **Declined by the orchestrator (2026-12-31):** the code is right today and the one call passes the literal `HARNESS-154`; harm needs a later edit that drops the line and a later call with a bare number. It goes with the next story that touches `left_witness`.
+
+**Nice to have:**
+
+2. **The pin no longer catches a constant and a call that both name an id above every story here** (`.claude/tests/_lib.sh:652-657`, `:711-715`)
+   - **What this is:** The header comment and the `left_since_pin` comment, which say what the pin catches.
+   - **Problem:** With the constant and the call both at `HARNESS-910`, both readers say `adopted` of this repository and the pin passes, while every CLAUDE.md pin stands down. Release 200's assertion failed there (`HARNESS-910 template` against `HARNESS-910 adopted`). It takes the same wrong id written in two places. No reader can tell that tree from a consumer's copy taken before the story existed, so there is no code fix. DV-3's case, where only the constant moves, is caught.
+   - **Fix:** One sentence in the `left_since_pin` comment in `.claude/tests/_lib.sh`: an id above every story file in the tree reads `adopted` on both sides and passes. It belongs beside the two limits already listed under Out of scope.
+   - **If we skip it:** The limit stays real and unrecorded; the comment reads as if any wrong constant is caught.
+   - **Route:** GATES
+   - **Declined by the orchestrator (2026-12-31):** a comment only, and this entry records the limit. It goes with finding 1.
+
+Not checked: bash 3.2 and bash 4 (only bash 5.3.15 on this Windows host was run; the nested quoting in `"${_f##*/"$_pre"-}"` is the line to watch on an old bash); the full self-test in a consuming project (DV-1, running elsewhere); the other 37 suites on an adopted tree (out of scope).
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -588,3 +666,5 @@ this story. Still GREEN's: `_lib.sh` (C-1, C-2, C-8) and `VERSION` (C-7).
   reads `project.conf` with bash's `read`, so it starts no process and shares no
   code with `left_reading`'s awk. A directory named like a story file does not
   count, as in `left_reading`.
+- GATES (2026-12-31): GREEN's full gate run stands, tree 3f9aa065718d7ef54f22bda551462b1c496e5749; not run again.
+- Self-test left to CI at GATES → REVIEW (2026-12-31): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
