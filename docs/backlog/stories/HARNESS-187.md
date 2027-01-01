@@ -5,7 +5,7 @@ slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
 status: in-progress
-phase: GREEN
+phase: GATES
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
@@ -213,11 +213,38 @@ changed so it never matches, the refusals of AC-2 to AC-5 in `boundaries` **must
 red and AC-6's rows **must not**. RED cannot run it: there is no pattern yet.
 Through `scripts/mutate.sh`, against that one suite. **Owner: GATES.**
 
+*Result, 2027-01-01, on `d0bcbe0`: passed.* Line 565 of `check-boundaries.sh` changed by
+`mutate.sh` from `quick/*` to `quick-never/*`, suite `boundaries`. Red: AC-1's one, AC-2's
+two, AC-3's one, AC-4's one and AC-5's five, as the handoff predicted. AC-6 stayed green.
+
+    FAIL HARNESS-187 AC-2: 21 counted lines are refused, the line naming 21 and 20
+         expected: exit non-zero
+         names 21|20
+         actual:   exit 0
+    FAIL HARNESS-187 AC-5: Seen to fail: on a branch that changes no test file is refused
+         expected: exit non-zero
+         names No behaviour change:
+         actual:   exit 0
+    boundaries: 834 passed, 10 failed
+    === mutate: command exited 1; restored (verified byte-for-byte against ...scripts_check-boundaries.sh.20270101T233125Z.1884.bak) ===
+
 **DV-2. Real lines of the tree.** In a throwaway clone of the GREEN commit, two
 branches cut from it, each with one comment line changed, VERSION bumped and a
 `No behaviour change:` line: `quick/a` editing `scripts/gates.sh` **must** be refused
 naming that path, and `quick/b` editing `scripts/plan.sh` **must** exit 0. RED cannot
 run it: no rule exists. **Owner: GATES.**
+
+*Result, 2027-01-01, in a scratch clone of `d0bcbe0`: passed.* Each branch changes the
+script's second line, a comment, bumps VERSION and says `No behaviour change:`.
+
+    --- quick/a   scripts/gates.sh
+    ok    harness version bumped alongside the change
+    FAIL  quick branch: 'scripts/gates.sh' may not change without a story (a harness path that is not on the list)
+    exit 1
+    --- quick/b   scripts/plan.sh
+    ok    harness version bumped alongside the change
+    ok    quick branch: 2 counted line(s), limit 20
+    exit 0
 
 ## Amendments
 
@@ -635,3 +662,10 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
   quick rules are called only for an unclaimed `quick/*` branch. README row, VERSION,
   `docs-shipped.conf` and the `gates.yml` header read against C-4 to C-6. For the diff
   review to weigh: `CLAUDE.md` still describes `proven-tree.sh` as about push runs only.
+- GATES (2027-01-01): GREEN's full gate run stands, tree 1fb12a52461fd67e430484705f8c784c39ef1286; not run again.
+- GATES (2027-01-01), one row of the handoff's fault table, the one with a single
+  predicted catch: `--no-renames` taken out of `docs_only` in `proven-tree.sh` (line 92),
+  suite `proven-tree`. Predicted 1, got 1: `AC-7: with a source file renamed into
+  docs/backlog/ the answer is full`, `269 passed, 1 failed`; restored and verified.
+  `mutate.sh --check` is clean and both scripts equal the commit whose 11 suites passed.
+  DV-1 and DV-2 passed.
