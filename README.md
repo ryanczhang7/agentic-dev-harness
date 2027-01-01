@@ -129,6 +129,7 @@ failures and genuine ambiguity.
 | `/plan-product` | Brief → stack, architecture, design, epics, stories. Idempotent |
 | `/setup-environment` | Works out what the stack needs installed, writes `docs/wiki/environment.md` |
 | `/plan-story "<description>"` | Adds one story without re-planning the product |
+| `/quick-fix [what]` | Makes a fix of up to 20 counted lines on a `quick/` branch and opens its PR, with no story |
 | `/advance-story <id>` | Moves a story forward exactly one phase |
 | `/complete-story <id>` | Drives a story to a PR |
 | `/audit-mutations [scope]` | Optional: finds tests that would not notice a bug |

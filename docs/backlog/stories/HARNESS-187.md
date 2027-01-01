@@ -5,7 +5,7 @@ slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GREEN
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
@@ -277,6 +277,7 @@ name, below the table.
 
 - PLANNED, 2027-01-01: `lead-po`, planned `fable`, resolved Opus 5.6 (`claude-opus-5-6`). No verdict yet: it comes from how much of the Contract RED has to amend.
 - RED, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Four additions to the Contract, none changing a rule: the PLANNED draft held.
+- GREEN, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Every count RED predicted was met on the first closing run; no test and no Contract block changed.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -559,10 +560,21 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
 
 ## Gate results
 
-<!-- Written by scripts/gates.sh itself on every full run, stamped with the
-     commit and a hash of the code it ran against. Do not paste or edit it:
-     check-boundaries.sh refuses a PR whose recorded run does not match the
-     code being merged. -->
+<!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
+
+    run:    2027-01-01T23:27:35Z
+    commit: 41bec8a (working tree had uncommitted changes)
+    tree:   1fb12a52461fd67e430484705f8c784c39ef1286
+    result: pass (0 ran, 7 unconfigured, 0 known)
+
+    UNCONFIGURED format
+    UNCONFIGURED lint
+    UNCONFIGURED typecheck
+    UNCONFIGURED unit
+    UNCONFIGURED coverage
+    UNCONFIGURED integration
+    UNCONFIGURED build
+    ON REQUEST   mutation (not run: per-story cost the user declined (HARNESS-015); run it with /audit-mutations; bash scripts/gates.sh --gate mutation)
 
 ## Gate probes
 
@@ -601,3 +613,25 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
   an assertion of this story and for a missing rule, file or block; no timeout or
   shell error. All four test diffs read. `touches:` gained `sigpipe.test.sh`, as the
   amended Contract has GREEN write it.
+- 2027-01-01, GREEN. Built C-1 to C-6 as written; no mechanism in the contract failed
+  to hold. In `check-boundaries.sh` the two suppression functions moved with text
+  unchanged and no other line was removed; `sigpipe.test.sh` got its three new line
+  numbers (688, 724, 961) and nothing else.
+  Three choices the contract leaves open. A `quick/` branch that two stories claim does
+  not run the quick rules, because a story claims it. A path git has to quote (a quote,
+  backslash or control character in the name) is refused. A quick branch whose diff
+  cannot be read (no merge base) is refused, where other branches read as empty.
+  Checked by hand in a scratch clone, no test holds these: a harness file, a deleted
+  test, a settings file, two suppressions, 29 lines and no evidence on one branch are
+  all reported in one run; paths with a space, `é`, `ü` and `[id]` are judged by name;
+  an empty diff passes with 0 lines; a payload with no space after `"before":` is read,
+  and a `before` quoted inside a commit message is not taken for the field.
+  Limits by the letter of C-2 and C-3: names are matched case-sensitively, so a nested
+  `makefile` passes as source; an opening fence with nothing in it counts as output,
+  since `has_pasted_output` says so.
+- 2027-01-01, GREEN checked by the orchestrator: both attested runs `fresh`, exit 0
+  (`11 harness suite(s) passed.`; `All required gates passed`, 0 ran), neither re-run.
+  Whole diff read: every line taken out of `check-boundaries.sh` is there again, and the
+  quick rules are called only for an unclaimed `quick/*` branch. README row, VERSION,
+  `docs-shipped.conf` and the `gates.yml` header read against C-4 to C-6. For the diff
+  review to weigh: `CLAUDE.md` still describes `proven-tree.sh` as about push runs only.
