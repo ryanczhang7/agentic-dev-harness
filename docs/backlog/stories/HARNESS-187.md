@@ -4,11 +4,11 @@ title: Small fixes travel on a quick branch without a story
 slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
-status: todo
-phase: PLANNED
+status: in-progress
+phase: RED
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh]
+touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -89,10 +89,16 @@ CI runs them through `scripts/selftest.sh`. `required_gates` stays empty.
 RED may amend any block here, in place, with a reason; GREEN then builds what the
 amended block says. The acceptance criteria are not amended this way.
 
-**Writes:** `scripts/check-boundaries.sh`, `scripts/proven-tree.sh`, `scripts/plan.sh`, `.claude/commands/quick-fix.md`, `.claude/commands/plan-story.md`, `.claude/skills/diff-review/SKILL.md`, `.claude/harness/procedure.md`, `.claude/harness/docs-shipped.conf`, `.claude/harness/VERSION`, `.github/workflows/gates.yml`, `README.md`, `.claude/tests/boundaries.test.sh`, `.claude/tests/proven-tree.test.sh`, `.claude/tests/plan.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`
+**Writes:** `scripts/check-boundaries.sh`, `scripts/proven-tree.sh`, `scripts/plan.sh`, `.claude/commands/quick-fix.md`, `.claude/commands/plan-story.md`, `.claude/skills/diff-review/SKILL.md`, `.claude/harness/procedure.md`, `.claude/harness/docs-shipped.conf`, `.claude/harness/VERSION`, `.github/workflows/gates.yml`, `README.md`, `.claude/tests/boundaries.test.sh`, `.claude/tests/proven-tree.test.sh`, `.claude/tests/plan.test.sh`, `.claude/tests/dispatch.test.sh`, `.claude/tests/floors.conf`, `.claude/tests/floors.test.sh`, `.claude/tests/sigpipe.test.sh`
 
 RED writes the six files under `.claude/tests/`; GREEN writes the rest. All but
 `README.md` classify as `harness`, so the lock will not hold either side to it.
+
+*RED, added:* GREEN also writes `.claude/tests/sigpipe.test.sh`, only the three line
+numbers in its `DISCARDED` list that point into `check-boundaries.sh` (439, 475, 712).
+Reason: moving the two functions above the exit moves those lines, and the suite then
+fails on its freshness check. RED cannot know the new numbers. HARNESS-175 and
+HARNESS-177 did the same in GREEN.
 
 **Oracle partition.** Settled: the limit 20 (the user) and the definition of a
 document (Context). Everything else is mechanical: pin it exactly. Nothing is
@@ -118,6 +124,8 @@ refused until somebody allows it.
   `package.json`, `Makefile` or `justfile`: these set lint, type, coverage or test
   rules. A settings file under any other name passes as source.
 - `config`, `manifest`, `vendor`, `ignored`: refused.
+  *RED, added:* no rule is needed for `ignored`: `classify_stdin` never answers it. A
+  file forced in past `.gitignore` is judged by its `paths.conf` category.
 
 3j's `suppression_needles` and `suppression_hits` move, text unchanged, above the
 exit so that AC-4 can call them; 3j stays their only other caller. AC-4 reads the
@@ -172,6 +180,13 @@ review: each Nice-to-have, and each declined Should-fix still worth doing. The q
 fix that does an item deletes its line in the same PR. A merge conflict keeps both
 sides. `docs-shipped.conf` lists it `written`. A wrong result, crash or data loss
 outside the story's own work is a real defect and goes to `/plan-story`.
+*RED, added:* step 1 of GATES → REVIEW carries one sentence with both `Nice-to-have` and
+`docs/backlog/follow-ups.md`. That part of `procedure.md` is 15,331 bytes and
+`rules-trim` allows 15,400, so it has 69: `File each Nice-to-have in
+`docs/backlog/follow-ups.md`.` fits. The rest (the declined Should-fix, the line's form)
+goes in `diff-review` section 5, whose Nice-to-have bullet names the list and says
+`not offered as a story`.
+
 `plan.sh after` appends, as its last block (count with awk, not `grep -c`):
 
     Follow-ups: <N> in docs/backlog/follow-ups.md. /quick-fix does a batch on one branch; none needs a story.
@@ -185,6 +200,11 @@ fail, then fix; run that one test; bump VERSION when this is the harness's own
 repository; commit with C-3's evidence; run `check-boundaries.sh`; push; open a PR
 saying what, why and the evidence in a few lines. CI runs the gates; no full local
 run. README's command table gets one row.
+*RED, added:* the tests look for these words in it: `20 counted lines`, `quick/`,
+`/plan-story`, `security`, `docs/backlog/follow-ups.md`, `Seen to fail:`,
+`No behaviour change:`, `bash scripts/check-boundaries.sh`; and in `/plan-story`, one
+paragraph above the `new-story.sh` line with `/quick-fix` and `instead of writing a
+story`. Reason: AC-10 is about prose, so the test needs agreed words.
 
 ## Deferred verifications
 
@@ -256,6 +276,7 @@ name, below the table.
 **Resolved:**
 
 - PLANNED, 2027-01-01: `lead-po`, planned `fable`, resolved Opus 5.6 (`claude-opus-5-6`). No verdict yet: it comes from how much of the Contract RED has to amend.
+- RED, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Four additions to the Contract, none changing a rule: the PLANNED draft held.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -282,28 +303,221 @@ name, below the table.
 
 ## Test plan
 
-<!-- Filled by the Test Developer during RED: which tests, at which level,
-     and which AC each one covers. -->
+Each script is run whole in a fixture repository with real commits; the instructions
+are read as text. 49 new assertions, one per run of a script, each comparing the whole
+verdict (exit status, what a `FAIL` line names, and any other `FAIL` line).
+
+| Criterion | Suite, assertions | What they pin |
+|---|---|---|
+| AC-1 | boundaries 1 | every allowed class on one branch: exit 0, one `ok` line with 17 and 20 |
+| AC-2 | boundaries 3 | 20 passes (the control's 200 and 200 beside it); 21 refused; a binary file refused by name |
+| AC-3 | boundaries 1 | 28 refused paths on one branch, edited, added, deleted and moved: each named, nothing else refused |
+| AC-4 | boundaries 1 | `eslint-disable` and the two-line `empty-handler`, each by path and rule id |
+| AC-5 | boundaries 7 | no evidence; no block; block above the line; empty or mid-line reason; no test changed; the line with its block passes; documents alone need none |
+| AC-6 | boundaries 2 | one change that breaks every rule passes on `harness/quick/x` and on a claimed `quick/claimed` |
+| AC-7 | proven-tree 12 | one proven; nine answers of full, today's words; `PROVEN_TREE_FULL_ON`; `record` |
+| AC-8 | proven-tree 9 | a merge and a single commit proven with an empty `gh` log; seven others answered as today |
+| AC-9 | plan 4 | no file, no item, one item, three items: the whole output |
+| AC-10 | dispatch 9 | the real files 1; controls 8, one thing gone each |
+
+Setup that discriminates without a case of its own: main moves on by 30 lines in a refused
+file after the branches are cut, and both commits on main carry evidence; AC-1's branch
+adds a suppression and removes it again, keeps two in a test, and changes a binary document.
 
 ## Handoff: RED -> GREEN
 
-<!-- Filled by the Test Developer at the end of RED. This is the ONLY channel
-     to the Feature Developer, whose context is fresh. Must contain:
-       * the exact command that runs the new tests
-       * the failure output, and why it is the RIGHT failure
-       * every file touched, and which AC each test covers
-       * the EXPORT SHAPE the tests already pin: every module they import, the
-         exact exported names and signatures, and the types the assertions
-         destructure. Not a suggestion - a test already imports them, so a
-         wrong guess is a compile error. Say what the tests do NOT constrain
-         too, so it stays the implementer's choice.
-       * any test that passed on arrival, and the probe or negative control
-         that earns it
-       * the EXPECTED VALUE of every negative control, as a table: threshold,
-         candidate range, and the number the control measured. In RED the
-         suite fails at import, so no assertion in it has run - the controls
-         are claims until GREEN confirms them against the shipped module
-       * anything discovered that changes the approach -->
+**1. Commands.** One after the other:
+
+    bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh boundaries proven-tree plan dispatch floors
+    bash scripts/attest.sh -- bash scripts/gates.sh --fast
+
+**2. The runs,** Windows, local. Logs are under `.claude/state/attest-logs/`.
+
+Both on tree `1434b8c4761d74f59045de8ced0cc2745812b852`:
+
+| Run | `exit:` | `last:` | Log |
+|---|---|---|---|
+| the five suites | 1 (895 s) | `4 of 5 harness suite(s) FAILED.` | `20270101T211125Z.5894.log` |
+| `gates.sh --fast` | 0 (1 s) | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20270101T212621Z.123255.log` |
+
+`gates.sh --fast` ran nothing: every gate here is unconfigured. It is no evidence.
+`sigpipe`, `grep-count` and `selftest-needed` on the same tree: 141, 88 and 2053 passed, 0 failed.
+
+| Suite | Now | GREEN must reach |
+|---|---|---|
+| boundaries | 834 passed, 10 failed | 844, 0 |
+| proven-tree | 266 passed, 4 failed | 270, 0 |
+| plan | 369 passed, 2 failed | 371, 0 |
+| dispatch | 378 passed, 1 failed | 379, 0 |
+| floors | 9 passed, 0 failed | 9, 0 |
+
+**3. The failures,** from the first log. In `boundaries` today's script says `no story
+claims branch` and exits 0, so every refusal reads `exit 0` and names nothing:
+
+    FAIL HARNESS-187 AC-1: a quick branch that keeps every rule exits 0, and one ok line gives its 17 counted lines and the limit of 20
+         expected: exit 0
+         1 such line
+         actual:   exit 0
+         0 such line
+    FAIL HARNESS-187 AC-2: a counted file git cannot count is refused by name
+         expected: exit non-zero
+         names src/qk.bin
+         actual:   exit 0
+    FAIL HARNESS-187 AC-2: 21 counted lines are refused, the line naming 21 and 20
+         expected: exit non-zero
+         names 21|20
+         actual:   exit 0
+    FAIL HARNESS-187 AC-3: the phase lock, gate scripts, settings, workflows, a story, manifests, tool settings, a moved hook and two deleted tests are each refused by name
+         expected: exit non-zero
+         names .claude/hooks/phase-guard.sh
+         (27 more `names` lines, then)
+         actual:   exit 0
+    FAIL HARNESS-187 AC-4: a directive, and a two-line empty handler, added to source are each refused by path and rule id
+         expected: exit non-zero
+         names src/main.ts|eslint-disable
+         names src/qk.ts|empty-handler
+         actual:   exit 0
+    FAIL HARNESS-187 AC-5: no evidence in any message is refused, saying both lines that would do
+         expected: exit non-zero
+         names Seen to fail:|No behaviour change:
+         actual:   exit 0
+    FAIL HARNESS-187 AC-5: a Seen to fail: line with no output block in its own message is refused
+         expected: exit non-zero
+         names Seen to fail:|No behaviour change:
+         actual:   exit 0
+    FAIL HARNESS-187 AC-5: an output block above the Seen to fail: line is not under it
+         expected: exit non-zero
+         names Seen to fail:|No behaviour change:
+         actual:   exit 0
+    FAIL HARNESS-187 AC-5: No behaviour change: with no reason, or not at the start of a line, is refused
+         expected: exit non-zero
+         names Seen to fail:|No behaviour change:
+         actual:   exit 0
+    FAIL HARNESS-187 AC-5: Seen to fail: on a branch that changes no test file is refused
+         expected: exit non-zero
+         names No behaviour change:
+         actual:   exit 0
+
+`proven-tree`: today's answer is full on a pull request, the API's on a push, and `record` makes a marker:
+
+    FAIL HARNESS-187 AC-7: a story edited, one added under a non-ASCII name and one deleted: proven, three paths, no API call
+         expected: exit 0
+         proven-tree: proven — only backlog documents changed (3 path(s))
+         proven=true
+
+         actual:   exit 0
+         proven-tree: full — GITHUB_EVENT_NAME is pull_request, not push
+         proven=false
+    FAIL HARNESS-187 AC-7: record records nothing for it, even where PROVEN_TREE_FULL_ON names those paths
+         expected: exit 0, output [], marker absent, said recorded: no
+         actual:   exit 0, output [name=proven-tree-41e612fa8085f90ae6162e0aab4695723f1b89a2
+         path=.claude/state/proven-tree/proven-tree-41e612fa8085f90ae6162e0aab4695723f1b89a2
+         ], marker present, said recorded: yes
+
+    FAIL HARNESS-187 AC-8: a push of one merge is proven with no API call
+         expected: exit 0
+         proven-tree: proven — only backlog documents changed (3 path(s))
+         proven=true
+
+         actual:   exit 0
+         proven-tree: proven — tree 41e612fa8085f90ae6162e0aab4695723f1b89a2, pull_request run 4242
+         proven=true
+    FAIL HARNESS-187 AC-8: a push of one commit is proven with no API call
+         expected: exit 0
+         proven-tree: proven — only backlog documents changed (3 path(s))
+         proven=true
+
+         actual:   exit 0
+         proven-tree: full — the pull request lookup failed: gh exited 1
+         proven=false
+
+`plan`: in both, the actual output is the expected one without its last block, `Follow-ups: 1 in ...` and `Follow-ups: 3 in ...`:
+
+    FAIL HARNESS-187 AC-9: with one item the last block says 1
+    FAIL HARNESS-187 AC-9: with three items the last block says 3
+
+`dispatch`, each thing the four files do not say yet:
+
+    FAIL HARNESS-187 AC-10: /quick-fix is there, on opus, with its limits; the review skill, the review step and /plan-story send small work to it
+         expected:
+         actual:   .claude/commands/quick-fix.md: is missing
+         .claude/skills/diff-review/SKILL.md: section 5's Nice-to-have bullet does not say `docs/backlog/follow-ups.md`
+         .claude/skills/diff-review/SKILL.md: section 5's Nice-to-have bullet does not say `not offered as a story`
+         .claude/harness/procedure.md: one sentence of the review step does not hold both `Nice-to-have` and `docs/backlog/follow-ups.md`
+         .claude/commands/plan-story.md: one paragraph above new-story.sh does not hold both `/quick-fix` and `instead of writing a story`
+
+**4. What the tests pin.** Nothing is sourced; the scripts' output is the interface.
+
+- `check-boundaries.sh`: the words of its lines are free. A `FAIL` line must name, as
+  whole words: the path (AC-3, AC-4, the binary file), the rule id as 3j prints it, `21` and
+  `20`, and for missing evidence both `Seen to fail:` and `No behaviour change:` (with no
+  test changed, at least the second). One `ok` line holds both `17` and `20`. Every `FAIL`
+  line of a case must be about what the case names, so do not print a summary `FAIL`.
+- `proven-tree.sh`: the lines in C-4, whole. Free: the reason when `PROVEN_TREE_FULL_ON`
+  wins on `pull_request`, and what `record` prints, as long as it is not `proven-tree: recorded`.
+- `plan.sh after`: C-5's line, whole, after one empty line, last.
+- The instructions: the words C-5 and C-6 now list.
+
+Not tested: that findings of two different rules are all reported in one run (each refused
+branch breaks one rule); a payload with no space after `"before":`; C-6's prose beyond the
+listed words (one agent, stops when a story is active); README's row, VERSION,
+`docs-shipped.conf` and the `gates.yml` header.
+
+**5. Passed on arrival: 32 of the 49.** They are right to pass: each says something stays as
+it is, or is a control, and DV-1 is GATES' to run.
+
+- boundaries 5: exactly 20 passes; evidence with its block passes; documents alone pass;
+  AC-6's two.
+- proven-tree 17: AC-7's nine answers of full and `PROVEN_TREE_FULL_ON`; AC-8's `PROVEN_TREE_FULL_ON`
+  and six that go to the API.
+- plan 2: no file, no item. dispatch 8: the controls, over text of their own.
+
+**6. The fixtures can be satisfied.** Scratch only, not in the repository: a rough build of
+C-1 to C-6 on a clone of `8a9c35d` with these test files gave 
+`boundaries: 844 passed, 0 failed`, `proven-tree: 270 passed, 0 failed`, `plan: 371 passed, 0 failed` and `dispatch: 379 passed, 0 failed`.
+Since that `boundaries` run two paths in its block were respelled; the 15 new ones passed again.
+Faults put into that build, and what failed:
+
+| Fault | Failed |
+|---|---|
+| the diff against main's tip, not the merge base | 13 of boundaries' 15 |
+| `.claude/tests/*` not counted as tests | 6: AC-1, AC-2 (3), AC-3, AC-5's passing line |
+| all messages read as one text | 2: no block in its own message, block above |
+| evidence looked for in all history | the 5 evidence refusals |
+| `proven-tree.sh` lets git pair renames | 1: a source file renamed into `docs/backlog/` |
+| `before` not compared | 3: older, none, two |
+
+**7. Callers checked.** `suppression_needles` and `suppression_hits` are called only in
+`check-boundaries.sh`, block 3j; no suite extracts them by name. `proven-tree.sh` is run by no
+workflow here (the `gates.yml` header shows it in comments), and `ci-local.sh` does not name it.
+
+**8. Traps.**
+
+- Moving the two functions breaks three line numbers in `sigpipe.test.sh` (see Contract):
+  `bash scripts/selftest.sh sigpipe` prints the stale ones.
+- `procedure.md` has 69 bytes to spare in its GATES part; `bash scripts/selftest.sh rules-trim procedure`.
+- `suppression_hits` reads a `--unified=0 --no-color` diff, and the needle table first.
+- A `problem` called in a pipeline or `$( )` sets `fail` in a subshell, and the run exits 0.
+- 3a's `$changed` pairs renames; the quick rules need their own `--no-renames` list.
+- `classify_stdin` calls `.claude/tests/*` `harness`, so `$tst` does not count it.
+- `git log` over the range joins messages; read each commit by itself.
+- A file added empty is changed and has `0 0` in `--numstat`.
+- `shipped-docs` fails until `docs-shipped.conf` lists `docs/backlog/follow-ups.md`.
+- `proven-tree.sh check` must not write where GITHUB_OUTPUT cannot be written (AC-5 of HARNESS-127).
+
+**9. Declined.** DV-1 (the pattern that never matches) and DV-2 (two branches in a clone of
+the GREEN commit): RED cannot run them, there is no pattern and no rule yet. Owner: GATES.
+The faults in point 6 were in a scratch build and discharge neither.
+DV-1 should read as today: `boundaries: 834 passed, 10 failed`, AC-1 red too, AC-6 green.
+
+**10. Files touched:** `boundaries`, `proven-tree`, `plan` and `dispatch` `.test.sh`, `floors.conf`
+(four floors and a dated note), `floors.test.sh` (the same four), all under `.claude/tests/`, and
+this story. One existing line changed: `proven-tree`'s runner now unsets `GITHUB_EVENT_PATH`.
+`boundaries` declares two more paths `fixture-only`, and spells `floors.conf` in two pieces:
+`selftest-needed.test.sh` pins which suites name that path and `CLAUDE.md`. So name neither whole there.
+
+**11. Contract amended,** four places marked *RED, added*: `sigpipe.test.sh` in Writes; `ignored` in
+C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion touched.
 
 ## Regressions
 
@@ -382,3 +596,8 @@ name, below the table.
 - 2027-01-01, user decisions before RED, both as planned: CI skips only markdown
   under `docs/backlog/`, not every document; and a `source` change with no test
   change stays refused on a quick branch, a comment fix included.
+- 2027-01-01, RED checked by the orchestrator: both attested runs `fresh` (five
+  suites exit 1, `--fast` exit 0), neither re-run. From the log: 17 failures, each on
+  an assertion of this story and for a missing rule, file or block; no timeout or
+  shell error. All four test diffs read. `touches:` gained `sigpipe.test.sh`, as the
+  amended Contract has GREEN write it.
