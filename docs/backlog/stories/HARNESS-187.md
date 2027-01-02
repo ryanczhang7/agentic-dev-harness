@@ -4,8 +4,8 @@ title: Small fixes travel on a quick branch without a story
 slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: in-progress
+phase: RED
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
@@ -99,6 +99,9 @@ numbers in its `DISCARDED` list that point into `check-boundaries.sh` (439, 475,
 Reason: moving the two functions above the exit moves those lines, and the suite then
 fails on its freshness check. RED cannot know the new numbers. HARNESS-175 and
 HARNESS-177 did the same in GREEN.
+
+*RED, added (return 2):* `.claude/tests/reporting.test.sh`, one row in `NEXT_TABLE`.
+Reason: that suite wants a row for every file in `.claude/commands/`, and this story adds one.
 
 **Oracle partition.** Settled: the limit 20 (the user) and the definition of a
 document (Context). Everything else is mechanical: pin it exactly. Nothing is
@@ -315,6 +318,8 @@ name, below the table.
 - RED return 1, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Found that the review's fix for the quick branch was not enough by itself.
 - GREEN return 1, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Both new tests passed on the first closing run.
 - DIFF-REVIEW round 2, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). Ship, no findings.
+- REVIEW, PR feedback, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`).
+- RED return 2, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -605,6 +610,25 @@ For GREEN:
 Not tested: a submodule added or removed on a quick branch; one under a documents or test path;
 `PROVEN_TREE_FULL_ON` naming a submodule.
 
+### Return 2
+
+One row in `NEXT_TABLE` of `reporting.test.sh`, for R-4; no floor changed. Both runs are on tree
+`c5ac8472346e5ea9f4f11544f42da1b8ff9ed396`, Windows, local:
+
+| Run | `exit:` | `last:` | Log |
+|---|---|---|---|
+| `bash scripts/attest.sh -- bash scripts/selftest.sh reporting` | 1 (6 s) | `1 of 1 harness suite(s) FAILED.` | `20270102T024822Z.939.log` |
+| `bash scripts/attest.sh -- bash scripts/gates.sh --fast` | 0 (0 s) | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20270102T024829Z.1375.log` |
+
+`reporting: 52 passed, 1 failed`. The failure, from the first log:
+
+    FAIL reporting_problems over the real tree prints nothing: every site that speaks to the user carries the reporting rule
+         expected:
+         actual:   .claude/commands/quick-fix.md: its last paragraph does not name `bash scripts/plan.sh after`
+
+GREEN must reach `reporting: 53 passed, 0 failed`, which also meets its floor of 53. Diff review
+round 3, finding 2 has the exact paragraph for `quick-fix.md`.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -709,6 +733,22 @@ Not tested: a submodule added or removed on a quick branch; one under a document
 
 Carried to GREEN: round 1, findings 1, 4, 5
 
+### R-4 (the next-action table)
+
+- **Adjudicated R-4:** `fable` (resolved claude-fable-5-2), 2027-01-01, diff review round 3 (PR feedback), finding 1
+- What was missing: `reporting.test.sh` lists every command with the next step it must name, and RED added `/quick-fix` without a row. The Contract's Writes did not name the suite.
+- How it was found: CI on the pull request. RED, GREEN and the orchestrator ran named suites and left the rest to CI; `selftest-needed.sh --suites` does select `reporting`.
+- What it must assert: the last paragraph of `quick-fix.md` names `bash scripts/plan.sh after`.
+- What it asserts now: that, through the new row `quick-fix|bash scripts/plan.sh after` in `NEXT_TABLE`. Nothing else in the suite changed.
+- What earns it: it is red against today's `quick-fix.md`, for that reason, so no mutation is needed. Before the row, the same assertion said `has no row in the next-action table`:
+
+    FAIL reporting_problems over the real tree prints nothing: every site that speaks to the user carries the reporting rule
+         expected:
+         actual:   .claude/commands/quick-fix.md: its last paragraph does not name `bash scripts/plan.sh after`
+    reporting: 52 passed, 1 failed
+
+Carried to GREEN: round 3, findings 2
+
 ## Diff review
 
 ### Round 1 (2027-01-01)
@@ -807,6 +847,38 @@ Weighed and not raised: a submodule whose own path ends `.md` under `docs/backlo
 Not checked: the quoted-name case on Linux (CI will be its first run there); the full suites were not re-run, and the recorded passes stand.
 
 Verdict: Ship.
+
+### Round 3 (2027-01-01), PR feedback
+
+Resolved model: `fable` planned (REVIEW row), resolved Fable 5.2 (`claude-fable-5-2`). Feedback: CI's `gates` job on ryanczhang7/agentic-dev-harness#278, `reporting: 52 passed, 1 failed`, 1 of 38 suites.
+
+What this feedback is: the `reporting` suite reads every file in `.claude/commands/` and wants each to have a row in its next-action table (`NEXT_TABLE`) and a last paragraph that carries the reporting reference and the row's needle. HARNESS-187 added `quick-fix.md` with neither. The CI failure is correct; no acceptance criterion is in question.
+
+**Must fix:**
+
+1. **`/quick-fix` has no row in the next-action table** (`.claude/tests/reporting.test.sh:65-75`)
+   - **What this is:** The table that says, per command, which next-action command its last paragraph must name.
+   - **Problem:** The guard reads the command set from the directory, so the new `quick-fix.md` gives `has no row in the next-action table`, and the suite ends at 52 passed, 1 failed, below its floor of 53.
+   - **Fix:** In `.claude/tests/reporting.test.sh`, add the row `quick-fix|bash scripts/plan.sh after` directly after the `plan-story` row, and the file to the Contract's Writes. Nothing else in the suite changes; `floors.conf` needs no edit.
+   - **If we skip it:** CI's `gates` job stays red.
+   - **Route:** RED
+
+2. **`/quick-fix` does not end by naming the next action** (`.claude/commands/quick-fix.md:38-39`)
+   - **What this is:** The command's closing instruction on how to report to the user.
+   - **Problem:** Its last paragraph is the whole numbered list, so with finding 1's row in place the guard will print that the last paragraph does not name `bash scripts/plan.sh after`.
+   - **Fix:** In `.claude/commands/quick-fix.md`, end step 6 at `lines.` and add, after one blank line, as the last paragraph with these line breaks:
+
+         Report as `rules.md`, "Reporting to the user" says: the pull request, that the
+         user merges it once CI passes, and last, what to run next from
+         `bash scripts/plan.sh after`.
+
+     43 lines then, under 50; none of C-6's eight phrases is touched.
+   - **If we skip it:** The suite fails on a different line after finding 1 is fixed.
+   - **Route:** GATES
+
+Settled: `plan.sh after` works with no id (run here, exit 0, and it prints the follow-ups block). No count, fixture case or floor changes. No other suite lists commands by name.
+
+Verdict: fix 1 and 2 first.
 
 ## Gate results
 
@@ -918,3 +990,4 @@ Verdict: Ship.
   DV-1 and DV-2 keep their results: no rule they switch off was changed, one was added.
   `mutate.sh --check` clean.
 - Self-test left to CI at GATES → REVIEW (2027-01-01): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- 2027-01-01, RED return 2 checked by the orchestrator: `reporting` run `fresh`, exit 1, 52 passed, 1 failed, the failure R-4 names; not re-run.
