@@ -4,8 +4,8 @@ title: Small fixes travel on a quick branch without a story
 slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
-status: in-review
-phase: REVIEW
+status: done
+phase: DONE
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/reporting.test.sh]
@@ -1016,3 +1016,5 @@ Verdict: Ship.
 - 2027-01-01, GREEN return 2 checked by the orchestrator: both attested runs `fresh`, exit 0 (`8 harness suite(s) passed.`), neither re-run; diff read.
 - GATES (2027-01-01), return 2: GREEN's full gate run stands, tree 611acaf354de3dfc52977f6822e731b6c03be2e5; not run again. `mutate.sh --check` clean.
 - Self-test left to CI at GATES → REVIEW (2027-01-01): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
+- selftest-windows (2027-01-02): success on b26264a, https://github.com/ryanczhang7/agentic-dev-harness/actions/runs/53238495758, 35m33s, 26 harness suite(s) passed.
+- 2027-01-02: PR 278 merged as 68b7da6; `gates` (2m40s) and `boundaries` passed on b26264a too.
