@@ -23,7 +23,7 @@ name: gates
 # its expensive jobs when, and only when, a passing pull request run of this
 # same workflow judged the very tree the push landed. `record` (pull_request
 # only) writes a marker named for the tree of the checkout, GitHub's merge of
-# head into base, which the run uploads as an artifact. `check` (push only)
+# head into base, which the run uploads as an artifact. `check`, on a push,
 # answers `proven=true` only when: exactly one merged pull request has the
 # pushed commit as its merge commit; an unexpired `proven-tree-<tree>` artifact
 # exists; and a run it names is a completed, successful `pull_request` run of
@@ -31,6 +31,14 @@ name: gates
 # tree is proven the same way (but see the rebase caveat under "Always full"
 # below). Every other answer, and every error, is `proven=false` and the full
 # run; the script never fails the job.
+#
+# ONLY BACKLOG DOCUMENTS (HARNESS-187). `check` also answers `proven=true`, and
+# asks no API, when every changed path is a `.md` file under `docs/backlog/`: on
+# a pull request, and on a push of one commit or one merge. A project whose
+# gates do read those files sets `PROVEN_TREE_FULL_ON: 'docs/backlog/*'`. A job
+# skipped by its `if:` counts as passed for a required check, and a workflow
+# skipped by `paths-ignore` stays pending, so this is an answer and not a path
+# filter. Never add it to boundaries.yml, which is what reads story files.
 #
 # What is proven: that the gates already passed on this exact tree, in this
 # workflow, for the pull request that produced the commit. What is NOT: that
@@ -111,8 +119,28 @@ name: gates
 #         - run: bash scripts/gates.sh
 #
 # `retention-days` bounds how long after a pull request run its merge can still
-# be proven; a merge later than that runs in full. On `pull_request` and
-# `schedule`, `check` answers `full`, so every job runs.
+# be proven; a merge later than that runs in full. On `schedule`, and on a
+# `pull_request` that changes anything else, `check` answers `full` and every
+# job runs.
+#
+# A workflow with one job can take the backlog rule alone. It needs no marker,
+# no token and no permission beyond reading the code:
+#
+#   permissions:
+#     contents: read
+#
+#   jobs:
+#     gates:
+#       runs-on: ubuntu-latest
+#       steps:
+#         - uses: actions/checkout@v5
+#           with:
+#             fetch-depth: 2   # the merge and both its parents; at 1, always full
+#         - id: check
+#           run: bash scripts/proven-tree.sh check
+#         # The same `if:` on every later step; join one that has its own by `&&`.
+#         - if: steps.check.outputs.proven != 'true'
+#           run: bash scripts/gates.sh
 on:
   pull_request:
   # The colour-forced self-test below runs on these two, not on every pull
