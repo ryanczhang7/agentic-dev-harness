@@ -5879,7 +5879,7 @@ QK_EDITED=(.claude/hooks/phase-guard.sh scripts/gates.sh .claude/settings.json \
   .claude/harness/paths.conf "$QK_FLOORS" Dockerfile package.json)
 QK_ADDED=(.github/workflows/qk.yml scripts/qk-gate.sh CODEOWNERS Cargo.lock vendor/qk.js \
   eslint.config.js vitest.config.ts ruff.toml tests/qk.ini setup.cfg poetry.lock biome.jsonc \
-  app/package.json app/Makefile app/justfile .eslintrc.json src/.qk/a.ts)
+  app/package.json app/Makefile app/justfile web/makefile web/Ruff.TOML .eslintrc.json src/.qk/a.ts)
 QK_GONE=(.claude/hooks/qk-moved.sh tests/qk-old.test.ts .claude/tests/qk-old.test.sh)
 qk_cut quick/paths
 qk_bump
