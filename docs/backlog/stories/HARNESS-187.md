@@ -5,7 +5,7 @@ slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
 status: in-progress
-phase: GATES
+phase: RED
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
@@ -305,6 +305,7 @@ name, below the table.
 - PLANNED, 2027-01-01: `lead-po`, planned `fable`, resolved Opus 5.6 (`claude-opus-5-6`). No verdict yet: it comes from how much of the Contract RED has to amend.
 - RED, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Four additions to the Contract, none changing a rule: the PLANNED draft held.
 - GREEN, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Every count RED predicted was met on the first closing run; no test and no Contract block changed.
+- DIFF-REVIEW round 1, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). One Must fix, a wrong `proven=true` that RED, GREEN and two orchestrator reads had missed.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -584,6 +585,106 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
          a tab, nor anything inside an HTML comment
        * whether GREEN was a no-op, and the command output proving the source
          was untouched and still passes -->
+
+### R-1 (a submodule git is told to ignore)
+
+- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2027-01-01, diff review round 1, finding 1
+- What was missing: no fixture has a submodule, so nothing noticed that `git diff` omits one marked `ignore = all`. No existing assertion is wrong. AC-3 ("one path C-2 does not allow") and AC-7 ("one changed path outside that") already cover it.
+- How it was found: the review moved such a submodule in a clone; `check` answered proven.
+- What it must assert: `check` answers full, and a quick branch is refused, naming the path.
+
+### R-2 (an earlier failure on a quick branch)
+
+- **Adjudicated R-2:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2027-01-01, diff review round 1, finding 2
+- What was missing: no case has a 3a failure with every quick rule passing, so the line that keeps the earlier failure can go unnoticed. No existing assertion is wrong.
+- How it was found: the review deleted that line; the `FAIL` still printed and the exit became 0.
+- What it must assert: source changed, no test changed, `No behaviour change:` given: exit non-zero, the 3a `FAIL`, and no other.
+
+### R-3 (a name git has to quote)
+
+- **Adjudicated R-3:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2027-01-01, diff review round 1, finding 3
+- What was missing: the refusal of such a name had no case. No existing assertion is wrong.
+- How it was found: the review deleted the refusal; an added suppression in `src/a"b.ts` passed.
+- What it must assert: the branch is refused, naming the path.
+
+Carried to GREEN: round 1, findings 1, 4, 5
+
+## Diff review
+
+### Round 1 (2027-01-01)
+
+Resolved model: `claude-fable-5-2` (Fable 5.2), the `fable` the DIFF-REVIEW row plans.
+Reviewed `git diff origin/main...HEAD` at `e250b86`, 19 files. All experiments ran in a clone; the worktree was not touched.
+
+What this change does: A branch named `quick/...` that no story claims is now held to four rules by `quick_rules` in `scripts/check-boundaries.sh`: 20 counted lines, an allow-list of paths, no added suppression, and evidence in a commit message. `scripts/proven-tree.sh check` answers `proven=true` without the API when only `docs/backlog/**/*.md` changed, on a pull request or a one-commit push. `plan.sh after` counts `docs/backlog/follow-ups.md`, and `/quick-fix` plus three instruction files send small work there.
+
+Load assumed: one developer's machine and one CI run per pull request, across four consumer projects. Nothing here is hot.
+
+**Must fix:**
+
+1. **A submodule bump is proven as "only backlog documents"** (`scripts/proven-tree.sh:89-97`, `docs_only`; same gap in `quick_diff`, `scripts/check-boundaries.sh:490`)
+   - **What this is:** The function that lists what changed between `HEAD^1` and HEAD, to decide whether CI may be skipped.
+   - **Problem:** `git diff` leaves out a submodule whose `.gitmodules` entry says `ignore = all`. Reproduced: a pull-request merge that moves `lib/engine` to a new commit and edits `docs/backlog/a.md` printed `proven-tree: proven — only backlog documents changed (1 path(s))` and wrote `proven=true`. With `--ignore-submodules=none` the same diff lists `lib/engine`. `quick_diff --numstat` hides the bump too, so a quick branch neither counts nor lists it.
+   - **Fix:** Add `--ignore-submodules=none` to the `git diff` in `docs_only` (`scripts/proven-tree.sh`) and to `quick_diff` (`scripts/check-boundaries.sh`). Add one case each to `.claude/tests/proven-tree.test.sh` (answer is full) and `.claude/tests/boundaries.test.sh` (the gitlink path is refused or counted). The fixture needs a gitlink via `git update-index --cacheinfo 160000,...` and a `.gitmodules` with `ignore = all` already on the base.
+   - **If we skip it:** In a project with such a submodule, a code change passes its required check with no gate run, which is the one wrong answer this script must never give.
+   - **Route:** RED
+
+**Should fix:**
+
+2. **Nothing tests that a quick branch still fails on "source without tests"** (`scripts/check-boundaries.sh:562`)
+   - **What this is:** `quick_rules` sets `fail=0` at its start and restores an earlier failure with `[ "$was" -eq 0 ] || fail=$was` at its end.
+   - **Problem:** This line alone keeps the user's decision that a source change with no test change is refused on a quick branch. Reproduced on a quick branch with one comment line in `src/x.ts` and a `No behaviour change:` message: the real script prints the 3a `FAIL` and exits 1; with line 562 deleted it prints the same `FAIL` and exits 0. No case in `boundaries.test.sh` has an earlier-block failure together with passing quick rules, so the suite stays green.
+   - **Fix:** One case in `.claude/tests/boundaries.test.sh`: a quick branch changing only `src/main.ts`, with `No behaviour change:`, must exit non-zero with the 3a line and no quick-rule `FAIL`. Earn it by deleting line 562 through `mutate.sh`.
+   - **If we skip it:** A later edit to `quick_rules` can drop the rule silently, and the `FAIL` line would still print while CI goes green.
+   - **Route:** RED
+
+3. **The refusal of a name git has to quote has no test** (`scripts/check-boundaries.sh:523`)
+   - **What this is:** The line that refuses a path containing a quote, backslash or control character, because no other rule can read it.
+   - **Problem:** The GREEN note says no test holds it. Reproduced with `src/a"b.ts` holding `f() // eslint-disable-line no-console`: the real script refuses it by name; with line 523 deleted the run says `ok quick branch: 3 counted line(s)` and exits 0, the suppression unseen because the quoted name matches no file in the per-file diff.
+   - **Fix:** One case in `.claude/tests/boundaries.test.sh`, the entry added with `git -c core.protectNTFS=false update-index --add --cacheinfo` so it also works on Windows.
+   - **If we skip it:** Removing one line lets a suppression through the quick rules with nothing going red.
+   - **Route:** RED
+
+4. **`/quick-fix` does not say that a source change needs a test change** (`.claude/commands/quick-fix.md:13-31`)
+   - **What this is:** The command's stop list and its step 4, which offers `No behaviour change: <reason>` as evidence "unless only documents changed".
+   - **Problem:** In a set-up project a comment fix in source, committed as the command describes, is refused by block 3a (the run in finding 2). The stop list does not name this case, so the agent reaches step 5 with a failure the command never mentioned and no instruction but "never rename the branch".
+   - **Fix:** One bullet in the stop list of `.claude/commands/quick-fix.md`: a change to project source with no test change is refused, a comment fix included. The file is 37 lines, under its limit of 50.
+   - **If we skip it:** The first consumer comment fix ends in a stuck run or a pointless test written to get past 3a.
+   - **Route:** GATES
+
+5. **Follow-ups on paths a quick branch may not change are parked with no way out** (`.claude/skills/diff-review/SKILL.md:182-186`, `.claude/commands/quick-fix.md:9-10`)
+   - **What this is:** Section 5 sends every Nice-to-have to the list and says it is not offered as a story; `/quick-fix` takes "as many items as fit the limits".
+   - **Problem:** In this repository most review findings concern files the allow-list refuses. Findings 6 and 7 below are on `scripts/check-boundaries.sh` and `CLAUDE.md`, both refused. Such an item is skipped by `/quick-fix` forever, and `plan.sh after` keeps saying "none needs a story".
+   - **Fix:** One sentence in `.claude/commands/quick-fix.md`: when taking from the list, name each item skipped because a limit refuses it and say it needs `/plan-story`. No acceptance criterion or pinned string changes.
+   - **If we skip it:** The list only grows with items nothing will ever do or offer.
+   - **Route:** GATES
+
+**Nice to have:**
+
+6. **Settings names match case-sensitively** (`scripts/check-boundaries.sh:518-520`)
+   - **What this is:** The `case "$name"` that refuses `Makefile`, `justfile`, `package.json` and the like under a source or test path.
+   - **Problem:** Reproduced: `app/makefile` on a quick branch passes as source (`ok quick branch: 2 counted line(s)`). GNU make reads `makefile` before `Makefile`, so on Linux it replaces what `make -C app` runs. `classify_stdin` itself matches case-insensitively.
+   - **Fix:** Lower-case `$name` with `tr` before that `case` in `scripts/check-boundaries.sh`, and add `app/makefile` to `QK_ADDED` in `.claude/tests/boundaries.test.sh`.
+   - **If we skip it:** A nested build file can change on a quick branch unrefused; the pull-request reader still sees it.
+   - **Route:** RED
+
+7. **`CLAUDE.md` still describes `proven-tree.sh` as about push runs only** (`CLAUDE.md:134`)
+   - **What this is:** The one-line description in "Running things".
+   - **Problem:** It reads "may a push run skip a tree a passing PR run proved?", and `check` now also answers on a pull request.
+   - **Fix:** Reword that comment in `CLAUDE.md` to "may a run be skipped?". The file is outside the story's Writes, so it is a follow-up line, not this PR.
+   - **If we skip it:** A reader is sent to the `gates.yml` header, which is correct, so little is lost.
+   - **Route:** GATES
+
+Weighed and not raised: the empty fence as evidence (the contract accepts what `has_pasted_output` accepts, and an empty fence is no weaker than an invented one); the moved suppression functions (byte-identical to `origin/main`, block 3j still their only other caller); other ways past the allow-list or into `proven=true` (renames both ways, letter case of harness paths, shallow checkouts, a `before` forged in a commit message, two `before` fields, force or multi-commit pushes, a checked-out head instead of the merge, symlink and mode changes: none found).
+
+Not checked: a quick branch whose diff cannot be read; a `quick/` branch two stories claim; whether any consumer has a submodule with `ignore = all`; no full suite was re-run.
+
+Verdict: fix 1 first.
+
+**What was done (orchestrator):** every path the fixes name classifies as `harness`, so
+each label can be followed. Findings 1, 2 and 3 go back to RED as R-1, R-2 and R-3.
+Findings 4 and 5, and the code half of 1, go to the GREEN that follows. Findings 6 and 7
+are in `docs/backlog/follow-ups.md`.
 
 ## Gate results
 
