@@ -784,6 +784,7 @@ h187_pr() {
     png)     printf 'a picture\n' > "$R/docs/backlog/x.png" ;;
     out)     git -C "$R" mv docs/backlog/stories/B.md src/x.ts ;;
     in)      git -C "$R" mv src/old.ts docs/backlog/old.md ;;
+    submodule) git -C "$R" update-index --cacheinfo 160000,2222222222222222222222222222222222222222,lib/engine ;;
   esac
   git -C "$R" add -A >/dev/null 2>&1
   git -C "$R" commit -q --allow-empty -m "pr head: $1" >/dev/null 2>&1
@@ -882,5 +883,20 @@ h187_event "$BASE"
 pt "$R" "$M_A" GITHUB_EVENT_PATH="$H187_EV" -- check
 h187_is "AC-8: a push of one merge that changes source: the API is asked, as before" \
   "proven-tree: proven $D tree $T_A, pull_request run $RUN_ID" "$TRUE" "$(L_PULLS "$M_A"; L_MARK "$T_A"; L_RUN "$RUN_ID")"
+
+describe "HARNESS-187 AC-7, return 1: a submodule moved beside a story is seen, where its ignore setting hides it"
+
+# `ignore = all` keeps it out of a plain `git diff`. On the base first; its directory
+# stays empty, as in a checkout without submodules. Last, because H187_BASE changes.
+git -C "$R" checkout -q --detach "$H187_BASE"
+mkdir -p "$R/lib/engine"
+printf '[submodule "engine"]\n\tpath = lib/engine\n\turl = https://example.invalid/engine\n\tignore = all\n' > "$R/.gitmodules"
+git -C "$R" update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,lib/engine
+git -C "$R" add -A >/dev/null 2>&1
+git -C "$R" commit -qm "a submodule" >/dev/null 2>&1
+H187_BASE="$(git -C "$R" rev-parse HEAD)"
+h187_pr submodule
+pt "$R" "$MG" GITHUB_EVENT_NAME=pull_request -- check
+h187_is "AC-7: with a story and a submodule marked ignore = all changed the answer is full" "$H187_PR_NO" "$FALSE" ""
 
 summary "proven-tree"

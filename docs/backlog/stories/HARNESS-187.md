@@ -110,6 +110,8 @@ branch's exit. They read `git diff --no-renames "$BASE"...HEAD`. Counted lines a
 added plus deleted (`--numstat`) over every changed path except tests (category
 `test`, and `.claude/tests/*`), documents (category `docs`) and
 `.claude/harness/VERSION`. All findings are reported, not only the first.
+*RED, added (return 1):* with `--ignore-submodules=none`, so the diff lists a submodule
+even where its `ignore` setting hides it.
 
 **C-2. Paths allowed; everything else is refused**, so a gate script added later is
 refused until somebody allows it.
@@ -126,6 +128,9 @@ refused until somebody allows it.
 - `config`, `manifest`, `vendor`, `ignored`: refused.
   *RED, added:* no rule is needed for `ignored`: `classify_stdin` never answers it. A
   file forced in past `.gitignore` is judged by its `paths.conf` category.
+  *RED, added (return 1):* a submodule (mode 160000) is refused whatever its category,
+  because its counted lines say nothing about how much code it brings in. That is
+  AC-2's reason for refusing a file git cannot count.
 
 3j's `suppression_needles` and `suppression_hits` move, text unchanged, above the
 exit so that AC-4 can call them; 3j stays their only other caller. AC-4 reads the
@@ -147,6 +152,7 @@ that edits the rules judges itself, as it can with every rule in that file.
 **C-4. `proven-tree.sh`.** One function answers "documents only": at least one
 changed path between `HEAD^1` and HEAD (`-z --no-renames`), and each begins
 `docs/backlog/` and ends `.md`.
+*RED, added (return 1):* this diff lists a submodule even where its `ignore` setting hides it.
 
 - `check` on `pull_request`: HEAD is GITHUB_SHA and has two parents, and documents
   only: `proven=true`. Otherwise today's answer, text unchanged.
@@ -306,6 +312,7 @@ name, below the table.
 - RED, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Four additions to the Contract, none changing a rule: the PLANNED draft held.
 - GREEN, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Every count RED predicted was met on the first closing run; no test and no Contract block changed.
 - DIFF-REVIEW round 1, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). One Must fix, a wrong `proven=true` that RED, GREEN and two orchestrator reads had missed.
+- RED return 1, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Found that the review's fix for the quick branch was not enough by itself.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -333,18 +340,19 @@ name, below the table.
 ## Test plan
 
 Each script is run whole in a fixture repository with real commits; the instructions
-are read as text. 49 new assertions, one per run of a script, each comparing the whole
+are read as text. 53 new assertions, one per run of a script, each comparing the whole
 verdict (exit status, what a `FAIL` line names, and any other `FAIL` line).
 
 | Criterion | Suite, assertions | What they pin |
 |---|---|---|
 | AC-1 | boundaries 1 | every allowed class on one branch: exit 0, one `ok` line with 17 and 20 |
 | AC-2 | boundaries 3 | 20 passes (the control's 200 and 200 beside it); 21 refused; a binary file refused by name |
-| AC-3 | boundaries 1 | 28 refused paths on one branch, edited, added, deleted and moved: each named, nothing else refused |
+| AC-3 | boundaries 3 | 28 refused paths on one branch, edited, added, deleted and moved: each named, nothing else refused; a name git has to quote; a submodule its `ignore` setting hides |
 | AC-4 | boundaries 1 | `eslint-disable` and the two-line `empty-handler`, each by path and rule id |
 | AC-5 | boundaries 7 | no evidence; no block; block above the line; empty or mid-line reason; no test changed; the line with its block passes; documents alone need none |
 | AC-6 | boundaries 2 | one change that breaks every rule passes on `harness/quick/x` and on a claimed `quick/claimed` |
-| AC-7 | proven-tree 12 | one proven; nine answers of full, today's words; `PROVEN_TREE_FULL_ON`; `record` |
+| AC-7 | proven-tree 13 | one proven; ten answers of full, one for a hidden submodule, today's words; `PROVEN_TREE_FULL_ON`; `record` |
+| C-1 | boundaries 1 | source with no test change: 3a still refuses a quick branch, and nothing else does |
 | AC-8 | proven-tree 9 | a merge and a single commit proven with an empty `gh` log; seven others answered as today |
 | AC-9 | plan 4 | no file, no item, one item, three items: the whole output |
 | AC-10 | dispatch 9 | the real files 1; controls 8, one thing gone each |
@@ -548,6 +556,53 @@ this story. One existing line changed: `proven-tree`'s runner now unsets `GITHUB
 **11. Contract amended,** four places marked *RED, added*: `sigpipe.test.sh` in Writes; `ignored` in
 C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion touched.
 
+### Return 1
+
+Four new assertions, for R-1 (two), R-2 and R-3; nothing else in the suites changed. Two
+fail, for R-1. Both runs are on tree `9b976a8aec03bf8d9f91851c95c2ba8ad0f7428b`, Windows, local:
+
+| Run | `exit:` | `last:` | Log |
+|---|---|---|---|
+| `bash scripts/attest.sh -- SELFTEST_JOBS=4 bash scripts/selftest.sh boundaries proven-tree floors` | 1 (908 s) | `2 of 3 harness suite(s) FAILED.` | `20270102T015741Z.56.log` |
+| `bash scripts/attest.sh -- bash scripts/gates.sh --fast` | 0 (1 s) | `All required gates passed (0 ran, 5 unconfigured, 0 known).` | `20270102T021250Z.62179.log` |
+
+| Suite | Now | GREEN must reach |
+|---|---|---|
+| boundaries | 846 passed, 1 failed | 847, 0 |
+| proven-tree | 270 passed, 1 failed | 271, 0 |
+| floors | 9 passed, 0 failed | 9, 0 |
+
+The failures, from the first log:
+
+    FAIL HARNESS-187 AC-3: a submodule moved to another commit is refused by name, where its ignore setting hides it
+         expected: exit non-zero
+         names lib/engine
+         actual:   exit 0
+    FAIL HARNESS-187 AC-7: with a story and a submodule marked ignore = all changed the answer is full
+         expected: exit 0
+         proven-tree: full — GITHUB_EVENT_NAME is pull_request, not push
+         proven=false
+         actual:   exit 0
+         proven-tree: proven — only backlog documents changed (1 path(s))
+         proven=true
+
+For GREEN:
+
+- Build the *return 1* amendments in C-1, C-2 and C-4. The flag alone is not enough in
+  `quick_diff`: a moved submodule then counts 2 lines of `source` and passes. The refusal needs
+  the mode, which `--numstat` does not print and `--raw` does, on both sides of the change.
+- A rough build in a scratch clone gave `proven-tree: 271 passed, 0 failed` and, for the part of
+  `boundaries` described under R-2, `19 passed, 0 failed`.
+- `proven-tree.sh` has a second `git diff` with the same gap: the `changed=` list that
+  `PROVEN_TREE_FULL_ON` and the always-full paths are matched against on a push. No test holds it.
+- So has block 3a's `changed=` in `check-boundaries.sh`, for story branches too. C-1 says 3a stays
+  as it is, so it is not part of this.
+- Lines added to `check-boundaries.sh` above its later blocks move the numbers in
+  `sigpipe.test.sh` again: run `bash scripts/selftest.sh sigpipe`.
+
+Not tested: a submodule added or removed on a quick branch; one under a documents or test path;
+`PROVEN_TREE_FULL_ON` naming a submodule.
+
 ## Regressions
 
 <!-- REQUIRED if this story ever returned to RED after GREEN or GATES; omit
@@ -592,6 +647,24 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
 - What was missing: no fixture has a submodule, so nothing noticed that `git diff` omits one marked `ignore = all`. No existing assertion is wrong. AC-3 ("one path C-2 does not allow") and AC-7 ("one changed path outside that") already cover it.
 - How it was found: the review moved such a submodule in a clone; `check` answered proven.
 - What it must assert: `check` answers full, and a quick branch is refused, naming the path.
+- What it asserts now, one assertion in each suite, both over a submodule `lib/engine` with `ignore = all`, on the base already:
+  - `proven-tree`: a pull request's merge that moves it and edits a story gives the full answer and `proven=false`.
+  - `boundaries`: a quick branch that moves it, and keeps every other rule (a test changed, evidence given), exits non-zero, and the only `FAIL` names `lib/engine`.
+- What earns it: both are red against today's scripts, for that reason:
+
+    FAIL HARNESS-187 AC-3: a submodule moved to another commit is refused by name, where its ignore setting hides it
+         expected: exit non-zero
+         names lib/engine
+         actual:   exit 0
+    FAIL HARNESS-187 AC-7: with a story and a submodule marked ignore = all changed the answer is full
+         expected: exit 0
+         proven-tree: full — GITHUB_EVENT_NAME is pull_request, not push
+         proven=false
+         actual:   exit 0
+         proven-tree: proven — only backlog documents changed (1 path(s))
+         proven=true
+
+- The fixture is real. In `boundaries`, `git diff --name-only main...HEAD` lists `tests/main.test.ts` alone; with `--ignore-submodules=none`, `lib/engine` too. In `proven-tree`, the same for `HEAD^1` to HEAD: `A.md` alone, then `lib/engine` too. `git add -A` keeps the entry, since its directory is there and empty.
 
 ### R-2 (an earlier failure on a quick branch)
 
@@ -599,6 +672,20 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
 - What was missing: no case has a 3a failure with every quick rule passing, so the line that keeps the earlier failure can go unnoticed. No existing assertion is wrong.
 - How it was found: the review deleted that line; the `FAIL` still printed and the exit became 0.
 - What it must assert: source changed, no test changed, `No behaviour change:` given: exit non-zero, the 3a `FAIL`, and no other.
+- What it asserts now: that, in one assertion. The run prints 3a's `FAIL`, then `ok    quick branch: 1 counted line(s), limit 20`, and exits 1.
+- What earns it: it passes on arrival. With line 562 deleted it is the only assertion to go red besides R-1's:
+
+    bash scripts/mutate.sh scripts/check-boundaries.sh '/^  \[ "\$was" -eq 0 \] || fail=\$was$/d' -- bash .claude/tests/cut.test.sh
+      562 -   [ "$was" -eq 0 ] || fail=$was
+    FAIL HARNESS-187 C-1: source changed with no test change is refused on a quick branch too, and by nothing else
+         expected: exit non-zero
+         names 1 source file(s) changed with no test changes
+         actual:   exit 0
+         names 1 source file(s) changed with no test changes
+    boundaries: 17 passed, 2 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
+
+- Where it ran, and R-3's: a scratch clone. `cut.test.sh` is `boundaries.test.sh` with its setup and its HARNESS-187 part, every assertion unchanged, 19 in all. Without a mutation it gives `18 passed, 1 failed`; the 1 is R-1's.
 
 ### R-3 (a name git has to quote)
 
@@ -606,6 +693,17 @@ C-2; the sentence and its size in C-5; the agreed words in C-6. No criterion tou
 - What was missing: the refusal of such a name had no case. No existing assertion is wrong.
 - How it was found: the review deleted the refusal; an added suppression in `src/a"b.ts` passed.
 - What it must assert: the branch is refused, naming the path.
+- What it asserts now: a quick branch that adds `src/a"b.ts` holding `f() // eslint-disable-line no-console`, with a test changed and evidence given, exits non-zero, and the only `FAIL` names the path as git prints it, `src/a\"b.ts`. The entry is in the index only, never a file, and the next case starts from a clean `main`.
+- What earns it: it passes on arrival. With line 523 deleted it is the only assertion to go red besides R-1's:
+
+    bash scripts/mutate.sh scripts/check-boundaries.sh '/no="a name git has to quote"/d' -- bash .claude/tests/cut.test.sh
+      523 -     case "$p" in \"*) no="a name git has to quote" ;; esac
+    FAIL HARNESS-187 AC-3: a name git has to quote, which the suppression rule cannot read, is refused by name
+         expected: exit non-zero
+         names src/a\"b.ts
+         actual:   exit 0
+    boundaries: 17 passed, 2 failed
+    mutate: command exited 1; restored (verified byte-for-byte)
 
 Carried to GREEN: round 1, findings 1, 4, 5
 
@@ -770,3 +868,9 @@ are in `docs/backlog/follow-ups.md`.
   docs/backlog/ the answer is full`, `269 passed, 1 failed`; restored and verified.
   `mutate.sh --check` is clean and both scripts equal the commit whose 11 suites passed.
   DV-1 and DV-2 passed.
+- 2027-01-01, RED return 1 checked by the orchestrator: both attested runs `fresh` (three
+  suites exit 1, `--fast` exit 0), neither re-run; the log's only two failures are R-1's.
+  Test diff read. Two older `git diff` calls have the same submodule gap and are outside
+  this story: `proven-tree.sh` line 193 (a push, `PROVEN_TREE_FULL_ON`) and block 3a's
+  `changed=` in `check-boundaries.sh`, which C-1 keeps as it is. The test-developer read
+  them, nobody has reproduced them.

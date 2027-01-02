@@ -5995,6 +5995,47 @@ qk_commit <<< "a story on a branch of that name"
 qk_passes "HARNESS-187 AC-6: the same change on a quick/ branch a story claims is judged by that story's checks alone"
 git -C "$FIX" checkout -q -f main 2>/dev/null
 
+describe "HARNESS-187 return 1: an earlier failure is kept, a name git has to quote and a submodule are refused"
+
+# The quick rules pass here, so only block 3a's refusal is left to say no.
+qk_cut quick/untested
+qk_add 1 src/main.ts
+qk_commit <<< "source alone
+
+$QK_NONE"
+qk_refused "HARNESS-187 C-1: source changed with no test change is refused on a quick branch too, and by nothing else" \
+  "1 source file(s) changed with no test changes"
+
+# Put in the index alone: NTFS cannot hold the name. So no `add -A`, which would
+# drop it again, and the branch is left by a forced checkout.
+qk_cut quick/quoted
+qk_add 1 tests/main.test.ts
+git -C "$FIX" add tests/main.test.ts >/dev/null 2>&1
+_blob="$(printf 'f() // eslint-disable-line no-console\n' | git -C "$FIX" hash-object -w --stdin)"
+git -C "$FIX" -c core.protectNTFS=false update-index --add --cacheinfo "100644,$_blob,src/a\"b.ts"
+git -C "$FIX" -c core.protectNTFS=false -c user.email=t@t -c user.name=t commit -q -m "a quote in the name" -m "$QK_NONE" >/dev/null 2>&1
+qk_refused "HARNESS-187 AC-3: a name git has to quote, which the suppression rule cannot read, is refused by name" 'src/a\"b.ts'
+git -C "$FIX" -c core.protectNTFS=false checkout -q -f main 2>/dev/null
+
+# `ignore = all` keeps a submodule out of a plain `git diff`. It is on main before
+# the branch is cut. Its directory stays empty, as in a clone without submodules,
+# and `add -A` then leaves the entry as it is. Last, because main changes.
+# qk_gitlink <40 hex>   The commit lib/engine points at.
+qk_gitlink() { git -C "$FIX" update-index --add --cacheinfo "160000,$1,lib/engine"; }
+mkdir -p "$FIX/lib/engine"
+printf '[submodule "engine"]\n\tpath = lib/engine\n\turl = https://example.invalid/engine\n\tignore = all\n' > "$FIX/.gitmodules"
+qk_gitlink 1111111111111111111111111111111111111111
+qk_commit <<< "a submodule"
+git -C "$FIX" branch -f qk-base main
+qk_cut quick/submodule
+qk_gitlink 2222222222222222222222222222222222222222
+qk_add 1 tests/main.test.ts
+qk_commit <<< "move the submodule
+
+$QK_NONE"
+qk_refused "HARNESS-187 AC-3: a submodule moved to another commit is refused by name, where its ignore setting hides it" "lib/engine"
+git -C "$FIX" checkout -q -f main 2>/dev/null
+
 assert_eq "HARNESS-107 AC-4: the exit trap in force at the end of the suite removes every temp path the suite makes" \
   "trap -- 'rm -rf \"\$FIX\" \"\${KB:-}\" \"\${K_NS_COPY:-}\" \"\${K_DECOY:-}\" \"\${H130F:-}\"' EXIT" "$(trap -p EXIT)"
 
