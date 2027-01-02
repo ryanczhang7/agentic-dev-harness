@@ -36,4 +36,8 @@ Otherwise:
    and names what breaks one. Never rename the branch to get past it. No full
    gate run or self-test here: CI runs them.
 6. Push, and open a pull request that says what, why and the evidence in a few
-   lines. Then report as `rules.md`, "Reporting to the user" says.
+   lines.
+
+Report as `rules.md`, "Reporting to the user" says: the pull request, that the
+user merges it once CI passes, and last, what to run next from
+`bash scripts/plan.sh after`.
