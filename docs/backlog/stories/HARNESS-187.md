@@ -4,11 +4,11 @@ title: Small fixes travel on a quick branch without a story
 slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
-touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
+touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh, .claude/tests/reporting.test.sh]
 required_gates: []  # gate ids that are optional for the repo but binding for THIS story
 ---
 
@@ -321,6 +321,7 @@ name, below the table.
 - REVIEW, PR feedback, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`).
 - RED return 2, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
 - GREEN return 2, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`).
+- DIFF-REVIEW round 4, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). Ship, no findings.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -881,6 +882,20 @@ Settled: `plan.sh after` works with no id (run here, exit 0, and it prints the f
 
 Verdict: fix 1 and 2 first.
 
+### Round 4 (2027-01-01)
+
+Resolved model: `fable` planned (DIFF-REVIEW row), resolved Fable 5.2 (`claude-fable-5-2`). Reviewed what was added since the pull request was opened, at `65ba419`.
+
+What this change does: it answers Round 3. The `reporting` suite's next-action table gets the row `quick-fix|bash scripts/plan.sh after`, and `/quick-fix` ends with its own report paragraph naming that command.
+
+- **Round 3, findings 1 and 2: resolved.** The row is directly after `plan-story`; the paragraph is the one Round 3 gave, and the file is 43 lines. `reporting.test.sh` run alone by the reviewer: 53 passed, 0 failed.
+- **`quick-fix.md` reads consistently** from start to end: CI runs the gates, the user merges once CI passes. All eight C-6 phrases are still there. No test or script reads the sentence that was removed.
+- **The records match the code.** Not a finding: `touches:` did not name `reporting.test.sh` (added with this round).
+
+No findings. Not checked: the other seven suites, which stand as recorded; Linux, where CI runs first.
+
+Verdict: Ship.
+
 ## Gate results
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
@@ -1000,3 +1015,4 @@ Verdict: fix 1 and 2 first.
   here.
 - 2027-01-01, GREEN return 2 checked by the orchestrator: both attested runs `fresh`, exit 0 (`8 harness suite(s) passed.`), neither re-run; diff read.
 - GATES (2027-01-01), return 2: GREEN's full gate run stands, tree 611acaf354de3dfc52977f6822e731b6c03be2e5; not run again. `mutate.sh --check` clean.
+- Self-test left to CI at GATES → REVIEW (2027-01-01): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
