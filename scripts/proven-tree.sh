@@ -85,11 +85,12 @@ out_ok() {
   return 1
 }
 
-# docs_only   True when only backlog documents changed; DOCS := their paths.
+# docs_only   True when only backlog documents changed; DOCS := their paths. Git is
+# told to list a submodule even where its `ignore` setting hides it.
 docs_only() {
   local list p
   DOCS=()
-  list="$(git diff -z --no-renames --name-only 'HEAD^1' HEAD 2>/dev/null | tr '\0' '\n')" || return 1
+  list="$(git diff -z --no-renames --ignore-submodules=none --name-only 'HEAD^1' HEAD 2>/dev/null | tr '\0' '\n')" || return 1
   [ -n "$list" ] || return 1
   while IFS= read -r p; do
     case "$p" in docs/backlog/*.md) DOCS+=("$p") ;; *) return 1 ;; esac

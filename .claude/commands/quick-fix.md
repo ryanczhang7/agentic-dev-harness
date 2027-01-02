@@ -7,7 +7,8 @@ argument-hint: "[what to fix; empty takes items from the follow-ups list]"
 Fix: $ARGUMENTS
 
 Do this yourself, in this session; dispatch no agent. With nothing named above,
-take as many items from `docs/backlog/follow-ups.md` as fit the limits.
+take as many items from `docs/backlog/follow-ups.md` as fit the limits. Name each
+item you skip because a limit refuses it, and say it needs `/plan-story`.
 
 **Stop, change nothing and name `/plan-story`** when:
 
@@ -16,6 +17,7 @@ take as many items from `docs/backlog/follow-ups.md` as fit the limits.
   documents and VERSION are free), a lint or type suppression, a deleted test,
   or a path the limits refuse: the phase lock, gate scripts and settings, tool
   settings, workflows, story files, dependency manifests;
+- it changes project source and no test. That is refused, a comment fix included;
 - it touches security: sign-in, permissions, secrets, checks on input. No script
   sees this one, so you decide it.
 

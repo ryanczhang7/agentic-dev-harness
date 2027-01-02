@@ -574,9 +574,9 @@ describe "C-5: the twelve status-discarded lines in this tree are excluded by th
 # is vacuous, and vacuous is the failure mode this whole story is about: if the
 # line no longer holds the shape, this fails as a stale fixture rather than
 # reporting the guard correct.
-DISCARDED='scripts/check-boundaries.sh:688:res=$(printf
-scripts/check-boundaries.sh:724:rec=$(printf
-scripts/check-boundaries.sh:961:ph_at="$(git show
+DISCARDED='scripts/check-boundaries.sh:694:res=$(printf
+scripts/check-boundaries.sh:730:rec=$(printf
+scripts/check-boundaries.sh:967:ph_at="$(git show
 scripts/ci-local.sh:219:dirty="$(git status
 scripts/doctor.sh:159:v="$(grep
 scripts/doctor.sh:139:BOOTSTRAPPED="$(grep

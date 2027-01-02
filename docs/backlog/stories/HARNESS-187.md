@@ -5,7 +5,7 @@ slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
 status: in-progress
-phase: RED
+phase: GATES
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
@@ -313,6 +313,7 @@ name, below the table.
 - GREEN, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Every count RED predicted was met on the first closing run; no test and no Contract block changed.
 - DIFF-REVIEW round 1, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). One Must fix, a wrong `proven=true` that RED, GREEN and two orchestrator reads had missed.
 - RED return 1, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Found that the review's fix for the quick branch was not enough by itself.
+- GREEN return 1, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Both new tests passed on the first closing run.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -788,9 +789,9 @@ are in `docs/backlog/follow-ups.md`.
 
 <!-- gates.sh: written by bash scripts/gates.sh; do not edit or paste by hand -->
 
-    run:    2027-01-01T23:27:35Z
-    commit: 41bec8a (working tree had uncommitted changes)
-    tree:   1fb12a52461fd67e430484705f8c784c39ef1286
+    run:    2027-01-02T02:30:55Z
+    commit: f4b9a4a (working tree had uncommitted changes)
+    tree:   0bac955489f2638dc8e20f3216303e77ec90da03
     result: pass (0 ran, 7 unconfigured, 0 known)
 
     UNCONFIGURED format
@@ -874,3 +875,22 @@ are in `docs/backlog/follow-ups.md`.
   this story: `proven-tree.sh` line 193 (a push, `PROVEN_TREE_FULL_ON`) and block 3a's
   `changed=` in `check-boundaries.sh`, which C-1 keeps as it is. The test-developer read
   them, nobody has reproduced them.
+- 2027-01-01, GREEN return 1 (feature-developer, Opus 5.6): findings 1, 4 and 5 of diff
+  review round 1. `docs_only` and `quick_diff` pass `--ignore-submodules=none`.
+  `quick_rules` reads modes from a third diff, `--raw`, matches them only before the
+  first tab, and refuses a submodule whatever its category. `quick-fix.md` (39 lines) got
+  one bullet and one sentence. Six lines added to `check-boundaries.sh`, so its three pins
+  in `sigpipe.test.sh` are now 694, 730 and 967. The two older `git diff` calls are left.
+  Results: 8 suites pass (`boundaries` 847, `proven-tree` 271); the full gate run exits 0
+  with 0 gates run, since none is configured here.
+  Checked by hand in a scratch clone, no test holds these: a submodule added, removed,
+  turned into a file or made from one, under `docs/` and `tests/`, and with a space, an
+  accent, a tab, a newline or a byte that is not UTF-8 in its name, is refused by name. A
+  document named `:160000 160000 x.md` passes. One removed under `tests/` is refused as a
+  deleted test, not as a submodule. Limit: `docs_only` reads names, not modes, so a
+  submodule at a path like `docs/backlog/x.md` would still be proven as a document.
+- 2027-01-01, GREEN return 1 checked by the orchestrator: both attested runs `fresh`, exit 0
+  (`8 harness suite(s) passed.`), neither re-run; diff read.
+- GATES (2027-01-01), return 1: GREEN's full gate run stands, tree 0bac955489f2638dc8e20f3216303e77ec90da03; not run again.
+  DV-1 and DV-2 keep their results: no rule they switch off was changed, one was added.
+  `mutate.sh --check` clean.

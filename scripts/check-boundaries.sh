@@ -482,18 +482,23 @@ suppression_hits() {
 # Paths are refused unless listed, so a gate script added later is refused until
 # somebody allows it. git quotes a name only when it holds a quote, a backslash
 # or a control character; such a name is refused, since no rule here could read
-# it. Counted is added plus deleted, over all but tests, documents and VERSION.
+# it. A submodule (mode 160000, on either side) is refused whatever its category:
+# its one or two lines say nothing about the code it brings in, and `--numstat`
+# does not give the mode, so `--raw` does. Git is told to list one even where its
+# `ignore` setting hides it.
+# Counted is added plus deleted, over all but tests, documents and VERSION.
 #
 # What no script can check: that the pasted output is real, and that `No
 # behaviour change:` is true. Whoever reads the pull request judges that.
 QUICK_LIMIT=20
-quick_diff() { git -c core.quotePath=false --literal-pathspecs diff --no-renames --no-color --no-ext-diff "$@"; }
+quick_diff() { git -c core.quotePath=false --literal-pathspecs diff --no-renames --no-color --no-ext-diff --ignore-submodules=none "$@"; }
 quick_rules() {
   local qn="$ROOT/.claude/state/check-boundaries/quick-num-$$.txt" qc="$ROOT/.claude/state/check-boundaries/quick-cat-$$.txt"
-  local was=$fail gone table add del p cat name no counted=0 outside=0 tests=0 n rid text c proven=0 hint=""
+  local was=$fail gone subs table add del p cat name no counted=0 outside=0 tests=0 n rid text c proven=0 hint=""
   fail=0
   if ! quick_diff --numstat "$BASE"...HEAD > "$qn" 2>/dev/null \
-     || ! gone="$(quick_diff --name-only --diff-filter=D "$BASE"...HEAD 2>/dev/null)"; then
+     || ! gone="$(quick_diff --name-only --diff-filter=D "$BASE"...HEAD 2>/dev/null)" \
+     || ! subs="$(quick_diff --raw "$BASE"...HEAD 2>/dev/null | awk -F '\t' '$1 ~ /^:(160000|[0-7]+ 160000) / { print $2 }')"; then
     problem "quick branch: the diff against $BASE could not be read, so nothing can say what this branch changes"
     return
   fi
@@ -521,6 +526,7 @@ quick_rules() {
       *) no="its category is ${cat:-unknown}" ;;
     esac
     case "$p" in \"*) no="a name git has to quote" ;; esac
+    case $'\n'"$subs"$'\n' in *$'\n'"$p"$'\n'*) no="a submodule" ;; esac
     case "$cat:$p" in
       test:*|harness:.claude/tests/*)
         tests=1
