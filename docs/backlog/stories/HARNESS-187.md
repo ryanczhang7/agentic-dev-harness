@@ -4,8 +4,8 @@ title: Small fixes travel on a quick branch without a story
 slug: small-fixes-travel-on-a-quick-branch-wit
 epic: 
 type: feature
-status: in-progress
-phase: GATES
+status: in-review
+phase: REVIEW
 branch: story/HARNESS-187-small-fixes-travel-on-a-quick-branch-wit
 depends_on: []      # story ids; phase.sh refuses to start this story until they are DONE
 touches: [scripts/check-boundaries.sh, scripts/proven-tree.sh, scripts/plan.sh, .claude/commands/quick-fix.md, .claude/commands/plan-story.md, .claude/skills/diff-review/SKILL.md, .claude/harness/procedure.md, .claude/harness/docs-shipped.conf, .claude/harness/VERSION, .github/workflows/gates.yml, README.md, .claude/tests/boundaries.test.sh, .claude/tests/proven-tree.test.sh, .claude/tests/plan.test.sh, .claude/tests/dispatch.test.sh, .claude/tests/floors.conf, .claude/tests/floors.test.sh, .claude/tests/sigpipe.test.sh]
@@ -314,6 +314,7 @@ name, below the table.
 - DIFF-REVIEW round 1, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). One Must fix, a wrong `proven=true` that RED, GREEN and two orchestrator reads had missed.
 - RED return 1, 2027-01-01: `test-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Found that the review's fix for the quick branch was not enough by itself.
 - GREEN return 1, 2027-01-01: `feature-developer`, planned `opus`, resolved Opus 5.6 (`claude-opus-5-6`). Both new tests passed on the first closing run.
+- DIFF-REVIEW round 2, 2027-01-01: `lead-po`, planned `fable`, resolved Fable 5.2 (`claude-fable-5-2`). Ship, no findings.
 
 <!-- One line per dispatch, as it happened: phase, agent, the model that
      actually ran, and — if a phase was planned for one model and ran on
@@ -644,7 +645,7 @@ Not tested: a submodule added or removed on a quick branch; one under a document
 
 ### R-1 (a submodule git is told to ignore)
 
-- **Adjudicated R-1:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2027-01-01, diff review round 1, finding 1
+- **Adjudicated R-1:** `fable` (resolved claude-fable-5-2), 2027-01-01, diff review round 1, finding 1
 - What was missing: no fixture has a submodule, so nothing noticed that `git diff` omits one marked `ignore = all`. No existing assertion is wrong. AC-3 ("one path C-2 does not allow") and AC-7 ("one changed path outside that") already cover it.
 - How it was found: the review moved such a submodule in a clone; `check` answered proven.
 - What it must assert: `check` answers full, and a quick branch is refused, naming the path.
@@ -669,7 +670,7 @@ Not tested: a submodule added or removed on a quick branch; one under a document
 
 ### R-2 (an earlier failure on a quick branch)
 
-- **Adjudicated R-2:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2027-01-01, diff review round 1, finding 2
+- **Adjudicated R-2:** `fable` (resolved claude-fable-5-2), 2027-01-01, diff review round 1, finding 2
 - What was missing: no case has a 3a failure with every quick rule passing, so the line that keeps the earlier failure can go unnoticed. No existing assertion is wrong.
 - How it was found: the review deleted that line; the `FAIL` still printed and the exit became 0.
 - What it must assert: source changed, no test changed, `No behaviour change:` given: exit non-zero, the 3a `FAIL`, and no other.
@@ -690,7 +691,7 @@ Not tested: a submodule added or removed on a quick branch; one under a document
 
 ### R-3 (a name git has to quote)
 
-- **Adjudicated R-3:** `fable` (resolved Fable 5.2, `claude-fable-5-2`), 2027-01-01, diff review round 1, finding 3
+- **Adjudicated R-3:** `fable` (resolved claude-fable-5-2), 2027-01-01, diff review round 1, finding 3
 - What was missing: the refusal of such a name had no case. No existing assertion is wrong.
 - How it was found: the review deleted the refusal; an added suppression in `src/a"b.ts` passed.
 - What it must assert: the branch is refused, naming the path.
@@ -784,6 +785,28 @@ Verdict: fix 1 first.
 each label can be followed. Findings 1, 2 and 3 go back to RED as R-1, R-2 and R-3.
 Findings 4 and 5, and the code half of 1, go to the GREEN that follows. Findings 6 and 7
 are in `docs/backlog/follow-ups.md`.
+
+### Round 2 (2027-01-01)
+
+Resolved model: `claude-fable-5-2` (Fable 5.2), the `fable` the DIFF-REVIEW row plans. No override.
+Reviewed `git diff e250b86..HEAD` at `662c4f4` (10 files) in the context of `git diff origin/main...HEAD` (20 files). All experiments ran in a clone.
+
+What this change does: Since round 1, `docs_only` in `scripts/proven-tree.sh` and `quick_diff` in `scripts/check-boundaries.sh` pass `--ignore-submodules=none`, so a submodule is listed even where its `ignore` setting hides it. `quick_rules` also reads file modes from a third diff (`--raw`) and refuses any path whose old or new mode is 160000. `/quick-fix` gained one stop bullet and one sentence, and four assertions were added across `boundaries` and `proven-tree`.
+
+Load assumed: one developer's machine and one CI run per pull request, four consumer projects, none with a submodule today.
+
+No findings. What was checked:
+
+- **Findings 1 to 5 are resolved.** The flags are at `proven-tree.sh:93` and `check-boundaries.sh:494`, the refusal at line 529. Findings 2 and 3 each have their case, with mutation output in R-2 and R-3. The bullet and the sentence in `quick-fix.md` agree with block 3a, the user's decision and the rest of the file.
+- **The `--raw` match cannot miss a submodule or refuse an ordinary file.** It is applied only before the first tab, and both name lists are quoted by the same flags. Reproduced in the suite's fixture: a submodule deleted, added, turned into a file, or moved with `diff.submodule=log` and `diff.ignoreSubmodules=all` set is refused by name, exit 1; an ordinary source and test change there passes.
+- **The new assertions can fail and disturb no other case.** On a cut of `boundaries.test.sh` (19 assertions), deleting the `no="a submodule"` line turns only the submodule assertion red, and so does taking the flag out of `quick_diff`.
+- **The records match the code:** the three pins, both floors, the Contract amendments and the follow-ups list. R-2 and R-3 quote lines 562 and 523, the numbers when those mutations ran; they are 568 and 529 now.
+
+Weighed and not raised: a submodule whose own path ends `.md` under `docs/backlog/`; the two older `git diff` calls, outside C-1 and C-4, with no submodule in any consumer (3a's gap cannot let a quick branch through, since `quick_rules` refuses the submodule itself); only a moved submodule has a test, the others were run by hand.
+
+Not checked: the quoted-name case on Linux (CI will be its first run there); the full suites were not re-run, and the recorded passes stand.
+
+Verdict: Ship.
 
 ## Gate results
 
@@ -894,3 +917,4 @@ are in `docs/backlog/follow-ups.md`.
 - GATES (2027-01-01), return 1: GREEN's full gate run stands, tree 0bac955489f2638dc8e20f3216303e77ec90da03; not run again.
   DV-1 and DV-2 keep their results: no rule they switch off was changed, one was added.
   `mutate.sh --check` clean.
+- Self-test left to CI at GATES → REVIEW (2027-01-01): selftest-where: ci — .github/workflows/selftest-windows.yml runs this selection on the recorded Git Bash
