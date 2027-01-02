@@ -486,8 +486,8 @@ suppression_hits() {
 # its one or two lines say nothing about the code it brings in, and `--numstat`
 # does not give the mode, so `--raw` does. Git is told to list one even where its
 # `ignore` setting hides it.
-# Counted is added plus deleted, over all but tests, documents and VERSION.
-#
+# Counted is added plus deleted, over all but tests, documents and VERSION. A
+# settings file is known by its name in any letter case.
 # What no script can check: that the pasted output is real, and that `No
 # behaviour change:` is true. Whoever reads the pull request judges that.
 QUICK_LIMIT=20
@@ -507,7 +507,7 @@ quick_rules() {
   # A path classify_stdin gave no line for has an empty category: refused.
   while IFS=$'\t' read -r add del p <&3; do
     IFS=$'\t' read -r cat _ <&4 || cat=""
-    name="${p##*/}"; no=""
+    name="$(printf '%s' "${p##*/}" | tr 'A-Z' 'a-z')"; no=""
     case "$cat" in
       harness)
         case "$p" in
@@ -521,7 +521,7 @@ quick_rules() {
       source|test)
         case "/$p" in */.*) no="a hidden file or directory" ;; esac
         case "$name" in
-          *.config.*|*.toml|*.ini|*.cfg|*.lock|biome.json*|package.json|Makefile|justfile) no="a settings file" ;;
+          *.config.*|*.toml|*.ini|*.cfg|*.lock|biome.json*|package.json|makefile|justfile) no="a settings file" ;;
         esac ;;
       *) no="its category is ${cat:-unknown}" ;;
     esac
