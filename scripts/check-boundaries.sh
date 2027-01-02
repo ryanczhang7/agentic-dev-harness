@@ -486,9 +486,8 @@ suppression_hits() {
 # its one or two lines say nothing about the code it brings in, and `--numstat`
 # does not give the mode, so `--raw` does. Git is told to list one even where its
 # `ignore` setting hides it.
-# A settings file is known by its name, whatever its letter case.
-# Counted is added plus deleted, over all but tests, documents and VERSION.
-#
+# Counted is added plus deleted, over all but tests, documents and VERSION. A
+# settings file is known by its name in any letter case.
 # What no script can check: that the pasted output is real, and that `No
 # behaviour change:` is true. Whoever reads the pull request judges that.
 QUICK_LIMIT=20
