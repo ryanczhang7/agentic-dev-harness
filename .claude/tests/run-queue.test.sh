@@ -146,8 +146,9 @@ printf '%s\n' "${d# }" > "$K/done-before"
 if [ -n "${HARNESS_RUN_QUEUE_DIR-}" ]; then
   cp "$HARNESS_RUN_QUEUE_DIR/run-queue.lock" "$K/qlock" 2>/dev/null
 fi
+h=""; [ -f "$K/hold" ] && h=1   # read BEFORE started: the suite removes hold once it sees started
 touch "$K/started"
-if [ -f "$K/hold" ]; then
+if [ -n "$h" ]; then
   i=0
   while [ ! -f "$K/release" ] && [ "$i" -lt 600 ]; do sleep 0.2; i=$((i+1)); done
 fi
